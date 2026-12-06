@@ -35,7 +35,7 @@ def band_width(fast_smooth: float, slow_smooth: float, delta_time: float) -> flo
 
 
 def change_acceleration_scale(fast_smooth: float, slow_smooth: float, delta_time: float) -> float:
-    """What (fast − slow) is multiplied by to read as an acceleration, widths/s²: 1 over the band's width
+    """What (fast − slow) is multiplied by to read as an acceleration, L/s²: 1 over the band's width
     (`band_width`, s; the times in ms), so its sum × dt over a change of speed is that change; 0 when the slow
     trail is not slower."""
     width: float = band_width(fast_smooth, slow_smooth, delta_time)

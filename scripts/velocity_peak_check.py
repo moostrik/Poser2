@@ -1,6 +1,6 @@
 """The peak on the GPU: the percentile `VelocityPeak` writes, and the count's cost.
 
-In a hidden window: a velocity of 448 × 512 speeds drawn on a log-normal spread around 0.5 widths/s, a fifth of
+In a hidden window: a velocity of 448 × 512 speeds drawn on a log-normal spread around 0.5 L/s, a fifth of
 it still, so each sample hits a texel's center, counted once into the GPU's bins. Then `VelocityPeak` fed that
 velocity for 1.5 s at 60 fps: the `speed` it writes against `speed_percentile` of those bins and numpy's
 percentile of the speeds. Then the count's GPU time on deep_flow's 448 × 800 velocity, the median of 40 runs, and
@@ -29,7 +29,7 @@ FPS = 60.0
 
 
 def velocity(width: int, height: int) -> tuple[np.ndarray, np.ndarray]:
-    """A velocity (height, width, 4) and its speeds: directions at random, speeds log-normal about 0.5 widths/s,
+    """A velocity (height, width, 4) and its speeds: directions at random, speeds log-normal about 0.5 L/s,
     a fifth of the pixels still."""
     rng = np.random.default_rng(11)
     speeds = np.exp(rng.normal(np.log(0.5), 0.9, (height, width)))
@@ -75,7 +75,7 @@ def main() -> None:
             frames += 1
             glFinish()
         expected = speed_percentile(gpu)     # the same speeds every frame: a second's bins are the frame's times its count
-        print(f'VelocityPeak: speed {settings.speed:.3f} widths/s, the counts\' percentile {expected:.3f}, '
+        print(f'VelocityPeak: speed {settings.speed:.3f} L/s, the counts\' percentile {expected:.3f}, '
               f'numpy\'s on the speeds {np.percentile(speeds[speeds >= SPEED_LOW], 99.0):.3f}', flush=True)
         settings.enabled = False
         peak.update(texture, 1.0 / FPS)

@@ -1,5 +1,5 @@
 """Velocity Lowpass, the bridge's lowpass: the flow's 3D velocity advected, smoothed over `attack` and `smooth`
-and blurred, the reading `trail` (widths/s), its rate `trail_acceleration` (widths/s², written only when asked)
+and blurred, the reading `trail` (L/s), its rate `trail_acceleration` (L/s², written only when asked)
 and its z position (red the z position times its weight, green the weight). One dispatch moves, steps and rates
 them (`LowpassStep`), one blurs them (`LowpassBlur`). How and why: modules/flow/BRIDGE_3D.md, "The trail" and
 "The z positions".
@@ -37,7 +37,7 @@ class VelocityLowpass(FlowBase):
         self._output_kind = TextureKind.VELOCITY
 
         self.settings: VelocityLowpassSettings = settings
-        self._acceleration_fbo: SwapFbo = SwapFbo()     # the trail's rate, widths/s² (RGBA16F, xyz)
+        self._acceleration_fbo: SwapFbo = SwapFbo()     # the trail's rate, L/s² (RGBA16F, xyz)
         self._z_position_fbo: SwapFbo = SwapFbo()       # the trail's z position, red over green (RG32F)
         self._current: Texture | None = None            # the motion's z position now
 
@@ -47,12 +47,12 @@ class VelocityLowpass(FlowBase):
 
     @property
     def trail(self) -> Texture:
-        """The trail, xyz in image widths per second (RGBA16F)."""
+        """The trail, xyz in L/s (RGBA16F)."""
         return self._output
 
     @property
     def trail_acceleration(self) -> Texture:
-        """The trail's rate, xyz in image widths per second² (RGBA16F), as of the last update that asked for it."""
+        """The trail's rate, xyz in L/s² (RGBA16F), as of the last update that asked for it."""
         return self._acceleration_fbo
 
     @property

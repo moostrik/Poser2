@@ -6,7 +6,7 @@
  * (single scattering's shadow ray), and the water's fog over the whole distance, both per channel by the
  * tint, so light deep in the water turns bluish. Out comes the light reaching the cell, RGB: the
  * transmittance, 1 where nothing is in the way, and for a lamp × its fall-off, 1 at the box's center.
- * Alpha is the density's transmittance alone, grey, for the powder. Distances are in widths; the density
+ * Alpha is the density's transmittance alone, grey, for the powder. Distances are in L; the density
  * is sampled by uvw.
  */
 
@@ -20,8 +20,8 @@ uniform ivec3 uSize;          // the light grid's cells
 uniform vec3  uBox;           // the box's sides in L
 uniform bool  uPoint;         // a lamp at uVector's place, else a sun toward uVector
 uniform vec3  uVector;        // toward the sun, or the lamp's place, ±1 the box's sides
-uniform vec3  uSigma;         // the density's extinction per width per unit of amount, per channel
-uniform vec3  uFog;           // the water's extinction per width, per channel
+uniform vec3  uSigma;         // the density's extinction per L per unit of amount, per channel
+uniform vec3  uFog;           // the water's extinction per L, per channel
 uniform float uStep;          // the march's step in L: one light cell
 
 const int MAX_STEPS = 256;

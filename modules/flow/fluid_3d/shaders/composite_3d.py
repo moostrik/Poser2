@@ -15,13 +15,13 @@ CAUSTIC_NET_UNIT: int = 4       # light.glsl's uCausticNet
 
 
 def half_extinction(distance: float) -> float:
-    """The extinction per width of what halves the light over `distance` widths: fully dyed water over its
+    """The extinction per L of what halves the light over `distance` L: fully dyed water over its
     half-thickness (`opacity`), clear water over its half-distance (`fog`)."""
     return math.log(2.0) / max(distance, 1e-6)
 
 
 def fog_extinction(fog: float, tint: tuple[float, float, float]) -> tuple[float, float, float]:
-    """The water's extinction per width per channel: over `fog` widths it dims white light to half its
+    """The water's extinction per L per channel: over `fog` L it dims white light to half its
     brightness, and turns it toward `tint`'s hue (white: every channel alike), each channel kept below all of it."""
     brightness: float = max(sum(w * c for w, c in zip(LUMINANCE, tint)), 1e-6)
     kept = tuple(min(max(0.5 * c / brightness, 1e-4), 0.999) for c in tint)
@@ -55,8 +55,8 @@ class MarchLook:
 
 def march_look(emission: float, opacity: float, fog: float, tint: tuple[float, float, float], depth: float,
                clear_below: float = 0.0) -> MarchLook:
-    """The march's terms from the panel's, the box `depth` widths deep: thick density glows at its color times
-    `emission`, `opacity` its half-thickness and `fog` the water's half-distance, both in widths; dye under
+    """The march's terms from the panel's, the box `depth` L deep: thick density glows at its color times
+    `emission`, `opacity` its half-thickness and `fog` the water's half-distance, both in L; dye under
     `clear_below` (0 to 1) shows less, by `transfer`."""
     absorption: float = half_extinction(opacity) * depth
     water = fog_extinction(fog, tint)
@@ -86,8 +86,8 @@ class CompositeLight:
     grid: tuple[int, int, int] = (1, 1, 1)  # the light grid's cells, unsheared
     light_map: tuple[float, ...] = IDENTITY # a place's texture coordinates to `volume`'s, row-major 4 × 4
     caustics: float = 0.0                   # the caustic net's contrast, 0 off to 1
-    caustic_size: float = 0.1               # the net's cell, widths
-    caustic_depth: float = 0.5              # widths down the light's way over which the net fades to 37%
+    caustic_size: float = 0.1               # the net's cell, L
+    caustic_depth: float = 0.5              # L down the light's way over which the net fades to 37%
     net: Texture | None = None              # the caustic net, tileable, its mean 1
     direct: Texture3D | None = None         # the light on the dye per layer, the sun's and the sky's; alpha the net's contrast
     rays: Texture3D | None = None           # the water's light per layer, None off
@@ -95,7 +95,7 @@ class CompositeLight:
 
 def net_tiles(vector: tuple[float, float, float], box: tuple[float, float, float], size: float) -> tuple[tuple[float, float], ...]:
     """A sun's caustic net laid across its way: the net's tile coordinates per uvw x, y and z (`light.glsl`'s
-    uNetX, uNetY, uNetZ), a tile holding 8 cells of `size` widths."""
+    uNetX, uNetY, uNetZ), a tile holding 8 cells of `size` L."""
     length: float = math.sqrt(sum(c * c for c in vector))
     axis = tuple(c / length for c in vector) if length > 1e-6 else (0.0, -1.0, 0.0)
     helper = (0.0, 1.0, 0.0) if abs(axis[1]) < 0.9 else (1.0, 0.0, 0.0)

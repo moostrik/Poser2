@@ -1,7 +1,7 @@
 """Velocity Bandpass, the bridge's bandpass: the motion's changes of speed from a fast and a slow trail of the
 flow's velocity, split by their regions. Out come the readings `change`, `start`, `bow`, `stop`, `wake`, each as
-a velocity (widths/s, RGBA16F xyz) and, when asked, an acceleration (widths/s²), each part's size
-`<part>_speed` (R16F, widths/s), and each trail's z position (red over green). One dispatch steps both trails
+a velocity (L/s, RGBA16F xyz) and, when asked, an acceleration (L/s²), each part's size
+`<part>_speed` (R16F, L/s), and each trail's z position (red over green). One dispatch steps both trails
 and their z positions (`BandpassTrails`); it steps every tick on its dt while it runs. How and why:
 modules/flow/BRIDGE_3D.md, "The changes", "The pulse's area" and "The z positions".
 """
@@ -102,26 +102,26 @@ class VelocityBandpass(FlowBase):
 
     @property
     def change(self) -> Texture:
-        """The whole change, (fast − slow) / step_peak, signed (RGBA16F, xyz), image widths per second."""
+        """The whole change, (fast − slow) / step_peak, signed (RGBA16F, xyz), L/s."""
         return self._change_fbo
 
     @property
     def change_acceleration(self) -> Texture:
         """The whole change as an acceleration, (fast − slow) / (slow_smooth − fast_smooth), signed (RGBA16F, xyz),
-        widths/s², as of the last update that asked for it."""
+        L/s², as of the last update that asked for it."""
         return self._change_acceleration_fbo
 
     def speed(self, change: Change) -> Texture:
-        """A part's size (R16F), image widths per second."""
+        """A part's size (R16F), L/s."""
         return self._speeds[change]
 
     def velocity(self, change: Change) -> Texture:
-        """A part along its direction (RGBA16F, xyz), widths/s: a start or a bow along the fast trail's, a stop or a
+        """A part along its direction (RGBA16F, xyz), L/s: a start or a bow along the fast trail's, a stop or a
         wake along the slow trail's, the motion it ended."""
         return self._velocities[change]
 
     def acceleration(self, change: Change) -> Texture:
-        """A part as an acceleration (RGBA16F, xyz), widths/s², as of the last update that asked for it."""
+        """A part as an acceleration (RGBA16F, xyz), L/s², as of the last update that asked for it."""
         return self._accelerations[change]
 
     @property
@@ -215,7 +215,7 @@ class VelocityBandpass(FlowBase):
             FlowUtil.zero(fbo)
 
     def set_velocity(self, velocity: Texture) -> None:
-        """Take a flow's 3D velocity, x, y, z (RGB) in image widths per second, as the next input."""
+        """Take a flow's 3D velocity, x, y, z (RGB) in L/s, as the next input."""
         if not self._allocated:
             return
         FlowUtil.blit(self._input_fbo, velocity)

@@ -6,7 +6,7 @@ Counts a 2D velocity's speeds, the length of its xy, into the first row of an R3
 from OpenGL.GL import GL_R32UI, glUniform1f, glUniform2i, glUseProgram
 from modules.gl import ComputeShader, Texture
 
-SPEED_DEFAULT: tuple[float, float] = (0.01, 10.0)     # widths/s, the log scale's edges without a range given
+SPEED_DEFAULT: tuple[float, float] = (0.01, 10.0)     # L/s, the log scale's edges without a range given
 
 
 class SpeedCount2D(ComputeShader):

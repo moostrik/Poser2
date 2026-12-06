@@ -29,12 +29,12 @@ class AdvectFaces3D(ComputeShader):
             source: The faces before the step (`FaceVelocity`)
             result: The faces written
             cells: The cell counts (width, height, depth)
-            cell: A cell's sides in widths, x, y and z
+            cell: A cell's sides in L, x, y and z
             step: dt × advection_scale
             dissipation: The fade's multiplier this step
-            evaporation: dt / evaporation_time: 1 width/s's share lost this step well above the knee, a
+            evaporation: dt / evaporation_time: 1 L/s's share lost this step well above the knee, a
                 saturating loss on the speed; 0 off
-            evaporation_knee: Widths/s: the speed below which the loss turns from a fixed amount to a share
+            evaporation_knee: L/s: the speed below which the loss turns from a fixed amount to a share
             guard: The velocity's slot in the stage's FiniteGuard; None no guard
             closed: Per axis, whether the walls are closed
             wall_keep: The share along a closed wall kept this step (slip_time's); 1 free-slip

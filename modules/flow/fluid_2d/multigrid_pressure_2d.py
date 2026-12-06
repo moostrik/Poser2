@@ -44,7 +44,7 @@ class MultigridPressure2D:
         self._factors: list[tuple[int, int]] = []   # each coarser level's halving of the level above, per axis
 
     def allocate(self, width: int, height: int, cell: tuple[float, float]) -> None:
-        """The levels for a grid of `width` × `height` cells of `cell`'s sides (widths)."""
+        """The levels for a grid of `width` × `height` cells of `cell`'s sides (L)."""
         self.deallocate()
         for shader in self._shaders:
             shader.allocate()

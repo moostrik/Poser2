@@ -24,7 +24,7 @@ layout(rgba16f, binding = 2) writeonly uniform image3D uCurl2;
 
 uniform int   uCount;                       // the curls, 1 to MAX_CURLS
 uniform vec3  uHalfRdxInv[MAX_CURLS];       // (0.5/dx, 0.5/dy, 0.5/dz) over each radius per axis
-uniform vec3  uRadius[MAX_CURLS];           // each sampling radius in cells per axis, at least one: the radius in widths over each cell's side
+uniform vec3  uRadius[MAX_CURLS];           // each sampling radius in cells per axis, at least one: the radius in L over each cell's side
 uniform ivec3 uCells;
 uniform ivec3 uClosed;
 uniform bool  uHasObstacles;

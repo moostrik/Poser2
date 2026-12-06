@@ -24,7 +24,7 @@ class Divergence3D(ComputeShader):
             faces: The velocity's faces (`FaceVelocity`)
             obstacle: The obstacle mask (R8 at the cells)
             divergence_out: The divergence, 1/s
-            cell: A cell's sides in widths, x, y and z
+            cell: A cell's sides in L, x, y and z
             has_obstacles: Whether obstacle logic is active
             closed: Per axis, whether the walls are closed
             expansion: The expansion (R16F at the cells), its rate (1/s at full presence) and the buffer with its

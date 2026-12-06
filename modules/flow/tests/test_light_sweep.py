@@ -19,7 +19,7 @@ class TestSweepLines(unittest.TestCase):
         self.assertEqual(slope, (0.0, 0.0))
         self.assertEqual(start, (-1, -1))                   # one line before the first cell and one past the last
         self.assertEqual(count, (74, 18))
-        self.assertAlmostEqual(step, 1.0 / 72)            # a cell, in widths
+        self.assertAlmostEqual(step, 1.0 / 72)            # a cell, in L
 
     def test_tilted_sun_slides_across_and_steps_longer(self) -> None:
         toward = (0.6, -0.8, 0.0)
@@ -72,7 +72,7 @@ class TestStretchedSweep(unittest.TestCase):
         axis, _, slope, _, _, step = sweep_lines(size, toward, stretched)
         self.assertEqual(axis, 1)
         self.assertAlmostEqual(slope[1], cubic_slope[1] / 4.5)  # across z, a 4.5 times longer cell a step
-        self.assertAlmostEqual(step, 1.25 / 72)                 # a y cell down the light's way, in widths
+        self.assertAlmostEqual(step, 1.25 / 72)                 # a y cell down the light's way, in L
 
 if __name__ == '__main__':
     unittest.main()

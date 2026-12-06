@@ -21,12 +21,12 @@ class SorPressure2D(ComputeShader):
             pressure: The pressure (R32F), read and written
             divergence: The velocity's divergence, the right-hand side
             obstacle: The obstacle mask (R8)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             sweeps: Red-black sweeps, each a red and a black half
             omega: The over-relaxation, 1 (Gauss–Seidel) to under 2
             has_obstacles: Whether obstacle logic is active
             closed: The walls closed, else open
-            screening: The screened Poisson equation's 1/reach² (1/widths²), on the diagonal; 0 none
+            screening: The screened Poisson equation's 1/reach² (1/L²), on the diagonal; 0 none
         """
         if not self.allocated or not self.shader_program:
             return

@@ -11,7 +11,7 @@
  *      only while uSigma is above 0, an obstacle's cell 0; each face its two cells' mean, times uStrength (dt)
  * The slab is centered on the input's z position at the face's place (slab.glsl); without one nothing is added.
  *
- * The body's z is the volume's w turned (w away from the viewer), in widths/s as x and y. A face held at 0
+ * The body's z is the volume's w turned (w away from the viewer), in L/s as x and y. A face held at 0
  * (a closed wall's, an obstacle's) is left.
  */
 
@@ -31,15 +31,15 @@ uniform ivec3 uCells;
 uniform ivec3 uClosed;
 uniform bool  uHasObstacles;
 uniform float uStrength;      // modes 0, 2, 3
-uniform float uSigma;         // mode 3: the lift per unit of warmth (widths/s²)
-uniform float uKappa;         // mode 3: the weight per unit of amount (widths/s²)
+uniform float uSigma;         // mode 3: the lift per unit of warmth (L/s²)
+uniform float uKappa;         // mode 3: the weight per unit of amount (L/s²)
 uniform vec3  uGravity;       // mode 3: gravity's direction, the grid's frame
 uniform bool  uHasZPosition;  // modes 1, 2
 uniform float uSpread;        // modes 1, 2: its sigma, a share of the depth
 uniform float uGain;          // mode 1
 uniform float uShare;         // mode 1: 1 - exp(-dt / velocity_drag)
 uniform float uWeight;        // mode 1
-uniform float uFloor;         // mode 1: widths/s below which the body drags nothing
+uniform float uFloor;         // mode 1: L/s below which the body drags nothing
 
 #define FACES_IN_PLACE
 #include "walls.glsl"

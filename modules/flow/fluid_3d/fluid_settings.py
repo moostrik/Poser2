@@ -91,16 +91,16 @@ class InputSettings(BaseSettings):
     boundary's velocity and temperature, each the water dragged toward the body's value times a gain (capped at
     ±1 warm) over a time; the body force's acceleration added × dt times a gain; the density, its dye
     over the water's, added, or the water drawn toward it."""
-    spread: Field[float]            = Field(0.2,    min=0.0,    max=1.0,    step=0.001,             description="The body's thickness in z, widths, where it is at least half there; 0 = none")
+    spread: Field[float]            = Field(0.2,    min=0.0,    max=1.0,    step=0.001,             description="The body's thickness in z, L, where it is at least half there; 0 = none")
     velocity_drag: Field[float]     = Field(50.0,   min=0.0,    max=1000.0, step=1.0, block=True, description="Time the water takes to close the gap to the body's velocity (ms); 0 = at once")
     velocity_gain: Field[float]     = Field(1.0,    min=-10.0,  max=10.0,   description="The body's velocity times this is what the water is dragged toward; 1 = as fast as the body")
     acceleration_gain: Field[float] = Field(1.0,    min=-10.0,  max=10.0,   description="The body force's acceleration times this is added × dt; 1 = its Δv added once")
     density_drag: Field[float]      = Field(200.0,  min=0.0,    max=1000.0, step=1.0, block=True, description="Over, fill: time the water takes to take on the body's dye (ms); 0 = at once")
     density_release: Field[float]   = Field(0.0,    min=0.0,    max=1000.0, step=1.0, description="Time the water's dye takes to fall to the body's where it is less (ms); 0 = never falls")
-    density_gain: Field[float]      = Field(1.0,    min=0.0,    max=10.0,   description="The body's amount times this; over, fill: at most fully dyed; 1 = fully dyed at 1 width/s")
+    density_gain: Field[float]      = Field(1.0,    min=0.0,    max=10.0,   description="The body's amount times this; over, fill: at most fully dyed; 1 = fully dyed at 1 L/s")
     density_blend: Field[DensityBlend] = Field(DensityBlend.OVER,                                  description="The body's dye over the water's, added to it, or the water drawn toward it")
     temperature_drag: Field[float]  = Field(200.0,  min=0.0,    max=1000.0, step=1.0, block=True, description="Time the water takes to take on the body's warmth (ms); 0 = at once")
-    temperature_gain: Field[float]  = Field(1.0,    min=-10.0,  max=10.0,   description="The body's presence times this, at most ±1, is its warmth; below 0 cold; 1 = fully warm at 1 width/s")
+    temperature_gain: Field[float]  = Field(1.0,    min=-10.0,  max=10.0,   description="The body's presence times this, at most ±1, is its warmth; below 0 cold; 1 = fully warm at 1 L/s")
 
 
 class VelocitySettings(BaseSettings):
@@ -109,14 +109,14 @@ class VelocitySettings(BaseSettings):
     limiter: Field[Limiter]         = Field(Limiter.CLAMP,                              description="Where MacCormack overshoots: clamped to the step's bounds, or the plain step")
     advection_scale: Field[float]   = Field(1.0,    min=0.0,    max=1.0,    description="How far the velocity carries itself per step; 1 = with the water, the physics")
     fade_time: Field[float]         = Field(0.0,    min=0.0,    max=300.0,  step=1.0, description="Seconds until the velocity fades to 1%, a share at a time; 0 = off")
-    evaporation_time: Field[float]  = Field(0.0,    min=0.0,    max=300.0,  step=1.0, description="Seconds 1 width/s takes to brake well above the knee, a saturating loss; 0 = off")
-    evaporation_knee: Field[float]  = Field(0.1,    min=0.001,  max=1.0,    widget=Widget.log_slider, description="Speed (widths/s) below which the braking turns from a fixed amount to a share")
+    evaporation_time: Field[float]  = Field(0.0,    min=0.0,    max=300.0,  step=1.0, description="Seconds 1 L/s takes to brake well above the knee, a saturating loss; 0 = off")
+    evaporation_knee: Field[float]  = Field(0.1,    min=0.001,  max=1.0,    widget=Widget.log_slider, description="Speed (L/s) below which the braking turns from a fixed amount to a share")
 
 
 class ViscositySettings(BaseSettings):
     """The viscosity: the velocity's implicit diffusion on the faces, after its advection."""
     enabled: Field[bool]            = Field(False,                                      description="The viscosity on while it is above 0; off, skipped")
-    viscosity: Field[float]         = Field(0.0,    min=0.0,    max=0.01,   step=0.0001, description="Kinematic viscosity (widths² per second); 0 = water at this scale")
+    viscosity: Field[float]         = Field(0.0,    min=0.0,    max=0.01,   step=0.0001, description="Kinematic viscosity (L²/s); 0 = water at this scale")
     iterations: Field[int]          = Field(20,     min=1,      max=60,     description="Solver iterations at 60 fps; fewer at a higher rate, never more")
 
 
@@ -127,9 +127,9 @@ class VorticitySettings(BaseSettings):
     strength_1: Field[float]  = Field(0.0,    min=0.0,    max=100.0,  block=True, description="Confinement 1's epsilon, the force epsilon × cell × (N × curl); 0 = off")
     strength_2: Field[float]  = Field(0.0,    min=0.0,    max=100.0,  description="Confinement 2's epsilon; 0 = off")
     strength_3: Field[float]  = Field(0.0,    min=0.0,    max=100.0,  description="Confinement 3's epsilon; 0 = off")
-    radius_1: Field[float]    = Field(0.004,  min=0.001,  max=0.1,    block=True, widget=Widget.log_slider, description="The size of the swirls confinement 1 keeps, widths; at least one cell")
-    radius_2: Field[float]    = Field(0.004,  min=0.001,  max=0.1,    widget=Widget.log_slider, description="The size of the swirls confinement 2 keeps, widths")
-    radius_3: Field[float]    = Field(0.004,  min=0.001,  max=0.1,    widget=Widget.log_slider, description="The size of the swirls confinement 3 keeps, widths")
+    radius_1: Field[float]    = Field(0.004,  min=0.001,  max=0.1,    block=True, widget=Widget.log_slider, description="The size of the swirls confinement 1 keeps, L; at least one cell")
+    radius_2: Field[float]    = Field(0.004,  min=0.001,  max=0.1,    widget=Widget.log_slider, description="The size of the swirls confinement 2 keeps, L")
+    radius_3: Field[float]    = Field(0.004,  min=0.001,  max=0.1,    widget=Widget.log_slider, description="The size of the swirls confinement 3 keeps, L")
 
 
 class DensitySettings(BaseSettings):
@@ -139,7 +139,7 @@ class DensitySettings(BaseSettings):
     height: Field[int]              = Field(800,    min=32,     max=4096,   step=8,                 description="The density's height; the dye's is the bridge's height")
     depth: Field[int]               = Field(24,     min=4,      max=256,    step=4,                 description="The density's depth in z")
     color_space: Field[ColorSpace]  = Field(ColorSpace.RGB,                                         description="The color stored as RGB, or as Oklab, mixing as the eye sees; a switch clears the density")
-    sink: Field[float]              = Field(0.0,    min=0.0,    max=20.0,   block=True, description="Weight per unit of amount (widths/s²) along gravity; 0 = as heavy as the water")
+    sink: Field[float]              = Field(0.0,    min=0.0,    max=20.0,   block=True, description="Weight per unit of amount (L/s²) along gravity; 0 = as heavy as the water")
     advection: Field[Advection]     = Field(Advection.SEMI_LAGRANGIAN,  block=True,   description="How the density, the fine density and the temperature are carried: MacCormack keeps edges sharp")
     limiter: Field[Limiter]         = Field(Limiter.CLAMP,                              description="Where MacCormack overshoots: clamped to the step's bounds, or the plain step")
     advection_scale: Field[float]   = Field(1.0,    min=0.0,    max=5.0,    description="How far the density and the temperature are carried per step; 1 = with the water")
@@ -162,7 +162,7 @@ class FineDensitySettings(BaseSettings):
 class TemperatureSettings(BaseSettings):
     """The temperature: its lift and how it cools; carried as the density is."""
     enabled: Field[bool]            = Field(False,                                      description="The warmth on: injected, carried and lifting while buoyancy is above 0; off, skipped")
-    buoyancy: Field[float]          = Field(0.0,    min=0.0,    max=10.0,   description="Lift per unit of warmth (widths/s²) against gravity; 0 = none")
+    buoyancy: Field[float]          = Field(0.0,    min=0.0,    max=10.0,   description="Lift per unit of warmth (L/s²) against gravity; 0 = none")
     fade_time: Field[float]         = Field(0.0,    min=0.0,    max=300.0,  step=1.0, block=True, description="Seconds until the warmth fades to 1%, a share at a time; 0 = off")
     evaporation_time: Field[float]  = Field(0.0,    min=0.0,    max=300.0,  step=1.0, description="Seconds full warmth (±1) takes to fall well above the knee, a saturating loss; 0 = off")
     evaporation_knee: Field[float]  = Field(0.1,    min=0.001,  max=1.0,    widget=Widget.log_slider, description="Warmth below which the fall turns from a fixed amount to a share")
@@ -197,8 +197,8 @@ class LightSettings(BaseSettings):
     intensity: Field[float]         = Field(1.0,  min=0.0,  max=50.0,   step=0.1, description="How bright the light shows fully dyed water filling the view, lit straight on: 1 = its color")
     fog_scattering: Field[float]    = Field(0.0,  min=0.0,  max=1.0,    description="Share of the light the fog takes out that it scatters on; 0 = off")
     caustics: Field[float]          = Field(0.0,  min=0.0,  max=1.0,    description="Contrast of the caustic net, the light under a wavy surface, carried down as shafts; 0 = off")
-    caustic_size: Field[float]      = Field(0.08, min=0.01, max=1.0,    widget=Widget.log_slider, description="The caustic net's cell, widths")
-    caustic_depth: Field[float]     = Field(0.5,  min=0.05, max=4.0,    widget=Widget.log_slider, description="Widths down the light's way over which the caustic net fades to 37%")
+    caustic_size: Field[float]      = Field(0.08, min=0.01, max=1.0,    widget=Widget.log_slider, description="The caustic net's cell, L")
+    caustic_depth: Field[float]     = Field(0.5,  min=0.05, max=4.0,    widget=Widget.log_slider, description="L down the light's way over which the caustic net fades to 37%")
     caustic_speed: Field[float]     = Field(0.15, min=0.0,  max=2.0,    description="How fast the caustic net shifts: its points' turns per second")
     scattering_model: Field[ScatteringModel] = Field(ScatteringModel.BLUR,                   description="How the bounced light is made: the light grid blurred, or octaves of less extinction")
     scattering: Field[float]        = Field(0.0,  min=0.0,  max=1.0,    description="Light bounced inside the density: soft shadows, thick parts glowing within; 0 = off")
@@ -211,8 +211,8 @@ class LightSettings(BaseSettings):
 class CompositeSettings(BaseSettings):
     """The composite: how the density volume is marched front to back into the output, and the light on it."""
     emission: Field[float]          = Field(1.0,  min=0.0,  max=20.0,   step=0.01, description="Glow of thick density: 1 = its own color, 0 = none")
-    opacity: Field[float]           = Field(0.1,  min=0.001, max=10.0,  widget=Widget.log_slider, description="Widths of fully dyed water that hide half of what is behind it")
-    fog: Field[float]               = Field(1.0,  min=0.01, max=1000.0, widget=Widget.log_slider, description="Widths of water that dim light to half")
+    opacity: Field[float]           = Field(0.1,  min=0.001, max=10.0,  widget=Widget.log_slider, description="L of fully dyed water that hide half of what is behind it")
+    fog: Field[float]               = Field(1.0,  min=0.01, max=1000.0, widget=Widget.log_slider, description="L of water that dim light to half")
     tint: Field[Color]              = Field(Color(1.0, 1.0, 1.0), widget=Widget.color,         description="The water's color, the hue light turns in it; white = none")
     clear_below: Field[float]       = Field(0.0,  min=0.0,  max=1.0,    description="Dye (0 to 1) below which it fades softly out of sight; 0 = off")
     light: Group[LightSettings]     = Group(LightSettings, description="The light on the density and in the water: sun or lamp, shadows, caustics and scattering")
@@ -224,7 +224,7 @@ class Fluid3DSettings(BaseSettings):
     Fade_time model:
         Exponential frame-rate-independent decay: multiplier = 0.01^(dt/fade_time), 0 = off.
         fade_time=3.0 means the field retains ~1% after 3 seconds. The evaporation is a saturating loss:
-        dρ/dt = −ρ / (evaporation_time × (ρ + evaporation_knee)) on a field's size ρ (fully dyed, ±1 warm, 1 width/s).
+        dρ/dt = −ρ / (evaporation_time × (ρ + evaporation_knee)) on a field's size ρ (fully dyed, ±1 warm, 1 L/s).
     """
 
     # ---- The guard, how the fields are carried and walled, then the box (multiples of 32) ----
@@ -234,7 +234,7 @@ class Fluid3DSettings(BaseSettings):
     width: Field[int]               = Field(256,    min=32,     max=4096,   step=32,    block=True, description="Simulation grid width")
     height: Field[int]              = Field(448,    min=32,     max=4096,   step=32,    description="Simulation grid height")
     depth: Field[int]               = Field(128,    min=4,      max=256,    step=4,     description="Simulation grid depth in z, its cells")
-    depth_ratio: Field[float]       = Field(1.0,    min=0.05,   max=4.0,    step=0.01,  description="The box's depth over its width, 1 = as deep as it is wide; the z cells stretch to it")
+    depth_ratio: Field[float]       = Field(1.0,    min=0.05,   max=4.0,    step=0.01,  description="The box's depth, L; the z cells stretch to it")
     z_stretch: Field[float]         = Field(1.0,    access=Field.DISPLAY,                  description="How many times longer a z cell is than an xy cell")
 
     # ---- The groups ----

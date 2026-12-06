@@ -21,7 +21,7 @@ class Gradient(Shader):
             velocity: Current velocity field (RG32F)
             pressure: Pressure field (R32F)
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed (the pressure beyond them the cell's), else open (its negative beyond them)
         """
@@ -43,7 +43,7 @@ class Gradient(Shader):
         pressure.bind(1)
         obstacle.bind(2)
 
-        # 1 / (2 × the cell), widths: a central difference over two cells
+        # 1 / (2 × the cell), L: a central difference over two cells
         half_rdx_x = 0.5 / cell[0]
         half_rdx_y = 0.5 / cell[1]
         glUniform2f(self.get_uniform_loc("uHalfRdxInv"), half_rdx_x, half_rdx_y)

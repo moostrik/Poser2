@@ -25,7 +25,7 @@ class AddToFaces3D(ComputeShader):
 
     def add_force(self, faces: Texture3D, force: Texture3D, strength: float, obstacle: Texture3D,
                   closed: tuple[bool, bool, bool], has_obstacles: bool) -> None:
-        """`force` (RGBA at the cells, widths/s²) × `strength` (dt) added, each face its two cells' mean."""
+        """`force` (RGBA at the cells, L/s²) × `strength` (dt) added, each face its two cells' mean."""
         if not self._begin(FORCE, faces, (force.width, force.height, force.depth), obstacle, closed, has_obstacles):
             return
         force.bind(0)
@@ -35,7 +35,7 @@ class AddToFaces3D(ComputeShader):
     def add_buoyancy(self, faces: Texture3D, cells: tuple[int, int, int], temperature: Texture3D, density: Texture3D,
                      sigma: float, kappa: float, gravity: tuple[float, float, float], strength: float,
                      obstacle: Texture3D, closed: tuple[bool, bool, bool], has_obstacles: bool) -> None:
-        """The buoyancy, gravity × (`kappa` × the density's amount − `sigma` × the warmth) (widths/s²) at the cells,
+        """The buoyancy, gravity × (`kappa` × the density's amount − `sigma` × the warmth) (L/s²) at the cells,
         × `strength` (dt) added, each face its two cells' mean; the warmth read only while `sigma` is above 0."""
         if not self._begin(BUOYANCY, faces, cells, obstacle, closed, has_obstacles):
             return
@@ -50,7 +50,7 @@ class AddToFaces3D(ComputeShader):
     def drag(self, faces: Texture3D, cells: tuple[int, int, int], velocity: Texture, spread: float, gain: float, share: float, weight: float, floor: float,
              obstacle: Texture3D, closed: tuple[bool, bool, bool], has_obstacles: bool,
              z_position: Texture | None = None) -> None:
-        """Each face in the slab pulled toward the body's velocity (widths/s) × `gain` by `share` × its presence
+        """Each face in the slab pulled toward the body's velocity (L/s) × `gain` by `share` × its presence
         × `weight`, never past it; the slab centered on `z_position` (red over green), nothing without one."""
         if not self._begin(DRAG, faces, cells, obstacle, closed, has_obstacles):
             return
@@ -65,7 +65,7 @@ class AddToFaces3D(ComputeShader):
                          spread: float, strength: float,
                          obstacle: Texture3D, closed: tuple[bool, bool, bool], has_obstacles: bool,
                          z_position: Texture | None = None) -> None:
-        """The body's acceleration (widths/s²) × `strength` (weight × gain × dt) added in the slab, centered on
+        """The body's acceleration (L/s²) × `strength` (weight × gain × dt) added in the slab, centered on
         `z_position` (red over green), nothing without one."""
         if not self._begin(BODY_FORCE, faces, cells, obstacle, closed, has_obstacles):
             return

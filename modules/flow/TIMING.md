@@ -121,7 +121,7 @@ the semi-Lagrangian step makes one. The semi-Lagrangian run's frame has CPU stal
 
 MacCormack, the density on the grid, `pressure.iterations` 40:
 
-| Grid            | Depth, widths | Cells | pressure      | composite   | the step      | the frame             |
+| Grid            | Depth, L      | Cells | pressure      | composite   | the step      | the frame             |
 |-----------------|---------------|-------|---------------|-------------|---------------|-----------------------|
 | 448 × 800 × 64  | 0.14          | 23 M  | 6.74 / 8.09   | 1.16 / 1.45 | 14.86 / 21.64 | 17.93 / 25.34, 56 fps |
 | 448 × 800 × 128 | 0.29          | 46 M  | 10.94 / 12.65 | 2.06 / 2.10 | 30.43 / 52.66 | 33.96 / 55.76, 29 fps |
@@ -129,7 +129,7 @@ MacCormack, the density on the grid, `pressure.iterations` 40:
 | 256 × 448 × 128 | 0.50          | 15 M  | 4.40 / 5.91   | 2.44 / 3.53 | 10.68 / 12.09 | 13.29 / 18.50, 75 fps |
 
 The box's depth is `depth` / `width`, the cells being cubic. 256 × 448 × 128 is the one grid that holds
-60 fps, and it is half a width deep where the settings file's is 0.14.
+60 fps, and it is 0.5 L deep where the settings file's is 0.14.
 
 ### The pose's share
 
@@ -201,7 +201,7 @@ with the pose, on 256 × 448 × 128:
 ## The baseline
 
 The defaults (`modules/flow/fluid_3d/fluid_settings.py`): the grid `width` 256, `height` 448,
-`depth` 128, half a width deep; `input.spread` 0.075 widths, a body's
+`depth` 128, 0.5 L deep; `input.spread` 0.075 L, a body's
 thickness; the particles' `count` 2 M, the points' budget, and their ranges to what fits:
 `count` 10 k to 8 M, `rate` 0.01 to 50, `radius` 1 to 48 pixels, `spread` 0 to 10. The settings file
 takes the grid, the spread and, for its streaks, 1 M.
@@ -559,10 +559,10 @@ The vorticity pass alone (`fluid_pass_check.py`), deep_flow's settings file, ms,
 
 | Confinements running                           | One (before) | Up to three, each curl in one pass, the forces summed in one |
 |------------------------------------------------|--------------|--------------------------------------------------------------|
-| one at 0.1 widths (the settings file; 2 and 3 off)    | 0.515        | 0.521                                                        |
-| one at 0.006 widths                            | 0.552        | 0.557                                                        |
-| 0.1 and 0.006 widths                           |              | 0.868                                                        |
-| 0.1, 0.006 and 0.025 widths                    |              | 1.200                                                        |
+| one at 0.1 L (the settings file; 2 and 3 off)         | 0.515        | 0.521                                                        |
+| one at 0.006 L                                 | 0.552        | 0.557                                                        |
+| 0.1 and 0.006 L                                |              | 0.868                                                        |
+| 0.1, 0.006 and 0.025 L                         |              | 1.200                                                        |
 
 Each confinement more reads six velocities a cell in the curl's pass, writes its curl volume, and reads seven
 curl texels a cell in the force's: about +0.34 ms each, none while it is off. `confinement_check.py`: the third
@@ -595,13 +595,13 @@ off (its share 0) so what shows is xy turned into z; `isotropy_check.py` for the
 
 | The box                                  | water z / xy | divergence after the projection, /s | the step, ms mean / p95 |
 |------------------------------------------|--------------|--------------------------------------|-------------------------|
-| 0.22 widths deep, cubic cells            | 0.28         | 0.014                                | 7.30 / 8.91             |
+| 0.22 L deep, cubic cells                 | 0.28         | 0.014                                | 7.30 / 8.91             |
 | as deep as wide (`depth_ratio` 1)        | 0.43         | 0.0015                               | 7.26 / 8.92             |
 | as deep as wide, `spread` 0.2            | 0.46         | 0.009                                | 7.45 / 8.97             |
 
 The thin box's close walls hold z back: with room the water turns more into z, at any `spread`, so the turn
 is the injection's, a flat sheet that the water flows around over its faces **(deduction)**, not the box's.
-At `depth_ratio` 1 a swirl in the depth plane, 0.1 widths in radius, stays round (its aspect 1.00 after 2 s)
+At `depth_ratio` 1 a swirl in the depth plane, 0.1 L in radius, stays round (its aspect 1.00 after 2 s)
 and keeps 0.88 of its speed, one in the image plane 0.84. The body's z from the bridge is 5.8 times its xy on
 this recording, where the player moves mostly sideways: depth noise **(deduction)**; the motion's `z_gain`
 sets its share. The pressure pass at the settings file 1.22 ms with the
@@ -644,7 +644,7 @@ What the sweep and the rays do not do, and why: the rays' fog as a power of one 
 The fine density ([FLUID_3D.md](FLUID_3D.md#the-densitys-detail)): the amount at 2160 × 3840 ×
 `fine_density.depth`, the color the density's on the fluid's grid, `fine_density.sample` `AVERAGE`; the fluid at 448 × 800, the settings file's
 other settings, the pose on, one 60 s run each after 10 s. Semi-Lagrangian, with the depth scale and the dampen
-at 3 widths/s:
+at 3 L/s:
 
 | Fluid layers | Density layers | The step      | pressure    | density      | composite   | The frame             |
 |--------------|----------------|---------------|-------------|--------------|-------------|-----------------------|

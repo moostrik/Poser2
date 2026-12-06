@@ -3,7 +3,7 @@ which a body drags nothing."""
 
 import math
 
-DRAG_FLOOR: float = 0.02    # widths/s: the body's speed below which it drags nothing, so a dead trail pulls nothing toward 0
+DRAG_FLOOR: float = 0.02    # L/s: the body's speed below which it drags nothing, so a dead trail pulls nothing toward 0
 
 
 def drag_share(delta_time: float, drag_time: float) -> float:

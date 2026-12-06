@@ -14,7 +14,7 @@ layout(binding = 0) uniform sampler2D uCurl;     // each confinement's curl, one
 layout(binding = 1) uniform sampler2D uObstacle; // Obstacle mask (R8, CLAMP_TO_BORDER=1)
 uniform bool uHasObstacles;  // Skip obstacle checks when false
 
-uniform vec2  uHalfRdxInv;               // 0.5 / the cell, widths, on x and y
+uniform vec2  uHalfRdxInv;               // 0.5 / the cell, L, on x and y
 uniform int   uCount;                    // the confinements, 1 to MAX_CURLS
 uniform float uTimestep[MAX_CURLS];      // each one's strength epsilon × the cell's width h × dt
 

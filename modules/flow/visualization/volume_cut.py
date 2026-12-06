@@ -23,7 +23,7 @@ class Cut(IntEnum):
 
 
 def cut_size(cut: Cut, width: int, height: int, extent: float) -> tuple[int, int]:
-    """The texels of a cut of a volume `width` × `height` texels across in a box `extent` widths
+    """The texels of a cut of a volume `width` × `height` texels across in a box `extent` L
     deep: the face for a slice or the front, width × depth for the top, depth × height for the side."""
     depth: int = max(1, round(extent * width))
     if cut == Cut.TOP:

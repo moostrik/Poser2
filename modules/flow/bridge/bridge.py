@@ -2,7 +2,7 @@
 read the motion's velocity into six readings, each as a velocity and as an acceleration; one mix per output makes
 what the fluid takes from them: the boundary's velocity, density and temperature from the readings as velocities,
 the body force's acceleration from the readings as accelerations, and the expansion, where the water swells, a
-presence from the readings as velocities and the mask. The density is its amount, the readings' speeds in widths/s
+presence from the readings as velocities and the mask. The density is its amount, the readings' speeds in L/s
 and the mask, and its color, the `color` stage's as it comes, its alpha the coverage; the temperature a presence,
 the readings' speeds and the mask capped at 1, which the fluid's gain makes the warmth.
 
@@ -64,7 +64,7 @@ class Bandpass(Protocol):
 
 class Bridge[L: Lowpass, B: Bandpass](ABC):
     """A bridge. The lowpass reads the trail, the bandpass the change, start, bow, stop and wake, each reading as a
-    velocity (widths/s) and as an acceleration (widths/s²). Each output mixes the six at a share, 0 to 1, as the light
+    velocity (L/s) and as an acceleration (L/s²). Each output mixes the six at a share, 0 to 1, as the light
     renderer mixes its layers; the readings of one unit share it, so the mix has no gain.
         velocity      the readings as velocities: the boundary, dragged toward
         acceleration  the readings as accelerations: the body force, added; None while its shares are all 0
@@ -110,17 +110,17 @@ class Bridge[L: Lowpass, B: Bandpass](ABC):
 
     @property
     def velocity(self) -> Fbo:
-        """The boundary's velocity, widths/s."""
+        """The boundary's velocity, L/s."""
         return self._outputs['velocity']
 
     @property
     def acceleration(self) -> Fbo | None:
-        """The body force's acceleration, widths/s²; None while its shares are all 0."""
+        """The body force's acceleration, L/s²; None while its shares are all 0."""
         return self._outputs['acceleration'] if self._mixed(self.settings.acceleration) else None
 
     @property
     def density(self) -> Texture:
-        """The density's amount, the readings' speeds (widths/s) and the mask; the larger of this tick's frames
+        """The density's amount, the readings' speeds (L/s) and the mask; the larger of this tick's frames
         while it had several."""
         return self._merged()['density']
 
@@ -286,12 +286,12 @@ class Bridge[L: Lowpass, B: Bandpass](ABC):
         self._gpu_timer.end()
 
     def _velocities(self) -> dict[str, Texture]:
-        """The six readings as velocities, widths/s."""
+        """The six readings as velocities, L/s."""
         return {'trail': self._lowpass.trail, 'change': self._bandpass.change,
                 **{name: self._bandpass.velocity(part) for name, part in PARTS.items()}}
 
     def _accelerations(self) -> dict[str, Texture]:
-        """The six readings as accelerations, widths/s²."""
+        """The six readings as accelerations, L/s²."""
         return {'trail': self._lowpass.trail_acceleration, 'change': self._bandpass.change_acceleration,
                 **{name: self._bandpass.acceleration(part) for name, part in PARTS.items()}}
 

@@ -9,8 +9,8 @@ import numpy as np
 
 from ..port import LightPlace
 
-MARK_SIZE: float = 0.04         # the small cube's side, in box widths
-LINE_WIDTH: float = 0.004       # the sun's line, as a thin box, in box widths
+MARK_SIZE: float = 0.04         # the small cube's side, in L
+LINE_WIDTH: float = 0.004       # the sun's line, as a thin box, in L
 SUN_REACH: float = 1.6          # the sun's line ends this far out, as a share of the way to where it enters
 
 

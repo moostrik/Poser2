@@ -1,4 +1,4 @@
-"""Lucas–Kanade Flow 2D: the x/y solve (`LucasKanadeFlow`) as one 2D velocity in image widths per second times
+"""Lucas–Kanade Flow 2D: the x/y solve (`LucasKanadeFlow`) as one 2D velocity in L/s times
 `x_gain` and `y_gain`, gated by the mask with `use_mask` (RG16F). How and why: modules/flow/MOTION.md, "The 2D
 velocity".
 """
@@ -16,8 +16,8 @@ from .shaders import ComposeVelocity2D
 class LucasKanadeFlow2DSettings(BaseSettings):
     """Configuration for the 2D Lucas–Kanade flow: the mask and the axes, its x/y solve in `xy`."""
     use_mask:       Field[bool]  = Field(True, block=True, description="Only the player moves the fluid (off: whole image)")
-    x_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, image widths per second")
-    y_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, image widths per second")
+    x_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, L/s")
+    y_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, L/s")
 
     xy             = Group(LucasKanadeFlowSettings)
 
@@ -42,7 +42,7 @@ class LucasKanadeFlow2D:
 
     @property
     def velocity(self) -> Texture:
-        """x and y in image widths per second, each times its gain (RG16F)."""
+        """x and y in L/s, each times its gain (RG16F)."""
         return self._velocity
 
     @property

@@ -354,13 +354,13 @@ class Fluid2D:
                     velocity.evaporation_knee, 1, self._guard_slot('velocity'), self._wall_keep)
 
     def _apply_viscosity(self) -> None:
-        """The viscosity (widths² per second): Jacobi iterations of the implicit diffusion, `viscosity.iterations` at
+        """The viscosity (L²/s): Jacobi iterations of the implicit diffusion, `viscosity.iterations` at
         60 fps; while `viscosity.enabled` is on and the viscosity above 0."""
         viscosity = self.settings.viscosity
         if not viscosity.enabled or viscosity.viscosity <= 0.0:
             return
 
-        viscosity_dt = viscosity.viscosity * self._dt       # widths² per second × s
+        viscosity_dt = viscosity.viscosity * self._dt       # L²/s × s
         iterations = viscosity_iterations(viscosity.iterations, self._dt)
 
         if self._use_compute_diffusion:
@@ -396,7 +396,7 @@ class Fluid2D:
 
     def _confine_vorticity(self) -> None:
         """Vorticity confinement (Fedkiw 2001), each of the three (`vorticity.strength_1` to `_3` at `vorticity.radius_1`
-        to `_3`, widths) keeping swirls of its own size alive: every curl in one pass, one channel each, their forces
+        to `_3`, L) keeping swirls of its own size alive: every curl in one pass, one channel each, their forces
         epsilon h (N × curl) × dt (h the cell's width) summed in one, added to the velocity once; while
         `vorticity.enabled` is on, each confinement while its strength is above 0."""
         vorticity = self.settings.vorticity
@@ -461,7 +461,7 @@ class Fluid2D:
                     temperature.evaporation_knee, 2, self._guard_slot('temperature'))
 
     def _apply_buoyancy(self) -> None:
-        """The buoyancy, an acceleration f = gravity × (κρ − σT) (widths/s²) added × dt: the density's amount ρ sinks
+        """The buoyancy, an acceleration f = gravity × (κρ − σT) (L/s²) added × dt: the density's amount ρ sinks
         along gravity (`density.sink`), the warmth T rises against it (`temperature.buoyancy`, while the temperature
         runs). The pass runs while either is above 0 and `gravity` is not 0: one draw adds it straight to
         the velocity; the force itself is made only for its monitor."""
@@ -492,7 +492,7 @@ class Fluid2D:
 
     def _enforce_incompressibility(self) -> None:
         """Pressure projection (divergence, less the expansion's rate × it → the solve by `pressure.solver` →
-        gradient subtraction), in widths, on the walls `wall` sets; the screened equation (∇² − 1/reach²) p = div while
+        gradient subtraction), in L, on the walls `wall` sets; the screened equation (∇² − 1/reach²) p = div while
         `pressure.reach` is under 1 (`pressure_reach.screening`, the field's longest side its scale); with
         `pressure.enabled` off no pressure, all three skipped."""
         share: float = self.settings.pressure.reach
@@ -664,7 +664,7 @@ class Fluid2D:
     # ========== Input Methods: what the bridge gives, as the 3D fluid takes it ==========
 
     def drag_velocity(self, texture: Texture, weight: float = 1.0) -> None:
-        """The boundary: drag the velocity toward the body's (x, y on the image plane, widths/s) × input.velocity_gain,
+        """The boundary: drag the velocity toward the body's (x, y on the image plane, L/s) × input.velocity_gain,
         over input.velocity_drag, where the body moves (its speed above DRAG_FLOOR), never past it."""
         if not self._allocated:
             return
@@ -676,7 +676,7 @@ class Fluid2D:
         self._velocity_fbo.end()
 
     def add_acceleration(self, texture: Texture, weight: float = 1.0) -> None:
-        """The body force: the acceleration (widths/s²) × input.acceleration_gain × dt added."""
+        """The body force: the acceleration (L/s²) × input.acceleration_gain × dt added."""
         if not self._allocated:
             return
         self._velocity_fbo.swap()
@@ -935,7 +935,7 @@ class Fluid2D:
 
     @property
     def buoyancy(self) -> Texture:
-        """RG16F buoyancy, an acceleration (widths/s²)."""
+        """RG16F buoyancy, an acceleration (L/s²)."""
         return self._buoyancy_fbo
 
     @property

@@ -41,5 +41,5 @@ bandpass `BandpassTrails2D`, `BandpassChanges2D`, `BandpassAccelerations2D` and 
 On the GPU, `Bridge2D` against `Bridge3D` on one velocity sequence (128 × 224, 90 steps at 50 fps, the 3D's z 0),
 2026-11-19 **(seen)**: with `advect`, `attack` and `blur` on, every reading at share 0.5 in every output, the tick's
 merge every seventh step and the peak on, all 22 readings and outputs x/y equal (largest difference 0) and the peak
-the same (1.297 widths/s), the mask's share 0; with the mask's share 0.5, the 2D's density is the 3D's without it
+the same (1.297 L/s), the mask's share 0; with the mask's share 0.5, the 2D's density is the 3D's without it
 plus the mask times 0.5, exactly.

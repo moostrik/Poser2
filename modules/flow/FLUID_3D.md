@@ -48,7 +48,7 @@ A step (`Fluid3D.update`), in order, at the code's defaults:
 Every field is a `GL_TEXTURE_3D` on one grid of cubic cells at the stage's size, 256 × 448 by
 `depth` 128: the velocity on its faces RGBA16F a face longer on every axis and at the centers RGBA16F, the
 temperature R16F and the pressure R32F, each a swap pair, the obstacle R8. The simulation's cell is 1/256
-width in x, y and z, so the slab is 128 / 256 = 0.5 widths deep (`_z_extent`). The grid is the one
+width in x, y and z, so the slab is 128 / 256 = 0.5 L deep (`_z_extent`). The grid is the one
 that holds 60 fps in deep_flow with the pose on the same GPU ([TIMING.md](TIMING.md#the-grid)). The density is carried
 at its own size always (`Density`, RGBA16F, color × amount, `density.width` × `height` × `depth`), and where enabled
 by the fine density, its amount at `fine_density.width` × `height` × `depth`, its color the density's
@@ -60,23 +60,23 @@ read every field as it is. The GPU is a 24 GB RTX 4090, so nothing pages. Every 
 
 The layer injects the bridge's outputs before the step (`Fluid3DLayer._inject`), each at the
 injection's `weight`, into the gaussian slab at each pixel's z position ([The body's depth](#the-bodys-depth)),
-`input.spread` thick (0.2 widths, its width at half its height), each cell the body's share between its faces, each velocity's z as the
-volume's w = −z, in widths/s as x and y (the motion's `z_gain` its share); what the fluid does with each is
+`input.spread` thick (0.2 L, its width at half its height), each cell the body's share between its faces, each velocity's z as the
+volume's w = −z, in L/s as x and y (the motion's `z_gain` its share); what the fluid does with each is
 [What the fluid takes](#what-the-fluid-takes).
 
 The depth scale is the box's depth over the smaller of its width and height (`depth` / 448 at 448 × 800,
 0.07 at 32 layers, 0.5 at 256 × 448 × 128): the box's depth stands for as much real depth as its width does, so
 a body moving toward the camera crosses the box's depth in the time the same speed crosses its width. At one
 scale with x and y, a near hand's real 2–3 m/s pushed water the box could not hold, and the projection turned
-it sideways: on standmoves ([gone](FLOW.md#recordings-gone)) at 448 × 800 × 32 the water reached 5.2 widths/s, scaled 1.7, no step above 2.
+it sideways: on standmoves ([gone](FLOW.md#recordings-gone)) at 448 × 800 × 32 the water reached 5.2 L/s, scaled 1.7, no step above 2.
 
 `time_scale` is the fluid's time as a share of real time: every pass steps by dt × it, the sources and the drag
 included, so at 0.5 the whole fluid runs at half speed and keeps its shapes. A viscosity costs 0.7 ms a step.
 
-The velocity is in image widths per second, as the bridge's; the advection moves a texel by
-velocity × dt × `density.advection_scale` (1) in uv, so 1 width/s crosses the width in 1 s.
+The velocity is in L/s, as the bridge's; the advection moves a texel by
+velocity × dt × `density.advection_scale` (1) in uv, so 1 L/s crosses L in 1 s.
 
-The volume's settings: `depth_ratio`, the box's depth over its width, its z cells stretched to it (`z_stretch`
+The volume's settings: `depth_ratio`, the box's depth in L, its z cells stretched to it (`z_stretch`
 how many times longer a z cell is than an xy cell); `input.spread`, how thick the body is in the volume;
 `emission`, `opacity`, `tint` and `fog`, the composite's march; `wall` and `slip_time`, every
 side of the box ([The walls](#the-walls)). Obstacles stay supported (`set_obstacle`, `add_obstacle`,
@@ -107,10 +107,10 @@ panel in the order the layer injects them, says how the water follows each; the 
 
 | Output         | Unit                              | The fluid                                                                                                                                     | The fluid's setting       | 1 means                           |
 |----------------|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------|-----------------------------------|
-| `velocity`     | widths/s                          | the boundary: drags the water toward it where it is non-zero, over `velocity_drag`, never past it (`add_to_faces_3d`, [The drag](#the-drag)) | `input.velocity_gain`     | the water as fast as the body     |
-| `acceleration` | widths/s²                         | the body force: adds it × dt (`add_to_faces_3d`)                                                                                              | `input.acceleration_gain` | a Δv added once                   |
-| `density`      | widths/s, with its `color`        | the dye, the color × the amount × `density_gain`, blended in by `density_blend`: over the water's by `density_drag`'s share, added × dt, or the water drawn toward it (fill) | `input.density_gain` | fully dyed at 1 width/s |
-| `temperature`  | presence, 0 to 1                  | drags the water toward it × `temperature_gain`, its sign and size, at most ±1, in the slab where the body is, over `temperature_drag`         | `input.temperature_gain`  | fully warm or cold at 1 width/s   |
+| `velocity`     | L/s                               | the boundary: drags the water toward it where it is non-zero, over `velocity_drag`, never past it (`add_to_faces_3d`, [The drag](#the-drag)) | `input.velocity_gain`     | the water as fast as the body     |
+| `acceleration` | L/s²                              | the body force: adds it × dt (`add_to_faces_3d`)                                                                                              | `input.acceleration_gain` | a Δv added once                   |
+| `density`      | L/s, with its `color`             | the dye, the color × the amount × `density_gain`, blended in by `density_blend`: over the water's by `density_drag`'s share, added × dt, or the water drawn toward it (fill) | `input.density_gain` | fully dyed at 1 L/s |
+| `temperature`  | presence, 0 to 1                  | drags the water toward it × `temperature_gain`, its sign and size, at most ±1, in the slab where the body is, over `temperature_drag`         | `input.temperature_gain`  | fully warm or cold at 1 L/s   |
 | `expansion`    | presence, 0 to 1                  | the projection makes the divergence the rate × it, not 0 ([The expansion](#the-expansion))                                                    | `expansion.rate`          | its volume gained per second, 1/s |
 
 The boundary and the body force are the two systems every solver distinguishes: a moving boundary,
@@ -139,8 +139,8 @@ temperature go in a column a thread (`inject_3d`, `inject_amount_3d`): the sourc
 once, then the cells the slab reaches, out to 4 sigmas. The particles' mass is the slab's share inside
 the box per pixel, from erf at its two ends (`slab_column`).
 
-z stays in widths/s, as the motion measures it, so the water's z and the skin's place move at different
-scales: a hand's skin moves by its share of the range, the water it pushes by its widths at that distance;
+z stays in L/s, as the motion measures it, so the water's z and the skin's place move at different
+scales: a hand's skin moves by its share of the range, the water it pushes by L at that distance;
 `z_gain` scales the push. If that shows, the fluid can convert each pixel's z by its own depth into shares
 of the box (× `view_span` × depth / (far − near)), exact per pixel.
 
@@ -153,7 +153,7 @@ coasts on its own inertia. In the shader (`add_to_faces_3d.comp`, per face):
 `v ← v + (v_body × gain − v) × pull`, with `pull = share × g × weight × slab`. `share` is
 `1 − exp(−dt / velocity_drag)`, `velocity_drag` in ms, and 0 sets the velocity. `g` says where the body is:
 the trail's speed above a floor, `min(|v_body| / DRAG_FLOOR, 1)`, `DRAG_FLOOR` a constant 0.02
-widths/s, so a dead trail drags nothing toward 0; `weight` is the injection's, `slab` the gaussian.
+L/s, so a dead trail drags nothing toward 0; `weight` is the injection's, `slab` the gaussian.
 Every factor is at most 1, so the injection never passes its target, whatever `gain`, `weight` or
 the frame rate: it leaves the fluid at most as fast as the body × `gain`; what the simulation then
 does with the velocity, the projection and the confinement, is its own. w = −z. `share` is set on the CPU (`drag_share`, tested in
@@ -185,7 +185,7 @@ On the faces (`faces.glsl`) the wall's own face is stored: closed, it is 0 and n
 gradient sets it from the ghost pressure. Beyond a closed wall a read takes the face at the edge, and the
 curl's ghost carries (2k − 1) of it. Beyond an open wall a read takes the water outside, at rest, 0,
 faded in over the last texel as a border of 0 is: a trace from outside carries still water in. Read as
-the face at the edge instead, the boundary fed its own inflow back in and the water grew (0.84 widths/s
+the face at the edge instead, the boundary fed its own inflow back in and the water grew (0.84 L/s
 within 6 s on the swing at ε 1.93), the divergence 0 throughout. An obstacle's cell is a closed wall inside the box: the faces on
 its sides 0, its curl's ghost the closed wall's.
 
@@ -209,7 +209,7 @@ Every pass reads the same ghosts, and none reads the texture's border instead:
   wall, so it diverges.
 
 Measured with `scripts/maccormack_check.py` at deep_flow's settings file (the multigrid, 256 × 448 × 128), a
-disc swinging for 3 s, then still; the mean speed (widths/s) in the two cells next to the walls and
+disc swinging for 3 s, then still; the mean speed (L/s) in the two cells next to the walls and
 inside them, at 4 s and 12 s:
 
 | Run                                     | wall band, the border | inside, the border | wall band, the ghosts | inside, the ghosts  |
@@ -228,12 +228,12 @@ and the inside at 12 s, no run non-finite:
 | vorticity 1.93 (MC) | 0.018 / 0.010 | 0.011 / 0.010 |                 |
 | vorticity 5 (MC)    | 0.015 / 0.021 |               | 0.008 / 0.021   |
 
-Measured in a hidden window at 448 × 800, a body 50 px from the right wall at 1 width/s, held 5 s,
+Measured in a hidden window at 448 × 800, a body 50 px from the right wall at 1 L/s, held 5 s,
 its band 300 px tall, at 25 fps:
 
 | The body               | The water's highest speed, the border as wall | the ghosts |
 |------------------------|-----------------------------------------------|------------|
-| pushing into the wall  | 2.34 widths/s, in the wall's cells            | 0.93       |
+| pushing into the wall  | 2.34 L/s, in the wall's cells                 | 0.93       |
 | sliding along the wall | 3.96, in the corner                           | 1.07       |
 
 The confinement is not the cause: off, the border gives 2.34 and 4.11. With the ghosts the water
@@ -280,15 +280,15 @@ leaves the high frequencies, which the mean residual counts, worse than Jacobi d
 on a centered velocity, whose central differences' Laplacian is not the 7-point one the solvers solve;
 on the faces it is ([The staggered velocity](#the-staggered-velocity)), and the divergence the multigrid
 leaves is the half float's rounding. With the solve exact the water keeps more of its speed, 0.150
-widths/s in the mean against Jacobi's 0.134.
+L/s in the mean against Jacobi's 0.134.
 
 `pressure.enabled` off is no pressure: the divergence, the solve and the gradient are skipped and the water is
 carried where it is pushed. `pressure.reach` limits how far a push is felt, a share s from 0.001 to 1 on a
-logarithmic slider, of the reach L × s / (1 − s) widths, L the box's longest side (the largest of its width, height
+logarithmic slider, of the reach D × s / (1 − s) L, D the box's longest side (the largest of its width, height
 and depth; `pressure_reach.py`): low near, 0.5 a reach of the box's longest side, 1 everywhere, today's
 incompressible water, at no cost (the term 0). Below 1 every solver solves the screened Poisson
 equation (∇² − 1/reach²) p = div, the term 1/reach² on the diagonal of each update and of the residual, in
-1/widths², so the same on every multigrid level. A point source's pressure then falls off as e^(−r/reach)/(4πr)
+1/L², so the same on every multigrid level. A point source's pressure then falls off as e^(−r/reach)/(4πr)
 in the box (K₀(r/reach)/(2π) on the 2D's plane) instead of reaching every cell at once. The water is then no
 longer incompressible: past the reach it gives a little instead of passing the push on, a choice for the look.
 Below 1 the solve with closed walls is no longer singular, so the expansion's mean is not taken off and the
@@ -300,7 +300,7 @@ closed, a point source at the box's middle; one run each:
 
 | Measure                                                                   | Multigrid, 30 cycles     | SOR 1.8, 1500 sweeps | Jacobi, 4000 |
 |---------------------------------------------------------------------------|--------------------------|----------------------|--------------|
-| a reach of 0.05 widths: against e^(−r/reach)/(4πr), 4 cells to 4 reaches  | 3.4% at most, 0.9% mean  | the same             | the same     |
+| a reach of 0.05 L: against e^(−r/reach)/(4πr), 4 cells to 4 reaches       | 3.4% at most, 0.9% mean  | the same             | the same     |
 | everywhere: a dipole's pressure, against the solvers before G2            | the same to the bit      | the same             | the same     |
 
 The source alone, its sum not 0, the multigrid cycled on: the pressure's mean
@@ -308,10 +308,10 @@ The source alone, its sum not 0, the multigrid cycled on: the pressure's mean
 | Reach        | After 10 cycles | After 40 cycles |
 |--------------|-----------------|-----------------|
 | everywhere   | −1.4e-6         | −5.5e-6         |
-| 0.05 widths  | −1.2e-9         | −1.2e-9         |
+| 0.05 L       | −1.2e-9         | −1.2e-9         |
 
 Reaching everywhere a source whose sum is not 0 drifts the pressure's mean cycle by cycle, as the solve with closed walls
-has no solution; at a reach of 0.05 widths it holds.
+has no solution; at a reach of 0.05 L it holds.
 
 ### The expansion
 
@@ -369,12 +369,12 @@ around cannot let through: a uniform push on a sphere in still water moves it at
 the water around it, its added mass, half the sphere's **(deduction)**.
 
 Measured with `scripts/buoyancy_check.py`, a result, 18 November 2026, commit 1b60f186, deep_flow's settings file
-(288 × 512 × 64, the multigrid), every wall closed: a sphere 0.15 widths in radius at the box's middle, the water
+(288 × 512 × 64, the multigrid), every wall closed: a sphere 0.15 L in radius at the box's middle, the water
 at rest, one buoyancy pass and one projection, one run (the passes are deterministic). The force's largest error
 against the formula over the cells (for the density, on its own grid, the cells two of its texels or more from
 the sphere's surface), and the velocity at the sphere's middle along gravity over the force × dt:
 
-| Blob                                       | Force, widths/s² | Largest error | Kept, 1 cycle | Kept, 8 cycles |
+| Blob                                       | Force, L/s²      | Largest error | Kept, 1 cycle | Kept, 8 cycles |
 |--------------------------------------------|------------------|---------------|---------------|----------------|
 | warm: `buoyancy` 2, warmth 0.75            | −1.5             | 0             | 0.6938        | 0.6565         |
 | dense: `sink` 3, amount 0.5, RGB           | +1.5             | 0             | 0.6940        | 0.6567         |
@@ -383,7 +383,7 @@ the sphere's surface), and the velocity at the sphere's middle along gravity ove
 | dense RGB, 19 November                     | +1.5             | 1.2e-6        | 0.6935        | 0.6582         |
 | dense Oklab, 19 November                   | +1.5             | 1.2e-6        | 0.6935        | 0.6582         |
 
-The 19 November rows run deep_flow's settings file of that day, gravity (0, 0, 0.02): the force, 0.03 widths/s² along
+The 19 November rows run deep_flow's settings file of that day, gravity (0, 0, 0.02): the force, 0.03 L/s² along
 it, is not exact in half precision **(deduction)**.
 
 At 8 cycles the solve is near exact, and the closed box keeps the sphere a little under 2/3, the water it pushes
@@ -415,7 +415,7 @@ and MacCormack alike:
 |----------------------------|-----------------------------------------------|----------------------------------------------------|
 | infinity                   | 0 everywhere, the output finite               | 262144 non-finite velocity values, every cell once |
 | NaN                        | 0 everywhere, the output finite               | 262144, every cell once                            |
-| 50 widths/s                | top speed 44.7 (the walls and the projection) | none                                               |
+| 50 L/s                     | top speed 44.7 (the walls and the projection) | none                                               |
 
 ### Names
 
@@ -486,15 +486,15 @@ as a tuning:
 | `input.velocity_gain`                                                          | 1             | the water as fast as the body                                                                |
 | `input.velocity_drag`                                                          | 50 ms         | how fast the water takes the body's speed                                                    |
 | `input.acceleration_gain`                                                      | 1             | a Δv added once                                                                              |
-| `input.density_drag`, `temperature_drag`; `density_gain`, `temperature_gain`   | 200 ms; 1     | the water takes the dye in a fifth of a second, fully dyed where the body moves at 1 width/s |
+| `input.density_drag`, `temperature_drag`; `density_gain`, `temperature_gain`   | 200 ms; 1     | the water takes the dye in a fifth of a second, fully dyed where the body moves at 1 L/s |
 | `input.density_blend`                                                          | over          | the dye held at the body, a boundary value, never falling there                              |
 | `input.density_release`                                                        | 0 ms          | the water's dye never falls toward the body's                                               |
 | `density.color_space`                                                          | RGB           | the colors stored as the camera gives them                                                   |
 | `density.advection_scale`, the temperature's too                               | 1             | the density moves with the water                                                             |
 | `velocity.advection_scale`                                                     | 1             | the velocity carries itself the full step                                                    |
-| `width`, `height`, `depth`                                                     | 256, 448, 128 | half a width deep, within 60 fps                                                             |
+| `width`, `height`, `depth`                                                     | 256, 448, 128 | 0.5 L deep, within 60 fps                                                                    |
 | `fine_density.enabled`, `particles.enabled`                                    | off, off      | the density drawn                                                                            |
-| `input.spread`                                                                 | 0.2           | the body 0.2 widths thick at half its height                                                 |
+| `input.spread`                                                                 | 0.2           | the body 0.2 L thick at half its height                                                      |
 | `wall` (every field, the volume)                                               | closed        | the operator's settings                                                                      |
 
 The fields' physics take the textbook's water, with no artificial decay or thickness, as defaults: the
@@ -505,7 +505,7 @@ stay until the water carries them away), `viscosity` off and 0 (water at this sc
 (0, −1, 0), down the screen in the grid's frame, y up as OpenGL's textures (Bridson
 2015), every wall closed; the top speed off, a failsafe; the bridge's mix the boundary's trail alone and its lowpass's `smooth` its default
 160 ms, since the coast is the fluid's; the three confinements off (`vorticity.enabled` off, `strength_1` to `_3` 0), each over its neighbors
-(`vorticity.radius_1` to `_3` one cell) where it runs, Fedkiw's ε 0.3 the textbook's start; in z, `input.spread` 0.2 widths, a body's thickness at
+(`vorticity.radius_1` to `_3` one cell) where it runs, Fedkiw's ε 0.3 the textbook's start; in z, `input.spread` 0.2 L, a body's thickness at
 the camera's crop (from its `view_span` of 0.76 m, **(deduction)**) where it is at least half there. Kept as tuned: the composite's look (`emission`, `opacity`,
 `tint`, `fog`).
 
@@ -514,18 +514,18 @@ fast halves, its peak 0.76 of the body's, the step 11.5 ms with the harness (mea
 
 ### One unit
 
-Every length in the fluid is in image widths, the motion's and the bridge's unit, and every time in
-seconds: a cell's sides 1 / the grid's width across and `depth_ratio` / `depth` in z (the z cells stretched),
+Every length in the fluid is in L ([FLOW.md](FLOW.md#the-domain-and-l)), the motion's and the bridge's unit, and every time in
+seconds: a cell's sides the box's sides over the grid's cells, `depth_ratio` / `depth` in z (the z cells stretched),
 one `Cell` the fluid hands every face pass that differences over it. The solvers' differences are over each
 axis's side (the divergence, the gradient, the pressure's solves, the viscosity, the curl, the velocity's own
 advection); the multigrid halves an axis only while its cells are shorter than the longest by more than 1.5,
 all of them once near cubic (semi-coarsening, `coarsening`), so a level's cells grow toward cubic before the
 stretched axis is halved; the confinement's force is ε × h × (N × ω) (Fedkiw 2001), h the xy cell, with the
-curl over each confinement's `vorticity.radius` widths, at least a cell on each axis, and the confinements' forces
+curl over each confinement's `vorticity.radius` L, at least a cell on each axis, and the confinements' forces
 summed;
-the buoyancy is an acceleration, widths/s² per unit of density or temperature; the viscosity a
-kinematic viscosity in widths²/s; `input.spread` a thickness in widths. The advection moves a
-texel by v × dt in uv as (1, width / height, 1 / `depth_ratio`) × v, x, y and z each a width per width.
+the buoyancy is an acceleration, L/s² per unit of density or temperature; the viscosity a
+kinematic viscosity in L²/s; `input.spread` a thickness in L. The advection moves a
+texel by v × dt in uv as (1 / Lx, 1 / Ly, 1 / `depth_ratio`) × v, Lx and Ly the domain's sides in L.
 The pressure is 32-bit: in these units it is small, past the half float's precision.
 
 The output's allocation is not in it. A cell taken as the grid's width over the output's (448 /
@@ -534,8 +534,8 @@ The output's allocation is not in it. A cell taken as the grid's width over the 
 
 | Check                                                                                                | Cell by the output | One unit |
 |------------------------------------------------------------------------------------------------------|--------------------|----------|
-| 0.02 widths/s along y for 1 s: the density moved                                                     | 0.064 widths       | 0.020    |
-| a swirl with confinement, the same at a 1080 and a 2160 wide output: the largest velocity difference | 0.50 widths/s      | 0.000    |
+| 0.02 L/s along y for 1 s: the density moved                                                          | 0.064 L            | 0.020    |
+| a swirl with confinement, the same at a 1080 and a 2160 wide output: the largest velocity difference | 0.50 L/s           | 0.000    |
 
 ## Tuning
 
@@ -571,7 +571,7 @@ the settings file:
 The revert, not a clamp to the bounds: a clamp keeps the corrected value at the bound, energy the
 step lost, and with the vorticity confinement adding more the water grows after the body stops.
 Measured with `scripts/maccormack_check.py` at deep_flow's settings file (256 × 448 × 128), a disc swinging
-through the water for 3 s, the water's mean speed (widths/s) after the body stopped, 4 s and 20 s, and a
+through the water for 3 s, the water's mean speed (L/s) after the body stopped, 4 s and 20 s, and a
 square of density carried 2 s by a steady swirl at 128 × 224 × 32, no confinement:
 
 |                                                  | Semi-Lagrangian | MacCormack, clamp             | MacCormack, revert |
@@ -783,7 +783,7 @@ What a 4K volume cannot do, and so where the detail comes from:
   **(deduction)**) with an edge-aware upscale of the flat result is parked
   ([FLOW_PLAN.md](FLOW_PLAN.md#parked)).
 
-The grid's depth: 256 × 448 × 128, half a width deep, so the body's z motion has room before a wall.
+The grid's depth: 256 × 448 × 128, 0.5 L deep, so the body's z motion has room before a wall.
 A coarser grid across buys the depth: the detail it gives up in x and y is what the fine density
 and the particles bring back, the trade the density roadmap made at 128 × 224 × 96. The deeper grids
 measured, and why this one, are in [TIMING.md](TIMING.md#the-grid).
@@ -797,7 +797,7 @@ evaporation is a saturating loss (Michaelis–Menten kinetics) on the field's si
 
 dρ/dt = −ρ / (`evaporation_time` × (ρ + `evaporation_knee`))
 
-Well above the knee it loses a full value (fully dyed, ±1 warm, 1 width/s) per `evaporation_time`, a fixed
+Well above the knee it loses a full value (fully dyed, ±1 warm, 1 L/s) per `evaporation_time`, a fixed
 amount at a time, so faint values go first; below it, a share at a time, so a field thins out and never cuts
 off at a moving edge as a fixed amount does. Each step takes ρ × exp(−dt / (`evaporation_time` × (ρ +
 `evaporation_knee`))), never below 0 at any step. It takes the alpha of a density, the length of a velocity, |r|
@@ -810,8 +810,8 @@ cooling); `temperature.buoyancy` is per unit of warmth.
 ## The look
 
 How the density is drawn, using the depth the coarse fluid already simulates (its 128 layers). The look
-is set in widths: `composite.opacity` and `fog` are the distances that hide half and dim half, and the
-monitor's `scale` 1 shows a full value for the density and the temperature as for a velocity of 1 width/s.
+is set in L: `composite.opacity` and `fog` are the distances that hide half and dim half, and the
+monitor's `scale` 1 shows a full value for the density and the temperature as for a velocity of 1 L/s.
 
 The transfer curve, `composite.clear_below` (dye 0 to 1, 0 off): each sample of the march shows its dye and
 its amount times smoothstep(0, `clear_below`, amount) (`composite_3d.comp`, `transfer` in `composite_3d.py`),
@@ -822,9 +822,9 @@ the fluid's own amount is untouched, so the buoyancy reads the real one. The par
 it.
 
 A sun in water, dye in it lit from above: a sun a little right and behind (`light.x` 0.2, `light.y` −1,
-`light.z` 0.3) at `light.intensity` 18, nearly opaque dye (`opacity` 0.029 widths)
+`light.z` 0.3) at `light.intensity` 18, nearly opaque dye (`opacity` 0.029 L)
 with a faint glow (`emission` 0.1), the water turning blue with depth and dark below (`tint` 0.58, 0.84, 1,
-`fog` 0.32 widths), its shafts from `fog_scattering` 0.15 and broad caustics (`caustics` 0.6, `caustic_size` 0.25,
+`fog` 0.32 L), its shafts from `fog_scattering` 0.15 and broad caustics (`caustics` 0.6, `caustic_size` 0.25,
 `caustic_depth` 0.8), the dye glowing within by octaves (`scattering` 0.4), dark-rimmed by `powder` 0.6,
 its shadows lifted by `sky_fill` 0.15, the light a little forward (`anisotropy` 0.3, `back_scattering`
 0.2). Judged on stillslowfast (gone) through `fluid_compare.py` at 1080 × 1920, from the fluid's output alone:
@@ -833,14 +833,14 @@ recording, are not in that picture.
 
 | Part       | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 |------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| shadows    | `Fluid3D._lit`: a light grid at `light.grid`'s share of the simulation's cells each way (`FULL`, all of them, the default; `HALF`, `QUARTER`), each step, each cell's RGB transmittance toward the light: for a sun one sweep of parallel lines (`LightSweep3D`), one thread a line stepping a cell at a time along the axis the light mostly travels and sliding across by its slope, only over the layers where it is in the box (the water before them crossed at once), the density read where the line passes, the grid stored sheared, a line a column (`sweep_size`), and read through `sweep_map`, so the texture's filtering mixes the four lines around a place and every place gets the light of straight lines (the monitor's port `light` shows a sun's grid sheared); for a lamp each cell marched to it (`LightVolume3D`, at most 256 steps); the density's amount summed along the way (the fine density has 16 layers to the simulation's 64, and its detail is finer than a light cell), times the extinction `opacity` gives over the view, per width of the box's depth, and the water's `fog` over the whole distance, both per channel by `tint`, so deep light turns bluish and a lamp falls off; the composite's each sample lit beside its own emission (the glow): its color × the light there × `light.intensity`, made per view as `emission` is (`view_march`); off and released while `light.enabled` is off; a step's GPU time with it on within the noise of one without it, under 0.5 ms, in a smoke run at 448 × 800 × 64 with the fine density (not yet in TIMING.md) |
+| shadows    | `Fluid3D._lit`: a light grid at `light.grid`'s share of the simulation's cells each way (`FULL`, all of them, the default; `HALF`, `QUARTER`), each step, each cell's RGB transmittance toward the light: for a sun one sweep of parallel lines (`LightSweep3D`), one thread a line stepping a cell at a time along the axis the light mostly travels and sliding across by its slope, only over the layers where it is in the box (the water before them crossed at once), the density read where the line passes, the grid stored sheared, a line a column (`sweep_size`), and read through `sweep_map`, so the texture's filtering mixes the four lines around a place and every place gets the light of straight lines (the monitor's port `light` shows a sun's grid sheared); for a lamp each cell marched to it (`LightVolume3D`, at most 256 steps); the density's amount summed along the way (the fine density has 16 layers to the simulation's 64, and its detail is finer than a light cell), times the extinction `opacity` gives over the view, per L of the box's depth, and the water's `fog` over the whole distance, both per channel by `tint`, so deep light turns bluish and a lamp falls off; the composite's each sample lit beside its own emission (the glow): its color × the light there × `light.intensity`, made per view as `emission` is (`view_march`); off and released while `light.enabled` is off; a step's GPU time with it on within the noise of one without it, under 0.5 ms, in a smoke run at 448 × 800 × 64 with the fine density (not yet in TIMING.md)     |
 | the light  | `composite.light`, a subpanel, `enabled` on top: off, the composite is the plain march, every light pass skipped and its memory released, its settings kept; `source`, `DIRECTIONAL` (a sun: one direction, parallel shadows) or `POINT` (a lamp, shadows fanning out); `x`, `y`, `z` toward the sun or the lamp's place (±1 the box's sides; x right, y down the screen, z away from the viewer), first above and a little toward the front; `intensity` how bright the light shows fully dyed water filling the view lit straight on, 1 its color; the rest below are the subpanel's too. `Fluid3D.set_light` overrides the settings, the hook for a light the app derives from the pose (a lamp at the nose), the pose pipeline's value handed over; the monitor shows the light grid as the port `light`.                                                                                                                                                                 |
 | per layer  | `LayerLight3D`, each step, what the composite reads, per column of the light grid and layer of the march (froxels: the view looks straight down z, so the light grid's columns are the view's), once a light cell and a layer instead of at every 4K sample: the light on the dye, the sun's (its phase, octaves and powder in) and the sky's added, its alpha the caustic net's contrast times the sun's share of the brightness, so the composite reads the net at its own size and moves the sun's light alone; and the rays |
 | rays       | while `fog_scattering` and `fog` are on: the water's own light per column and layer, the fog's in-scattering integrated exactly over each layer from its front, two sub-steps a light cell, over each the light taken as even (exp(−fog × from the front) − exp(−fog × to the back)); the water scatters every color alike and takes red out first, so the scattering's share is the grey `fog` over the tinted extinction; × the phase, the caustic net and `fog_scattering` × `light.intensity`; the march adds a layer's value under what lies in front, so the density covers the rays behind it and a shadow's edge falls between layers without banding; the light grid's fog goes on past the box's sides (the water does), a sun's from the plane it enters by, a lamp's over its whole way |
-| caustics   | `CausticNet`, while `caustics` is on: the bright net sunlight makes under a wavy surface, a 256² tileable texture each step, two Voronoi patterns of drifting points (their cells' edges the net's lines, the second finer), its mean 1 so it moves light without adding any; read per sample of the lit dye and per sub-step of the rays (`light.glsl`'s `caustic`), the same all along each of the light's lines so it is carried down them as shafts: a sun's net laid flat across its way, a lamp's spread from it; `caustic_size` its cell (widths), `caustic_depth` the widths down the light's way over which its contrast fades to 37%, `caustic_speed` its points' turns per second |
+| caustics   | `CausticNet`, while `caustics` is on: the bright net sunlight makes under a wavy surface, a 256² tileable texture each step, two Voronoi patterns of drifting points (their cells' edges the net's lines, the second finer), its mean 1 so it moves light without adding any; read per sample of the lit dye and per sub-step of the rays (`light.glsl`'s `caustic`), the same all along each of the light's lines so it is carried down them as shafts: a sun's net laid flat across its way, a lamp's spread from it; `caustic_size` its cell (L), `caustic_depth` the L down the light's way over which its contrast fades to 37%, `caustic_speed` its points' turns per second           |
 | a lamp     | falls off as 1 / its distance², 1 at the box's center, at most 16 times that near it |
 | scattering | `scattering`, the light bounced inside the density, made as `scattering_model` says: `BLUR` (the default), the light grid blurred (`LightBlur3D`, a separable 5-tap gaussian) and mixed into the direct light, soft, but it spreads light into empty water and through thin walls of density; `OCTAVES` (Wrenninge), two octaves of the light, each half the extinction and half the light, evenly spread, worked out per sample from the light grid's transmittance (T^½ and T^¼), no pass, so thick parts glow from within as the density shapes them; `powder` (Schneider), Beer–powder over Beer, 2 (1 − T²) on the density's own transmittance (the light grid's alpha, grey, without the water), the edges facing the light darker and thin dye glowing less than thick; `sky_fill`, the light from straight above, swept at a quarter of the simulation's cells each way, soft for it, a share of `light.intensity`, so no shadow is black; `anisotropy`, the Henyey–Greenstein g of each lit sample toward the viewer, 1 at g 0, a silver lining against a light from behind, and `back_scattering` the share of a backward lobe as strong, for a light from the front; a sun's phase is the same everywhere and worked out once on the CPU; all 0 off, at no cost |
-| the march  | `march_look`: the look in widths, the same at any number of layers and any depth of the box: `opacity` the widths of fully dyed water that hide half of what is behind it (its half-thickness: its extinction ln 2 / `opacity` per width), `fog` the widths of water that dim white light to half its brightness, turning it toward `tint`'s hue (the water's color, white none: each channel kept 0.5 × `tint` / its brightness over `fog`), `emission` the glow of thick density, 1 its own color, 0 none; each layer sends the share of its light that is the density's, exact for an even layer (its part of the layer's extinction × what the layer takes out), so thick density is seen at its color × `emission` however thick a layer is; the density covers grey by its amount, the water per channel; a particle look takes the density's glow and extinction over its `slices` |
+| the march  | `march_look`: the look in L, the same at any number of layers and any depth of the box: `opacity` the thickness in L of fully dyed water that hides half of what is behind it (its half-thickness: its extinction ln 2 / `opacity` per L), `fog` the thickness in L of water that dims white light to half its brightness, turning it toward `tint`'s hue (the water's color, white none: each channel kept 0.5 × `tint` / its brightness over `fog`), `emission` the glow of thick density, 1 its own color, 0 none; each layer sends the share of its light that is the density's, exact for an even layer (its part of the layer's extinction × what the layer takes out), so thick density is seen at its color × `emission` however thick a layer is; the density covers grey by its amount, the water per channel; a particle look takes the density's glow and extinction over its `slices` |
 | occlusion  | what covers what measured through the coarse grid's layers, the fine density laid over it: the order in depth as fine as the fluid's, the detail at `fine_density.width` × `fine_density.height` × `fine_density.depth`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | highlights | `Knee`, one pass on the output after the particles: the composite's color through a knee, straight up to 0.8 and bent softly toward 1 above it, each channel on its own, so the image below 0.8 keeps its contrast, thick cores do not clip flat and the brightest drift a little toward white, as film does; no setting, `composite.emission` keeps its meaning                                                                                                                                                                                                                                                                                                                                                                        |
 | blend      | the composite writes its color premultiplied (times its coverage) and the coverage as alpha, so the fluid layer draws it with the premultiplied form of `composite.blend_mode` (`BlendMode.premultiplied`: `ADD` as `GL_ONE, GL_ONE`, `ALPHA` as `GL_ONE, GL_ONE_MINUS_SRC_ALPHA`), not multiplied by its alpha a second time                                                                                                                                                                                                                                                                                                                                                                                                           |

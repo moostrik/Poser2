@@ -420,7 +420,7 @@ def check_flat_dots(results: Results) -> None:
     results.save('4_dots_one_channel', pixels)
 
     push = np.zeros((288, 512, 4), np.float32)
-    push[..., 0] = 0.8 / REFERENCE_STEP                     # 0.8 widths/s per step along +x
+    push[..., 0] = 0.8 / REFERENCE_STEP                     # 0.8 L/s per step along +x
     arrows, pushes = (Monitor(Port(texture_of(push * (REFERENCE_STEP if kind == TextureKind.VELOCITY else 1.0)), kind), MonitorView.GLYPHS)
                       for kind in (TextureKind.VELOCITY, TextureKind.ACCELERATION))
     for monitor in (arrows, pushes):

@@ -18,7 +18,7 @@ class JacobiDiffusion(Shader):
         Args:
             source: Previous iteration of field to diffuse (velocity RG32F)
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             viscosity_dt: Viscosity * delta_time (diffusion rate)
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed, else open (walls_2d.glsl)

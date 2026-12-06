@@ -1,6 +1,6 @@
 """The buoyancy on a still blob in a closed box: its force, and the water's first step after the projection.
 
-The fluid at deep_flow's settings file, every wall closed, the water at rest. A sphere `--radius` widths across at the
+The fluid at deep_flow's settings file, every wall closed, the water at rest. A sphere `--radius` L across at the
 box's middle holds a uniform warmth (`--warmth`, `temperature.buoyancy` `--buoyancy`), or, with the warmth 0, a
 uniform density of amount `--amount` (`density.sink` `--sink`, the temperature off), its color in RGB or in Oklab (a and b
 negative). One buoyancy pass, then one projection. It prints:
@@ -58,8 +58,8 @@ def read(volume) -> np.ndarray:
 
 
 def distance(size: tuple[int, int, int], box: tuple[float, float, float]) -> np.ndarray:
-    """Each cell center's distance from the box's middle, widths, (depth, height, width), on a grid of `size`
-    (width, height, depth) over a box `box` (x, y, z) widths."""
+    """Each cell center's distance from the box's middle, L, (depth, height, width), on a grid of `size`
+    (width, height, depth) over a box `box` (x, y, z) L."""
     w, h, d = size
     z, y, x = np.meshgrid((np.arange(d) + 0.5) / d * box[2], (np.arange(h) + 0.5) / h * box[1],
                           (np.arange(w) + 0.5) / w * box[0], indexing='ij')
@@ -125,9 +125,9 @@ def warm(args, overrides: list[str]) -> None:
         textbook = -args.buoyancy * warmth[..., None] * gravity
         error = float(np.abs(force - textbook).max())
         expected = -args.buoyancy * args.warmth
-        print(f'warm    force  textbook {expected:+.4f} widths/s² along gravity  largest error {error:.2e} '
+        print(f'warm    force  textbook {expected:+.4f} L/s² along gravity  largest error {error:.2e} '
               f'over {force.shape[0] * force.shape[1] * force.shape[2]} cells', flush=True)
-        print(f'warm    faces  one pass against two  largest difference {faces_error:.2e} widths/s', flush=True)
+        print(f'warm    faces  one pass against two  largest difference {faces_error:.2e} L/s', flush=True)
         middle = r < 0.5 * args.radius
         cycles = fluid.settings.pressure.cycles
         for c in (cycles, args.cycles):
@@ -163,9 +163,9 @@ def dense(args, color_space: str, overrides: list[str]) -> None:
         kept = inside | outside
         error = float(np.abs(force - textbook)[kept].max())
         expected = args.sink * args.amount
-        print(f'dense   {color_space:<5}  force  textbook {expected:+.4f} widths/s² along gravity  largest error '
+        print(f'dense   {color_space:<5}  force  textbook {expected:+.4f} L/s² along gravity  largest error '
               f'{error:.2e} over {int(kept.sum())} cells', flush=True)
-        print(f'dense   {color_space:<5}  faces  one pass against two  largest difference {faces_error:.2e} widths/s',
+        print(f'dense   {color_space:<5}  faces  one pass against two  largest difference {faces_error:.2e} L/s',
               flush=True)
         middle = r < 0.5 * args.radius
         cycles = fluid.settings.pressure.cycles

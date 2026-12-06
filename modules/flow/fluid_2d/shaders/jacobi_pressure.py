@@ -21,7 +21,7 @@ class JacobiPressure(Shader):
             source: Previous pressure estimate (R32F)
             divergence: Velocity divergence (R32F)
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed (the pressure beyond them the cell's), else open (its negative beyond them)
         """
@@ -32,7 +32,7 @@ class JacobiPressure(Shader):
             logger.warning("JacobiPressure shader: input texture(s) not allocated.")
             return
 
-        # The Laplacian over the cell, widths
+        # The Laplacian over the cell, L
         dx, dy = cell
 
         # Laplacian weights

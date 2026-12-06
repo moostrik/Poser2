@@ -30,7 +30,7 @@ class CarrierStep:
     evaporation_knee: float # the amount below which the loss turns from a fixed amount to a share
     advection: Advection
     curl: Texture3D | None = None   # the velocity's curl (1/s), while the turbulence needs it
-    cell: float = 0.0               # the grid's cell across, in x and y (widths)
+    cell: float = 0.0               # the grid's cell across, in x and y (L)
     guard: GuardSlot | None = None  # the density's slot in the fluid's FiniteGuard
     limiter: Limiter = Limiter.CLAMP    # MacCormack where its correction overshoots
 

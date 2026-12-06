@@ -14,7 +14,7 @@ class VelocityBandpassRegion(Shader):
         """Write the moving velocity.
 
         Args:
-            velocity: RGB velocity, image widths per second
+            velocity: RGB velocity, L/s
         """
         if not self.allocated or not self.shader_program:
             return

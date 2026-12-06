@@ -2,9 +2,9 @@
 
 `--test swing` (the default): a disc of velocity (the body) sweeps left and right through the water for `--move`
 seconds, then stops; the fluid runs on for the rest of `--seconds`. Each half second it prints, per advection, the
-water's top and mean speed (widths/s), in the two cells next to the walls and inside them, and its non-finite count.
+water's top and mean speed (L/s), in the two cells next to the walls and inside them, and its non-finite count.
 
-`--test swirl`: no body; the water starts as a swirl about the box's z axis (a Rankine vortex, 0.5 widths/s at
+`--test swirl`: no body; the water starts as a swirl about the box's z axis (a Rankine vortex, 0.5 L/s at
 its edge) and a cube of fully dyed density beside its center, no fade, no evaporation, no confinement, and runs
 `--seconds`. Each second it prints, per advection, the swirl kept (the mean speed over its start), the density's
 total and peak (the compression: water squeezed or stretched gathers or thins it), its edge (the 99.5% gradient
@@ -53,11 +53,11 @@ def settings_file_fluid() -> dict:
 
 
 def body(t: float, moving: bool) -> np.ndarray:
-    """The body's velocity (widths/s): a disc swinging left and right, 0 once it stops."""
+    """The body's velocity (L/s): a disc swinging left and right, 0 once it stops."""
     values = np.zeros((H, W, 4), np.float32)
     if not moving:
         return values
-    speed = 1.5 * np.cos(2.0 * np.pi * t / 1.5)              # widths/s, a full swing every 1.5 s
+    speed = 1.5 * np.cos(2.0 * np.pi * t / 1.5)              # L/s, a full swing every 1.5 s
     cx = W * (0.5 + 0.25 * np.sin(2.0 * np.pi * t / 1.5))
     y, x = np.mgrid[0:H, 0:W]
     disc = (x - cx) ** 2 + (y - H * 0.5) ** 2 < (W * 0.12) ** 2
@@ -144,8 +144,8 @@ def upload(volume, values: np.ndarray) -> None:
 
 
 def swirl_velocity(px: np.ndarray, py: np.ndarray, w: int, h: int) -> tuple[np.ndarray, np.ndarray]:
-    """The swirl's x and y (widths/s, y down the screen) at `px`, `py` (widths): a Rankine vortex about the box's
-    middle, 0.5 widths/s at its edge 0.25 widths out."""
+    """The swirl's x and y (L/s, y down the screen) at `px`, `py` (L): a Rankine vortex about the box's
+    middle, 0.5 L/s at its edge 0.25 L out."""
     dx, dy = px - 0.5, py - 0.5 * h / w
     r = np.sqrt(dx * dx + dy * dy) + 1e-6
     radius = 0.25
@@ -165,9 +165,9 @@ def swirl_faces(w: int, h: int, d: int) -> np.ndarray:
 
 
 def swirl_start(w: int, h: int, d: int) -> tuple[np.ndarray, np.ndarray]:
-    """The swirl's velocity at the cells (widths/s, y down the screen) and the density cube, (d, h, w, 4) each."""
+    """The swirl's velocity at the cells (L/s, y down the screen) and the density cube, (d, h, w, 4) each."""
     z, y, x = np.mgrid[0:d, 0:h, 0:w].astype(np.float32)
-    px, py = (x + 0.5) / w, (y + 0.5) / w                   # widths
+    px, py = (x + 0.5) / w, (y + 0.5) / w                   # L
     cx, cy = 0.5, 0.5 * h / w
     velocity = np.zeros((d, h, w, 4), np.float32)
     velocity[..., 0], velocity[..., 1] = swirl_velocity(px, py, w, h)

@@ -69,8 +69,8 @@ The strip starts over when `stage`, `texture` or `channel` changes, or when `vie
   repeats x in y and z (its grey swizzle, `modules/gl/texture/texture_base.py`), a two-channel one has z 0. So a
   one-channel texture would draw arrows along the diagonal; the glyphs draw it as dots, whatever its
   port's kind.
-- An acceleration (widths/s²) is drawn in every view as the velocity it adds in one reference step,
-  times `REFERENCE_STEP` (1/60 s), as the fluid adds a body force × dt: a quick hand's 30 widths/s²
+- An acceleration (L/s²) is drawn in every view as the velocity it adds in one reference step,
+  times `REFERENCE_STEP` (1/60 s), as the fluid adds a body force × dt: a quick hand's 30 L/s²
   reads 0.5, in the range of the velocities, so one `scale` reads both. Its title says "per step".
 - The histogram's height is the log of a bin's count against the log of the samples, since most of
   a flow is still and its zero bin would flatten every other. It counts 256 bins on the GPU

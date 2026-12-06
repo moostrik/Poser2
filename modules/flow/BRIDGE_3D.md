@@ -1,6 +1,6 @@
 # The 3D bridge
 
-Every quantity and setting here is in a meaningful unit ([FLOW.md](FLOW.md#the-2d-and-3d-flow-systems)).
+Every quantity and setting here is in a meaningful unit ([FLOW.md](FLOW.md#the-2d-and-3d-flow-systems)), every length in L ([FLOW.md](FLOW.md#the-domain-and-l)).
 
 The bridge turns the motion's velocity into what the fluid takes, in units of the body: how fast it
 moves, the dye it brings, its warmth. How the stages fit together is in [FLOW.md](FLOW.md), what
@@ -34,10 +34,10 @@ short, sharp one, so two filters, named by what they do, read the same velocity 
 | `VelocityLowpass`  | the flow's velocity through one trail: advect, attack/smooth, blur     | `trail`                                  | `filters.lowpass`   |
 | `VelocityBandpass` | the flow's velocity through a fast and a slow trail, and their regions | `change`, `start`, `bow`, `stop`, `wake` | `filters.bandpass`  |
 
-A reading is what a filter makes from the motion. Each of the six comes as a velocity (widths/s)
-and as an acceleration (widths/s²):
+A reading is what a filter makes from the motion. Each of the six comes as a velocity (L/s)
+and as an acceleration (L/s²):
 
-| Reading                        | As a velocity, widths/s                                                     | As an acceleration, widths/s²                                                                   |
+| Reading                        | As a velocity, L/s                                                          | As an acceleration, L/s²                                                                        |
 |--------------------------------|-----------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
 | `trail`                        | the motion, held and smoothed                                               | the trail's rate, its Ema step over dt: (velocity − trail) / τ for a short frame, τ the `attack` where the speed rises, else the `smooth`; a spike at a start, a brake over the coast at a stop; advected and blurred as the trail is |
 | `change`                       | (fast − slow) / `step_peak`: the whole change of speed, signed, before the direction and the regions | (fast − slow) over the band's width: the acceleration itself, signed, braking at a stop |
@@ -68,8 +68,8 @@ same lag in more places. `advect` moves the trail with its own motion before eac
 average follows a moving limb instead of a fixed pixel, and a fast move is not cut off by a smoothing time
 longer than it takes to cross. `blur` spreads it in space; the ring it leaves
 around the body is part of the look **(site fact)**. The blur runs on the trail each step feeds back, so
-blurring every step is diffusion: `blur` is how far the trail spreads in one second, in widths at half its
-height, and each step blurs by σ = `blur` / 2.355 × √dt widths (σ² = 2 D dt), the same spread at any frame
+blurring every step is diffusion: `blur` is how far the trail spreads in one second, in L at half its
+height, and each step blurs by σ = `blur` / 2.355 × √dt L (σ² = 2 D dt), the same spread at any frame
 rate and resolution; what is seen also grows with the trail's memory. It is the textbook separable Gaussian, both directions in one compute dispatch
 (`LowpassBlur`), the trail and its rate together.
 
@@ -78,7 +78,7 @@ rate and resolution; what is seen also grows with the trail's memory. It is the 
 The difference of the fast and the slow trail along the motion's direction rises where a move
 starts and falls where it stops; it lasts about `slow_smooth`, as the slow trail catches up. It is
 divided by the trails' step peak (`step_peak`, 0.58 at 25 and 150 ms), so a limb at speed v that
-starts or stops at once reads v: the changes are in the motion's own unit, image widths per
+starts or stops at once reads v: the changes are in the motion's own unit, L per
 second, a velocity change Δv, and a gradual start or stop reads less, by how much of its speed
 changes within the trails' times. A pixel cannot tell a move starting from a limb arriving at it,
 nor a move stopping from a limb leaving it: its speed rises or falls either way. The region around
@@ -137,9 +137,9 @@ the temperature's, the expansion's) a seventh, `mask` (`AmountMixSettings`).
 | Subpanel       | Readings enter as | Goes in as     | Output, its unit                                                                                     | Default       |
 |----------------|-------------------|----------------|------------------------------------------------------------------------------------------------------|---------------|
 | `filters`      |                   |                | the filters' settings, `lowpass` and `bandpass`                                                      |               |
-| `velocity`     | velocities        | boundary       | widths/s, the body's velocity; with its `peak` ([The peak](#the-peak))                               | the trail 1   |
-| `acceleration` | accelerations     | body force     | widths/s², a Δv added once over a change                                                             | all 0: `None` |
-| `density`      | velocities        | boundary value | the dye's amount, widths/s; its `color` the view's, RGBA, premultiplied by its alpha                 | the trail 1   |
+| `velocity`     | velocities        | boundary       | L/s, the body's velocity; with its `peak` ([The peak](#the-peak))                                    | the trail 1   |
+| `acceleration` | accelerations     | body force     | L/s², a Δv added once over a change                                                                  | all 0: `None` |
+| `density`      | velocities        | boundary value | the dye's amount, L/s; its `color` the view's, RGBA, premultiplied by its alpha                      | the trail 1   |
 | `temperature`  | velocities        | boundary value | the warmth's presence, 0 to 1, capped there; the fluid's `temperature_gain` its sign and size        | the trail 1   |
 | `expansion`    | velocities        | source         | where the water swells, a presence 0 to 1, capped there; the newest capture's in a tick of several   | all 0: `None` |
 
@@ -147,13 +147,13 @@ The five outputs (`BridgeOutput`, `Injection`) are the subpanels' names, each na
 in a unit of the body; how it goes in, as the boundary or the body force, is in the column beside it. The
 density's `color` goes with it, an output of its own beside the amount.
 
-An amount is the mix's speed in widths/s, the sum of its readings' sizes (the length of each, at
+An amount is the mix's speed in L/s, the sum of its readings' sizes (the length of each, at
 its share). The temperature's and the expansion's presence is it capped at 1, and the fluid caps the
-density's amount the same way ([FLUID_3D.md](FLUID_3D.md#the-inputs)): a part moving at 1 width/s or faster
+density's amount the same way ([FLUID_3D.md](FLUID_3D.md#the-inputs)): a part moving at 1 L/s or faster
 is fully there, a slower one partly, and a still body leaves no dye. The `mask` share adds the view's mask (`BridgeInput.mask`, 0 to 1 where the
 player is) at the share, a presence 0 to 1 by being there: at share 1 a still
 body is fully there. The mask is a scalar, read by its red: a single-channel texture reads (r, r, r, 1), so the
-length the readings take would be the mask times √3. Widths/s is the velocity's own unit, so no reference speed is chosen.
+length the readings take would be the mask times √3. L/s is the velocity's own unit, so no reference speed is chosen.
 The density's color is the `color` stage's as it comes, copied each step so a tick of several captures holds each
 one's (white without one): the stage grades it, mattes it and premultiplies it by its own feathered mask
 ([COLOR.md](COLOR.md)), so alpha is the color's coverage (Porter and Duff 1984), and the bridge gates it by no mask
@@ -217,22 +217,22 @@ so motion without depth does not pull an output's.
 
 How fast the body gets, to set the gains by: `velocity.peak` (`VelocityPeak`, `VelocityMixSettings`),
 `enabled`, off by default, and `speed`, read only: the 99th percentile of the velocity's speed over the
-moving pixels of the last second, in widths/s. The percentile, not the maximum, so a few wrong pixels do not set
+moving pixels of the last second, in L/s. The percentile, not the maximum, so a few wrong pixels do not set
 it; over the moving pixels, so a still body and the empty image do not pull it down, and a leaving limb's wake
 counts as the water is dragged toward it.
 
 Each velocity the bridge makes is counted by the monitor's histogram counter (`HistogramCount`, its speed mode)
-on the same grid of samples, at most 512 a side: each sample's speed into 256 log bins from 0.01 to 10 widths/s,
-each 2.7% wider than the one before, so a slow and a fast body read alike closely. Below 0.01 widths/s is still
+on the same grid of samples, at most 512 a side: each sample's speed into 256 log bins from 0.01 to 10 L/s,
+each 2.7% wider than the one before, so a slow and a fast body read alike closely. Below 0.01 L/s is still
 and not counted; above 10 counts in the last bin, and `speed` reads 10, at least 10: the fastest body measured is
-about 3 widths/s, so 10 says something is wrong (z noise, a bad frame). The bins add up over a second; then they
+about 3 L/s, so 10 says something is wrong (z noise, a bad frame). The bins add up over a second; then they
 are copied into one of two pixel buffers behind a fence and cleared, and the percentile is read from a copy the
 GPU has finished, log-interpolated within its bin; nothing waits. Off, nothing runs and `speed` is 0, and it stays
 0 until the first read after it is turned on.
 
 Measured with `scripts/velocity_peak_check.py` on an RTX 4090: on 448 × 512 speeds every sample is binned as
 a count in numpy binned it but 2 in 183,500 at a bin's edge (the GPU's single-precision log), and `speed` reads the
-bins' percentile, 3.989 widths/s against numpy's 3.988 on the speeds. On deep_flow's 448 × 800 velocity
+bins' percentile, 3.989 L/s against numpy's 3.988 on the speeds. On deep_flow's 448 × 800 velocity
 (448 × 512 samples) the count takes 0.027 ms a velocity, the copy 0.018 ms once a second.
 
 ## Measured

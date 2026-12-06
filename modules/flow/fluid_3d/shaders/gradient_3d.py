@@ -23,7 +23,7 @@ class Gradient3D(ComputeShader):
             pressure: The pressure (R32F at the cells)
             obstacle: The obstacle mask (R8 at the cells)
             result: The faces written
-            cell: A cell's sides in widths, x, y and z
+            cell: A cell's sides in L, x, y and z
             has_obstacles: Whether obstacle logic is active
             closed: Per axis, whether the walls are closed
         """

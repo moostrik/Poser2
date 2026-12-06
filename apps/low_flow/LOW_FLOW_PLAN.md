@@ -24,8 +24,7 @@ What goes, from `modules` only (hd_trio's copies stay): the 2D fluid's density c
 Latency is the first measure in both apps. The camera stays at 50 fps (the 50 Hz mains in Europe): the boxes and the
 segmentation keep up with it (20 ms a frame), the pose at its interval (25 fps), the render with the flow at HD
 aims at 60 fps (16.7 ms); falling short is no blocker for now; the perception moves to the camera later, out of this plan (its option, `device` `CAMERA`). A step adds no frame of delay: the motion and the bridge run once per
-capture, the fluid once per tick, as in deep_flow. deep_flow's kernels are not changed by any step but A, whose
-output in portrait is the same.
+capture, the fluid once per tick, as in deep_flow. deep_flow's kernels are not changed by any step.
 
 The 2D fluid's grid is HD by default: 1080 × 1920 (9:16), half the output's 4K, so each cell holds 2 × 2 of the density's pixels; about 18 times the
 3D's 256 × 448 cells per layer. Its density is at the output's 2160 × 3840, carried by the grid's velocity, as
@@ -37,51 +36,14 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## A. The characteristic length L, every setting in it
+## A. The pressure wave
 
-Both flows, the 2D and the 3D, in `modules/flow`. Each stage measures lengths in its own image's x side and takes its
-shape from its own pixels: the motion from its velocity (`lucas_kanade_flow_2d.py`, `lucas_kanade_flow_3d.py`), the
-depth velocity from its input (`depth_velocity.py`), the 2D fluid from the output (`fluid_2d.py`'s `_field_aspect`),
-the 3D fluid from its grid (`fluid_3d.py`'s `_aspect` and box). Sizes on the 32-step are rarely the area's exact
-shape (448 × 800 is 0.560, 9:16 is 0.5625), so the stages do not share one shape, and a setting means something else
-in landscape. Both apps run portrait, so no value in their settings files changes. hd_trio's own copies stay as they
-are.
-
-- **A1.** The domain and its grids apart, as the textbook has them (Bridson; Ferziger and Perić). The app owns the
-  domain's shape, the area the flow simulates (9:16 in both apps today): set once where the flow is built and passed
-  by constructor to every stage as fixed structure. The view cuts its window to it. Each stage is a grid on that
-  domain: its pixel size is resolution only (the 32-step), its cells may be a hair off square (dx = Lx / nx,
-  dy = Ly / ny), and it measures in L, the characteristic length (the textbook's L, as in Re = U·L/ν), the domain's
-  shorter side, never z, from the domain's shape and never from its own pixels. The places that change: the motion
-  (2D and 3D, the depth velocity's z), `view_span` (metres per view width, then per L), the bridge's lowpass step
-  (`lowpass_step.comp`, `lowpass_step_2d.comp`), the 2D fluid at `fluid_2d.py`'s field and cell lines, which every 2D
-  pass takes (`uRdx` in `advect.frag`, `maccormack_2d.frag`; `uHalfRdxInv` in `divergence.frag`, `gradient.frag`); the
-  3D fluid's box, `z_extent`, `spread`, `opacity` and `fog`, and its uniforms: `uRdx`'s x component, today a literal 1
-  (`advect_3d.comp`, `maccormack_3d.comp`, `particle_advect.comp`, `noise_coordinates_3d.comp`,
-  `turbulent_advect_3d.comp`), `uExtent`, `uZPerPixel`, `uDepthPerPixel` and the light's `uStep`. `orbit.py` changes
-  only through the box it is given. `depth_ratio` is the box's depth in L, the same number; `pressure_reach` stays, a
-  share of the longest of the three sides. The 2D GPU harness is built here, on `scripts/monitor_harness.py`, and B1
-  uses it.
-- **A2.** Every setting's description and unit in L. Problem: about 30 descriptions say "image widths" or "widths",
-  and no one has gone through them against the rule (one short line, what and its unit) and the flow's textbook
-  units, which a scan cannot judge. Each reads L, L/s, L/s² or L²/s, in the 2D's and the 3D's settings alike, the
-  motion's "image widths per second" included; the render's flow layers (`modules/render/modules/flow`'s
-  `bridge_layer.py`, `motion_layer.py`); `DRAG_FLOOR`'s and `SPEED_DEFAULT`'s comments;
-  `test_fluid_2d_settings.py`'s `UNIT` pattern. FLOW.md defines it: "L, the characteristic length: the shorter side
-  of the flow's domain; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link
-  there. `.claude/rules/flow.md`'s line "Prefer the flow's textbook units: widths, widths/s, widths/s², seconds"
-  becomes "Prefer the flow's textbook units: L, L/s, L/s², seconds".
-
-When A is built, FLOW.md and the flow documents it names are updated, and its steps leave the plan.
-
-## B. The pressure wave
-
-An exploration: it is built to see its results, and stays only if it is liked. It is built after A.
+An exploration: it is built to see its results, and stays only if it is liked.
 
 A push reaches the whole field at once, as incompressible water does; `pressure.reach` (built, FLUID_3D.md's "The
 pressure") limits how far. The pressure becomes a wave too, so a push travels instead of arriving at once.
 
-- **B1.** The pressure wave in the 2D only, the new group `pressure.wave`: `enabled` (off: the solve as now),
+- **A1.** The pressure wave in the 2D only, the new group `pressure.wave`: `enabled` (off: the solve as now),
   `speed` (L/s) and `fade_time` (s, to 1% as the other fade_times; 0 = never). The source is the textbook's
   artificial compressibility (Chorin 1967), the wave's speed its artificial speed of sound, with the pressure carried along by the water, the low-Mach form of a
   compressible fluid's pressure: ∂P/∂t + u·∇P = −c² ∇·u, and the velocity takes its gradient, so a push runs outward
@@ -109,8 +71,8 @@ pressure") limits how far. The pressure becomes a wave too, so a push travels in
   ping-pong); Fluid2D keeps dt_last; the pressure's advection reads the open walls' ghost (it reads CLAMP_TO_EDGE,
   closed-style, today); the absorbing wall's linear part in `walls_2d.glsl`, its known part in the fine level's
   right-hand side only; the mean subtraction (`fluid_2d.py`) runs only when both diagonal terms are 0; the R16F
-  divergence target's precision checked with the carried term added (R32F if needed); the checks on A1's 2D GPU
-  harness. `test_fluid_2d_settings.py` allows a named list of 2D-only
+  divergence target's precision checked with the carried term added (R32F if needed); the checks on the 2D GPU harness,
+  `scripts/fluid_2d_check.py`. `test_fluid_2d_settings.py` allows a named list of 2D-only
   settings, the `wave` group, and FLUID_2D.md's "The settings" says so. The 3D follows later, in a step of its own, if
   the look is liked.
 
@@ -123,18 +85,14 @@ it if it stays.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | the unit, settings and guard tests; a landscape domain against a portrait one, the same push the same speed in L: the 3D on `scripts/isotropy_check.py`, the motion on a new harness, a synthetic image moved a known distance a frame, the 2D fluid on a new harness; deep_flow and low_flow in -sim unchanged |
-| A2       | a test that every flow length description is in L                                                   |
-| B1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
+| A1       | `scripts/fluid_2d_check.py`, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
 
 ## Rules it touches
 
-- Keep settings files in sync with code changes: A1, A2, B1.
-- Shaders get checked in a GPU harness: A1, B1.
-- Prefer the textbook unit for a quantity: A1, A2 in L; B1 in L/s and s.
-- Prefer the flow's textbook units: widths, widths/s, widths/s², seconds: A1, A2 (it becomes L, L/s, L/s², seconds).
-- Keep `Field` descriptions to one short line of panel text: what the value is and its unit: A2.
-- Similar things share the noun and differ by a qualifier: B1 (`wave.fade_time`).
-- Name a concept by its textbook word, and use that one word everywhere the concept appears: A1 (L), B1 (`wave.speed`).
-- Prefer the design with the lower latency, measured in the context of the app: B1.
+- Keep settings files in sync with code changes: A1.
+- Shaders get checked in a GPU harness: A1.
+- Prefer the textbook unit for a quantity: A1, in L/s and s.
+- Similar things share the noun and differ by a qualifier: A1 (`wave.fade_time`).
+- Name a concept by its textbook word, and use that one word everywhere the concept appears: A1 (`wave.speed`).
+- Prefer the design with the lower latency, measured in the context of the app: A1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.

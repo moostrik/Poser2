@@ -21,7 +21,7 @@ class Divergence(Shader):
         Args:
             velocity: Velocity field (RG32F)
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             has_obstacles: When False, skip obstacle texture reads for performance
             expansion: The expansion (R16F), its rate × it taken off the divergence; None none
             rate: The expansion's rate, 1/s
@@ -45,7 +45,7 @@ class Divergence(Shader):
         velocity.bind(0)
         obstacle.bind(1)
 
-        # 1 / (2 × the cell), widths: a central difference over two cells
+        # 1 / (2 × the cell), L: a central difference over two cells
         half_rdx_x = 0.5 / cell[0]
         half_rdx_y = 0.5 / cell[1]
         glUniform2f(self.get_uniform_loc("uHalfRdxInv"), half_rdx_x, half_rdx_y)

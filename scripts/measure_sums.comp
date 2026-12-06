@@ -9,8 +9,8 @@
 
 layout(local_size_x = 16, local_size_y = 16) in;
 
-layout(binding = 0) uniform sampler2D velocity;     // x, y, z: image widths per second times the gains
-layout(binding = 1) uniform sampler2D estimate;     // the depth velocity's: z (view widths per frame), disparity, rate, anchor
+layout(binding = 0) uniform sampler2D velocity;     // x, y, z: L/s times the gains
+layout(binding = 1) uniform sampler2D estimate;     // the depth velocity's: z (L per frame), disparity, rate, anchor
 layout(binding = 2) uniform sampler2D before;       // the estimate the frame before
 layout(binding = 3) uniform sampler2D z_position;   // its weight in green
 layout(binding = 4) uniform sampler2D regions;      // the bits above, over 255 (R8)

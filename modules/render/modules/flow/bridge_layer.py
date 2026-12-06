@@ -39,9 +39,9 @@ class BridgeInput:
 @dataclass
 class BridgeOutput(StageOutput):
     """The bridge stage's textures, what the fluid injects, in two systems. The boundary, what the water is
-    dragged toward: `velocity`, widths/s; `density`, the amount; `color`, the density's color, RGBA,
+    dragged toward: `velocity`, L/s; `density`, the amount; `color`, the density's color, RGBA,
     premultiplied by its alpha, the coverage; `temperature`. The body force, what is
-    added × dt: `acceleration`, widths/s², None while the bridge gives none.
+    added × dt: `acceleration`, L/s², None while the bridge gives none.
     The `expansion`, where the water swells, a presence 0 to 1, or None. Where each goes in depth,
     the 3D bridge's only: each output's `_z_position`, its readings' z positions; None without."""
     velocity: Annotated[Texture, TextureKind.VELOCITY]

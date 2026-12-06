@@ -20,7 +20,7 @@ class LowpassStep(ComputeShader):
         """One step.
 
         Args:
-            trail: The trail before (xyz widths/s), 0 outside
+            trail: The trail before (xyz L/s), 0 outside
             z_position: Its z position before (RG32F, red over green), 0 outside
             velocity: The input velocity
             current: The motion's z position now (red over green), or None: no z position comes in

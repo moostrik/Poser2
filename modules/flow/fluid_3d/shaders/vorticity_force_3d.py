@@ -26,7 +26,7 @@ class VorticityForce3D(ComputeShader):
             curls: Each confinement's curl (RGBA16F), one to MAX_CONFINEMENTS
             obstacle: 3D obstacle mask (R8)
             force_out: The force × dt at the cells (RGBA16F), for AddToFaces3D
-            cell: A cell's sides in widths, x, y and z
+            cell: A cell's sides in L, x, y and z
             timesteps: Each one's strength × h × dt
             has_obstacles: Whether obstacle logic is active
         """

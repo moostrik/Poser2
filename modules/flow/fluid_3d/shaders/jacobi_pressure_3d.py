@@ -38,7 +38,7 @@ class JacobiPressure3D(ComputeShader):
             pressure_out: Output pressure volume (R16F) — write via image
             divergence: Velocity divergence volume (R16F) — read via sampler
             obstacle: 3D obstacle mask (R8) — read via sampler
-            cell: A cell's sides in widths, x, y and z
+            cell: A cell's sides in L, x, y and z
             iterations: Number of iterations per dispatch
             has_obstacles: Whether obstacle logic is active
         """
@@ -86,7 +86,7 @@ class JacobiPressure3D(ComputeShader):
             pressure_a, pressure_b: Ping-pong pressure buffers
             divergence: Velocity divergence volume
             obstacle: 3D obstacle mask
-            cell: A cell's sides in widths, x, y and z
+            cell: A cell's sides in L, x, y and z
             total_iterations: Total Jacobi iterations
             iterations_per_dispatch: Iterations per compute dispatch
             has_obstacles: Whether obstacle logic is active

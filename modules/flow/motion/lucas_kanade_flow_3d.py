@@ -1,5 +1,5 @@
 """Lucas–Kanade Flow 3D: the x/y solve (`LucasKanadeFlow`) and the depth velocity (`DepthVelocity`) composed into
-one 3D velocity in image widths per second times `x_gain`, `y_gain`, `z_gain`, gated by the mask with `use_mask`
+one 3D velocity in L/s times `x_gain`, `y_gain`, `z_gain`, gated by the mask with `use_mask`
 and z by the depth mask; beside it `z_position`, where the body is now in the player's depth range, 0 front to 1
 back, times its weight in red and the weight in green (RG16F). How and why: modules/flow/MOTION.md, "The 3D
 velocity" and "depth_velocity (z)".
@@ -21,8 +21,8 @@ class LucasKanadeFlow3DSettings(BaseSettings):
     """Configuration for the 3D Lucas–Kanade flow: the mask and the axes, x/y through z's smoothing, its x/y solve in
     `xy` and its depth velocity in `z`."""
     use_mask:       Field[bool]  = Field(True, block=True, description="Only the player moves the fluid (off: whole image)")
-    x_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, image widths per second")
-    y_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, image widths per second")
+    x_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, L/s")
+    y_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, L/s")
     z_gain:         Field[float] = Field(1.0, min=-10.0, max=10.0, step=0.05, widget=Widget.number, description="1 = true speed, on the x/y scale")
     smooth_like_z:  Field[bool]  = Field(False, block=True, description="x/y smoothed over z's smoothing time, so both lag alike (on: less noise, more lag)")
 
@@ -62,7 +62,7 @@ class LucasKanadeFlow3D:
 
     @property
     def velocity(self) -> Texture:
-        """x, y and z in image widths per second, each times its gain (RGBA16F)."""
+        """x, y and z in L/s, each times its gain (RGBA16F)."""
         return self._velocity
 
     @property

@@ -9,13 +9,13 @@ out vec4 fragColor;
 
 const int MAX_CURLS = 3;     // VorticityCurl.MAX_CURLS
 
-layout(binding = 0) uniform sampler2D uVelocity; // Velocity field (RG16F), widths/s
+layout(binding = 0) uniform sampler2D uVelocity; // Velocity field (RG16F), L/s
 layout(binding = 1) uniform sampler2D uObstacle; // Obstacle mask (1.0 = obstacle, 0.0 = fluid)
 uniform bool uHasObstacles;  // Skip obstacle checks when false
 
 uniform int  uCount;                     // the curls, 1 to MAX_CURLS
-uniform vec2 uHalfRdxInv[MAX_CURLS];     // 0.5 / (the cell × the radius in cells), widths, on x and y
-uniform vec2 uRadius[MAX_CURLS];         // each sampling radius in cells on x and y, at least one: the radius in widths over each cell's side
+uniform vec2 uHalfRdxInv[MAX_CURLS];     // 0.5 / (the cell × the radius in cells), L, on x and y
+uniform vec2 uRadius[MAX_CURLS];         // each sampling radius in cells on x and y, at least one: the radius in L over each cell's side
 
 #include "walls_2d.glsl"
 

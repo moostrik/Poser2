@@ -14,7 +14,7 @@ layout(r32f, binding = 0) readonly uniform image2D uPressure;
 layout(r32f, binding = 1) writeonly uniform image2D uCoarse;
 
 uniform vec2  uAlpha;        // 1 / h², the fine level's, per axis
-uniform float uScreening;    // the screened equation's 1 / reach², 1/widths², the same on every level; 0 none
+uniform float uScreening;    // the screened equation's 1 / reach², 1/L², the same on every level; 0 none
 uniform ivec2 uFactor;       // per axis, 2 where the coarse level halves the fine, 1 where it keeps it
 uniform ivec2 uSize;         // the fine level's cells
 uniform ivec2 uCoarseSize;

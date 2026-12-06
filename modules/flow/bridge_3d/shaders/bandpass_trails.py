@@ -19,7 +19,7 @@ class BandpassTrails(ComputeShader):
         """One step: `fast`, `slow` and their z positions before, into the `_out`s.
 
         Args:
-            velocity: The input velocity (xyz widths/s)
+            velocity: The input velocity (xyz L/s)
             current: The motion's z position now (red over green), or None: no z position comes in
             fast_weight: What remains of the fast trail a step
             slow_weight: And of the slow one

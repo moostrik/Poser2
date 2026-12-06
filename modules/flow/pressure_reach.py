@@ -3,8 +3,8 @@
 
 
 def screening(share: float, longest: float) -> float:
-    """The screened equation's 1 / reach² (1/widths²) for the reach `share` s of a field whose longest side is
-    `longest` widths: reach = longest × s / (1 − s), so 1 (or more) is everywhere, 0; s above 0 (the panel's log slider
+    """The screened equation's 1 / reach² (1/L²) for the reach `share` s of a field whose longest side is
+    `longest` L: reach = longest × s / (1 − s), so 1 (or more) is everywhere, 0; s above 0 (the panel's log slider
     from 0.001); no pressure at all is `pressure.enabled` off, which the caller skips."""
     if share >= 1.0:
         return 0.0

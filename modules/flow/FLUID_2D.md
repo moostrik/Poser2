@@ -1,6 +1,6 @@
 # The 2D fluid
 
-Every quantity and setting here is in a meaningful unit ([FLOW.md](FLOW.md#the-2d-and-3d-flow-systems)).
+Every quantity and setting here is in a meaningful unit ([FLOW.md](FLOW.md#the-2d-and-3d-flow-systems)), every length in L ([FLOW.md](FLOW.md#the-domain-and-l)).
 
 The 2D fluid is the 3D fluid on a plane: the same inputs, settings, names and laws for what a plane has, on its own
 fragment shaders. What each law is, and why, is in [FLUID_3D.md](FLUID_3D.md); this document holds what the 2D does
@@ -14,9 +14,9 @@ low_flow; hd_trio runs its own copy (`apps/hd_trio/flow/`).
 | Part         | The 2D                                                                                                            |
 |--------------|-------------------------------------------------------------------------------------------------------------------|
 | the grid     | `width` × `height` cells, each rounded up to a multiple of 8; 1080 × 1920 by default, half the 4K output each way |
-| the velocity | at the cells' centers (RG16F), widths/s, x right and y as the 3D's; no faces                                      |
+| the velocity | at the cells' centers (RG16F), L/s, x right and y as the 3D's; no faces                                           |
 | the density  | at the output's size, apart from the grid (RGBA16F, premultiplied), carried by the grid's velocity                |
-| the cell     | in widths: 1 / `width` across, 1 / (aspect × `height`) high, the aspect the density's width over its height       |
+| the cell     | in L: the domain's sides in L over `width` across and over `height` high                                          |
 | the passes   | each a fragment shader; the pressure's solvers and the viscosity's compute shaders                                |
 
 A step runs in the 3D's order ([FLUID_3D.md](FLUID_3D.md#the-fluid)): the velocity carried along itself, its
@@ -37,8 +37,8 @@ its default, the sizes apart (`modules/flow/tests/test_fluid_2d_settings.py`). W
 | `gravity`     | `x`, `y`: gravity's direction, which the sink and the lift act along                           | [the buoyancy](FLUID_3D.md#the-buoyancy)                                                         |
 | `input`       | the drags, the gains, the density's blend and release                                          | [the inputs](FLUID_3D.md#the-inputs)                                                             |
 | `velocity`    | `advection`, `limiter`, `advection_scale`, `fade_time`, `evaporation_time`, `evaporation_knee` | [the advection](FLUID_3D.md#the-advection), [the fade](FLUID_3D.md#the-fade-and-the-evaporation) |
-| `viscosity`   | `enabled`, `viscosity` (widths²/s), `iterations`                                               | implicit diffusion, Jacobi                                                                       |
-| `vorticity`   | `enabled`, `strength_1` to `_3`, `radius_1` to `_3` (widths)                                   | the force ε h (N × ω) dt, h the cell's width (Fedkiw 2001)                                       |
+| `viscosity`   | `enabled`, `viscosity` (L²/s), `iterations`                                                    | implicit diffusion, Jacobi                                                                       |
+| `vorticity`   | `enabled`, `strength_1` to `_3`, `radius_1` to `_3` (L)                                        | the force ε h (N × ω) dt, h the cell's width (Fedkiw 2001)                                       |
 | `temperature` | `enabled`, `buoyancy`, `fade_time`, `evaporation_time`, `evaporation_knee`                     | [the buoyancy](FLUID_3D.md#the-buoyancy)                                                         |
 | `expansion`   | `enabled`, `rate`                                                                              | [the expansion](FLUID_3D.md#the-expansion)                                                       |
 | `pressure`    | `enabled`, `solver`, `iterations`, `relaxation`, `cycles`, `reach`                             | [the pressure](FLUID_3D.md#the-pressure)                                                         |
@@ -62,10 +62,10 @@ at its length, (0, −0.02).
 
   Checked in the GPU harness, 2026-11-19, low_flow plan D5, at 64 × 64: a flow along a closed wall shows
   no curl at it and the viscosity takes nothing; at `slip_time` 2 the wall's cells keep 0.4773 of 0.5, the
-  law's 0.4775, the inside 0.5; a flow of 1 width/s into the walls, projected, keeps a mean of 0.016 closed and
+  law's 0.4775, the inside 0.5; a flow of 1 L/s into the walls, projected, keeps a mean of 0.016 closed and
   1.000 open.
 - The confinements are the 3D's three ([FLUID_3D.md](FLUID_3D.md#the-fluid), its passes), each
-  its strength and its radius in widths, each running while its strength is above 0. On the plane the curl is a
+  its strength and its radius in L, each running while its strength is above 0. On the plane the curl is a
   scalar, ω along z, so the three fit one texture, a channel each: `VorticityCurl` writes them in one pass,
   `VorticityForce` sums their forces ε h (N × ω) dt, N × ω = (N.y ω, −N.x ω), in one, added to the velocity once.
   Beyond the walls the curl's magnitude is the edge cell's, as the 3D's ghost: no slope toward a wall for the
@@ -109,7 +109,7 @@ at its length, (0, −0.02).
   (∇² − 1/reach²) p = div, and a point source's pressure falls off as K₀(r/reach)/(2π) on the plane.
 
   Measured in the GPU harness, 2026-11-19, low_flow plan G2, a result: 512 × 512, the walls closed, a point source
-  at the middle, a reach of 0.05 widths; one run each:
+  at the middle, a reach of 0.05 L; one run each:
 
   | Measure                                                          | Multigrid, 30 cycles    | SOR 1.8, 1500 sweeps | Jacobi, 40000 |
   |------------------------------------------------------------------|-------------------------|----------------------|---------------|
@@ -121,7 +121,7 @@ at its length, (0, −0.02).
   | Reach        | After 10 cycles | After 40 cycles |
   |--------------|-----------------|-----------------|
   | everywhere   | −1.7e-5         | −6.7e-5         |
-  | 0.05 widths  | −9.5e-9         | −9.5e-9         |
+  | 0.05 L  | −9.5e-9         | −9.5e-9         |
 
   Jacobi takes about (reach / cell)² iterations to reach the falloff: at 4000 (25.6 cells a reach) it was 39% off on
   average.
@@ -136,7 +136,7 @@ at its length, (0, −0.02).
 
   | Measure                                                     | Semi-Lagrangian | MacCormack, clamp | MacCormack, revert |
   |-------------------------------------------------------------|-----------------|-------------------|--------------------|
-  | a square at (0.3, 0.2) widths/s: its edge, 99.5% gradient   | 0.153           | 0.184             | 0.184              |
+  | a square at (0.3, 0.2) L/s: its edge, 99.5% gradient   | 0.153           | 0.184             | 0.184              |
   | a swirl carried and projected: its mean speed, of its start | 0.947           |                   | 0.977              |
 
 - The expansion is the 3D's ([FLUID_3D.md](FLUID_3D.md#the-expansion)): with every wall closed, at reach 1, its mean
@@ -145,7 +145,7 @@ at its length, (0, −0.02).
   chain's top level is no mean at a size that is not a power of two.
 
   Measured in the GPU harness, 2026-11-19, low_flow plan G1, a result: 1080 × 1920, the walls closed, the water at
-  rest, a disc of full presence 0.15 widths in radius off the middle, rate 0.5/s, one projection; one run:
+  rest, a disc of full presence 0.15 L in radius off the middle, rate 0.5/s, one projection; one run:
 
   | Measure                                          | Value                  |
   |--------------------------------------------------|------------------------|

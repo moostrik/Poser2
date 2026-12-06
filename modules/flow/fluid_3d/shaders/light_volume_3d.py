@@ -24,8 +24,8 @@ class LightVolume3D(ComputeShader):
             box: The box's sides in L
             point: A lamp at `vector`'s place, else a sun toward `vector`
             vector: Toward the sun, or the lamp's place, ±1 the box's sides
-            sigma: The density's extinction per width per unit of amount, per channel
-            fog: The water's extinction per width, per channel
+            sigma: The density's extinction per L per unit of amount, per channel
+            fog: The water's extinction per L, per channel
         """
         if not self.allocated or not self.shader_program:
             return

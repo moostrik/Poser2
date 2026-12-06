@@ -1,7 +1,7 @@
 #version 460 core
 
 /*
- * NoiseCoordinates3D - where the water at each cell started since the last reset, as a displacement (widths), so
+ * NoiseCoordinates3D - where the water at each cell started since the last reset, as a displacement (L), so
  * the turbulence's noise is read at the water's own place and its swirls travel with the flow. Carried as the
  * fields are: the displacement traced back along the velocity, plus the velocity's step,
  *     d(x) = d(x - v dt) + v dt,
@@ -10,8 +10,8 @@
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;
 
-layout(binding = 0) uniform sampler3D uVelocity;   // widths/s
-layout(binding = 1) uniform sampler3D uSource;     // the displacement before (widths)
+layout(binding = 0) uniform sampler3D uVelocity;   // L/s
+layout(binding = 1) uniform sampler3D uSource;     // the displacement before (L)
 layout(rgba16f, binding = 0) writeonly uniform image3D uResult;
 
 uniform float uTimestep;   // dt × speed

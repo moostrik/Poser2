@@ -28,8 +28,8 @@ class Buoyancy3D(ComputeShader):
             density: 3D density field (RGBA16F; its weight is its amount, alpha)
             obstacle: 3D obstacle mask (R8)
             force_out: Output force volume (RGBA16F)
-            sigma: Thermal buoyancy (widths/s² per unit of warmth)
-            kappa: Density weight (widths/s² per unit of density)
+            sigma: Thermal buoyancy (L/s² per unit of warmth)
+            kappa: Density weight (L/s² per unit of density)
             gravity: Gravity direction in the grid's frame, y up — (0,-1,0) down the screen, (0,0,1) away from viewer
             has_obstacles: Whether obstacle logic is active
         """

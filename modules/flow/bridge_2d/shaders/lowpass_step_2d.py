@@ -19,7 +19,7 @@ class LowpassStep2D(ComputeShader):
         """One step.
 
         Args:
-            trail: The trail before (xy widths/s), 0 outside
+            trail: The trail before (xy L/s), 0 outside
             velocity: The input velocity
             trail_out: The trail now (RG16F)
             acceleration_out: Its rate (RG16F), or None: not written

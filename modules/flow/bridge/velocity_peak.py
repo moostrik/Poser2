@@ -17,8 +17,8 @@ from modules.settings import BaseSettings, Field
 from ..visualization import histogram_grid
 
 BINS: int = 256
-SPEED_LOW: float = 0.01         # widths/s: the first bin's lower edge; below it is still
-SPEED_HIGH: float = 10.0        # widths/s: the last bin's upper edge; above it counts in the last bin
+SPEED_LOW: float = 0.01         # L/s: the first bin's lower edge; below it is still
+SPEED_HIGH: float = 10.0        # L/s: the last bin's upper edge; above it counts in the last bin
 PERCENTILE: float = 99.0
 READ_INTERVAL: float = 1.0      # s between two reads of the bins
 PIXEL_BUFFERS: int = 2
@@ -27,7 +27,7 @@ PIXEL_BUFFERS: int = 2
 class VelocityPeakSettings(BaseSettings):
     """The peak: whether it is measured, and what it read."""
     enabled = Field(False, description="Measure the p99 speed once a second")
-    speed = Field(0.0, access=Field.DISPLAY, description="p99 speed of the moving pixels, last second (widths/s); 10 = at least 10")
+    speed = Field(0.0, access=Field.DISPLAY, description="p99 speed of the moving pixels, last second (L/s); 10 = at least 10")
 
 
 def speed_percentile(counts: np.ndarray, percentile: float = PERCENTILE, low: float = SPEED_LOW,
@@ -72,7 +72,7 @@ class VelocityPeak:
         self._pixels: PixelBufferPool = PixelBufferPool(GL_PIXEL_PACK_BUFFER)     # the copies of the bins
         self._next: int = 0                             # the buffer the next copy goes into
         self._elapsed: float = 0.0                      # s the bins have counted
-        self._speed: float = 0.0                        # the last p99 speed written (widths/s)
+        self._speed: float = 0.0                        # the last p99 speed written (L/s)
         self._zero: np.ndarray = np.zeros(1, dtype=np.uint32)
 
     @property
@@ -91,7 +91,7 @@ class VelocityPeak:
         self._count.deallocate()
 
     def update(self, velocity: Texture, delta_time: float) -> None:
-        """Count `velocity`'s speeds (widths/s) over `delta_time` s; read what the GPU has finished."""
+        """Count `velocity`'s speeds (L/s) over `delta_time` s; read what the GPU has finished."""
         if not self.allocated or not velocity.allocated:
             return
         if not self.settings.enabled:

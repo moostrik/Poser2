@@ -63,7 +63,7 @@ def main() -> None:
     sizes = run(config(e, r, e, small), args.seconds)
     still = run(config(0.0, r, 0.0, small), args.seconds)
     scale = float(np.abs(one).max())
-    print(f'velocity max {scale:.4f} widths/s')
+    print(f'velocity max {scale:.4f} L/s')
     print(f'3 alone against 1 alone: max diff {np.abs(three - one).max() / scale:.2e} of the max')
     print(f'split against 1 alone:   max diff {np.abs(split - one).max() / scale:.2e} of the max')
     print(f'1 alone against none:    mean |diff| {np.abs(one - still).mean() / scale:.2e} of the max')

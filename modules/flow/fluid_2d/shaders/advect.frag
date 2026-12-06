@@ -10,7 +10,7 @@
 in vec2 texCoord;
 out vec4 fragColor;
 
-layout(binding = 0) uniform sampler2D uVelocity;   // Velocity field (RG16F), widths/s
+layout(binding = 0) uniform sampler2D uVelocity;   // Velocity field (RG16F), L/s
 layout(binding = 1) uniform sampler2D uSource;     // Field to advect (any format)
 layout(binding = 2) uniform sampler2D uObstacle;  // Obstacle mask (R8 or R32F)
 uniform bool uHasObstacles;    // Skip obstacle checks when false

@@ -1,11 +1,11 @@
-"""Buoyancy shader - the density's weight and the warmth's lift along gravity, an acceleration (widths/s²)."""
+"""Buoyancy shader - the density's weight and the warmth's lift along gravity, an acceleration (L/s²)."""
 
 from OpenGL.GL import glUniform1f, glUniform1i, glUniform2f, glUseProgram
 from modules.gl import Shader, draw_quad, Texture
 
 
 class Buoyancy(Shader):
-    """The buoyancy F = gravity × (κ·density − σ·T), widths/s², from the temperature and the density's amount; or
+    """The buoyancy F = gravity × (κ·density − σ·T), L/s², from the temperature and the density's amount; or
     a velocity plus F × dt, in one pass."""
 
     def use(self, temperature: Texture, density: Texture, obstacle: Texture, sigma: float, kappa: float,
@@ -17,8 +17,8 @@ class Buoyancy(Shader):
             temperature: Temperature field (R16F), the warmth; read only while `sigma` is above 0
             density: Density field (RGBA16F, premultiplied), its amount in alpha
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            sigma: Lift per unit of warmth (widths/s²)
-            kappa: Weight per unit of amount (widths/s²)
+            sigma: Lift per unit of warmth (L/s²)
+            kappa: Weight per unit of amount (L/s²)
             gravity: Gravity's direction on the grid, (0, -1) down the screen
             has_obstacles: When False, skip obstacle texture reads for performance
             velocity: The velocity (RG16F) the buoyancy is added to; None for the buoyancy itself

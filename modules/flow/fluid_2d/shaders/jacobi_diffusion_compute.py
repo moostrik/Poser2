@@ -52,7 +52,7 @@ class JacobiDiffusionCompute(ComputeShader):
             velocity_in: Input velocity field (RG32F) - read via image
             velocity_out: Output velocity field (RG32F) - write via image
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1) - read via sampler
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             viscosity_dt: Viscosity * delta_time (diffusion rate)
             iterations: Number of Jacobi iterations to perform in this dispatch
             has_obstacles: When False, skip obstacle texture reads for performance
@@ -122,7 +122,7 @@ class JacobiDiffusionCompute(ComputeShader):
             velocity_a: First velocity buffer (RG32F)
             velocity_b: Second velocity buffer (RG32F) - used for ping-pong
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             viscosity_dt: Viscosity * delta_time
             total_iterations: Total Jacobi iterations to perform
             iterations_per_dispatch: Iterations per compute dispatch

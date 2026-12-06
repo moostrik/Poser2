@@ -1,7 +1,7 @@
 #version 460 core
 
 /*
- * Buoyancy3D - the buoyancy on the velocity grid, an acceleration (widths/s²) the fluid adds × dt.
+ * Buoyancy3D - the buoyancy on the velocity grid, an acceleration (L/s²) the fluid adds × dt.
  *
  * F = uGravity * (κ·density - σ·T), the density its amount (alpha), T the warmth, the difference from the
  * room's (Boussinesq), 0 the room's:
@@ -19,8 +19,8 @@ layout(binding = 2) uniform sampler3D uObstacle;     // Obstacle mask (R8)
 
 layout(rgba16f, binding = 0) writeonly uniform image3D uForce;
 
-uniform float uSigma;               // Thermal buoyancy (widths/s² per unit of warmth)
-uniform float uKappa;               // Density weight (widths/s² per unit of density)
+uniform float uSigma;               // Thermal buoyancy (L/s² per unit of warmth)
+uniform float uKappa;               // Density weight (L/s² per unit of density)
 uniform vec3  uGravity;             // Gravity direction, the grid's frame, y up: (0,-1,0) down the screen, (0,0,1) away from viewer
 uniform ivec3 uSize;
 uniform bool  uHasObstacles;

@@ -1,5 +1,5 @@
 """Velocity Lowpass 2D, the 2D bridge's lowpass: the flow's 2D velocity advected, smoothed over `attack` and `smooth`
-and blurred, the reading `trail` (widths/s, RG16F) and its rate `trail_acceleration` (widths/s², written only when
+and blurred, the reading `trail` (L/s, RG16F) and its rate `trail_acceleration` (L/s², written only when
 asked). One dispatch moves, steps and rates it (`LowpassStep2D`), one blurs them (`LowpassBlur2D`). How and why:
 modules/flow/BRIDGE_2D.md.
 """
@@ -36,19 +36,19 @@ class VelocityLowpass2D(FlowBase):
         self._output_kind = TextureKind.VELOCITY
 
         self.settings: VelocityLowpassSettings = settings
-        self._acceleration_fbo: SwapFbo = SwapFbo()     # the trail's rate, widths/s² (RG16F, xy)
+        self._acceleration_fbo: SwapFbo = SwapFbo()     # the trail's rate, L/s² (RG16F, xy)
 
         self._step_shader: LowpassStep2D = LowpassStep2D()
         self._blur_shader: LowpassBlur2D = LowpassBlur2D()
 
     @property
     def trail(self) -> Texture:
-        """The trail, xy in image widths per second (RG16F)."""
+        """The trail, xy in L/s (RG16F)."""
         return self._output
 
     @property
     def trail_acceleration(self) -> Texture:
-        """The trail's rate, xy in image widths per second² (RG16F), as of the last update that asked for it."""
+        """The trail's rate, xy in L/s² (RG16F), as of the last update that asked for it."""
         return self._acceleration_fbo
 
     @property

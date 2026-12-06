@@ -55,7 +55,7 @@ class JacobiPressureCompute(ComputeShader):
             pressure_out: Output pressure field (R32F) - write via image
             divergence: Velocity divergence (R32F) - read via sampler
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1) - read via sampler
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             iterations: Number of Jacobi iterations to perform in this dispatch
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed (the pressure beyond them the cell's), else open (its negative beyond them)
@@ -73,7 +73,7 @@ class JacobiPressureCompute(ComputeShader):
             logger.warning("input texture(s) not allocated.")
             return
 
-        # The Laplacian over the cell, widths (as the fragment shader version)
+        # The Laplacian over the cell, L (as the fragment shader version)
         dx, dy = cell
 
         # Laplacian weights
@@ -126,7 +126,7 @@ class JacobiPressureCompute(ComputeShader):
             pressure_b: Second pressure buffer (R32F) - used for ping-pong
             divergence: Velocity divergence (R32F)
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             total_iterations: Total Jacobi iterations to perform
             iterations_per_dispatch: Iterations per compute dispatch
             has_obstacles: When False, skip obstacle texture reads for performance

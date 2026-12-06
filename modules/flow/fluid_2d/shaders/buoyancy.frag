@@ -1,6 +1,6 @@
 #version 460 core
 
-// Buoyancy on the 2D velocity grid, an acceleration (widths/s²), as the 3D's:
+// Buoyancy on the 2D velocity grid, an acceleration (L/s²), as the 3D's:
 // F = uGravity * (κ·density − σ·T), the density its amount (alpha), T the warmth, the difference from the room's
 // (Boussinesq), 0 the room's: dense density sinks along gravity; warm water rises against it. The weight acts
 // wherever density is, not gated by the warmth; the warmth is read only while σ is above 0. The density sits on a
@@ -17,8 +17,8 @@ layout(binding = 3) uniform sampler2D uVelocity;   // With uAdd: the velocity (R
 uniform bool uHasObstacles;     // Skip obstacle checks when false
 uniform bool uAdd;              // The velocity plus the force × uStrength, else the force
 
-uniform float uSigma;           // Thermal buoyancy (widths/s² per unit of warmth)
-uniform float uKappa;           // Density weight (widths/s² per unit of density)
+uniform float uSigma;           // Thermal buoyancy (L/s² per unit of warmth)
+uniform float uKappa;           // Density weight (L/s² per unit of density)
 uniform vec2  uGravity;         // Gravity's direction, the grid's frame, as the 3D's: (0, -1) down the screen
 uniform float uStrength;        // With uAdd: dt (s)
 

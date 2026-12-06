@@ -1,6 +1,6 @@
 # The motion
 
-Every quantity and setting here is in a meaningful unit ([FLOW.md](FLOW.md#the-2d-and-3d-flow-systems)).
+Every quantity and setting here is in a meaningful unit ([FLOW.md](FLOW.md#the-2d-and-3d-flow-systems)), every length in L ([FLOW.md](FLOW.md#the-domain-and-l)).
 
 The motion stage measures a velocity field from two camera frames, the optical flow: x and y on the
 image plane by a Lucas–Kanade solve, and in the 3D flow z toward the camera by the depth velocity.
@@ -15,7 +15,7 @@ composes them; `LucasKanadeFlow2D` (`motion/lucas_kanade_flow_2d.py`) composes t
 
 ## The goal
 
-The player's velocity per pixel, from two frames: x, y and z in widths/s, with as little noise as possible
+The player's velocity per pixel, from two frames: x, y and z in L/s, with as little noise as possible
 while it keeps as much of the real motion as possible. What one frame shows is the view's; what
 to trust over time is the motion's ([FLOW.md](FLOW.md#the-goals)).
 
@@ -74,12 +74,12 @@ so x/y's noise at rest opens nothing. x/y's opens it as a motion starts, the tra
 estimate has followed the stop; 0 `halving_speed` is `smooth` throughout. With `smooth` above 0 the carry takes each texel's depth a frame
 on by its rate. The anchor follows z past the dead zone, so a motion loses only its first `dead_zone`; with z
 smoothed it costs z and lag and adds no quiet, so it is 0 by default. The step filter is `DepthStepFilter`. z
-comes in view widths per frame, over the meters one view width spans at the depth (`view_span` per meter), and
+comes in L per frame, over the meters one L spans at the depth (`view_span` per meter), and
 `threshold` comes off it. With `smooth` 0 and a full window it is the plain change between two frames.
 
 ### The 3D velocity
 
-`LucasKanadeFlow3D` turns the displacement and z, both view widths per frame, into one velocity in widths
+`LucasKanadeFlow3D` turns the displacement and z, both L per frame, into one velocity in L
 per second, times `x_gain`, `y_gain`, `z_gain`, gated as below. The tracks are carried by the displacement as
 solved, before `xy.threshold`: a slide too slow for the output still moves them, or on a slope it would read
 as z. With `smooth_like_z`, x/y goes through z's filter over z's `smooth`, so both lag alike: a displacement is a step
@@ -88,7 +88,7 @@ pixels go with the flow's resolution; those in meters and milliseconds do not.
 
 ### The 2D velocity
 
-`LucasKanadeFlow2D` turns the displacement after `xy.threshold` into one velocity in widths per second (RG16F),
+`LucasKanadeFlow2D` turns the displacement after `xy.threshold` into one velocity in L/s (RG16F),
 times `x_gain` and `y_gain`, gated by the mask with `use_mask`, its non-finite values set to 0 by the guard. It
 holds no z and no z position, so it costs only the x/y solve and its compose (`ComposeVelocity2D`); its panel holds
 no z. The 2D and the 3D share the solve and the rate from a displacement per frame to one per second
@@ -153,7 +153,7 @@ The measure recording's arm moves sideways, so it says little about z kept or it
 | x_gain, y_gain, z_gain | 1       | −10 to 10 | –   | 1 = true speed, 0 = axis off, < 0 inverted  |
 | smooth_like_z          | off     | on/off    | B   | x/y without extra lag                       |
 
-The flow's velocity is in image widths per second times its gains. `z_gain` is the motion's one
+The flow's velocity is in L/s times its gains. `z_gain` is the motion's one
 knob on z's size; the depth velocity's settings set z's noise and lag, not its scale. `smooth_like_z` is the 3D's
 own, as it reads z's filter; the 2D's panel has `use_mask`, `x_gain`, `y_gain` and the solve.
 
@@ -457,7 +457,7 @@ the weight in green (RG16F). The weight is the mask's with `use_mask` (1 without
 the z position is held to 0..1 where the track lags past the range. With `use_mask` the mask weights x, y
 and z alike. The view hands the player's depth wherever the mask is above 0 and none elsewhere
 ([VIEW.md](VIEW.md#the-depth)), so z never takes a depth from behind the player.
-z stays in view widths per second: the bridge takes the length of x, y and z, so z in a share of the
+z stays in L/s: the bridge takes the length of x, y and z, so z in a share of the
 range would mix units there. What the bridge and the fluid do with it is in
 [BRIDGE_3D.md](BRIDGE_3D.md#the-z-positions).
 
@@ -469,7 +469,7 @@ memories set a non-finite value to 0 and count it into the motion's `FiniteGuard
 
 | Output           | Where                        | Holds                                                                |
 |------------------|------------------------------|----------------------------------------------------------------------|
-| `velocity`       | `compose_velocity.frag`      | the motion's output, x/y/z in widths/s                               |
+| `velocity`       | `compose_velocity.frag`      | the motion's output, x/y/z in L/s                                    |
 | `displacement`   | `displacement_filter.frag`   | the x/y filter's memory, with `smooth_like_z`                        |
 | `depth_velocity` | `depth_velocity_shader.frag` | z's memory: the followed disparity, its rate and anchor (`estimate`) |
 

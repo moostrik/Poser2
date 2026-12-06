@@ -11,7 +11,7 @@ layout(binding = 1) uniform sampler2D uPressure;   // Pressure field (R32F)
 layout(binding = 2) uniform sampler2D uObstacle;  // Obstacle mask (R8, CLAMP_TO_BORDER=1)
 uniform bool uHasObstacles;    // Skip obstacle checks when false
 
-uniform vec2 uHalfRdxInv;  // 0.5 / the cell, widths, on x and y
+uniform vec2 uHalfRdxInv;  // 0.5 / the cell, L, on x and y
 
 #include "walls_2d.glsl"
 

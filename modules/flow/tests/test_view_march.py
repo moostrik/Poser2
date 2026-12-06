@@ -1,5 +1,5 @@
-"""The composite's terms from the panel's: `opacity` the widths of fully dyed water that hide half of what is
-behind it, `fog` the widths of water that dim light to half, toward `tint`'s hue, and thick density seen at its
+"""The composite's terms from the panel's: `opacity` the thickness in L of fully dyed water that hides half of what is
+behind it, `fog` the thickness in L of water that dims light to half, toward `tint`'s hue, and thick density seen at its
 color times `emission`, whatever the layers and the box's depth."""
 
 import math
@@ -9,7 +9,7 @@ from modules.flow.fluid_3d.shaders import LUMINANCE, fog_extinction, march_look,
 
 
 def through_slab(absorption: float, emission: float, thickness: float, depth: float, layers: int) -> tuple[float, float]:
-    """The composite's march over `layers` of a box `depth` widths deep whose first `thickness` widths are fully
+    """The composite's march over `layers` of a box `depth` L deep whose first `thickness` L are fully
     dyed, white: what shows through, and its brightness."""
     through, brightness = 1.0, 0.0
     sigma = absorption / layers

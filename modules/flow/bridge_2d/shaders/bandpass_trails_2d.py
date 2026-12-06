@@ -18,7 +18,7 @@ class BandpassTrails2D(ComputeShader):
         """One step: `fast` and `slow` before, into the `_out`s.
 
         Args:
-            velocity: The input velocity (xy widths/s)
+            velocity: The input velocity (xy L/s)
             fast_weight: What remains of the fast trail a step
             slow_weight: And of the slow one
         """

@@ -1,7 +1,7 @@
 #version 460 core
 
 // Compute divergence of velocity field
-// div(v) = ∂vx/∂x + ∂vy/∂y using central differences, the velocity in widths/s over the cell in widths.
+// div(v) = ∂vx/∂x + ∂vy/∂y using central differences, the velocity in L/s over the cell in L.
 // With the expansion, its rate × the expansion is taken off (Nguyen, Fedkiw and Jensen 2002): the projection makes the
 // divergence that, not 0; with closed walls its mean over the water's cells first (uMean, ExpansionMean2D's), as the
 // solve with closed walls needs the divergence to sum to 0.
@@ -18,7 +18,7 @@ uniform float uRate;           // The expansion's rate, 1/s
 uniform bool uSubtractMean;    // The expansion's mean (uMean) taken off first
 layout(std430, binding = 1) readonly buffer Mean { float uMean; };
 
-uniform vec2 uHalfRdxInv;  // 1 / (2 × the cell), widths, on x and y
+uniform vec2 uHalfRdxInv;  // 1 / (2 × the cell), L, on x and y
 
 #include "walls_2d.glsl"
 

@@ -9,7 +9,7 @@ import numpy as np
 from modules.flow import band_width, change_acceleration_scale, decay_weight, step_peak
 
 FAST, SLOW = 25.0, 150.0      # ms, the settings file's bandpass
-DV: np.ndarray = np.array([[0.6, -0.3, 0.2]])   # widths/s
+DV: np.ndarray = np.array([[0.6, -0.3, 0.2]])   # L/s
 
 
 def speeds(dt: float, ramp: float = 0.0, seconds: float = 3.0) -> list[np.ndarray]:

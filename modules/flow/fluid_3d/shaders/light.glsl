@@ -3,13 +3,13 @@
 
 uniform bool  uPoint;         // a lamp at uVector's place, else a sun toward uVector
 uniform vec3  uVector;        // toward the sun, or the lamp's place, ±1 the box's sides
-uniform vec3  uBox;           // the box in widths: 1, height over width, depth over width
+uniform vec3  uBox;           // the box's sides in L: x, y and z
 uniform float uAnisotropy;    // Henyey–Greenstein g, 0 even, toward 1 forward
 uniform float uBackScattering; // the share of a backward lobe as strong
 uniform float uSunPhase;      // a sun's phase, the same everywhere
 uniform float uCaustics;      // the caustic net's contrast, 0 off to 1
-uniform float uCausticSize;   // the net's cell, widths
-uniform float uCausticDepth;  // widths down the light's way over which the net fades to 37%
+uniform float uCausticSize;   // the net's cell, L
+uniform float uCausticDepth;  // L down the light's way over which the net fades to 37%
 uniform vec2  uNetX;          // a sun's net: its tile coordinates per uvw x, y and z, the net laid across its way
 uniform vec2  uNetY;
 uniform vec2  uNetZ;

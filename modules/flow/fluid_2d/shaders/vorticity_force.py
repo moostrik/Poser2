@@ -16,7 +16,7 @@ class VorticityForce(Shader):
         Args:
             curl: Each confinement's curl, one channel each (RGBA16F, CLAMP_TO_EDGE)
             obstacle: Obstacle mask (R8, CLAMP_TO_BORDER=1)
-            cell: A cell's width and height, widths
+            cell: A cell's width and height, L
             timesteps: Each confinement's strength epsilon × the cell's width × dt, 1 to VorticityCurl.MAX_CURLS
             has_obstacles: When False, skip obstacle texture reads for performance
         """

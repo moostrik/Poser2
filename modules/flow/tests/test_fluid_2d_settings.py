@@ -11,7 +11,7 @@ from modules.settings import BaseSettings, Field
 OWN_DEFAULTS: set[tuple[str, ...]] = {('width',), ('height',)}
 
 # A description's units, each as the text writes it
-UNIT = re.compile(r"\((?:ms|s|fps|1/s)\)|widths/s²|widths/s|widths² per second|widths|[Ss]econds|width/s")
+UNIT = re.compile(r"\((?:ms|s|fps|1/s)\)|L/s²|L/s|L²/s|\bL\b|[Ss]econds")
 
 
 def fields(settings: BaseSettings, at: tuple[str, ...] = ()) -> dict[tuple[str, ...], Field]:

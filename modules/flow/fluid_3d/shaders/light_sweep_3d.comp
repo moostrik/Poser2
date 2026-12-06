@@ -26,8 +26,8 @@ uniform int   uDirection;     // +1: the light travels toward higher cells along
 uniform vec2  uSlope;         // cells slid across (the other two axes, in order) per cell along the sweep axis
 uniform ivec2 uLineStart;     // the first line across, before the first cell where the light slides in from a side
 uniform ivec2 uLines;         // the lines across
-uniform vec3  uSigma;         // the density's extinction per width per unit of amount, per channel
-uniform vec3  uFog;           // the water's extinction per width, per channel
+uniform vec3  uSigma;         // the density's extinction per L per unit of amount, per channel
+uniform vec3  uFog;           // the water's extinction per L, per channel
 uniform float uStep;          // a step's length along the line, L
 
 ivec3 to_grid(int along, ivec2 across) {

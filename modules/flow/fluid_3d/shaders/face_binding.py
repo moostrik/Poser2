@@ -7,7 +7,7 @@ from modules.gl import ComputeShader, Texture3D
 FACE_SAMPLER_UNIT: int = 4      # uFaces
 FACE_IMAGE_UNIT: int = 4        # uOutFaces
 
-Cell = tuple[float, float, float]     # a cell's sides in widths, x, y and z: the box's spacing, stretched in z
+Cell = tuple[float, float, float]     # a cell's sides in L, x, y and z: the box's spacing, stretched in z
 
 
 def bind_cells(shader: ComputeShader, cells: tuple[int, int, int]) -> None:

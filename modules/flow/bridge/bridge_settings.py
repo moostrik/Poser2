@@ -10,7 +10,7 @@ class VelocityLowpassSettings(BaseSettings):
     advect = Field(0.0, min=0.0, max=1.0, step=0.05, description="How far the trail moves with its motion before each step; 0 = at a fixed pixel")
     attack = Field(0.0, min=0.0, max=500.0, step=1.0, description="Smoothing time of a rising speed, ms; 0 = as smooth (lower: quicker flicks)")
     smooth = Field(160.0, min=0.0, max=3000.0, step=1.0, description="Smoothing time of a falling speed, ms; 0 = none (higher: longer coast)")
-    blur = Field(0.0, min=0.0, max=0.3, step=0.001, block=True, description="How far the trail spreads in 1 s, widths at half its height; 0 = off")
+    blur = Field(0.0, min=0.0, max=0.3, step=0.001, block=True, description="How far the trail spreads in 1 s, L at half its height; 0 = off")
 
 
 class VelocityBandpassSettings(BaseSettings):

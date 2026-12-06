@@ -27,8 +27,8 @@ class VorticityCurl3D(ComputeShader):
             faces: The velocity's faces (`FaceVelocity`)
             obstacle: 3D obstacle mask (R8)
             curls: The curl volumes (RGBA16F: xyz the curl vector), one to MAX_CURLS
-            cell: A cell's sides in widths, x, y and z
-            radii: Each curl's radius, widths
+            cell: A cell's sides in L, x, y and z
+            radii: Each curl's radius, L
             has_obstacles: Whether obstacle logic is active
             closed: Per axis, whether the box's walls are closed (walls.glsl)
             wall_keep: The velocity's share along a closed wall kept a step; 1 free-slip

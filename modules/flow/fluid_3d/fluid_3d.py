@@ -307,7 +307,7 @@ class Fluid3D:
 
     def _spread(self) -> float:
         """The injection's gaussian sigma as a share of the box's depth, from `input.spread`, the body's thickness
-        in widths where it is at least half there (its full width at half maximum, 2.355 sigma)."""
+        in L where it is at least half there (its full width at half maximum, 2.355 sigma)."""
         return self.settings.input.spread / FULL_WIDTH_HALF_MAXIMUM / max(self._z_extent, 1e-6)
 
     @property
@@ -344,7 +344,7 @@ class Fluid3D:
             faces.deallocate()
         self._faces.allocate(sim_w, sim_h, d)
         self._temperature.allocate(sim_w, sim_h, d, GL_R16F)
-        self._pressure.allocate(sim_w, sim_h, d, GL_R32F)     # a cell in widths makes it small, past half floats
+        self._pressure.allocate(sim_w, sim_h, d, GL_R32F)     # a cell in L makes it small, past half floats
         self._multigrid.allocate(sim_w, sim_h, d, self._cell)
         self._obstacle.allocate(sim_w, sim_h, d, GL_R8)
         if self._has_obstacles:
@@ -525,7 +525,7 @@ class Fluid3D:
         viscosity = self.settings.viscosity
         if not viscosity.enabled or viscosity.viscosity <= 0.0:
             return
-        viscosity_dt = viscosity.viscosity * self._dt       # widths² per second × s
+        viscosity_dt = viscosity.viscosity * self._dt       # L²/s × s
         for iterations in self._viscosity_faces_shader.dispatches(viscosity_iterations(viscosity.iterations, self._dt)):
             self._faces.swap()
             self._viscosity_faces_shader.use(self._faces.back, self._faces.volume, self._obstacle,
@@ -606,7 +606,7 @@ class Fluid3D:
                            guard='temperature', limiter=density.limiter)
 
     def _apply_buoyancy(self) -> None:
-        """Apply buoyancy to velocity: the acceleration f = gravity * (κρ − σT) (widths/s²), ρ the density's
+        """Apply buoyancy to velocity: the acceleration f = gravity * (κρ − σT) (L/s²), ρ the density's
         amount, T the warmth, the difference from the room's (Boussinesq), kept as it is in `buoyancy`, added × dt
         like every body force (Fedkiw 2001).
 
@@ -752,7 +752,7 @@ class Fluid3D:
         return (self._light, *self._light_blur, self._sky, self._caustic_net, self._direct, self._rays)
 
     def _march_look(self) -> MarchLook:
-        """The composite's terms over the view, the box's depth in widths, from the panel's."""
+        """The composite's terms over the view, the box's depth in L, from the panel's."""
         composite = self.settings.composite
         tint = composite.tint
         return march_look(composite.emission, composite.opacity, composite.fog, (tint.r, tint.g, tint.b), self._z_extent,
@@ -810,7 +810,7 @@ class Fluid3D:
         return replace(light, direct=self._direct, rays=self._rays if has_rays else None)
 
     def _light_extinction(self) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
-        """The light's extinction per width: the density's per unit of amount, grey, from its half-thickness
+        """The light's extinction per L: the density's per unit of amount, grey, from its half-thickness
         `opacity`, and the water's per channel, from its half-distance `fog` and `tint`."""
         composite = self.settings.composite
         density: float = half_extinction(composite.opacity)
@@ -979,8 +979,8 @@ class Fluid3D:
 
     def drag_velocity(self, texture: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:
         """The boundary: drag the velocity in the gaussian birth slab toward the body's velocity (x, y on
-        the image plane, z toward the camera; widths/s) × input.velocity_gain, over input.velocity_drag, where
-        the body moves (its speed above DRAG_FLOOR), never past it. The volume's w is -z, in widths/s as x
+        the image plane, z toward the camera; L/s) × input.velocity_gain, over input.velocity_drag, where
+        the body moves (its speed above DRAG_FLOOR), never past it. The volume's w is -z, in L/s as x
         and y (the box as deep as it stands for); +W moves fluid away from the viewer (layer 0
         is the front face).
         The slab is centered on each pixel's `z_position` (red over green); nothing is dragged where it has
@@ -995,7 +995,7 @@ class Fluid3D:
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
 
     def add_acceleration(self, texture: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:
-        """The body force: add the acceleration (x, y on the image plane, z toward the camera; widths/s²)
+        """The body force: add the acceleration (x, y on the image plane, z toward the camera; L/s²)
         × input.acceleration_gain × dt into the gaussian birth slab at `z_position`; w is -z, as the
         boundary's."""
         if not self._allocated:

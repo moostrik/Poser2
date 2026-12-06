@@ -14,10 +14,10 @@ class VorticityCurl(Shader):
         """Compute the velocity's curls.
 
         Args:
-            velocity: Velocity field (RG16F), widths/s
+            velocity: Velocity field (RG16F), L/s
             obstacle: Obstacle mask (R8/R32F)
-            cell: A cell's width and height, widths
-            radii: Each curl's sampling radius, widths, at least one cell; 1 to MAX_CURLS
+            cell: A cell's width and height, L
+            radii: Each curl's sampling radius, L, at least one cell; 1 to MAX_CURLS
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed, else open (walls_2d.glsl)
             wall_keep: The share of the velocity along a closed wall kept a step; 1 free-slip

@@ -9,12 +9,12 @@ from modules.gl import Texture3D, ComputeShader
 
 
 def sweep_lines(size: tuple[int, int, int], toward: tuple[float, float, float], cell: tuple[float, float, float]) -> tuple[int, int, tuple[float, float], tuple[int, int], tuple[int, int], float]:
-    """The sweep of a sun toward `toward` (a unit vector in widths, x, y, z as the grid's axes) over a grid of
-    `size` cells of `cell`'s sides (widths): the sweep axis, the light's direction along it (+1 toward higher
+    """The sweep of a sun toward `toward` (a unit vector in L, x, y, z as the grid's axes) over a grid of
+    `size` cells of `cell`'s sides (L): the sweep axis, the light's direction along it (+1 toward higher
     cells), the cells slid across the other two axes per cell along it, the first line and the number of lines
     across each (enough to surround every cell on the side the light slides in from), and a step's length along
-    the line in widths. The light's way is measured in cells, each axis by its cell's side."""
-    travel = tuple(-c / side for c, side in zip(toward, cell))       # in cells per width travelled
+    the line in L. The light's way is measured in cells, each axis by its cell's side."""
+    travel = tuple(-c / side for c, side in zip(toward, cell))       # in cells per L travelled
     axis: int = max(range(3), key=lambda a: abs(travel[a]))
     along: float = travel[axis]
     first, second = (a for a in range(3) if a != axis)
@@ -27,7 +27,7 @@ def sweep_lines(size: tuple[int, int, int], toward: tuple[float, float, float], 
         end: int = size[a] + int(math.ceil(max(-s, 0.0) * n)) + 1
         starts.append(start)
         counts.append(end - start)
-    return axis, (1 if along > 0 else -1), slope, (starts[0], starts[1]), (counts[0], counts[1]), 1.0 / abs(along)   # widths a layer
+    return axis, (1 if along > 0 else -1), slope, (starts[0], starts[1]), (counts[0], counts[1]), 1.0 / abs(along)   # L a layer
 
 
 def sweep_size(size: tuple[int, int, int], toward: tuple[float, float, float], cell: tuple[float, float, float]) -> tuple[int, int, int]:
@@ -68,16 +68,16 @@ class LightSweep3D(ComputeShader):
     def use(self, density: Texture3D, light: Texture3D, size: tuple[int, int, int], cell: tuple[float, float, float], *,
             toward: tuple[float, float, float],
             sigma: tuple[float, float, float], fog: tuple[float, float, float]) -> None:
-        """Sweep the sun's light through a light grid of `size` cells of `cell`'s sides (widths).
+        """Sweep the sun's light through a light grid of `size` cells of `cell`'s sides (L).
 
         Args:
             density: The density (RGBA16F, the amount as alpha)
             light: The sheared light grid (RGBA16F, `sweep_size`), written
             size: The light grid's cells, unsheared
-            cell: A light cell's sides in widths, x, y and z
+            cell: A light cell's sides in L, x, y and z
             toward: Toward the sun, a unit vector (x right, y down the screen, z away from the viewer)
-            sigma: The density's extinction per width per unit of amount, per channel
-            fog: The water's extinction per width, per channel
+            sigma: The density's extinction per L per unit of amount, per channel
+            fog: The water's extinction per L, per channel
         """
         if not self.allocated or not self.shader_program:
             return

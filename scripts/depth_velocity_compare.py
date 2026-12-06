@@ -605,13 +605,13 @@ class Side:
                          depth_range=tuple(c.get('depth_range', (0.0, 0.0))))
 
     def z_px(self, velocity: np.ndarray, delta_time: float, width: int) -> np.ndarray:
-        """The velocity's z (image widths per second, times its gain, weighted by the mask) as
+        """The velocity's z (L/s, times its gain, weighted by the mask) as
         px per frame: z as the fluid gets it."""
         s = self.settings
         return np.abs(velocity[..., 2] / (s.z_gain if s.z_gain else 1.0)) * delta_time * width
 
     def xy_px(self, velocity: np.ndarray, delta_time: float, width: int) -> np.ndarray:
-        """The velocity's x/y (image widths per second, times the gains) as px per frame."""
+        """The velocity's x/y (L/s, times the gains) as px per frame."""
         s = self.settings
         vx = velocity[..., 0] / (s.x_gain if s.x_gain else 1.0)
         vy = velocity[..., 1] / (s.y_gain if s.y_gain else 1.0)
