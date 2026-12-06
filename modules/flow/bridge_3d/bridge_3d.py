@@ -7,6 +7,7 @@ temperature has a z position wherever its amount has one. How and why: modules/f
 from OpenGL.GL import GL_RG16F, GL_RGBA16F
 
 from modules.gl import Fbo, Texture
+from ..domain import Domain
 from ..bridge import AmountMixSettings, Bridge, BridgeSettings, MixSettings, READINGS
 from ..port import Port, TextureKind
 from ..visualization import HistogramCount
@@ -20,9 +21,8 @@ class Bridge3D(Bridge[VelocityLowpass, VelocityBandpass]):
 
     VELOCITY_FORMAT: int = GL_RGBA16F
 
-    def __init__(self, settings: BridgeSettings | None = None) -> None:
-        settings = settings or BridgeSettings()
-        super().__init__(settings, VelocityLowpass(settings.filters.lowpass), VelocityBandpass(settings.filters.bandpass),
+    def __init__(self, settings: BridgeSettings, domain: Domain) -> None:
+        super().__init__(settings, VelocityLowpass(settings.filters.lowpass, domain), VelocityBandpass(settings.filters.bandpass),
                          HistogramCount())
         self._z_positions: dict[str, Fbo] = {name: Fbo() for name in self._outputs}     # red over green
         self._motion_z_position: Texture | None = None  # the motion's z position this step

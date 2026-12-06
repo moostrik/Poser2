@@ -59,7 +59,7 @@ class ParticleDensity(DensityCarrier):
         self._layers: int = 1
         self._grid_width: int = 1
         self._output: tuple[int, int] = (1, 1)
-        self._z_extent: float = 1.0
+        self._box: tuple[float, float, float] = (1.0, 1.0, 1.0)     # the box's sides in L
         self._scale: float = 1.0            # the output's pixels per emitted texel, from the last source
         self._seed: int = 0
         self._max_point_size: float = 64.0
@@ -91,12 +91,13 @@ class ParticleDensity(DensityCarrier):
 
     # ========== Lifecycle ==========
 
-    def allocate(self, width: int, height: int, layers: int, extent: float, output_width: int, output_height: int) -> None:
+    def allocate(self, width: int, height: int, layers: int, box: tuple[float, float, float], output_width: int,
+                 output_height: int) -> None:
         self._count = int(self.settings.particles.count)
         self._layers = layers
         self._grid_width = width
         self._output = (output_width, output_height)
-        self._z_extent = extent
+        self._box = box
         self._scale = (output_width * output_height) / max(1, width * height)
         self._particles.allocate(self._count * PARTICLE_BYTES)
         self._ring.allocate(RING_BYTES)
@@ -130,7 +131,7 @@ class ParticleDensity(DensityCarrier):
         """The mass a texel of fully dyed water gives each of its particles: a blob of this mass has `radius`, so
         how much dye there is changes how many drops there are, not how big a drop is."""
         settings = self.settings
-        spread: float = settings.input.spread / FULL_WIDTH_HALF_MAXIMUM / max(self._z_extent, 1e-6)     # the sigma, a share of the depth
+        spread: float = settings.input.spread / FULL_WIDTH_HALF_MAXIMUM / max(self._box[2], 1e-6)     # the sigma, a share of the depth
         return slab_sum(REFERENCE_Z_POSITION, spread, self._layers) / max(self.settings.particles.rate, 1e-6)
 
     def add(self, amount: Texture, color: Texture, strength: float, dt: float, spread: float, blend: DensityBlend,
@@ -157,7 +158,7 @@ class ParticleDensity(DensityCarrier):
         self._advect_timer.begin()
         vertices: int = 2 if self.settings.particles.draw == ParticleDraw.STREAKS else 1
         self._ring_shader.use(self._ring, self._count, vertices, ParticleAdvect.WORKGROUP_SIZE_X)
-        self._advect_shader.use(self._particles, self._ring, self._count, step.velocity, aspect=step.aspect, z_extent=step.z_extent,
+        self._advect_shader.use(self._particles, self._ring, self._count, step.velocity, box=step.box,
                                 timestep=step.step, dt=step.dt, dissipation=step.dissipation,
                                 evaporation=step.evaporation * self._reference_mass(),
                                 evaporation_knee=step.evaporation_knee * self._reference_mass(),
@@ -269,6 +270,7 @@ class ParticleDensity(DensityCarrier):
         particles = self.settings.particles
         extinction, emission = look.absorption, look.emission * look.absorption     # thin density's glow over the view
         width, height = self._output
+        depth_pixels: float = width * self._box[2] / self._box[0]      # the box's depth in output pixels
         if not self._surface.allocated or (self._surface.width, self._surface.height) != (width, height):
             self._deallocate_surface()
             self._allocate_surface()
@@ -282,7 +284,7 @@ class ParticleDensity(DensityCarrier):
         BlendState.set_blend_mode(BlendState.BlendMode.SUM)
         BlendState.set_buffer_blend_equation(0, BlendState.BlendEquation.MIN)
         self._surface_shader.use(self._particles, self._ring, self._count, scale=self._scale, ring_fade=particles.ring_fade,
-                                 z_per_pixel=1.0 / (width * self._z_extent),
+                                 z_per_pixel=1.0 / depth_pixels,
                                  radius=particles.radius, reference_mass=self._reference_mass(), spread=particles.spread,
                                  fade_time=self.settings.density.fade_time, max_point_size=self._max_point_size)
         BlendState.pop()
@@ -295,14 +297,14 @@ class ParticleDensity(DensityCarrier):
         # drop's edge against the empty water stays
         depth: Texture = self._surface.targets[SURFACE_DEPTH]
         reach: int = max(SMOOTH_REACH, round(SMOOTH_SHARE * particles.radius))
-        depth_range: float = 2.0 * particles.radius / (width * self._z_extent)
+        depth_range: float = 2.0 * particles.radius / depth_pixels
         for k in range(2 * int(particles.smooth)):
             target: Texture = self._smoothed[k % 2]
             self._smooth_shader.use(depth, target, k % 2 == 0, reach, 0.5 * reach, depth_range)
             glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
             depth = target
         self._shade_shader.use(depth, self._surface.targets[SURFACE_THICKNESS], self._surface.targets[SURFACE_COLOR], output,
-                               depth_per_pixel=width * self._z_extent, emission=emission / self.settings.particles.slices,
+                               depth_per_pixel=depth_pixels, emission=emission / self.settings.particles.slices,
                                absorption=extinction / self.settings.particles.slices, fog=look.fog)
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
         self._march_timer.end()

@@ -6,7 +6,7 @@ The density volume holds the colored density (RGBA16F GL_TEXTURE_3D on the simul
 
 # Local application imports
 from modules.gl import GpuTimer, BlendState, Texture
-from modules.flow import CompositeSettings, Fluid3D, Fluid3DSettings, HasPorts
+from modules.flow import CompositeSettings, Domain, Fluid3D, Fluid3DSettings, HasPorts
 from modules.settings import Field, Group
 from ...general.lut_grade import LutGrade, LutSettings
 from .fluid_layer import FluidLayer, FluidLayerSettings, FluidOutput, Injection
@@ -30,10 +30,10 @@ class Fluid3DLayer(FluidLayer):
     their z as w, its density and temperature into the volume at its weight; one step per tick; the
     composited density as the texture."""
 
-    def __init__(self, settings: Fluid3DLayerSettings) -> None:
+    def __init__(self, settings: Fluid3DLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: Fluid3DLayerSettings = settings
-        self._fluid: Fluid3D = Fluid3D(settings)
+        self._fluid: Fluid3D = Fluid3D(settings, domain)
         self._inject_timer: GpuTimer = GpuTimer("GPU fluid inject")     # an injection's drag, force and sources
         self._grade: LutGrade = LutGrade(settings.composite.lut)
 

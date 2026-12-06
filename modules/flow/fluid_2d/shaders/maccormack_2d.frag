@@ -27,7 +27,7 @@ layout(binding = 3) uniform sampler2D uObstacle;  // Obstacle mask (R8)
 uniform bool uHasObstacles;
 
 uniform float uTimestep;       // dt * advection_scale
-uniform vec2  uRdx;            // (1, aspect): uv per width on x and y
+uniform vec2  uRdx;            // the uv one L crosses on x and y
 uniform float uDissipation;    // the fade's multiplier this step; 1 = none
 uniform float uEvaporation;    // dt / evaporation_time: a full value's share lost this step well above the knee; 0 off
 uniform float uEvaporationKnee; // the size below which the loss turns from a fixed amount to a share

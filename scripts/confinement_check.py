@@ -23,11 +23,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from modules.flow import Fluid3D  # noqa: E402
 from modules.flow.fluid_3d import Advection  # noqa: E402
 import monitor_harness as mh  # noqa: E402
-from maccormack_check import FPS, body, fluid_settings  # noqa: E402
+from maccormack_check import DOMAIN, FPS, body, fluid_settings  # noqa: E402
 
 
 def run(overrides: list[str], seconds: float) -> np.ndarray:
-    fluid = Fluid3D(fluid_settings(Advection.SEMI_LAGRANGIAN, overrides))
+    fluid = Fluid3D(fluid_settings(Advection.SEMI_LAGRANGIAN, overrides), DOMAIN)
     fluid.allocate(2160, 3840)
     for i in range(int(seconds * FPS)):
         texture = mh.texture_of(body(i / FPS, True))

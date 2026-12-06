@@ -8,7 +8,7 @@ density is held as its color times its coverage, and drawn, its picture, through
 # Local application imports
 from modules.gl import GpuTimer, BlendState, Texture
 from modules.settings import Field, Group
-from modules.flow import Fluid2D, Fluid2DSettings, HasPorts
+from modules.flow import Domain, Fluid2D, Fluid2DSettings, HasPorts
 from ...general.lut_grade import LutGrade, LutSettings
 from .fluid_layer import FluidLayer, FluidLayerSettings, FluidOutput, Injection
 
@@ -26,10 +26,10 @@ class Fluid2DLayer(FluidLayer):
     temperature at its weight, its expansion into the projection; one step per tick; the density's picture the
     texture."""
 
-    def __init__(self, settings: Fluid2DLayerSettings) -> None:
+    def __init__(self, settings: Fluid2DLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: Fluid2DLayerSettings = settings
-        self._fluid: Fluid2D = Fluid2D(settings)
+        self._fluid: Fluid2D = Fluid2D(settings, domain)
         self._inject_timer: GpuTimer = GpuTimer("GPU fluid inject")     # an injection's drag, force and sources
         self._grade: LutGrade = LutGrade(settings.lut)
 

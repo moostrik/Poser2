@@ -4,7 +4,7 @@ from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_CLAMP_TO_EDGE, GL_R16F, GL_R32F, GL
     GL_SHADER_IMAGE_ACCESS_BARRIER_BIT, GL_TEXTURE_FETCH_BARRIER_BIT, glMemoryBarrier
 
 from modules.gl import Texture, SwapFbo, Fbo, GpuTimer, StorageBuffer
-from .. import FlowUtil, Port, TextureKind
+from .. import Domain, FlowUtil, Port, TextureKind
 from ..density_blend import DensityBlend
 from ..drag import DRAG_FLOOR, drag_share
 from ..finite_guard import FiniteGuard, GuardSlot
@@ -59,16 +59,16 @@ class Fluid2D:
         buoyancy:         Fbo RG16F
     """
 
-    def __init__(self, settings: Fluid2DSettings | None = None) -> None:
-        self.settings: Fluid2DSettings = settings or Fluid2DSettings()
+    def __init__(self, settings: Fluid2DSettings, domain: Domain) -> None:
+        self.settings: Fluid2DSettings = settings
+        self._domain: Domain = domain      # the area it simulates: every grid of it divides the domain's sides in L
 
         # ---- Simulation dimensions and state ---
         self._simulation_width: int = 0
         self._simulation_height: int = 0
         self._density_width: int = 0
         self._density_height: int = 0
-        self._field_aspect: float = 1.0    # the field's width over its height, the density's: one width is this of the height
-        self._cell: tuple[float, float] = (1.0, 1.0)   # a simulation cell's width and height, widths
+        self._cell: tuple[float, float] = (1.0, 1.0)   # a simulation cell's width and height, L
 
         self._dt: float = REFERENCE_STEP
         self._time_step: TimeStep = TimeStep()
@@ -183,9 +183,9 @@ class Fluid2D:
         """Recompute simulation dimensions from current settings."""
         self._simulation_width = self._align8(self.settings.width)
         self._simulation_height = self._align8(self.settings.height)
-        self._field_aspect = self._density_width / self._density_height if self._density_height > 0 else 1.0
-        # the field is one width across and 1 / field_aspect widths high, the grid's cells over it
-        self._cell = (1.0 / max(self._simulation_width, 1), 1.0 / (self._field_aspect * max(self._simulation_height, 1)))
+        # the grid's cells over the domain: dx = Lx / nx, dy = Ly / ny
+        width, height = self._domain.size
+        self._cell = (width / max(self._simulation_width, 1), height / max(self._simulation_height, 1))
 
     def _allocate_density_fields(self) -> None:
         """(Re)allocate density-resolution FBOs (full output resolution)."""
@@ -323,7 +323,7 @@ class Fluid2D:
         along: Texture = velocity if velocity is not None else source
         if advection != Advection.MACCORMACK:
             field.begin()
-            self._advect_shader.use(source, along, obstacle, self._field_aspect, step, dissipation,
+            self._advect_shader.use(source, along, obstacle, self._domain.rdx, step, dissipation,
                                     has_obstacles=self._has_obstacles, evaporation=evaporation,
                                     evaporation_knee=evaporation_knee, measure=measure, guard=guard,
                                     closed=self._closed, wall_keep=wall_keep)
@@ -334,10 +334,10 @@ class Fluid2D:
             scratch.allocate(field.width, field.height, field.internal_format)
             self._apply_wall_modes()
         scratch.begin()
-        self._advect_shader.use(source, along, obstacle, self._field_aspect, step, 1.0, has_obstacles=self._has_obstacles)
+        self._advect_shader.use(source, along, obstacle, self._domain.rdx, step, 1.0, has_obstacles=self._has_obstacles)
         scratch.end()
         field.begin()
-        self._maccormack_shader.use(source, scratch, along, obstacle, self._field_aspect, step, dissipation,
+        self._maccormack_shader.use(source, scratch, along, obstacle, self._domain.rdx, step, dissipation,
                                     has_obstacles=self._has_obstacles, evaporation=evaporation,
                                     evaporation_knee=evaporation_knee, measure=measure, guard=guard,
                                     clamp=limiter == Limiter.CLAMP,
@@ -499,7 +499,7 @@ class Fluid2D:
         if not self.settings.pressure.enabled or share <= 0.0:
             return
         closed: bool = self.settings.wall == WallMode.CLOSED
-        screening: float = pressure_reach.screening(share, max(1.0, 1.0 / self._field_aspect))
+        screening: float = pressure_reach.screening(share, max(self._domain.size))
         # a. Compute divergence, the expansion's made by the projection: its mean off where the walls are closed and the
         # solve needs the divergence to sum to 0, at reach 1
         rate: float = self._expansion_rate()

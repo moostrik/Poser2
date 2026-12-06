@@ -82,7 +82,7 @@ class CompositeLight:
     back_scattering: float                  # the share of a backward lobe as strong
     point: bool                             # a lamp at `vector`'s place, else a sun toward `vector`
     vector: tuple[float, float, float]      # ±1 the box's sides
-    box: tuple[float, float, float]         # the box in widths
+    box: tuple[float, float, float]         # the box's sides in L
     grid: tuple[int, int, int] = (1, 1, 1)  # the light grid's cells, unsheared
     light_map: tuple[float, ...] = IDENTITY # a place's texture coordinates to `volume`'s, row-major 4 × 4
     caustics: float = 0.0                   # the caustic net's contrast, 0 off to 1

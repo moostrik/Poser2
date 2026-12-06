@@ -17,7 +17,7 @@
 // miss in a row starts it over with no rate (another surface passing over the pixel), as does a filtered
 // rate past `max_speed` (a depth sliding away too fast). The misses in a row go to the second target.
 // 0 `max_speed` gates nothing. Without depth at the pixel or without a span, it is empty. z is the rate
-// over the meters one view width spans there, `depth × view_span`, in view widths per frame. Depth is
+// over the meters one L spans there, `depth × view_span`, in L per frame. Depth is
 // read nearest, so an edge never reads as a distance in between.
 // The time the track follows over is the 1€ filter's (Casiez, Roussel, Vogel 2012): `smoothing` at rest,
 // over 1 + speed / `halving_speed` in a motion, past `rest_speed`: the speed the larger of x/y's here (its 3×3
@@ -37,7 +37,8 @@ uniform float smoothing;   // Time the track follows over at rest (ms), `smooth`
 uniform float halving_speed;       // speed past rest_speed at which that time is half (px per frame); 0 off
 uniform float rest_speed;          // speed below which the motion is at rest (px per frame)
 uniform float delta_time;           // Seconds since the last depth
-uniform float view_span; // Meters one view width spans per meter of depth
+uniform float view_span; // Meters one L spans per meter of depth
+uniform float view_width; // The view's width in L
 uniform float dead_zone; // Depth the track wanders within its anchor without z (m); 0 is none
 uniform float max_speed; // The fastest a body part moves in depth (m/s): the gate's motion; faster is another surface; 0 is no gate
 uniform float depth_noise;          // The camera's depth noise at 1 m and full confidence (m), which is its disparity noise (1/m)
@@ -170,7 +171,7 @@ void step_track() {
             float follow_time = smoothing;
             if (halving_speed > 0.0) {
                 float speed = warp ? xy_speed(size) : 0.0;
-                speed = max(speed, abs(track.y) * delta_time / (track.x * view_span) * size.x);
+                speed = max(speed, abs(track.y) * delta_time / (track.x * view_span) * size.x / view_width);
                 follow_time = smoothing / (1.0 + max(speed - rest_speed, 0.0) / halving_speed);
             }
             full = 1.0 - exp(-delta_time * 1000.0 / follow_time);

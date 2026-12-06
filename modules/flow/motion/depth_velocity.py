@@ -1,4 +1,4 @@
-"""Depth Velocity: the player's motion toward the camera, z, from the depth image, in view widths per frame:
+"""Depth Velocity: the player's motion toward the camera, z, from the depth image, in L per frame:
 per pixel a disparity and its rate, carried along the x/y displacement and corrected by each measurement
 (an alpha–beta filter) that passes its gate, over a time that shortens as x/y moves (the 1€ filter's), with a
 step filter before it and a dead zone after it. How and why:
@@ -8,7 +8,7 @@ from OpenGL.GL import GL_NEAREST, GL_R16F, GL_RG32F, GL_RGBA32F
 
 from modules.gl import Fbo, SwapFbo, SwapTarget, Texture
 from modules.settings import BaseSettings, Field
-from .. import FlowBase, FlowUtil, Port, TextureKind
+from .. import Domain, FlowBase, FlowUtil, Port, TextureKind
 from .patch import Patch
 from ..finite_guard import GuardSlot
 from .shaders import DepthStepFilter, DepthThreshold, DepthVelocityShader
@@ -29,7 +29,7 @@ class DepthVelocitySettings(BaseSettings):
 
 
 class DepthVelocity(FlowBase):
-    """Signed motion toward the camera in view widths per frame (R16F), positive toward it.
+    """Signed motion toward the camera in L per frame (R16F), positive toward it, on the flow's domain.
 
     Pipeline, on each new flow frame:
         1. Take the depth and its confidence → the raw Fbo (RG32F, meters and 0 to 1, at the flow's size, nearest),
@@ -39,8 +39,9 @@ class DepthVelocity(FlowBase):
         3. Take the noise floor off z → output_fbo (R16F)
     """
 
-    def __init__(self) -> None:
+    def __init__(self, domain: Domain) -> None:
         super().__init__()
+        self._domain: Domain = domain       # the flow's domain: the view's width in L
 
         self._input_internal_format = GL_RG32F
         self._output_internal_format = GL_R16F
@@ -58,12 +59,12 @@ class DepthVelocity(FlowBase):
 
     @property
     def depth_velocity(self) -> Texture:
-        """Motion toward the camera in view widths per frame (R16F)."""
+        """Motion toward the camera in L per frame (R16F)."""
         return self._output
 
     @property
     def difference(self) -> SwapFbo:
-        """The estimate (RGBA32F): z before the threshold in red (view widths per frame), its disparity
+        """The estimate (RGBA32F): z before the threshold in red (L per frame), its disparity
         (1/m) in green, the disparity's rate (1/m per second) in blue and the dead zone's anchor (m) in alpha."""
         return self._estimate
 
@@ -113,7 +114,7 @@ class DepthVelocity(FlowBase):
         Args:
             depth: Meters in red, 0 where there is none; the camera's confidence (0 to 1) in green, 0 where the view filled it
             delta_time: Seconds since the last depth
-            view_span: Meters one view width spans per meter of depth; 0 or less reads no motion
+            view_span: Meters one L spans per meter of depth; 0 or less reads no motion
             depth_step: uv between two depth samples in the flow's view; 0 takes one flow texel
             window: Radius in depth samples
             smooth: Time over which the track averages at rest (ms); 0 is the change of two frames
@@ -144,11 +145,11 @@ class DepthVelocity(FlowBase):
         self._estimate.swap()
         self._estimate.begin()               # the estimate and its misses
         self._velocity_shader.use(self._input_fbo, self._estimate.back, smooth, halving_speed, rest_speed, max(delta_time, 1e-6),
-                                  view_span, step, window, edge, dead_zone, self._misses.back,
+                                  view_span, self._domain.size[0], step, window, edge, dead_zone, self._misses.back,
                                   depth_noise, displacement, max_speed, guard)
         self._estimate.end()
 
         self._output_fbo.begin()
-        self._threshold_shader.use(self._estimate, threshold / max(width, 1))     # px as view widths
+        self._threshold_shader.use(self._estimate, threshold * self._domain.size[0] / max(width, 1))     # px as L
         self._output_fbo.end()
 

@@ -7,12 +7,13 @@ import numpy as np
 FULL_WIDTH_HALF_MAXIMUM: float = 2.0 * math.sqrt(2.0 * math.log(2.0))     # a Gaussian's width at half its height, in sigmas
 
 
-def blur_sigma(blur: float, delta_time: float, width: int) -> float:
-    """One step's sigma in pixels: a spread of `blur` widths at half its height in one second, as diffusion
-    (σ² = 2 D dt), over a step of `delta_time` s, on a field `width` pixels wide; 0 without a spread or a step."""
+def blur_sigma(blur: float, delta_time: float, pixels_per_length: float) -> float:
+    """One step's sigma in pixels: a spread of `blur` L at half its height in one second, as diffusion
+    (σ² = 2 D dt), over a step of `delta_time` s, on a field `pixels_per_length` pixels to an L; 0 without a spread
+    or a step."""
     if blur <= 0.0 or delta_time <= 0.0 or not math.isfinite(delta_time):
         return 0.0
-    return blur / FULL_WIDTH_HALF_MAXIMUM * math.sqrt(delta_time) * width
+    return blur / FULL_WIDTH_HALF_MAXIMUM * math.sqrt(delta_time) * pixels_per_length
 
 
 def blur_dispatches(sigma: float, max_radius: int) -> tuple[int, float]:

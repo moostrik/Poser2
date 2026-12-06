@@ -7,7 +7,7 @@ from OpenGL.GL import GL_RG16F
 
 from modules.gl import Fbo, Texture
 from modules.settings import BaseSettings, Field, Group, Widget
-from .. import FlowUtil, Port, prefixed
+from .. import Domain, FlowUtil, Port, prefixed
 from ..finite_guard import FiniteGuard, GuardSlot
 from .lucas_kanade_flow import LucasKanadeFlow, LucasKanadeFlowSettings, per_second
 from .shaders import ComposeVelocity2D
@@ -25,8 +25,9 @@ class LucasKanadeFlow2DSettings(BaseSettings):
 class LucasKanadeFlow2D:
     """The 2D velocity (RG16F, xy) between the newest two frames of its input."""
 
-    def __init__(self, settings: LucasKanadeFlow2DSettings) -> None:
+    def __init__(self, settings: LucasKanadeFlow2DSettings, domain: Domain) -> None:
         self.settings: LucasKanadeFlow2DSettings = settings
+        self._domain: Domain = domain               # the flow's domain: u crosses its width, v its height
         self._flow: LucasKanadeFlow = LucasKanadeFlow(settings.xy)
         # The velocity's non-finite values, set to 0 where it is written, counted and reported
         self._guard: FiniteGuard = FiniteGuard('motion', ('velocity',))
@@ -83,12 +84,12 @@ class LucasKanadeFlow2D:
         s: LucasKanadeFlow2DSettings = self.settings
         self._flow.update()
 
-        # uv per frame as image widths per second: v is uv of the height, so a square motion stays square
+        # uv per frame as L per second: u is uv of the domain's width, v of its height
         rate: float = per_second(delta_time)
-        aspect: float = self._velocity.height / max(self._velocity.width, 1)
+        width, height = self._domain.size
         mask: Texture | None = self._mask if s.use_mask and self._mask is not None and self._mask.allocated else None
         guard: GuardSlot | None = self._guard.slot('velocity') if guarded else None
         self._velocity.begin()
-        self._compose_shader.use(self._flow.displacement, (rate * s.x_gain, rate * aspect * s.y_gain), mask, guard)
+        self._compose_shader.use(self._flow.displacement, (rate * width * s.x_gain, rate * height * s.y_gain), mask, guard)
         self._velocity.end()
         self._guard.update(delta_time)

@@ -22,8 +22,7 @@ class CarrierStep:
     velocity: Texture3D
     obstacle: Texture3D
     has_obstacles: bool
-    aspect: float           # the grid's width over its height
-    z_extent: float         # the slab's depth in widths
+    box: tuple[float, float, float]     # the box's sides in L, x, y and z
     dt: float               # s
     step: float             # dt × speed, the advection's distance per unit of velocity
     dissipation: float      # the fade's multiplier this step
@@ -40,9 +39,10 @@ class DensityCarrier(ABC):
     """The density's carrier: allocated on the simulation's grid, fed sources, moved, drawn."""
 
     @abstractmethod
-    def allocate(self, width: int, height: int, layers: int, extent: float, output_width: int, output_height: int) -> None:
-        """Allocate, at its own size, for the simulation's grid (`width` × `height` × `layers`, a box `extent`
-        widths deep) it is carried through and an output of the given size."""
+    def allocate(self, width: int, height: int, layers: int, box: tuple[float, float, float], output_width: int,
+                 output_height: int) -> None:
+        """Allocate, at its own size, for the simulation's grid (`width` × `height` × `layers`, in a box of `box`'s
+        sides in L) it is carried through and an output of the given size."""
 
     @abstractmethod
     def deallocate(self) -> None: ...

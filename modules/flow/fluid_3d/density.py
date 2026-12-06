@@ -26,14 +26,15 @@ class Density(DensityCarrier):
         self._density: SwapTexture3D = SwapTexture3D()
         self._scratch: Texture3D = Texture3D()      # the MacCormack predictor
         self._walls: tuple | None = None
-        self._z_extent: float = 1.0
+        self._box: tuple[float, float, float] = (1.0, 1.0, 1.0)     # the box's sides in L
         self._inject_shader: InjectDensity3D = InjectDensity3D()
         self._composite_shader: Composite3D = Composite3D()
 
-    def allocate(self, width: int, height: int, layers: int, extent: float, output_width: int, output_height: int) -> None:
+    def allocate(self, width: int, height: int, layers: int, box: tuple[float, float, float], output_width: int,
+                 output_height: int) -> None:
         density = self.settings.density
         self._density.allocate(int(density.width), int(density.height), int(density.depth), GL_RGBA16F)
-        self._z_extent = extent
+        self._box = box
         self._inject_shader.allocate()
         self._composite_shader.allocate()
         self._apply_walls()
@@ -63,7 +64,7 @@ class Density(DensityCarrier):
         if not self.allocated:
             return
         if self._advection.carry(step.advection, self._density, self._scratch, step.velocity, step.obstacle,
-                                 step.aspect, step.z_extent, step.step, step.dissipation, GL_RGBA16F,
+                                 step.box, step.step, step.dissipation, GL_RGBA16F,
                                  step.has_obstacles, evaporation=step.evaporation,
                                  evaporation_knee=step.evaporation_knee, guard=step.guard,
                                  limiter=step.limiter):
@@ -81,7 +82,7 @@ class Density(DensityCarrier):
 
     @property
     def ports(self) -> dict[str, Port]:
-        return {'density': Port(self._density, TextureKind.IMAGE, self._z_extent,
+        return {'density': Port(self._density, TextureKind.IMAGE, self._box[2] / self._box[0],
                                 color_space=self.settings.density.color_space)} if self.allocated else {}
 
     @property

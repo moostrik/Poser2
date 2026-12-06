@@ -50,8 +50,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from modules.gl import Context, Fbo, Texture  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from measure_sums import MeasureSums, RegionTexture, SideSums, p99_of, region_bits  # noqa: E402
-from modules.flow import FlowUtil, LucasKanadeFlow3D, LucasKanadeFlow3DSettings, Patch, Visualizer  # noqa: E402
+from modules.flow import Domain, FlowUtil, LucasKanadeFlow3D, LucasKanadeFlow3DSettings, Patch, Visualizer  # noqa: E402
 
+DOMAIN: Domain = Domain(9 / 16)     # deep_flow's, where the captures come from
 WARM_UP: float = 1.0          # s at the start the flows settle in, measured in no part
 SHORTEST_PAUSE: float = 1.0   # s of stillness that end a move
 RENAMED: dict[str, str] = {'z_time': 'z_smooth','z_catch_up_time': 'z_catch_up', 'xy_follow_z_time': 'xy_smooth', 'xy_follow_z': 'xy_smooth', 'xy_regularizer': 'xy_damping',
@@ -588,7 +589,7 @@ class Side:
         for path, value in changed.items():
             owner, name = setting_owner(self.settings, path)
             setattr(owner, name, value)
-        self.flow = LucasKanadeFlow3D(self.settings)
+        self.flow = LucasKanadeFlow3D(self.settings, DOMAIN)
         self.flow.allocate(width, height)
         self.visualizer = Visualizer() if show else None
         if self.visualizer is not None:

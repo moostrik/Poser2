@@ -58,7 +58,7 @@ void main() {
         pL = mix(pL, pC, oL);
     }
 
-    // Compute and subtract gradient (aspect-corrected)
+    // Compute and subtract gradient, each axis over its own cell side
     vec2 grad = vec2(uHalfRdxInv.x * (pR - pL), uHalfRdxInv.y * (pT - pB));
     vec2 vOld = texture(uVelocity, st).xy;
     vec2 vNew = vOld - grad;

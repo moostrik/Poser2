@@ -1,6 +1,6 @@
 """Depth Velocity shader.
 
-One frame of the depth track: the motion toward the camera in view widths per frame, from a track in
+One frame of the depth track: the motion toward the camera in L per frame, from a track in
 disparity carried along the motion and corrected by the mean over a window of depth samples that passes the
 gate, with the misses in a row beside it.
 """
@@ -12,11 +12,11 @@ from ...finite_guard import GuardSlot
 
 
 class DepthVelocityShader(Shader):
-    """Writes the track: z (view widths per frame), disparity (1/m), its rate (1/m per second) and its
+    """Writes the track: z (L per frame), disparity (1/m), its rate (1/m per second) and its
     anchor (m); and to the second target its misses in a row."""
 
     def use(self, depth: Texture, track: Texture, smooth: float, halving_speed: float, rest_speed: float, delta_time: float,
-            view_span: float, depth_step: tuple[float, float], window: int, edge: float, dead_zone: float,
+            view_span: float, view_width: float, depth_step: tuple[float, float], window: int, edge: float, dead_zone: float,
             misses: Texture, depth_noise: float, displacement: Texture | None = None, max_speed: float = 0.0,
             guard: GuardSlot | None = None) -> None:
         """Correct the track by the new depth into the bound target.
@@ -28,7 +28,8 @@ class DepthVelocityShader(Shader):
             halving_speed: speed (the larger of x/y's and the track's own) past `rest_speed` at which that time is half (px per frame); 0 is `smooth` throughout
             rest_speed: speed below which the motion is at rest (px per frame)
             delta_time: Seconds since the last depth
-            view_span: Meters one view width spans per meter of depth; 0 or less reads no motion
+            view_span: Meters one L spans per meter of depth; 0 or less reads no motion
+            view_width: The view's width in L
             depth_step: uv between two depth samples
             window: Radius in depth samples
             edge: Depth step to another surface within a frame, not averaged in (m)
@@ -64,6 +65,7 @@ class DepthVelocityShader(Shader):
         glUniform1f(self.get_uniform_loc("rest_speed"), rest_speed)
         glUniform1f(self.get_uniform_loc("delta_time"), delta_time)
         glUniform1f(self.get_uniform_loc("view_span"), view_span)
+        glUniform1f(self.get_uniform_loc("view_width"), view_width)
         glUniform1f(self.get_uniform_loc("dead_zone"), dead_zone)
         glUniform1f(self.get_uniform_loc("max_speed"), max_speed)
         glUniform1f(self.get_uniform_loc("depth_noise"), depth_noise)

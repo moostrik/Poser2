@@ -21,7 +21,7 @@ class LightVolume3D(ComputeShader):
         Args:
             density: The density (RGBA16F, the amount as alpha)
             light: The light grid (RGBA16F), written
-            box: The box in widths: 1, height over width, depth over width
+            box: The box's sides in L
             point: A lamp at `vector`'s place, else a sun toward `vector`
             vector: Toward the sun, or the lamp's place, ±1 the box's sides
             sigma: The density's extinction per width per unit of amount, per channel

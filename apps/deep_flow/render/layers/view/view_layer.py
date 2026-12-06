@@ -20,7 +20,7 @@ from typing import Annotated
 
 # Local application imports
 from modules.camera import CameraFrame, straight_field
-from modules.flow import DepthView, HasPorts, Port, TextureKind, depth_step, fixed_window, view_span
+from modules.flow import DepthView, Domain, HasPorts, Port, TextureKind, depth_step, fixed_window, view_span
 from modules.gl import BlendState, Texture
 from modules.render import StageLayer, StageOutput
 from modules.utils import Rect
@@ -57,13 +57,14 @@ class ViewOutput(StageOutput):
 
 
 class ViewLayer(StageLayer[ViewInput, ViewOutput]):
-    """The view stage's layer. The metres a view width spans come from the field of the image it shows
+    """The view stage's layer, its window cut to the flow's domain. The metres an L spans come from the field of the image it shows
     (`straight_field`), taken from its camera frame at each capture. Its ports are its parts' textures
     under their names, the input's, and the outputs no part holds. Draws nothing."""
 
-    def __init__(self, settings: ViewLayerSettings) -> None:
+    def __init__(self, settings: ViewLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: ViewLayerSettings = settings
+        self._domain: Domain = domain                   # the flow's domain, the window cut to its shape
         self._field: float = math.nan                   # the shown image's horizontal field (°); NaN without a lens
         self._logged_field: float | None = None         # the field last logged, NaN for a missing lens; None, none yet
 
@@ -81,7 +82,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
     @property
     def output(self) -> ViewOutput:
         box: ViewCropSettings = self.settings.crop
-        depth: DepthView = DepthView(self._depth.depth, view_span(self._window, self._field), depth_step(self._window, self._grid_size),
+        depth: DepthView = DepthView(self._depth.depth, view_span(self._window, self._field, self._domain), depth_step(self._window, self._grid_size),
                                      box.near, box.far)
         return ViewOutput(self._crop.image, self._mask.mask, depth)
 
@@ -165,7 +166,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self._timestamp = input.timestamp
         self._take_field(input.camera_frame, image.width)
 
-        self._window = fixed_window(s.crop.center_x, s.crop.center_y, s.crop.height, view.width / view.height, image.width / image.height)
+        self._window = fixed_window(s.crop.center_x, s.crop.center_y, s.crop.height, self._domain.aspect, image.width / image.height)
         roi: Rect = self._window
         depth: Texture | None = input.depth if input.depth is not None and input.depth.allocated else None
         self._grid_size = (depth.width, depth.height) if depth is not None else (0, 0)

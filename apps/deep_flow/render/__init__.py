@@ -1,1 +1,1 @@
-from .deep_flow_render import DeepFlowRender
+from .deep_flow_render import DeepFlowRender, DOMAIN

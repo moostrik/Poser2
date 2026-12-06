@@ -28,7 +28,7 @@ uniform ivec2 uLineStart;     // the first line across, before the first cell wh
 uniform ivec2 uLines;         // the lines across
 uniform vec3  uSigma;         // the density's extinction per width per unit of amount, per channel
 uniform vec3  uFog;           // the water's extinction per width, per channel
-uniform float uStep;          // a step's length along the line, widths
+uniform float uStep;          // a step's length along the line, L
 
 ivec3 to_grid(int along, ivec2 across) {
     if (uAxis == 0) return ivec3(along, across.x, across.y);

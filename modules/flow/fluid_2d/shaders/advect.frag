@@ -3,9 +3,9 @@
 // Semi-Lagrangian advection with the fade, the evaporation and the guard, as the 3D's
 // Backward trace along velocity field and sample source
 //
-// Advection formula:  st_back = st - timestep * rdx * velocity, the velocity in widths/s
+// Advection formula:  st_back = st - timestep * rdx * velocity, the velocity in L/s
 //   timestep = dt * advection_scale
-//   rdx = vec2(1.0, aspect): uv per width, the field's width over its height on y
+//   rdx = the uv one L crosses on x and y, 1 over the domain's sides in L
 
 in vec2 texCoord;
 out vec4 fragColor;
@@ -16,7 +16,7 @@ layout(binding = 2) uniform sampler2D uObstacle;  // Obstacle mask (R8 or R32F)
 uniform bool uHasObstacles;    // Skip obstacle checks when false
 
 uniform float uTimestep;       // dt * advection_scale
-uniform vec2  uRdx;            // (1, aspect): uv per width on x and y
+uniform vec2  uRdx;            // the uv one L crosses on x and y
 uniform float uDissipation;    // the fade's multiplier this step; 1 = none
 uniform float uEvaporation;    // dt / evaporation_time: a full value's share lost this step well above the knee; 0 off
 uniform float uEvaporationKnee; // the size below which the loss turns from a fixed amount to a share
@@ -62,7 +62,7 @@ void main() {
         }
     }
 
-    // Backward trace along velocity (aspect-corrected)
+    // Backward trace along velocity, L/s as uv on each axis
     vec2 velocity = texture(uVelocity, st).xy;
     vec2 st_back = st - uTimestep * uRdx * velocity;
 

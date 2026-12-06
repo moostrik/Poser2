@@ -17,7 +17,7 @@ class ParticleAdvect(ComputeShader):
     def __init__(self) -> None:
         super().__init__()
 
-    def use(self, particles: StorageBuffer, ring: StorageBuffer, count: int, velocity: Texture3D, *, aspect: float, z_extent: float,
+    def use(self, particles: StorageBuffer, ring: StorageBuffer, count: int, velocity: Texture3D, *, box: tuple[float, float, float],
             timestep: float, dt: float, dissipation: float, evaporation: float, evaporation_knee: float, closed_xy: bool, closed_z: bool) -> None:
         if not self.allocated or not self.shader_program:
             return
@@ -25,8 +25,7 @@ class ParticleAdvect(ComputeShader):
         particles.bind_base(0)
         velocity.bind(0)
         glUniform1f(self.get_uniform_loc("uTimestep"), timestep)
-        glUniform3f(self.get_uniform_loc("uRdx"), 1.0, aspect,
-                    1.0 / z_extent if z_extent > 0.0 else 1.0)
+        glUniform3f(self.get_uniform_loc("uRdx"), *(1.0 / side for side in box))      # the uv one L crosses on each axis
         glUniform1f(self.get_uniform_loc("uDt"), dt)
         glUniform1f(self.get_uniform_loc("uDissipation"), dissipation)
         glUniform1f(self.get_uniform_loc("uEvaporation"), evaporation)

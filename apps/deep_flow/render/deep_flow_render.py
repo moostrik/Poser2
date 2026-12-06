@@ -8,7 +8,7 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shaders
 from modules.window import MouseButton, Render
 from modules.video import ScreenRecorderSettings
-from modules.flow import Port, hold_tick
+from modules.flow import Domain, Port, hold_tick
 from modules.perception import PerceptionFrame
 from modules.pose import SCALAR_FEATURES
 from modules.tracker import PlayerGates
@@ -23,6 +23,7 @@ from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONI
 
 OUTPUT_WIDTH: int = 1080
 OUTPUT_HEIGHT: int = 1920
+DOMAIN: Domain = Domain(9 / 16)     # the area the flow simulates, portrait; every stage is a grid on it
 
 BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each layer in the main window, so a black layer shows
 BORDER_WIDTH: float = 2.0       # px
@@ -48,11 +49,11 @@ class DeepFlowRender(Render):
             self.L[ChainLayers.perception_depth][i] =               render.PerceptionDepthLayer()
 
             # The stages
-            self.L[ChainLayers.view][i] =                        ViewLayer(           flow.view)
+            self.L[ChainLayers.view][i] =                        ViewLayer(           flow.view, DOMAIN)
             self.L[ChainLayers.color][i] =                       render.ColorLayer(          flow.color)
-            self.L[ChainLayers.motion][i] =                      render.Motion3DLayer(       i, flow.motion)
-            self.L[ChainLayers.bridge][i] =                      render.Bridge3DLayer(       flow.bridge)
-            self.L[ChainLayers.fluid][i] =                       render.Fluid3DLayer(        flow.fluid)
+            self.L[ChainLayers.motion][i] =                      render.Motion3DLayer(       i, flow.motion, DOMAIN)
+            self.L[ChainLayers.bridge][i] =                      render.Bridge3DLayer(       flow.bridge, DOMAIN)
+            self.L[ChainLayers.fluid][i] =                       render.Fluid3DLayer(        flow.fluid, DOMAIN)
 
         # What the viewports show: the monitors, each stage's two, beside the chain's layers
         self.viewports: render.Viewports[Monitor] = render.Viewports(settings.viewports, self._make_monitors(gates))

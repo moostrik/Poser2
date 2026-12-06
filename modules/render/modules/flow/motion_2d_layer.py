@@ -2,7 +2,7 @@
 
 # Local application imports
 from modules.gl import GpuTimer
-from modules.flow import LucasKanadeFlow2D, LucasKanadeFlow2DSettings, HasPorts
+from modules.flow import Domain, LucasKanadeFlow2D, LucasKanadeFlow2DSettings, HasPorts
 from .motion_layer import MotionLayer, MotionLayerSettings, MotionInput, MotionOutput
 
 
@@ -13,10 +13,10 @@ class Motion2DLayerSettings(LucasKanadeFlow2DSettings, MotionLayerSettings):
 class Motion2DLayer(MotionLayer):
     """The 2D motion layer: `LucasKanadeFlow2D` on the input's image, gated by its mask."""
 
-    def __init__(self, settings: Motion2DLayerSettings) -> None:
+    def __init__(self, settings: Motion2DLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: Motion2DLayerSettings = settings
-        self._flow: LucasKanadeFlow2D = LucasKanadeFlow2D(settings)
+        self._flow: LucasKanadeFlow2D = LucasKanadeFlow2D(settings, domain)
         self._gpu_timer: GpuTimer = GpuTimer("GPU motion")     # a measure, on each new camera frame
 
     @property

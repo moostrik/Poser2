@@ -20,14 +20,14 @@ layout(binding = 6) uniform sampler3D uDisplacementB;
 layout(r16f, binding = 0) writeonly uniform image3D uResult;
 
 uniform float uTimestep;      // dt × speed
-uniform vec3  uRdx;           // the uv a width of each axis crosses
-uniform vec3  uExtent;        // the box in widths: 1, height over width, depth over width
+uniform vec3  uRdx;           // the uv one L crosses on each axis
+uniform vec3  uExtent;        // the box's sides in L
 uniform float uDissipation;
 uniform float uEvaporation;   // dt / evaporation_time, a saturating loss (advect_3d.comp's evaporate)
 uniform float uEvaporationKnee;
 uniform float uTurbulence;    // the swirls' strength, 0 the grid's velocity alone
 uniform float uCell;          // the grid's cell (widths)
-uniform float uTiles;         // noise tiles a width
+uniform float uTiles;         // noise tiles an L
 uniform vec2  uWeights;       // the two displacements' cross-fade
 uniform ivec3 uSize;
 uniform bool  uHasObstacles;

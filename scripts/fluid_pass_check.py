@@ -52,7 +52,7 @@ def median_ms(work: Callable[[], None], repeats: int, query: int) -> float:
 
 
 def fluid_at(overrides: list[str], warmup: float, advection: Advection = Advection.SEMI_LAGRANGIAN) -> Fluid3D:
-    fluid = Fluid3D(mc.fluid_settings(advection, overrides))
+    fluid = Fluid3D(mc.fluid_settings(advection, overrides), mc.DOMAIN)
     fluid.allocate(2160, 3840)
     fluid.update(1.0 / FPS)
     for i in range(int(warmup * FPS)):

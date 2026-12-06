@@ -1,7 +1,7 @@
 # The 2D and 3D flow systems
 
-**Units.** The flow's quantities are in widths/s, widths/s², seconds, ms, a dye from 0 (clear) to
-1 (fully dyed), a warmth from −1 to 1, and a share of the box's depth.
+**Units.** The flow's quantities are in L ([the domain's shorter side](#the-domain-and-l)), L/s, L/s², seconds,
+ms, a dye from 0 (clear) to 1 (fully dyed), a warmth from −1 to 1, and a share of the box's depth.
 
 Two app-independent flow systems, each a pipeline of three stages, motion, bridge and fluid: the
 2D flow, a velocity on the image plane, and the 3D flow, a velocity with a component toward the
@@ -104,6 +104,20 @@ per stage and dimension, each its layer's name in lower case (`Bridge3DLayer`, `
 `modules.flow` exports every class by name.
 A stage's key in an app's settings and its `Layers` entry are the stage's name: `motion`,
 `bridge`, `fluid`.
+
+## The domain and L
+
+The domain is the area the flow simulates. The app owns it: it sets its shape once, `Domain` (its width over its
+height; 9:16 in deep_flow and low_flow), and passes it by constructor to every stage as fixed structure, the
+textbook's domain apart from its grids (Bridson; Ferziger and Perić). The view cuts its window to the domain's
+shape. Each stage is a grid on the domain: its pixel size is resolution only, on the settings' 32-step, its cells a
+hair off square where the sizes are (dx = Lx / nx, dy = Ly / ny), and it measures from the domain's shape, never from
+its own pixels.
+
+L, the characteristic length: the shorter side of the flow's domain; z is a length in L, never L itself. Every
+length is in L, as in Re = U·L/ν: a speed in L/s, an acceleration in L/s², a viscosity in L²/s; so a setting means
+the same in portrait and in landscape. The 3D fluid's box is the domain's sides in L, `depth_ratio` L deep;
+`pressure.reach` is a share of the box's longest side.
 
 ## The stages and their layers
 

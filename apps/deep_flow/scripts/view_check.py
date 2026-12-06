@@ -34,6 +34,7 @@ from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.recording import Track, read_metadata  # noqa: E402
 from modules.gl import BlendState, Tensor, Texture  # noqa: E402
 from modules.perception import GpuDepth, GpuImage, SerialUploader  # noqa: E402
+from apps.deep_flow.render import DOMAIN  # noqa: E402
 from apps.deep_flow.render.layers import EDGE, ViewInput, ViewLayer  # noqa: E402
 from apps.deep_flow.settings import ViewLayerSettings  # noqa: E402
 from modules.render import ColorInput, ColorLayer, ColorLayerSettings  # noqa: E402
@@ -130,7 +131,7 @@ def main() -> int:
     if args.feather is not None:
         color_settings.feather = args.feather
     band = settings.crop
-    view = ViewLayer(settings)
+    view = ViewLayer(settings, DOMAIN)
     view.allocate(settings_file['view']['width'], settings_file['view']['height'])
     color_stage = ColorLayer(color_settings)
     color_stage.allocate(settings_file['view']['width'], settings_file['view']['height'])

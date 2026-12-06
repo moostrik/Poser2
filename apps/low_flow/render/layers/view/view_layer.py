@@ -17,7 +17,7 @@ from typing import Annotated
 import numpy as np
 
 # Local application imports
-from modules.flow import HasPorts, Port, TextureKind, fixed_window
+from modules.flow import Domain, HasPorts, Port, TextureKind, fixed_window
 from modules.gl import BlendState, Texture
 from modules.perception import segmentation
 from modules.render import StageLayer, StageOutput
@@ -46,12 +46,13 @@ class ViewOutput(StageOutput):
 
 
 class ViewLayer(StageLayer[ViewInput, ViewOutput]):
-    """The view stage's layer. Its ports are its parts' textures under their names, the input's and the outputs. Draws
-    nothing."""
+    """The view stage's layer, its window cut to the flow's domain. Its ports are its parts' textures under their
+    names, the input's and the outputs. Draws nothing."""
 
-    def __init__(self, settings: ViewLayerSettings) -> None:
+    def __init__(self, settings: ViewLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: ViewLayerSettings = settings
+        self._domain: Domain = domain
 
         self._crop: ViewCrop = ViewCrop(settings.crop)
         self._mask: ViewMask = ViewMask(settings.mask)
@@ -134,7 +135,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self._made = made
         self._timestamp = input.timestamp
 
-        self._window = fixed_window(s.crop.center_x, s.crop.center_y, s.crop.height, view.width / view.height, image.width / image.height)
+        self._window = fixed_window(s.crop.center_x, s.crop.center_y, s.crop.height, self._domain.aspect, image.width / image.height)
 
         BlendState.push()
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)

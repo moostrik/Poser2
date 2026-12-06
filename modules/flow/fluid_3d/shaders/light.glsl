@@ -1,5 +1,5 @@
 // The light, as the layer light and the composite read it: the phase toward the viewer and the caustic
-// net. Places are uvw, the box's texture coordinates; distances in widths over the box `uBox`.
+// net. Places are uvw, the box's texture coordinates; distances in L over the box `uBox`.
 
 uniform bool  uPoint;         // a lamp at uVector's place, else a sun toward uVector
 uniform vec3  uVector;        // toward the sun, or the lamp's place, ±1 the box's sides

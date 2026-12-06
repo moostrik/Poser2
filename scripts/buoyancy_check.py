@@ -69,7 +69,7 @@ def distance(size: tuple[int, int, int], box: tuple[float, float, float]) -> np.
 def fluid_at(overrides: list[str]) -> Fluid3D:
     fluid = Fluid3D(mc.fluid_settings(Advection.SEMI_LAGRANGIAN, ['wall=CLOSED', 'temperature.enabled=1', 'fine_density.enabled=0',
                                                                     'particles.enabled=0', 'composite.light.enabled=0',
-                                                                    *overrides]))
+                                                                    *overrides]), mc.DOMAIN)
     fluid.allocate(*OUTPUT)
     fluid.update(1.0 / mc.FPS)      # the deferred walls applied, dt set
     fluid.reset()
@@ -78,7 +78,7 @@ def fluid_at(overrides: list[str]) -> Fluid3D:
 
 
 def box_of(fluid: Fluid3D) -> tuple[float, float, float]:
-    return (1.0, 1.0 / fluid._aspect, fluid._z_extent)
+    return fluid._box
 
 
 def one_pass(fluid: Fluid3D) -> tuple[np.ndarray, float]:

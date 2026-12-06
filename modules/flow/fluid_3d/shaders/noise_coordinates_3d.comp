@@ -15,7 +15,7 @@ layout(binding = 1) uniform sampler3D uSource;     // the displacement before (w
 layout(rgba16f, binding = 0) writeonly uniform image3D uResult;
 
 uniform float uTimestep;   // dt × speed
-uniform vec3  uRdx;        // the uv a width of each axis crosses
+uniform vec3  uRdx;        // the uv one L crosses on each axis
 uniform bool  uReset;
 uniform ivec3 uSize;
 

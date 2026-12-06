@@ -2,7 +2,7 @@
 velocity (xyz)."""
 
 # Local application imports
-from modules.flow import Bridge3D, BridgeSettings, HasPorts
+from modules.flow import Bridge3D, BridgeSettings, Domain, HasPorts
 from .bridge_layer import BridgeLayer, BridgeLayerSettings, BridgeInput, BridgeOutput
 
 
@@ -15,10 +15,10 @@ class Bridge3DLayer(BridgeLayer):
     """The 3D bridge layer: hands `Bridge3D` the input and hands out its outputs; the bridge is in
     modules/flow/BRIDGE_3D.md."""
 
-    def __init__(self, settings: Bridge3DLayerSettings) -> None:
+    def __init__(self, settings: Bridge3DLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: Bridge3DLayerSettings = settings
-        self._bridge_3d: Bridge3D = Bridge3D(settings)
+        self._bridge_3d: Bridge3D = Bridge3D(settings, domain)
 
     @property
     def output(self) -> BridgeOutput:

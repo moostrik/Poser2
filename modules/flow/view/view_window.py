@@ -7,19 +7,20 @@ aligned depth are both on the image's view, and as a texture's `draw(src=…)` a
 import math
 
 from modules.utils import Rect
+from ..domain import Domain
 
 
 def fixed_window(center_x: float, center_y: float, height: float, output_aspect: float, cam_aspect: float) -> Rect:
     """A window of the camera image (uv, y down) centered at (`center_x`, `center_y`), `height` of the
-    image's height tall, `output_aspect` wide over tall in pixels; `cam_aspect` is the image's width over its height."""
+    image's height tall, `output_aspect` wide over tall; `cam_aspect` is the image's width over its height."""
     width: float = height * output_aspect / cam_aspect
     return Rect(center_x - width / 2.0, center_y - height / 2.0, width, height)
 
 
-def view_span(window: Rect, fov: float) -> float:
-    """The metres one width of the view spans per metre of depth: the window's share of the camera image's
-    horizontal field of view `fov` (degrees); 0 without a field of view."""
-    return window.width * 2.0 * math.tan(math.radians(fov) / 2.0) if fov > 0.0 else 0.0
+def view_span(window: Rect, fov: float, domain: Domain) -> float:
+    """The metres one L spans per metre of depth: the window's share of the camera image's horizontal field of view
+    `fov` (degrees) over the view's width in L, the window cut to `domain`; 0 without a field of view."""
+    return window.width * 2.0 * math.tan(math.radians(fov) / 2.0) / domain.size[0] if fov > 0.0 else 0.0
 
 
 def depth_step(window: Rect, grid_size: tuple[int, int]) -> tuple[float, float]:

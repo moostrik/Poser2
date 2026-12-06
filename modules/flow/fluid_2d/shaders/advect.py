@@ -1,8 +1,8 @@
 """Advect shader - Semi-Lagrangian advection with the fade, the evaporation and the guard.
 
-Advection formula:  ΔUV = dt × advection_scale × velocity × (1, aspect), the velocity in widths/s: x is uv of the
-width, y of the height, where one width is `aspect` (the field's width over its height) of the height. At scale 1 a
-velocity of 1 crosses the width in 1 second, and the same distance on y.
+Advection formula:  ΔUV = dt × advection_scale × velocity × rdx, the velocity in L/s: x is uv of the domain's
+width, y of its height, `rdx` the uv one L crosses on each. At scale 1 a velocity of 1 crosses an L in 1 second on
+either axis.
 """
 
 from OpenGL.GL import glUniform1f, glUniform1i, glUniform2f, glUseProgram
@@ -15,19 +15,19 @@ logger = logging.getLogger(__name__)
 
 
 class Advect(Shader):
-    """Semi-Lagrangian advection shader with the fade, the evaporation, the guard and aspect correction."""
+    """Semi-Lagrangian advection shader with the fade, the evaporation and the guard, on the domain's axes."""
 
     def use(self, source: Texture, velocity: Texture, obstacle: Texture,
-            aspect: float, timestep: float, dissipation: float,
+            rdx: tuple[float, float], timestep: float, dissipation: float,
             has_obstacles: bool = True, evaporation: float = 0.0, evaporation_knee: float = 0.1, measure: int = 0,
             guard: GuardSlot | None = None, closed: bool = True, wall_keep: float = 1.0) -> None:
         """Apply advection.
 
         Args:
             source: Field to advect (density, velocity, temperature)
-            velocity: Velocity field (RG16F), widths/s
+            velocity: Velocity field (RG16F), L/s
             obstacle: Obstacle mask (R8/R32F)
-            aspect: The field's width over its height: one width is this share of the height
+            rdx: The uv one L crosses on x and y, the domain's (`Domain.rdx`)
             timestep: dt × advection_scale
             dissipation: The fade's multiplier this step; 1 = none
             has_obstacles: When False, skip obstacle texture reads for performance
@@ -60,8 +60,7 @@ class Advect(Shader):
 
         # Set uniforms
         glUniform1f(self.get_uniform_loc("uTimestep"), timestep)
-        # uv per width: x the width itself, y the share of the height one width is
-        glUniform2f(self.get_uniform_loc("uRdx"), 1.0, aspect if aspect > 0.0 else 1.0)
+        glUniform2f(self.get_uniform_loc("uRdx"), *rdx)
         glUniform1f(self.get_uniform_loc("uDissipation"), dissipation)
         glUniform1f(self.get_uniform_loc("uEvaporation"), evaporation)
         glUniform1f(self.get_uniform_loc("uEvaporationKnee"), evaporation_knee)

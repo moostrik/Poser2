@@ -25,7 +25,7 @@ class Advect3D(ComputeShader):
 
     def advect(self, source_read: Texture3D, result_write: Texture3D,
                velocity: Texture3D, obstacle: Texture3D,
-               aspect: float, z_extent: float, timestep: float, dissipation: float,
+               box: tuple[float, float, float], timestep: float, dissipation: float,
                internal_format: int = GL_RGBA16F,
                has_obstacles: bool = True, evaporation: float = 0.0, evaporation_knee: float = 0.1, measure: int = 0,
             guard: GuardSlot | None = None,
@@ -39,8 +39,7 @@ class Advect3D(ComputeShader):
             result_write: Destination to write to (front buffer)
             velocity: 3D velocity field
             obstacle: 3D obstacle mask
-            aspect: Width over height: a width of y crosses this share of the uv
-            z_extent: Slab thickness in sim-width units (uRdx.z = 1/z_extent)
+            box: The box's sides in L, x, y and z (uRdx = 1 / each)
             timestep: dt * speed
             dissipation: Decay multiplier
             internal_format: Image format for output (default RGBA16F)
@@ -69,9 +68,7 @@ class Advect3D(ComputeShader):
 
         # Uniforms
         glUniform1f(self.get_uniform_loc("uTimestep"), timestep)
-        rdx_y = aspect          # a width per second of y crosses width / height of the uv
-        rdx_z = 1.0 / z_extent if z_extent > 0.0 else 1.0
-        glUniform3f(self.get_uniform_loc("uRdx"), 1.0, rdx_y, rdx_z)
+        glUniform3f(self.get_uniform_loc("uRdx"), *(1.0 / side for side in box))      # the uv one L crosses on each axis
         glUniform1f(self.get_uniform_loc("uDissipation"), dissipation)
         glUniform1f(self.get_uniform_loc("uEvaporation"), evaporation)
         glUniform1f(self.get_uniform_loc("uEvaporationKnee"), evaporation_knee)

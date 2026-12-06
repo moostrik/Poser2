@@ -5,7 +5,7 @@ import logging
 
 # Local application imports
 from modules.gl import GpuTimer
-from modules.flow import LucasKanadeFlow3D, LucasKanadeFlow3DSettings, DepthView, HasPorts
+from modules.flow import Domain, LucasKanadeFlow3D, LucasKanadeFlow3DSettings, DepthView, HasPorts
 from .motion_layer import MotionLayer, MotionLayerSettings, MotionInput, MotionOutput
 
 logger = logging.getLogger(__name__)
@@ -18,11 +18,11 @@ class Motion3DLayerSettings(LucasKanadeFlow3DSettings, MotionLayerSettings):
 class Motion3DLayer(MotionLayer):
     """The 3D motion layer: `LucasKanadeFlow3D` on the input's image, z from its depth, gated by its mask."""
 
-    def __init__(self, cam_id: int, settings: Motion3DLayerSettings) -> None:
+    def __init__(self, cam_id: int, settings: Motion3DLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: Motion3DLayerSettings = settings
         self._cam_id: int = cam_id
-        self._flow: LucasKanadeFlow3D = LucasKanadeFlow3D(settings)
+        self._flow: LucasKanadeFlow3D = LucasKanadeFlow3D(settings, domain)
         self._warned_view_span: bool = False
         self._gpu_timer: GpuTimer = GpuTimer("GPU motion")     # a measure, on each new camera frame
 

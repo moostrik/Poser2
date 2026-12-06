@@ -10,7 +10,7 @@ class MacCormack2D(Shader):
     """Correct a semi-Lagrangian predictor by half its error, traced forward again, limited by the source's four
     texels around the backward trace; then the dissipation, the evaporation and the guard. Draw into the field."""
 
-    def use(self, source: Texture, forward: Texture, velocity: Texture, obstacle: Texture, aspect: float, timestep: float,
+    def use(self, source: Texture, forward: Texture, velocity: Texture, obstacle: Texture, rdx: tuple[float, float], timestep: float,
             dissipation: float, has_obstacles: bool = True, evaporation: float = 0.0, evaporation_knee: float = 0.1,
             measure: int = 0, guard: GuardSlot | None = None, clamp: bool = True, closed: bool = True,
             wall_keep: float = 1.0) -> None:
@@ -19,9 +19,9 @@ class MacCormack2D(Shader):
         Args:
             source: The field before the step
             forward: The semi-Lagrangian predictor, the step without dissipation or evaporation
-            velocity: The velocity the step traced through (RG16F), widths/s
+            velocity: The velocity the step traced through (RG16F), L/s
             obstacle: Obstacle mask (R8)
-            aspect: The field's width over its height: one width is this share of the height
+            rdx: The uv one L crosses on x and y, the domain's (`Domain.rdx`)
             timestep: dt × advection_scale
             dissipation: The fade's multiplier this step; 1 = none
             has_obstacles: Whether obstacle logic is active
@@ -42,7 +42,7 @@ class MacCormack2D(Shader):
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
         glUniform1f(self.get_uniform_loc("uWallKeep"), wall_keep)
         glUniform1f(self.get_uniform_loc("uTimestep"), timestep)
-        glUniform2f(self.get_uniform_loc("uRdx"), 1.0, aspect if aspect > 0.0 else 1.0)
+        glUniform2f(self.get_uniform_loc("uRdx"), *rdx)
         glUniform1f(self.get_uniform_loc("uDissipation"), dissipation)
         glUniform1f(self.get_uniform_loc("uEvaporation"), evaporation)
         glUniform1f(self.get_uniform_loc("uEvaporationKnee"), evaporation_knee)

@@ -41,7 +41,7 @@ class FineDensity(DensityCarrier):
         self._scratch: Texture3D = Texture3D()      # the MacCormack predictor
         self._average: Texture3D = Texture3D(wrap=GL_CLAMP_TO_BORDER, border_color=(0.0, 0.0, 0.0, 0.0))
         self._walls: tuple | None = None
-        self._z_extent: float = 1.0
+        self._box: tuple[float, float, float] = (1.0, 1.0, 1.0)     # the box's sides in L
         self._inject_shader: InjectAmount3D = InjectAmount3D()
         self._average_shader: VelocityAverage3D = VelocityAverage3D()
         self._composite_shader: Composite3D = Composite3D()
@@ -52,11 +52,12 @@ class FineDensity(DensityCarrier):
         self._turbulent_shader: TurbulentAdvect3D = TurbulentAdvect3D()
         self._clock: float = 0.0
 
-    def allocate(self, width: int, height: int, layers: int, extent: float, output_width: int, output_height: int) -> None:
+    def allocate(self, width: int, height: int, layers: int, box: tuple[float, float, float], output_width: int,
+                 output_height: int) -> None:
         fine = self.settings.fine_density
         fine_layers: int = int(fine.depth)
         self._amount.allocate(int(fine.width), int(fine.height), fine_layers, GL_R16F)
-        self._z_extent = extent
+        self._box = box
         if layers > fine_layers:
             self._average.allocate(width, height, fine_layers, GL_RGBA16F)
         for displacement in self._displacements:
@@ -105,7 +106,7 @@ class FineDensity(DensityCarrier):
         if turbulence > 0.0 and step.curl is not None:
             self._turbulent_step(step, velocity, turbulence)
         elif self._advection.carry(step.advection, self._amount, self._scratch, velocity, step.obstacle,
-                                   step.aspect, step.z_extent, step.step, step.dissipation, GL_R16F,
+                                   step.box, step.step, step.dissipation, GL_R16F,
                                    step.has_obstacles, evaporation=step.evaporation,
                                    evaporation_knee=step.evaporation_knee, measure=2,
                                    limiter=step.limiter):
@@ -115,7 +116,7 @@ class FineDensity(DensityCarrier):
         """The amount moved semi-Lagrangian by the velocity plus the swirls below the grid. The two displacements
         are carried on the grid each step, and each is reset when its weight in the cross-fade is 0."""
         assert step.curl is not None
-        rdx = (1.0, step.aspect, 1.0 / step.z_extent if step.z_extent > 0.0 else 1.0)
+        rdx = (1.0 / step.box[0], 1.0 / step.box[1], 1.0 / step.box[2])     # the uv one L crosses on each axis
         before: float = self._clock / NOISE_CYCLE
         self._clock += step.dt
         after: float = self._clock / NOISE_CYCLE
@@ -130,7 +131,7 @@ class FineDensity(DensityCarrier):
         self._amount.swap()
         self._turbulent_shader.use(self._amount.back, self._amount, velocity, step.obstacle, step.curl, self._noise,
                                    self._displacements[0], self._displacements[1], timestep=step.step, rdx=rdx,
-                                   extent=(1.0, 1.0 / step.aspect, step.z_extent), dissipation=step.dissipation,
+                                   extent=step.box, dissipation=step.dissipation,
                                    evaporation=step.evaporation, evaporation_knee=step.evaporation_knee,
                                    turbulence=turbulence, cell=step.cell,
                                    tiles=1.0 / max(NOISE_CELLS * step.cell, 1e-6), weights=(weights[0], weights[1]),
@@ -150,7 +151,7 @@ class FineDensity(DensityCarrier):
 
     @property
     def ports(self) -> dict[str, Port]:
-        return {'fine_density': Port(self._amount, TextureKind.SCALAR, self._z_extent)} if self.allocated else {}
+        return {'fine_density': Port(self._amount, TextureKind.SCALAR, self._box[2] / self._box[0])} if self.allocated else {}
 
     def set_walls(self, xy: tuple[int, tuple[float, float, float, float]], z: tuple[int, tuple[float, float, float, float]]) -> None:
         self._walls = (xy, z)

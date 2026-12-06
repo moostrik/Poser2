@@ -7,7 +7,7 @@ modules/flow/BRIDGE_2D.md.
 from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_RG16F
 
 from modules.gl import SwapFbo, Texture
-from .. import FlowBase, FlowUtil, Port, TextureKind
+from .. import Domain, FlowBase, FlowUtil, Port, TextureKind
 from ..bridge import VelocityLowpassSettings, blur_dispatches, blur_sigma, decay_weight, gaussian_weights
 from .shaders import LowpassBlur2D, LowpassStep2D
 
@@ -26,15 +26,16 @@ class VelocityLowpass2D(FlowBase):
         - output_fbo: The trail
     """
 
-    def __init__(self, settings: VelocityLowpassSettings | None = None) -> None:
+    def __init__(self, settings: VelocityLowpassSettings, domain: Domain) -> None:
         super().__init__()
+        self._domain: Domain = domain       # the flow's domain: the trail's uv per L
 
         self._input_internal_format = GL_RG16F
         self._output_internal_format = GL_RG16F
         self._input_kind = TextureKind.VELOCITY
         self._output_kind = TextureKind.VELOCITY
 
-        self.settings: VelocityLowpassSettings = settings or VelocityLowpassSettings()
+        self.settings: VelocityLowpassSettings = settings
         self._acceleration_fbo: SwapFbo = SwapFbo()     # the trail's rate, widths/s² (RG16F, xy)
 
         self._step_shader: LowpassStep2D = LowpassStep2D()
@@ -92,20 +93,21 @@ class VelocityLowpass2D(FlowBase):
             return
         s: VelocityLowpassSettings = self.settings
 
-        # Stages 1 and 2 in one dispatch: the trail moves with its motion (x is widths/s, y widths/s on the x scale,
-        # so uv per step is v * dt, and v * dt * width / height on y), then one unit-gain Ema step per pixel,
-        # weight * previous + (1 - weight) * input; with `acceleration`, the step over dt
+        # Stages 1 and 2 in one dispatch: the trail moves with its motion (L/s, so uv per step is v * dt over the
+        # domain's side in L on each axis), then one unit-gain Ema step per pixel, weight * previous + (1 - weight) *
+        # input; with `acceleration`, the step over dt
         trail: SwapFbo = self._output_fbo
         step: float = s.advect * delta_time
+        rdx_x, rdx_y = self._domain.rdx
         release: float = decay_weight(delta_time, s.smooth)
         attack: float = decay_weight(delta_time, s.attack) if s.attack > 0.0 else release
         rate: float = 1.0 / delta_time if delta_time > 0.0 else 0.0
         trail.swap()
         self._step_shader.use(trail.back, self._input_fbo, trail, self._acceleration_fbo if acceleration else None,
-                              (step, step * trail.width / max(trail.height, 1)), attack, release, rate)
+                              (step * rdx_x, step * rdx_y), attack, release, rate)
 
         # Stage 3: Spatial diffusion, this step's sigma, the trail and the rate in one dispatch
-        sigma: float = blur_sigma(s.blur, delta_time, trail.width)
+        sigma: float = blur_sigma(s.blur, delta_time, trail.width * rdx_x)
         if sigma > 0.0:
             blurred: list[SwapFbo | None] = [trail, self._acceleration_fbo if acceleration else None]
             count, each = blur_dispatches(sigma, LowpassBlur2D.MAX_RADIUS)

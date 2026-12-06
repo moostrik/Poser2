@@ -2,7 +2,7 @@
 (xy)."""
 
 # Local application imports
-from modules.flow import Bridge2D, BridgeSettings, HasPorts
+from modules.flow import Bridge2D, BridgeSettings, Domain, HasPorts
 from .bridge_layer import BridgeLayer, BridgeLayerSettings, BridgeInput, BridgeOutput
 
 
@@ -14,10 +14,10 @@ class Bridge2DLayer(BridgeLayer):
     """The 2D bridge layer: hands `Bridge2D` the input and hands out its outputs; the bridge is in
     modules/flow/BRIDGE_2D.md."""
 
-    def __init__(self, settings: Bridge2DLayerSettings) -> None:
+    def __init__(self, settings: Bridge2DLayerSettings, domain: Domain) -> None:
         super().__init__(settings)
         self.settings: Bridge2DLayerSettings = settings
-        self._bridge_2d: Bridge2D = Bridge2D(settings)
+        self._bridge_2d: Bridge2D = Bridge2D(settings, domain)
 
     @property
     def output(self) -> BridgeOutput:

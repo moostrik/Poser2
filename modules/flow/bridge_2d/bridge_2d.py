@@ -5,6 +5,7 @@ modules/flow/BRIDGE_2D.md."""
 from OpenGL.GL import GL_RG16F
 
 from modules.gl import Fbo, Texture
+from ..domain import Domain
 from ..bridge import AmountMixSettings, Bridge, BridgeSettings, MixSettings, READINGS
 from .shaders import SpeedCount2D, SourceMix2D
 from .velocity_bandpass_2d import VelocityBandpass2D
@@ -16,9 +17,8 @@ class Bridge2D(Bridge[VelocityLowpass2D, VelocityBandpass2D]):
 
     VELOCITY_FORMAT: int = GL_RG16F
 
-    def __init__(self, settings: BridgeSettings | None = None) -> None:
-        settings = settings or BridgeSettings()
-        super().__init__(settings, VelocityLowpass2D(settings.filters.lowpass), VelocityBandpass2D(settings.filters.bandpass),
+    def __init__(self, settings: BridgeSettings, domain: Domain) -> None:
+        super().__init__(settings, VelocityLowpass2D(settings.filters.lowpass, domain), VelocityBandpass2D(settings.filters.bandpass),
                          SpeedCount2D())
         self._mix_shader: SourceMix2D = SourceMix2D()
 

@@ -13,6 +13,7 @@ from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_CLAMP_TO_EDGE, GL_NEAREST, GL_REPEA
 from modules.gl import ComputeShader, StorageBuffer, SwapFbo, Texture, Texture3D, SwapTexture3D, GpuTimer
 from ..wall_mode import WallMode
 from .. import pressure_reach
+from ..domain import Domain
 from ..density_blend import DensityBlend
 from ..drag import DRAG_FLOOR, drag_share
 from .fluid_settings import Advection, Light, Limiter, PressureSolver, ScatteringModel, Fluid3DSettings, PressureSettings, ParticleSettings, DensitySettings, FineDensitySettings
@@ -106,8 +107,9 @@ class Fluid3D:
     The fields leave through `ports`; `density` is the composited output.
     """
 
-    def __init__(self, settings: Fluid3DSettings | None = None) -> None:
-        self.settings: Fluid3DSettings = settings or Fluid3DSettings()
+    def __init__(self, settings: Fluid3DSettings, domain: Domain) -> None:
+        self.settings: Fluid3DSettings = settings
+        self._domain: Domain = domain     # the area it simulates: the box's x and y in L, every grid of it divides them
 
         # ---- Simulation dimensions and state ---
         self._simulation_width: int = 0
@@ -115,13 +117,13 @@ class Fluid3D:
         self._output_width: int = 0       # the composited output, the layer's allocation
         self._output_height: int = 0
         self._depth: int = 0              # layers, every field's
-        self._aspect: float = 1.0
-        self._cell: Cell = (1.0, 1.0, 1.0)   # a cell's sides in widths, x, y and z: 1 / the grid's width across, stretched in z
+        self._box: tuple[float, float, float] = (1.0, 1.0, 1.0)     # the box's sides in L: the domain's, and its depth
+        self._cell: Cell = (1.0, 1.0, 1.0)   # a cell's sides in L, x, y and z: the box's over the grid's, stretched in z
 
         self._dt: float = REFERENCE_STEP
         self._time_step: TimeStep = TimeStep()
 
-        # The slab's thickness in width units: cubic cells, so layers / width (advection: uRdx.z = 1/z_extent)
+        # The slab's thickness in L, `depth_ratio` (advection: uRdx.z = 1/z_extent)
         self._z_extent: float = 1.0
 
         self._has_obstacles: bool = False
@@ -294,12 +296,14 @@ class Fluid3D:
         """Recompute the grids' dimensions from the settings."""
         self._simulation_width = self._align32(self.settings.width)
         self._simulation_height = self._align32(self.settings.height)
-        self._aspect = self._simulation_width / self._simulation_height if self._simulation_height > 0 else 1.0
         self._depth = self.settings.depth
-        self._z_extent = self.settings.depth_ratio      # the box's depth in widths
-        across: float = 1.0 / max(1, self._simulation_width)
-        self._cell = (across, across, self._z_extent / max(1, self._depth))
-        self.settings.z_stretch = self._cell[2] / across
+        self._z_extent = self.settings.depth_ratio      # the box's depth in L
+        width, height = self._domain.size
+        self._box = (width, height, self._z_extent)
+        # the grid's cells over the box: dx = Lx / nx, dy = Ly / ny, dz = depth / layers
+        self._cell = (width / max(1, self._simulation_width), height / max(1, self._simulation_height),
+                      self._z_extent / max(1, self._depth))
+        self.settings.z_stretch = self._cell[2] / self._cell[0]
 
     def _spread(self) -> float:
         """The injection's gaussian sigma as a share of the box's depth, from `input.spread`, the body's thickness
@@ -322,7 +326,7 @@ class Fluid3D:
             carrier.deallocate()
         self._particle_texture.deallocate()
         for carrier in self._densities:
-            carrier.allocate(self._simulation_width, self._simulation_height, self._depth, self._z_extent,
+            carrier.allocate(self._simulation_width, self._simulation_height, self._depth, self._box,
                              self._output_width, self._output_height)
         if self.settings.particles.enabled:
             self._particle_texture.allocate(self._output_width, self._output_height, GL_RGBA16F)
@@ -475,8 +479,8 @@ class Fluid3D:
         """Carry `field` one step along `velocity` by `advection`; its size taken down by the saturating loss
         `evaporation` with its knee, read by `measure` (0 a density's alpha, 1 a vector's length, 2 |r|); `guard` the
         field's name in the guard."""
-        if self._advection.carry(advection, field, scratch, velocity, self._obstacle, self._aspect,
-                                 self._z_extent, step, dissipation, internal_format, self._has_obstacles,
+        if self._advection.carry(advection, field, scratch, velocity, self._obstacle, self._box,
+                                 step, dissipation, internal_format, self._has_obstacles,
                                  evaporation=evaporation, evaporation_knee=evaporation_knee, measure=measure,
                                  guard=self._guard_slot(guard), closed=self._closed, faces=self._faces.volume, limiter=limiter):
             self._apply_wall_modes()
@@ -644,7 +648,7 @@ class Fluid3D:
             self._expansion_fresh = False
             return
         closed: tuple[bool, bool, bool] = self._closed
-        screening: float = pressure_reach.screening(share, max(1.0, 1.0 / self._aspect, self._z_extent))
+        screening: float = pressure_reach.screening(share, max(self._box))
         # a. The divergence, per cell from its six faces, less φ; in a closed box at reach 1 less φ's mean first, as the
         # solve then needs the divergence to sum to 0
         expansion: tuple[Texture3D, float, StorageBuffer | None] | None = None
@@ -696,7 +700,7 @@ class Fluid3D:
         """Move the density one step along the velocity, faded and evaporated, by each carrier running."""
         step = CarrierStep(
             velocity=self._velocity, obstacle=self._obstacle, has_obstacles=self._has_obstacles,
-            aspect=self._aspect, z_extent=self._z_extent, dt=self._dt, step=self._dt * self.settings.density.advection_scale,
+            box=self._box, dt=self._dt, step=self._dt * self.settings.density.advection_scale,
             dissipation=self._calculate_dissipation(self._dt, self.settings.density.fade_time),
             evaporation=self._evaporation(self._dt, self.settings.density.evaporation_time),
             evaporation_knee=self.settings.density.evaporation_knee, advection=self.settings.density.advection,
@@ -840,7 +844,7 @@ class Fluid3D:
         if not blurred:
             for blur in self._light_blur:
                 blur.deallocate()
-        box = (1.0, 1.0 / self._aspect, self._z_extent)
+        box = self._box
         sigma, fog = self._light_extinction()
         if point:
             self._light_shader.use(density, self._light, box=box, point=True, vector=vector, sigma=sigma, fog=fog)
@@ -887,7 +891,7 @@ class Fluid3D:
             return LightPlace(True, (0.5 + 0.5 * vector[0], 0.5 + 0.5 * vector[1], 0.5 + 0.5 * vector[2]))
         length: float = math.sqrt(sum(c * c for c in vector))
         toward = tuple(c / length for c in vector) if length > 1e-6 else (0.0, -1.0, 0.0)   # the light shader's default
-        box = (1.0, 1.0 / self._aspect, self._z_extent)
+        box = self._box
         reach: float = min(0.5 * side / abs(c) for side, c in zip(box, toward) if abs(c) > 1e-9)
         x, y, z = (0.5 + c * reach / side for side, c in zip(box, toward))
         return LightPlace(False, (x, y, z))
@@ -1101,9 +1105,9 @@ class Fluid3D:
 
     @property
     def ports(self) -> dict[str, Port]:
-        """Its fields in the order a step reaches them, each a volume in a box `_z_extent` deep, the 2D
-        obstacle as it comes, and the running carriers' (the `density`, the `fine_density`)."""
-        extent: float = self._z_extent
+        """Its fields in the order a step reaches them, each a volume in the box (its depth a share of its width), the
+        2D obstacle as it comes, and the running carriers' (the `density`, the `fine_density`)."""
+        extent: float = self._box[2] / self._box[0]
         light: LightPlace | None = self._light_place()
 
         def volume(texture: Texture3D, kind: TextureKind) -> Port:

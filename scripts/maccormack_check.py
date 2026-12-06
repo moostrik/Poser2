@@ -28,10 +28,11 @@ import numpy as np  # noqa: E402
 from OpenGL.GL import GL_FLOAT, GL_RGBA, GL_TEXTURE_3D, glBindTexture, glFinish, glTexSubImage3D  # noqa: E402
 
 import monitor_harness as mh  # noqa: E402
-from modules.flow import Advection, Fluid3D, Fluid3DSettings  # noqa: E402
+from modules.flow import Advection, Domain, Fluid3D, Fluid3DSettings  # noqa: E402
 
 SETTINGS_FILE = Path(__file__).resolve().parent.parent / 'apps' / 'deep_flow' / 'data' / 'settings' / 'flow' / 'settings.json'
 W, H = 448, 800         # the bridge's output size the body is drawn at
+DOMAIN: Domain = Domain(9 / 16)     # deep_flow's
 FPS = 60.0
 
 
@@ -98,7 +99,7 @@ def obstacle_mask() -> np.ndarray:
 def run(advection: Advection, seconds: float, move: float, overrides: list[str],
         obstacle: bool = False) -> list[tuple[float, float, float, int, float, float]]:
     settings = fluid_settings(advection, overrides)
-    fluid = Fluid3D(settings)
+    fluid = Fluid3D(settings, DOMAIN)
     fluid.allocate(2160, 3840)
     fluid.update(1.0 / FPS)
     solid: np.ndarray | None = None
@@ -221,7 +222,7 @@ def edge(alpha: np.ndarray) -> float:
 def run_swirl(advection: Advection, seconds: float, overrides: list[str]) -> list[tuple[float, ...]]:
     calm = ['vorticity.strength_1=0', 'vorticity.strength_2=0', 'vorticity.strength_3=0', 'density.fade_time=0', 'density.evaporation_time=0',
             'velocity.fade_time=0', 'velocity.evaporation_time=0']
-    fluid = Fluid3D(fluid_settings(advection, calm + overrides))
+    fluid = Fluid3D(fluid_settings(advection, calm + overrides), DOMAIN)
     fluid.allocate(2160, 3840)
     fluid.update(1.0 / FPS)
     velocity_volume = fluid._velocity

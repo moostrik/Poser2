@@ -14,7 +14,7 @@ layout(std430, binding = 0) buffer Particles { Particle particles[]; };
 layout(binding = 0) uniform sampler3D uVelocity;
 
 uniform float uTimestep;      // dt × speed
-uniform vec3  uRdx;           // (1, width/height, 1/z_extent): the uv a width of each axis crosses
+uniform vec3  uRdx;           // 1 over the box's sides in L: the uv one L crosses on each axis
 uniform float uDt;            // s
 uniform float uDissipation;   // the fade's multiplier this step
 uniform float uEvaporation;   // a full texel's mass lost this step well above the knee (a saturating loss); 0 off

@@ -9,7 +9,7 @@ from OpenGL.GL import GL_RG16F, GL_RG32F, GL_RGBA16F, GL_RGBA32F
 
 from modules.gl import Fbo, SwapFbo, Texture
 from modules.settings import BaseSettings, Field, Group, Widget
-from .. import FlowUtil, Port, TextureKind, prefixed
+from .. import Domain, FlowUtil, Port, TextureKind, prefixed
 from ..finite_guard import FiniteGuard, GuardSlot
 from .depth_velocity import DepthVelocity, DepthVelocitySettings
 from .solve_capture import SolveCapture
@@ -33,10 +33,11 @@ class LucasKanadeFlow3DSettings(BaseSettings):
 class LucasKanadeFlow3D:
     """The 3D velocity (RGBA16F, xyz) between the newest two frames of its input."""
 
-    def __init__(self, settings: LucasKanadeFlow3DSettings) -> None:
+    def __init__(self, settings: LucasKanadeFlow3DSettings, domain: Domain) -> None:
         self.settings: LucasKanadeFlow3DSettings = settings
+        self._domain: Domain = domain               # the flow's domain: u crosses its width, v its height
         self._flow: LucasKanadeFlow = LucasKanadeFlow(settings.xy)
-        self._depth_velocity: DepthVelocity = DepthVelocity()
+        self._depth_velocity: DepthVelocity = DepthVelocity(domain)
         # The outputs' non-finite values, set to 0 where each is written, counted and reported: the velocity, and the
         # two memories a reset clears, the x/y filter's (displacement) and z's (depth_velocity)
         self._guard: FiniteGuard = FiniteGuard('motion', ('velocity', 'displacement', 'depth_velocity'))
@@ -139,7 +140,7 @@ class LucasKanadeFlow3D:
         Args:
             depth: Meters in red, the camera's confidence in green (it sizes z's gate); None without depth (z is 0)
             delta_time: Seconds since the previous frame
-            view_span: Metres one view width spans per metre of depth, for z
+            view_span: Metres one L spans per metre of depth, for z
             depth_step: uv between two depth samples in the flow's view, for z
             guarded: Set the outputs' non-finite values to 0, count and log them (`guard`)
             depth_range: The player's depth range, near and far (m), for `z_position`
@@ -179,14 +180,13 @@ class LucasKanadeFlow3D:
         else:
             self._following = False
 
-        # uv per frame as image widths per second: v is uv of the height, so a square motion stays square;
-        # z is in view widths per frame already
+        # uv per frame as L per second: u is uv of the domain's width, v of its height; z is in L per frame already
         rate: float = per_second(delta_time)
-        aspect: float = self._velocity.height / max(self._velocity.width, 1)
+        width, height = self._domain.size
         mask: Texture | None = self._mask if s.use_mask and self._mask is not None and self._mask.allocated else None
         self._velocity.begin()
         self._compose_shader.use(xy, self._depth_velocity.depth_velocity if depth is not None else None,
-                                 (rate * s.x_gain, rate * aspect * s.y_gain, rate * s.z_gain), mask,
+                                 (rate * width * s.x_gain, rate * height * s.y_gain, rate * s.z_gain), mask,
                                  self._slot('velocity', guarded))
         self._velocity.end()
 

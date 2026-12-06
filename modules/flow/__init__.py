@@ -8,6 +8,9 @@ subpackages (e.g. ``from modules.flow import Fluid2D``, never
 # Ports: named textures with their kinds, what the monitors show
 from .port import Port, Ports, TextureKind, ColorSpace, HasPorts, OnDemand, LightPlace, prefixed, ports_of
 
+# The domain: the area the flow simulates, every stage a grid on it
+from .domain import Domain
+
 # Base classes
 from .flow_base import FlowBase
 from .flow_util import FlowUtil

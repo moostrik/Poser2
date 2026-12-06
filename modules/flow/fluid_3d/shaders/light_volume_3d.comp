@@ -17,19 +17,19 @@ layout(binding = 0) uniform sampler3D uDensity;     // RGBA16F: color × amount,
 layout(rgba16f, binding = 0) writeonly uniform image3D uLight;
 
 uniform ivec3 uSize;          // the light grid's cells
-uniform vec3  uBox;           // the box in widths: 1, height over width, depth over width
+uniform vec3  uBox;           // the box's sides in L
 uniform bool  uPoint;         // a lamp at uVector's place, else a sun toward uVector
 uniform vec3  uVector;        // toward the sun, or the lamp's place, ±1 the box's sides
 uniform vec3  uSigma;         // the density's extinction per width per unit of amount, per channel
 uniform vec3  uFog;           // the water's extinction per width, per channel
-uniform float uStep;          // the march's step in widths: one light cell
+uniform float uStep;          // the march's step in L: one light cell
 
 const int MAX_STEPS = 256;
 
 void main() {
     ivec3 gid = ivec3(gl_GlobalInvocationID.xyz);
     if (any(greaterThanEqual(gid, uSize))) return;
-    vec3 p = (vec3(gid) + 0.5) / vec3(uSize) * uBox;        // the cell's center, widths
+    vec3 p = (vec3(gid) + 0.5) / vec3(uSize) * uBox;        // the cell's center, L
 
     vec3 dir;
     float distance;
