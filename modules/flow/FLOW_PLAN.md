@@ -1,6 +1,6 @@
 # The flow's plan
 
-What is next for the flow, the one place that says it: the main lines (A to J), along the flow's chain (the view,
+What is next for the flow, the one place that says it: the main lines (A to I), along the flow's chain (the view,
 the motion, the bridge, the fluid's physics, its look), then those across the stages; each line's steps in the
 order they are worked (B1, B2, ...), what is not decided as a question; what is parked. A built step leaves the
 plan; the others keep their numbers. How each stage works is in its own document ([FLOW.md](FLOW.md) lists
@@ -17,9 +17,8 @@ operator saw.
 | D   | [The bridge](#d-the-bridge)                                                  | built; D6 the checks              | [BRIDGE_3D.md](BRIDGE_3D.md)                       |
 | E   | [The 3D fluid's physics](#e-the-3d-fluids-physics)                           | built; E6 the app's check         | [FLUID_3D.md](FLUID_3D.md)                         |
 | F   | [The 3D fluid's look at 4K](#f-the-3d-fluids-look-at-4k)                     | F1, F2 white                      | [FLUID_3D.md](FLUID_3D.md), [TIMING.md](TIMING.md) |
-| H   | [One unit across the stages](#h-one-unit-across-the-stages)                  | not started                       | [FLOW.md](FLOW.md)                                 |
+| H   | [One unit, every setting in it](#h-one-unit-across-the-stages-every-setting-in-it) | next                        | [FLOW.md](FLOW.md)                                 |
 | I   | [The 2D flow follows the 3D](#i-the-2d-flow-follows-the-3d)                  | in low_flow's plan                | [FLOW.md](FLOW.md)                                 |
-| J   | [Every setting and its description](#j-every-setting-and-its-description)    | last, after the refactor          | `CLAUDE.md`, `.claude/rules`                       |
 
 E6 needs the operator at the screen; the other lines go on meanwhile.
 
@@ -139,23 +138,33 @@ What is built: [FLUID_3D.md](FLUID_3D.md#the-density).
   the step is planned again. Checked in the app: at 0 the colors as stored; turned up, the dense cores whiten and
   the thin edges stay colored.
 
-## H. One unit across the stages
+## H. One unit across the stages, every setting in it
 
-- **H1.** Every length in the flow in the smaller side's widths: the motion's velocity, the bridge's readings, the
-  fluid's inputs (`spread`), its look (`opacity`, `fog`), the box's depth, the monitor's scale. Today a width is
-  the image's, the smaller side in portrait and the longer in landscape, so a settings file means less when the box
-  turns; in portrait nothing changes. One rule for every stage, made where each length is made.
+Today a width is each stage's own image's x side, the shorter side in portrait and the longer in landscape, and each
+stage divides by its own width (`lucas_kanade_flow_2d.py`, `lucas_kanade_flow_3d.py`, `depth_velocity.py`,
+`fluid_2d.py`'s `_field_aspect`, `fluid_3d.py`'s `_aspect` and box): a settings file means something else when the box
+turns. Both apps run portrait (448 × 800, the 2D fluid 1080 × 1920, the output 2160 × 3840), so no value in their
+settings files changes. hd_trio's own copies stay as they are. Built before low_flow's pressure wave.
+
+- **H1.** Every length in the shorter side's widths. Problem: each stage's width is its own image's x side. The
+  unit is named once, the shorter side min(w, h), in one
+  module of `modules/flow` that every stage reads for its axes' lengths: the motion (2D and 3D, the depth velocity's
+  view widths), the view window, the bridge's lowpass step, the 2D fluid (its field and cells, `advect`,
+  `maccormack_2d`, `gradient`), the 3D fluid (its box, `z_extent`, the light's box, `spread`, `opacity`, `fog`, its
+  advection and density shaders), `port.py`'s monitor scale and `orbit.py`. `depth_ratio` is the box's depth over its
+  shorter side, the same number; `pressure_reach` stays, a share of the longest side already.
+  Checked: the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; in a GPU harness, the motion and
+  both fluids landscape against portrait, the same push the same speed in shorter-side widths; deep_flow and
+  low_flow in -sim, unchanged in portrait.
+- **H2.** Every setting's description and unit. Problem: about 30 descriptions say "image widths" or "widths", and no
+  one has gone through them against the rule (one short line, what and its unit) and the flow's textbook units, which a
+  scan cannot judge. Each written in the shorter side's widths, in both flows' settings; FLOW.md, FLUID_2D.md,
+  FLUID_3D.md, MOTION.md and BRIDGE_3D.md say what a width is.
 
 ## I. The 2D flow follows the 3D
 
 Its plan is low_flow's ([LOW_FLOW_PLAN.md](../../apps/low_flow/LOW_FLOW_PLAN.md)):
 the app on the 2D flow, the 2D motion, bridge and fluid as their own kernels beside the 3D's.
-
-## J. Every setting and its description
-
-- **J1.** Every setting and its description gone through, last, after the refactor, against the rule: a `Field`
-  description is one short line of panel text, what and its unit; and whether every quantity is in the flow's
-  textbook units, which a scan cannot judge.
 
 ## Parked
 
@@ -220,11 +229,14 @@ The cameras:
 
 ## Rules it touches
 
-- A `Field` description is one short line of panel text: J1.
+- Keep `Field` descriptions to one short line of panel text: what the value is and its unit: H2.
+- Prefer the flow's textbook units: widths, widths/s, widths/s², seconds: H1, H2.
+- Shaders get checked in a GPU harness: H1.
+- Keep settings files in sync with code changes: H1, H2.
 - A built step leaves the plan; plans and commits: one commit per checked step, on the user's literal "go".
 
 - Compare a result only with rows of the same recording, settings and code paths: C2.
 - Ask to measure a time again when its pass's code or size changes: D6.
 - Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3.
 
-Not designed yet, so their rules are not named: C3, F1, F2, H1.
+Not designed yet, so their rules are not named: C3, F1, F2.

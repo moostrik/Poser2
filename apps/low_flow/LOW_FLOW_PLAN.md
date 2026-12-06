@@ -38,7 +38,8 @@ color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 ## A. The pressure wave
 
-An exploration: it is built to see its results, and stays only if it is liked.
+An exploration: it is built to see its results, and stays only if it is liked. It is built after the flow plan's
+shorter-side unit ([FLOW_PLAN.md, line H](../../modules/flow/FLOW_PLAN.md#h-one-unit-across-the-stages-every-setting-in-it)).
 
 A push reaches the whole field at once, as incompressible water does; `pressure.reach` (built, FLUID_3D.md's "The
 pressure") limits how far. The pressure becomes a wave too, so a push travels instead of arriving at once.
