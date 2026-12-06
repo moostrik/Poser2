@@ -36,13 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A3. A crop is a dataclass.** `Crop` is a positional tuple (settings, width, height, model), read as `c[0]` and
-  `for settings, _, _, _ in`, and each crop's callbacks are keyed by `id(settings)` **(seen)**; a reader cannot see
-  what a crop holds. Make `Crop` a frozen dataclass with named fields in `crop.py`, with `CropSettings` and
-  `CropModel` beside it, and key the callbacks by the crop's settings through one lookup (`_key`), no tuple
-  unpacking. The tuple's call sites: `hd_trio/main.py`, `low_flow/pc_perception.py`, `white_space/main.py`,
-  `scripts/oak4_crops.py`, `scripts/oak4_probe.py`, `tests/test_schedule.py` and `crop_of` in
-  `tests/test_crop_step.py`. Check: the crop tests, `test_schedule` and the parity guards in `tests/`.
 - **A4. Players past a model's largest batch are left out in the crop step.** `PoseDetector.submit` and
   `PersonSegmenter.submit` each cut the same set of crops at their `max_batch`, and differ where they should not: the
   segmenter logs a warning on every batch past its largest (`logger.warning`, unpaced, not counted in the panel's

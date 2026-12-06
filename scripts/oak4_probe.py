@@ -69,7 +69,7 @@ from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings
 from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
 from modules.camera.oak4.stages import CONFIDENCE_STREAM, DEPTH_STREAM, DepthControl  # noqa: E402
 from modules.camera.oak_device import ColorControl, IrLightControl, IrLightSettings, capture_time, clock_offset, has_ir_lights  # noqa: E402
-from modules.perception import CropStep, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
+from modules.perception import Crop, CropStep, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
     PoseDetectorModel, PoseDetectorSettings, ScheduledRunnerSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
@@ -476,7 +476,7 @@ class PcStages:
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader()
         self.poses = pose.PoseDetector(models['model'], models['pose'], models['pose_runner'], setup.max_players)
-        self.crops = CropStep((models['pose'], self.poses.card.width, self.poses.card.height, self.poses), max_players=setup.max_players)
+        self.crops = CropStep(Crop(models['pose'], self.poses.card.width, self.poses.card.height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
 

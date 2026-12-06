@@ -6,7 +6,7 @@ import time
 from modules.camera import update_readout, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
 from modules.tracker import PerCamTracker, OcSortTracker, PlayerGates, player_gates
 from modules.pose import FrameDict, FrameDictCallback
-from modules.perception import pose, person, segmentation, CropStep, Masks, Perception, \
+from modules.perception import pose, person, segmentation, Crop, CropStep, Masks, Perception, \
     PerceptionResult, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
 
@@ -47,8 +47,8 @@ class PcPerception:
                                                       max_players, segmentation.crop_size(rows))
         self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings.pose_detector, settings.pose_detector_runner, max_players)
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
-        self.crops = CropStep((settings.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
-                                   (settings.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
+        self.crops = CropStep(Crop(settings.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
+                              Crop(settings.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
         self.crops.add_set_callback(self.segmenter.submit, settings.person_segmenter)     # every set: RVM answers each image

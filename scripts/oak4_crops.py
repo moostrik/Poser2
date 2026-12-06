@@ -19,7 +19,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.perception import crop, CropStep, PoseDetectorSettings  # noqa: E402
+from modules.perception import crop, Crop, CropStep, PoseDetectorSettings  # noqa: E402
 from modules.pose import BBox, Frame, FrameDict  # noqa: E402
 from modules.utils import Rect  # noqa: E402
 from scripts.oak4_compile import ORIGINALS  # noqa: E402
@@ -72,7 +72,7 @@ def crop_step(output: Path) -> CropStep:
     """The crop step at each model's size, whose crops are written to the size's folder under their player's id."""
     settings: dict[str, PoseDetectorSettings] = {
         size: PoseDetectorSettings(padding=PADDING) for size in ORIGINALS}
-    crops = CropStep(*((settings[size], original.width, original.height, None) for size, original in ORIGINALS.items()), max_players=MAX_PLAYERS)
+    crops = CropStep(*(Crop(settings[size], original.width, original.height) for size, original in ORIGINALS.items()), max_players=MAX_PLAYERS)
 
     def writer(folder: Path) -> crop.SetCallback:
         def write(_: FrameDict | None, images: crop.CropImageDict, _timestamps: dict[int, float]) -> None:

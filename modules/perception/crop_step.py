@@ -2,39 +2,23 @@ import logging
 import time
 from collections.abc import Mapping
 from threading import Lock
-from typing import Protocol, TypeAlias
 
 import torch
 import torch.nn.functional as F
 
 from modules.pose import BBox, FrameDict, Points2D, pose_box, replace
-from modules.settings import Field
-from .crop import Image, CropImageDict, SetCallback
+from .crop import Crop, CropImageDict, CropSettings, Image, SetCallback
 from .upload import ImageSnapshot
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Point2f
 
 logger = logging.getLogger(__name__)
 
 
-class CropSettings(Protocol):
-    """The settings a crop is cut by, its model's: the margin around each box (a fraction of it)."""
-    padding: Field[float]
-
-
-class CropModel(Protocol):
-    """The model a crop is cut for, which says the sets of its turn (`ScheduledRunner`)."""
-    def is_due(self, index: int) -> bool: ...
-
-
-Crop: TypeAlias = tuple[CropSettings, int, int, CropModel | None]      # a crop's settings, width and height, and its model; None, of every set
-
-
 class CropStep:
     """The crop step: every pose's box cut out of the images it is for, as each crop it is given, in one pass.
 
-    A crop is its settings (its model's, which hold its padding), the width and height of the model it is for, and that
-    model: the pose model's first, and, where a segmentation runs, its own. The settings object is the key its
-    callbacks are registered by.
+    A `Crop` is cut for each model: the pose model's first, and, where a segmentation runs, its own. A crop's settings
+    are the key its callbacks are registered by.
 
     `process` takes the poses with the uploader's `ImageSnapshot` they are for (from the perception stage) and cuts
     each pose's box from exactly its images, at every crop's size, from the one image and box.
@@ -56,17 +40,16 @@ class CropStep:
     """
 
     def __init__(self, *crops: Crop, max_players: int) -> None:
-        """`crops`: each crop's settings, width, height and model, the pose model's first; with none it cuts nothing.
+        """`crops`: each model's crop, the pose model's first; with none it cuts nothing.
         `max_players`: the players a crop cuts at most."""
         self.max_players: int = max_players
-        self.settings: CropSettings | None = crops[0][0] if crops else None
+        self.settings: CropSettings | None = crops[0].settings if crops else None
         self._crops: tuple[Crop, ...] = crops
         self._cut_warning: DropWarning = DropWarning('CropStep', 'players past max_players')
-        # each crop's callbacks, by its settings' id
-        self._set_callbacks: dict[int, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
-            id(settings): Broadcast(name="crop set") for settings, _, _, _ in crops}
-        self._finished_callbacks: dict[int, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
-            id(settings): Broadcast(name="finished crop set") for settings, _, _, _ in crops}
+        self._set_callbacks: dict[Crop, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
+            c: Broadcast(name="crop set") for c in crops}
+        self._finished_callbacks: dict[Crop, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
+            c: Broadcast(name="finished crop set") for c in crops}
         self._lock: Lock = Lock()
         self._last_poses: dict[int, tuple[float, Rect]] = {}    # each player's last pose: its capture and its box, under the lock
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
@@ -75,20 +58,20 @@ class CropStep:
     def add_set_callback(self, callback: SetCallback, settings: CropSettings | None = None) -> None:
         """Every set: the poses with the crops of `settings` (one of those this was made with; the first by default),
         None off its model's turn, and the capture time of each camera of the set, as soon as they are cut."""
-        key: int = self._key(settings)
-        self._set_callbacks[key].add_callback(callback)
+        self._set_callbacks[self._key(settings)].add_callback(callback)
 
     def add_finished_set_callback(self, callback: SetCallback, settings: CropSettings | None = None) -> None:
         """Every set as `add_set_callback` hands it on, its crops written: after the other callbacks, once the crop
         stream has run."""
-        key: int = self._key(settings)
-        self._finished_callbacks[key].add_callback(callback)
+        self._finished_callbacks[self._key(settings)].add_callback(callback)
 
-    def _key(self, settings: CropSettings | None) -> int:
-        key: int = id(settings if settings is not None else self.settings)
-        if key not in self._set_callbacks:
-            raise ValueError("CropStep: no crops by these settings; it cuts the ones it was made with")
-        return key
+    def _key(self, settings: CropSettings | None) -> Crop:
+        """The crop cut by `settings`, the first by default: the key of its callbacks."""
+        wanted: CropSettings | None = settings if settings is not None else self.settings
+        for c in self._crops:
+            if c.settings is wanted:
+                return c
+        raise ValueError("CropStep: no crops by these settings; it cuts the ones it was made with")
 
     def set_last_poses(self, poses: FrameDict | None, _timestamps: dict[int, float]) -> None:
         """The producer's poses (its pose set callback), kept for the players the tracker loses: the box around each
@@ -111,10 +94,9 @@ class CropStep:
         `index`: the set's number in its caller's count. `births`: each player's birth, by track_id, which its crops
         carry."""
         current, timestamps, ready = snapshot
-        cams: dict[int, set[int]] = self._due(timestamps, index)
-        due: list[Crop] = [c for c in self._crops if cams[id(c[0])]]
+        due: list[Crop] = [c for c in self._crops if c.model is None or c.model.is_due(index)] if timestamps else []
         crops_ready: torch.cuda.Event = torch.cuda.Event()      # recorded after the last crop, before anyone reads one
-        cut: dict[int, tuple[FrameDict, CropImageDict]] = {}
+        cut: dict[Crop, tuple[FrameDict, CropImageDict]] = {}
         pose_boxes: dict[int, Rect] = self._pose_boxes(lost or {})
         if due:
             with torch.cuda.stream(self._stream):
@@ -123,25 +105,23 @@ class CropStep:
                 for image in current.values():
                     if image is not None:
                         image.record_stream(self._stream)       # read here: not reused before this stream has run
-                for settings, width, height, _ in due:
-                    chosen: FrameDict = {track_id: pose for track_id, pose in frames.items() if pose.cam_id in cams[id(settings)]}
-                    boxes: dict[int, Rect] = pose_boxes if settings is self.settings else {}
-                    cut[id(settings)] = self._cut(settings, width, height, chosen, boxes, births or {}, current, timestamps, crops_ready)
+                chosen: FrameDict = {track_id: pose for track_id, pose in frames.items() if pose.cam_id in timestamps}
+                for c in due:
+                    boxes: dict[int, Rect] = pose_boxes if c.settings is self.settings else {}
+                    cut[c] = self._cut(c, chosen, boxes, births or {}, current, timestamps, crops_ready)
                 crops_ready.record(self._stream)
 
-        for settings, _, _, _ in self._crops:
-            key = id(settings)
-            cropped, crops = cut.get(key, (None, {}))
-            self._set_callbacks[key](cropped, crops, timestamps)
+        for c in self._crops:
+            cropped, crops = cut.get(c, (None, {}))
+            self._set_callbacks[c](cropped, crops, timestamps)
 
-        if any(self._finished_callbacks[id(settings)] for settings, _, _, _ in due):
+        if any(self._finished_callbacks[c] for c in due):
             written: bool = self._finish()
             if not written:
-                cut = {key: (cropped, {track_id: Image(crop=None) for track_id in crops}) for key, (cropped, crops) in cut.items()}
-        for settings, _, _, _ in self._crops:
-            key = id(settings)
-            cropped, crops = cut.get(key, (None, {}))
-            self._finished_callbacks[key](cropped, crops, timestamps)
+                cut = {c: (cropped, {track_id: Image(crop=None) for track_id in crops}) for c, (cropped, crops) in cut.items()}
+        for c in self._crops:
+            cropped, crops = cut.get(c, (None, {}))
+            self._finished_callbacks[c](cropped, crops, timestamps)
 
     def _finish(self) -> bool:
         """The caller's thread waits for the crop stream: whether what it queued is written."""
@@ -160,22 +140,17 @@ class CropStep:
             kept: dict[int, tuple[float, Rect]] = {track_id: self._last_poses[track_id] for track_id in lost if track_id in self._last_poses}
         return {track_id: box for track_id, (timestamp, box) in kept.items() if timestamp >= lost[track_id]}
 
-    def _due(self, timestamps: dict[int, float], index: int) -> dict[int, set[int]]:
-        """The cameras each crop is cut for, by its settings' id: all when set `index` is its model's
-        turn."""
-        return {id(settings): set(timestamps) if model is None or model.is_due(index) else set()
-                for settings, _, _, model in self._crops}
-
-    def _cut(self, settings: CropSettings, width: int, height: int, frames: FrameDict, boxes: dict[int, Rect],
+    def _cut(self, crop: Crop, frames: FrameDict, boxes: dict[int, Rect],
              births: Mapping[int, float], current: dict[int, torch.Tensor | None], timestamps: dict[int, float],
              crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
-        """One crop of every pose, `width` x `height`, around its box in `boxes`, else its own, queued on the crop stream,
+        """One `crop` of every pose, at its width and height, around its box in `boxes`, else its own, queued on the crop stream,
         carrying its player's birth in `births`; a pose whose image is None (dropped
         before), whose box is NaN (an expired player, `Perception.frames`) or that comes past `max_players`
         (counted) goes on with its crop None, stamped with its image's capture time."""
         cropped: FrameDict = {}
         crops: CropImageDict = {}
-        zoom: float = 1.0 + settings.padding     # read once, so every pose of this set is cut with the same padding
+        width, height = crop.width, crop.height
+        zoom: float = 1.0 + crop.settings.padding     # read once, so every pose of this set is cut with the same padding
         for track_id, pose in frames.items():
             cam_id = pose.cam_id
             if cam_id not in current:
@@ -192,10 +167,10 @@ class CropStep:
                 image_height, image_width = image.shape[1:3]
                 around: Rect = boxes[track_id] if track_id in boxes else pose[BBox].to_rect()
                 roi = self._roi(width, height, around.zoom(zoom), image_width, image_height)
-                crop = self._crop(width, height, image, roi)
+                resized = self._crop(width, height, image, roi)
                 box = roi.scale(Point2f(1.0 / image_width, 1.0 / image_height))
                 cropped[track_id] = replace(pose, {BBox: BBox.from_rect(box)}, timestamps.get(cam_id, pose.timestamp))
-                crops[track_id] = Image(crop=crop, ready=crops_ready, box=box, created_at=births.get(track_id))
+                crops[track_id] = Image(crop=resized, ready=crops_ready, box=box, created_at=births.get(track_id))
             except Exception:
                 logger.exception(f"Error processing pose {track_id}")
         if timestamps:

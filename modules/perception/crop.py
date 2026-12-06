@@ -1,10 +1,37 @@
 from dataclasses import dataclass
-from typing import Callable, TypeAlias
+from typing import Callable, Protocol, TypeAlias
 
 import torch
 
 from modules.pose import FrameDict
+from modules.settings import Field
 from modules.utils import Rect
+
+
+class CropSettings(Protocol):
+    """The settings a crop is cut by, its model's: the margin around each box (a fraction of it)."""
+    padding: Field[float]
+
+
+class CropModel(Protocol):
+    """The model a crop is cut for, which says the sets of its turn (`ScheduledRunner`)."""
+    def is_due(self, index: int) -> bool: ...
+
+
+@dataclass(frozen=True, eq=False)
+class Crop:
+    """One crop the crop step cuts of every player, for one model; each is its own, compared by identity.
+
+    Attributes:
+        settings: The model's settings, which hold the padding; the key the crop's callbacks are registered by.
+        width:    The model's input width (pixels).
+        height:   The model's input height (pixels).
+        model:    The model, which says the sets of its turn; None for every set.
+    """
+    settings: CropSettings
+    width: int
+    height: int
+    model: CropModel | None = None
 
 
 @dataclass(frozen=True)
