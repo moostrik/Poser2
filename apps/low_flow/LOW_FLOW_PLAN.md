@@ -36,18 +36,52 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## A. The fluid's input
+## A. low_flow's loose ends
 
-- **A1.** The fluid's input at each tick's own time. The bridge steps once per capture (50 fps) and the fluid once per
-  tick (60): `LowFlowRender._wire_fluid` injects the bridges' held outputs every tick, so one capture's input is held
-  for two ticks of every six (the code). Incompressible water takes that 10 Hz beat up at once; the wave sends it out
-  as ripples, the jitter seen in the app (inferred). On the harness a jet pushed on 5 ticks of 6 changes the velocity
-  frame to frame by 0.175 of its rms speed with the wave, 0.064 without, 0.066 with the wave pushed every tick
-  (measured). The fix is where it is made, in low_flow's fluid input: each bridge output taken at the tick's time,
-  extrapolated from its last two captures, one pass on the bridge's outputs. It adds no latency; where the motion
-  turns it overshoots a little, for less than a capture interval.
+- **A1.** The replay shows no players: low_flow's -sim plays `20261201-210819_LowMeasure`, which has no players track.
+  deep_flow's `20261203-114356_DeepMeasurement` holds all six tracks, one player in 2605 of 3098 frames (read from its
+  metadata); low_flow plays four of them. It is copied into low_flow's recordings, as each app owns its data, and
+  becomes the simulator's folder in low_flow's settings files.
+- **A2.** A layer without settings (the show) cannot be removed from a viewport's list: `panel.css`'s rule that hides
+  a card with no visible field hides its row, and the remove button in it. A row that is not foldable gets a class of
+  its own (`LayerRow`), and the rule leaves it out.
+- **A3.** The pressure's solver settings sit side by side, and which is whose is unclear. Each solver gets its group,
+  in the 2D and the 3D alike: `pressure` holds `enabled`, `solver`, `reach`, then `jacobi` (`iterations`), `sor`
+  (`iterations`, `relaxation`), `multigrid` (`cycles`) and the 2D's `wave`; the groups of the solvers not picked
+  greyed, live. Every app's flow settings files follow.
 
-Each step updates the documents it makes stale (FLOW.md, MOTION.md, TIMING.md).
+## B. The pressure wave in the 3D
+
+The 2D has the pressure wave (FLUID_2D.md); the 3D has not, so the two flows differ in a setting and a look.
+
+- **B1.** `Fluid3D` gets the 2D's `pressure.wave` (`enabled`, `speed`, `fade_time`), in A3's layout, and its method: the
+  Crank–Nicolson screened solve of the step's mean pressure, the wave's term on the diagonal beside
+  `pressure_reach.screening` in every solver and multigrid level, the carried pressure 2m − q_old, the old divergence
+  measured after the projection, the absorbing open wall. The 3D has the solve, the screening, the three solvers and
+  the walls per axis (`walls.glsl`'s `wall_pressure`); it lacks: the carried pressure and the old divergence as
+  `Texture3D`s (R32F; the divergence R32F while the wave is on), the carried pressure's advection (`FieldAdvection`, by
+  the cell-centered velocity) rescaled by dt / dt_last, the old divergence from the projected faces, the 2m − q_old
+  pass, dt_last, and the absorbing wall per axis with its factor from each level's own cell (the multigrid halves only
+  some axes a level, `coarsening`). Off by default; off, no pass of it runs. The 3D's face velocity makes the
+  divergence and gradient the solve's own Laplacian, so the 2D's slight gain at closed walls should not show
+  (inferred). deep_flow's settings file gets the group, off; the settings test's 2D-only allowance for `wave` goes;
+  FLUID_3D.md's "The pressure" holds the wave, FLUID_2D.md links to it.
+
+## C. The bridge's clock
+
+- **C1.** The fluid's input steps unevenly: the bridge steps once per capture and the fluid once per tick, and both
+  apps hand the fluid the bridge's last outputs each tick, so at 50 fps on 60 Hz one capture's input is held two ticks
+  of six, and at 60 on 60 the captures drift across the ticks, two in one, none in the next (the code). The wave sends
+  that beat out as ripples: on the harness 0.175 of the rms speed changes frame to frame against 0.066 pushed every
+  tick, 0.064 without the wave (measured). The bridge's goal is to hold the motion between the camera's frames, so
+  the fix is the bridge's: it still steps once per capture, and each tick hands out its outputs at one target time,
+  predicted from its last two captures; the target is the tick's time less the newest capture's typical age, measured
+  and smoothed, so the prediction reaches about one capture interval and adds no latency. The amounts and the color
+  take the largest over the captures since the last hand-out, as `FrameMax` does; predicted amounts are held at 0 or
+  more. In the shared `Bridge` and `BridgeLayer`, 2D and 3D (the z positions too); FLOW.md, TIMING.md, BRIDGE_3D.md
+  and BRIDGE_2D.md say when the bridge steps.
+
+Each step updates the documents it makes stale.
 
 After this plan, hd_trio is rebuilt onto the shared 2D flow, in a plan of its own, and gets the pressure wave with
 it.
@@ -56,11 +90,18 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | `scripts/fluid_2d_check.py`: a jet from a staircase input (a new value on 5 ticks of 6) against the same input extrapolated: the change frame to frame back near the every-tick value, the waves kept; then in the app |
+| A1       | low_flow -sim on the copy: green tracklets, no players' health warning                              |
+| A2       | the panel: the show added to a viewport, seen in its list and removed                               |
+| A3       | the settings tests and every app's settings files loading; the panel greying the other solvers' groups |
+| B1       | a 3D GPU harness, the 2D's wave cases on the 3D: the front at c × t (1 and 10 L/s), carried with a flow, closed walls reflecting, open walls letting it out straight on and about 17% at 45°, a ripple's energy kept, the fade, a changing dt, c very large the same as today's solve; then in deep_flow |
+| C1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
 
 ## Rules it touches
 
-- Prefer the design with the lower latency, measured in the context of the app: A1 (extrapolated, not interpolated).
-- Fix a problem where it is made, not where it shows: A1, in the fluid's input, not the wave.
-- A stage that only needs the latest value, like the render, reads it at its own tick: A1.
+- Keep settings files in sync with code changes: A1, A3, B1.
+- Shaders get checked in a GPU harness: B1, C1.
+- Similar things share the noun and differ by a qualifier: A3, B1.
+- Fix a problem where it is made, not where it shows: A2, C1 (the bridge, not the fluid or the wave).
+- Prefer the design with the lower latency, measured in the context of the app: C1 (predicted, not interpolated).
+- A stage that only needs the latest value, like the render, reads it at its own tick: C1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
