@@ -48,10 +48,11 @@ portrait, so no value in their settings files changes. hd_trio's own copies stay
 
 - **A1.** Every length in L, the characteristic length (the textbook's L, as in Re = U·L/ν): the shorter of x and
   y, never z. Problem: each stage's unit is its own image's x side, from its own size. The flow has one shape, its
-  domain's: fixed structure the app sets once and passes by constructor to every stage, 9:16 in both apps today; L is
-  its shorter side. The view's window is cut to it (each app's view layer passes it to `fixed_window`), the view keeps
-  its pixel size, each stage converts its axes to L from it, never from its own pixel count, and the render only shows
-  it. The conversion is held in one module beside `modules/flow/pressure_reach.py`. What changes: the
+  domain's: fixed structure the app sets once where the flow is built and passes by constructor to every stage, 9:16 in
+  both apps today (now only implied, by the output constants in `deep_flow_render.py` and `low_flow_render.py` and
+  about seven separate sizes); L is its shorter side. The view's window is cut to it (each app's view layer passes it to
+  `fixed_window`), each stage keeps its pixel size as resolution only and converts its axes to L from the shape, never
+  from its own pixel count, and the render only shows it. The conversion is held in one module beside `modules/flow/pressure_reach.py`. What changes: the
   motion (2D and 3D, the depth velocity's z), `view_span` (metres per view width, then per L; hd_trio's `fixed_window`
   stays as it is), the bridge's lowpass step (`lowpass_step.comp`, `lowpass_step_2d.comp`), the 2D fluid at
   `fluid_2d.py`'s field and cell lines, which every 2D pass takes (`uRdx` in `advect.frag`, `maccormack_2d.frag`;
@@ -67,7 +68,7 @@ portrait, so no value in their settings files changes. hd_trio's own copies stay
   motion's "image widths per second" included; the render's flow layers (`modules/render/modules/flow`'s
   `bridge_layer.py`, `motion_layer.py`); `DRAG_FLOOR`'s and `SPEED_DEFAULT`'s comments;
   `test_fluid_2d_settings.py`'s `UNIT` pattern. FLOW.md defines it: "L, the characteristic length: the shorter of the
-  view's x and y; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link there.
+  domain's x and y; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link there.
   `.claude/rules/flow.md`'s line "Prefer the flow's textbook units: widths, widths/s, widths/s², seconds" becomes
   "Prefer the flow's textbook units: L, L/s, L/s², seconds".
 
