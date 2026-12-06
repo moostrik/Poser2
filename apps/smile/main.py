@@ -75,7 +75,6 @@ class SmileMain():
 
         # SETTINGS
         self.settings = Settings()
-        self.settings.setup.panel.title = 'SMILE'
         self.settings.setup.panel.port = 667
         self.store = SettingsStore(f'{DATA}/settings', default_startup='Smile')
         self.store.load_startup(self.settings)
@@ -86,7 +85,7 @@ class SmileMain():
             for window in self.settings.setup.render.window.windows:
                 window.fullscreen = True
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'Smile', on_exit=self.stop)
 
         self.sequencer: Sequencer = Sequencer(self.settings.setup.sequence)
         # the generator fills the grin player with the grin frames, the render plays them on its own clock

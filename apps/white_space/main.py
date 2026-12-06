@@ -49,7 +49,7 @@ class WhiteSpaceMain:
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'White Space', on_exit=self.stop)
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.num_cams

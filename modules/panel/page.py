@@ -183,14 +183,14 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Control], state:
 
 # -- the header --------------------------------------------------------------------------
 
-def head(title: str) -> None:
+def head(name: str) -> None:
     """The page's stylesheet and script, the overlay the script shows while the server is gone, the spans that grow to
     fit their content, a field's description on a tap on a phone and a cut-off
     text's title."""
     ui.add_head_html(
         f'<link rel="stylesheet" href="{STATIC_URL}/panel.css">'
         f'<script src="{STATIC_URL}/panel.js"></script>'
-        f"<script>panel.installShutdownOverlay({_js(title)}, {_js(LOG_DRAWER_DEFAULT_HEIGHT)});"
+        f"<script>panel.installShutdownOverlay({_js(name)}, {_js(LOG_DRAWER_DEFAULT_HEIGHT)});"
         f"panel.fitSpans({GUTTER}, {NARROW});panel.showDescriptions();"
         "panel.titleCutText();</script>"
     )
@@ -201,7 +201,7 @@ def _js(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def header(setup: SettingsFile | None, state: PanelState, *, title: str, port: int,
+def header(setup: SettingsFile | None, state: PanelState, *, name: str, port: int,
            on_exit: Callable[[], None] | None, toggle_log: list[Callable[[], None]]) -> None:
     """One row at the row height: the setup's file button at the left, where an app's File menu sits; the app's name
     in the center; at the right the log and the address, then a divider and the off button, which asks first on a
@@ -216,7 +216,7 @@ def header(setup: SettingsFile | None, state: PanelState, *, title: str, port: i
             if setup is not None:
                 file_button(setup)
 
-        ui.label(title).classes("poser-header-title truncate")
+        ui.label(name).classes("poser-header-title truncate")
 
         with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap gap-1 justify-end"):
             ui.button(icon="o_terminal", on_click=lambda: toggle_log[0]() if toggle_log else None, color=None).props(
@@ -406,7 +406,7 @@ def unbind(controls: list[Control]) -> None:
     controls.clear()
 
 
-def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
+def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
                on_exit: Callable[[], None] | None, log_buffer: LogRingBuffer | None,
                files: dict[str, SettingsFile]) -> int:
     """Build the panel page for one client inside the current NiceGUI page context.
@@ -415,12 +415,12 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     feeds the log drawer; *files* are the parts' settings files, by part."""
     controls: list[Control] = []    # the bound controls of this client
     ui.context.client.on_delete(partial(unbind, controls))     # before the build, which can fail halfway
-    head(title)
+    head(name)
     entries = tab_entries(root)
     toggle_log: list[Callable[[], None]] = []
 
     with ui.column().classes("poser-header w-full sticky top-0 z-50 poser-page gap-2 px-3 pb-2"):
-        header(files.get(SETUP), state, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
+        header(files.get(SETUP), state, name=name, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
             tab_bar = TabBar(entries, state, {f"{SETUP}.{part}": file for part, file in files.items() if part != SETUP})

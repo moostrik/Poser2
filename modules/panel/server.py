@@ -34,7 +34,6 @@ STOP_TIMEOUT = 3.0      # seconds the panel process gets to end before it is kil
 
 class PanelSettings(BaseSettings):
     """Configuration of the panel server and its window."""
-    title: Field[str] = Field("Settings", access=Field.INIT, visible=False)
     port: Field[int] = Field(666, access=Field.INIT, visible=False)
     browser: Field[bool] = Field(False, access=Field.INIT, visible=False)
     browser_x: Field[int] = Field(0, access=Field.INIT, visible=False)
@@ -51,9 +50,12 @@ class PanelServer:
 
     A panel process that ends while the app runs is logged and started again."""
 
-    def __init__(self, root: BaseSettings, settings: PanelSettings, store: SettingsStore,
+    def __init__(self, root: BaseSettings, settings: PanelSettings, store: SettingsStore, name: str,
                  on_exit: Callable[[], None] | None = None):
+        """*name* is the app's, written out as the panel writes every name ("Deep Flow", "HD Trio"); the header shows
+        it."""
         self.root = root
+        self.name = name
         self.settings = settings
         self.store = store
         self.on_exit = on_exit
@@ -148,7 +150,7 @@ class PanelServer:
         diff = mirror.ValueDiff(self.root)      # before the values, so a change in between is sent again, not lost
         s = self.settings
         config: dict[str, Any] = {
-            "title": s.title, "port": s.port, "browser": s.browser,
+            "name": self.name, "port": s.port, "browser": s.browser,
             "browser_x": s.browser_x, "browser_y": s.browser_y,
             "browser_width": s.browser_width, "browser_height": s.browser_height,
             "folder": str(self.store.folder), "default_startup": self.store.default_startup,

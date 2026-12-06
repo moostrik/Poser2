@@ -46,7 +46,7 @@ class DeepFlowMain:
         camera = self.settings.setup.camera
         replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
         perception = self.settings.setup.perception
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'Deep Flow', on_exit=self.stop)
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.num_cams

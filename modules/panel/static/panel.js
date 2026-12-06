@@ -1,5 +1,5 @@
 // The panel's client-side helpers. Each takes its parameters as arguments; the page calls them with
-// the values it formats in (the title, the drawer height, element ids), nothing is formatted into
+// the values it formats in (the app's name, the drawer height, element ids), nothing is formatted into
 // this file.
 window.panel = (function () {
   // Waits for NiceGUI's socket, then calls `attach` with it: the socket is created after the page's
@@ -16,7 +16,7 @@ window.panel = (function () {
   // (an external quit, Ctrl-C, stop() from code) and taken away when it is back. The exit button
   // shows it at once (`showShutdownScreen`). `drawerHeight` is a CSS length: the message is
   // centered in the part of the page above the log drawer.
-  function installShutdownOverlay(title, drawerHeight) {
+  function installShutdownOverlay(name, drawerHeight) {
     function show() {
       if (document.getElementById("shutdown-overlay")) return;
       const overlay = document.createElement("div");
@@ -26,10 +26,10 @@ window.panel = (function () {
       const box = document.createElement("div");
       box.style.cssText = "position:absolute;left:50%;top:calc((100vh - " + drawerHeight + ") / 2);"
         + "transform:translate(-50%, -50%);text-align:center;color:var(--poser-text)";
-      if (title) {
+      if (name) {
         const heading = document.createElement("div");
         heading.style.cssText = "font-size:1.5rem;font-weight:bold;color:var(--poser-border);margin-bottom:1rem";
-        heading.textContent = title;
+        heading.textContent = name;
         box.appendChild(heading);
       }
       const icon = document.createElement("span");

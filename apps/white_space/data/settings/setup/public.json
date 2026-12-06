@@ -979,7 +979,6 @@
       }
     },
     "panel": {
-      "title": "White Space",
       "port": 666,
       "browser": true,
       "browser_x": 0,

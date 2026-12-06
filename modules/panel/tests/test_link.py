@@ -51,7 +51,7 @@ class TestDrops(unittest.TestCase):
         self.tree = Panelled()
         self.tree.initialize()
         app_end, panel_end = Pipe()
-        self.server = PanelServer(self.tree, self.tree.panel, SettingsStore(self.enterContext(tempfile.TemporaryDirectory())))
+        self.server = PanelServer(self.tree, self.tree.panel, SettingsStore(self.enterContext(tempfile.TemporaryDirectory())), "Test")
         self.server._conn = app_end
         self.thread = threading.Thread(target=self.server._link, args=(app_end,), daemon=True)
         self.thread.start()
@@ -96,7 +96,7 @@ class TestLink(unittest.TestCase):
         self.store = SettingsStore(self.enterContext(tempfile.TemporaryDirectory()))
 
         app_end, panel_end = Pipe()
-        self.server = PanelServer(self.tree, PanelSettings(), self.store)
+        self.server = PanelServer(self.tree, PanelSettings(), self.store, "Test")
         self.server._conn = app_end
         self.thread = threading.Thread(target=self.server._link, args=(app_end,), daemon=True)
         self.thread.start()

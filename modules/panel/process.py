@@ -224,7 +224,7 @@ def main() -> None:
         link.on_write.add_callback(file.touch)
     state = PanelState(store.folder / STATE_FILE)
     state.load()
-    title: str = config["title"]
+    name: str = config["name"]
     port: int = config["port"]
 
     # The page's stylesheet and script; a short cache age, so an edit shows at the next reload.
@@ -242,7 +242,7 @@ def main() -> None:
                   negative="var(--poser-danger)", dark="var(--poser-group)", dark_page="var(--poser-page)")
         ui.add_head_html('<style>* { transition-duration: 0s !important; animation-duration: 0s !important; }</style>')
         with ui.column().classes("w-full max-w-3xl mx-auto px-4 pb-4"):     # no top padding: the header starts at the top
-            controls = build_page(root, state, title=title, port=port, on_exit=link.exit, log_buffer=log_buffer,
+            controls = build_page(root, state, name=name, port=port, on_exit=link.exit, log_buffer=log_buffer,
                                   files=files)
         # The page is built on the event loop, which holds the app's values and every other client's
         # commit meanwhile: the number says whether the build must get cheaper.
@@ -269,7 +269,7 @@ def main() -> None:
 
     ui.run(
         port=port,
-        title=title,
+        title=name,
         reload=False,
         show=False,
         dark=True,

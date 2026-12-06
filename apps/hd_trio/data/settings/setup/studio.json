@@ -677,7 +677,6 @@
       }
     },
     "panel": {
-      "title": "POSER",
       "port": 666
     },
     "session": {

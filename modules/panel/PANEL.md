@@ -54,7 +54,8 @@ at most that much, ten times a second **(deduction)**.
 ## The header
 
 One row at the row height (`page.header`): the setup's file button at the left, where an app's File menu sits; the
-app's name in the center, at the row's text size; at the right the log and the address, then a wider gap with a thin
+app's name in the center, at the row's text size, as the app hands it to `PanelServer`, written out as the panel
+writes every name ("Deep Flow", "HD Trio"; no text in the panel is in capitals); at the right the log and the address, then a wider gap with a thin
 divider and the off button, red, at the far right, kept apart from the others. Its icons are one set, Material Icons
 Outlined, at one size: their glyphs are equally high. On a touch screen (`pointer: coarse`) the off button asks "Stop
 the app?" first; with a mouse it stops the app at once.

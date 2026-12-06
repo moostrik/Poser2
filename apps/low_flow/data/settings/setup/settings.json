@@ -513,7 +513,6 @@
       }
     },
     "panel": {
-      "title": "POSER",
       "port": 666,
       "browser": false,
       "browser_x": 0,
