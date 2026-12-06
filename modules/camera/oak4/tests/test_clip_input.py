@@ -16,7 +16,7 @@ import numpy as np
 from modules.camera import CameraFrame, CameraSettings, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, ImuSettings, SourceFrame
 from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak4.camera import Camera
-from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
+from modules.camera.oak4.clip_input import CLIP_WINDOW, ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
 
 CAMERA: str = 'modules.camera.oak4.camera'
@@ -83,13 +83,6 @@ class ClipInputTest(unittest.TestCase):
         stamps: list[float] = [sent.getTimestamp().total_seconds() for sent in self.queue.sent]
         np.testing.assert_allclose(np.diff(stamps), np.diff(captures), atol=1e-6)
 
-    def test_the_frame_timeout_counts_from_the_send_not_from_the_capture(self) -> None:
-        before: float = time.perf_counter()
-        self.input.send(clip())
-        sent: float | None = self.input.oldest_out()
-        assert sent is not None
-        self.assertGreaterEqual(sent, before)
-
     def test_each_frame_is_numbered_from_0(self) -> None:
         for _ in range(3):
             self.input.send(clip())
@@ -109,7 +102,16 @@ class ClipInputTest(unittest.TestCase):
         self.assertEqual((taken.source_frame, taken.readings), (SourceFrame(2, 1), readings(1.0)))
         self.assertIsNone(self.input.take(0))
         self.assertIsNotNone(self.input.take(2))
-        self.assertIsNone(self.input.oldest_out())
+        self.assertEqual(self.input._out, {})
+
+    def test_past_the_window_the_newest_frames_out_and_their_depths_wait(self) -> None:
+        total: int = CLIP_WINDOW + 5
+        for number in range(total):
+            self.input.send(clip(number))
+            self.input.put_depth(clip(number, kind=FrameType.DEPTH))
+        newest: list[int] = list(range(total - CLIP_WINDOW, total))
+        self.assertEqual(list(self.input._out), newest)
+        self.assertEqual(list(self.input._depths), newest)
 
     def test_a_frame_of_another_size_or_layout_warns_once_and_is_not_sent(self) -> None:
         with self.assertLogs('modules.camera.oak4.clip_input', 'WARNING') as logs:
@@ -351,7 +353,6 @@ class FakeOpenCamera(Camera):
     def _open(self) -> bool:
         self.opens += 1
         self.feed.input = self.test_input
-        self._last_frame = time.perf_counter()
         return True
 
     def _close(self) -> None:
@@ -359,8 +360,6 @@ class FakeOpenCamera(Camera):
 
 
 @patch(f'{CAMERA}.RETRY_INTERVAL', 0.001)
-@patch(f'{CAMERA}.FRAME_CHECK', 0.001)
-@patch(f'{CAMERA}.FRAME_TIMEOUT', 0.02)
 class ClipOpenTest(unittest.TestCase):
     def run_for(self, camera: FakeOpenCamera, seconds: float) -> None:
         thread = Thread(target=camera.run)
@@ -371,23 +370,16 @@ class ClipOpenTest(unittest.TestCase):
         self.assertFalse(thread.is_alive())
 
     def test_the_first_open_waits_for_the_clip_info_and_a_stop_ends_the_wait(self) -> None:
-        camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': None}))
+        camera = FakeOpenCamera(MagicMock())
         camera.feed._info_callback(info(cam_id=1))
         self.run_for(camera, 0.05)
         self.assertEqual(camera.opens, 0)
 
     def test_a_paused_player_reopens_nothing(self) -> None:
-        camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': None}))
+        camera = FakeOpenCamera(MagicMock())
         camera.feed._info_callback(info())
         self.run_for(camera, 0.2)
         self.assertEqual(camera.opens, 1)
-
-    def test_an_unanswered_send_opens_the_camera_again(self) -> None:
-        camera = FakeOpenCamera(MagicMock(**{'oldest_out.return_value': 0.0}))
-        camera.feed._info_callback(info())
-        with self.assertLogs(CAMERA, 'WARNING'):
-            self.run_for(camera, 0.2)
-        self.assertGreater(camera.opens, 1)
 
 
 if __name__ == '__main__':

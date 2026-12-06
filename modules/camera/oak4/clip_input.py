@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 FRAME_STREAM: str = 'frame'             # the clip frame's name in the message it goes in with its warp
 WARP_STREAM: str = 'warp'               # and its warp's
+CLIP_WINDOW: int = 30                   # the frames out and the depths waiting, at most: a second at 30 fps
 
 
 class ClipQueue(Protocol):
@@ -32,12 +33,11 @@ class ClipQueue(Protocol):
 
 @dataclass(frozen=True)
 class SentClip:
-    """What a frame sent keeps of its recording until it comes back, the reprojection it is straightened by where
-    the camera warps, and the moment it was sent."""
+    """What a frame sent keeps of its recording until it comes back, and the reprojection it is straightened by where
+    the camera warps."""
     readings: FrameReadings | None
     source_frame: SourceFrame
     reprojection: Reprojection | None
-    sent: float
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ class ClipInput:
     the camera straightens it. What the frame had of its recording waits for its number to come back (`take`), and a gap in the numbers is a clip
     frame dropped on the way. A recorded depth is not sent: it waits under the number of the color frame sent last
     (`put_depth`), which the player hands over right before it, for that frame to go out (`take_depth`), and goes with a
-    frame that never comes back."""
+    frame that never comes back. Both wait for the newest `CLIP_WINDOW` frames only."""
 
     def __init__(self, queue: ClipQueue, size: tuple[int, int], intrinsics: list[list[float]] | None, cam_id: int,
                  clock_offset: float) -> None:
@@ -102,8 +102,9 @@ class ClipInput:
         img.setSequenceNum(sequence)
         with self._lock:
             self._last_sent = sequence
-            self._out[sequence] = SentClip(clip.readings, clip.source_frame, warp.reprojection if warp is not None else None,
-                                           time.perf_counter())
+            self._out[sequence] = SentClip(clip.readings, clip.source_frame, warp.reprojection if warp is not None else None)
+            if len(self._out) > CLIP_WINDOW:
+                del self._out[next(iter(self._out))]        # the oldest: numbers rise in insertion order
         stamp: timedelta = timedelta(seconds=clip.timestamp - self._clock_offset) if clip.timestamp is not None else clock_now()
         img.setTimestamp(stamp)
         img.setTimestampDevice(stamp)
@@ -138,6 +139,8 @@ class ClipInput:
                 return None
             if number > self._gone_out:
                 self._depths[number] = depth
+                if len(self._depths) > CLIP_WINDOW:
+                    del self._depths[next(iter(self._depths))]
                 return None
             if number < self._gone_out or self._without_depth is None:
                 return None
@@ -156,11 +159,6 @@ class ClipInput:
             self._gone_out = sequence
             self._without_depth = (timestamp, color) if depth is None else None
         return ClipDepth(depth, timestamp, color) if depth is not None else None, missed
-
-    def oldest_out(self) -> float | None:
-        """The moment the oldest frame not back yet was sent; None while none is out."""
-        with self._lock:
-            return min((sent.sent for sent in self._out.values()), default=None)
 
 
 class FedCamera(Protocol):
@@ -217,11 +215,6 @@ class ClipFeed:
 
     def close(self) -> None:
         self.input = None
-
-    def oldest_out(self) -> float | None:
-        """The moment the oldest frame not back yet was sent; None while none is out or the device is closed."""
-        clip_input: ClipInput | None = self.input
-        return clip_input.oldest_out() if clip_input is not None else None
 
     def take(self, sequence: int, arrival: float) -> SentClip | None:
         """Frame `sequence`, back from the device at `arrival`: what it had of its recording; a gap in the numbers before

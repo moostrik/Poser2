@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest
 RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camera
+DEVICE_CHECK: float = 0.5       # s between two looks at whether the open device is lost
 
 
 class Camera(Thread):
@@ -171,7 +172,8 @@ class Camera(Thread):
         self._wake.set()
 
     def run(self) -> None:
-        # The thread opens and starts over when the camera was not there, its open failed, or a Straighten reopens it
+        # The thread opens and starts over when the camera was not there, its open failed, it was lost, or a
+        # Straighten reopens it
         if self.clips is not None:
             logger.info(f'{self.device_id} waits for the recording to open')
             self._wake.wait(None)                   # the clip info, or a stop
@@ -193,11 +195,16 @@ class Camera(Thread):
         self._wake.close()
 
     def _wait_open(self) -> bool:
-        """While the device is open: until a stop, False, or a Straighten that calibrates the warp anew, True."""
+        """While the device is open: until a stop, False, or until the device is lost (`isClosed`, depthai 2's one
+        sign of it) or a Straighten calibrates the warp anew, True."""
         while True:
-            self._wake.wait(None)
+            self._wake.wait(time.perf_counter() + DEVICE_CHECK)
             if self.stop_event.is_set():
                 return False
+            device: dai.Device | None = self.device
+            if device is not None and device.isClosed():
+                logger.warning(f'{self.device_id} lost, opening the camera again')
+                return True
             if self._straighten.is_set():
                 self._straighten.clear()
                 if self._calibrate():

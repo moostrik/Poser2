@@ -58,8 +58,7 @@ The camera keeps trying by itself, so a reopen right after closing the app needs
 | Situation                              | What the camera does               |
 |----------------------------------------|------------------------------------|
 | No camera found, or it will not open   | Tries again every 1 s              |
-| No frame for 5 s while open            | Closes, then tries again every 1 s |
-| No first frame within 15 s of opening  | Closes, then tries again every 1 s |
+| depthai reports the device lost        | Closes, then tries again every 1 s |
 | The pipeline fails on an opened camera | Logs an error once and stops       |
 
 A quick reopen fails at the search, with `no OAK4 found`. In one reopen, 4.6 s after the camera closed, it stayed out of the search for about 8 s and delivered frames 12.4 s after the close.
@@ -862,8 +861,9 @@ it no filters. low_flow and deep_flow do so in -sim with `replay` off.
   `20261130-170746_DeepMeasurement` and played on the PC from the same frame, the aligned depth is the same to the bit, 7
   frames compared; 712 of 712 frames on the board have their depth, 2026-12-01.
 - The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
-  sent. Only a sent frame that does not come back in 5 s opens the camera again, so a paused or stopped player leaves
-  it open.
+  sent. A paused or stopped player leaves the camera open, as only a lost device opens it again
+  ([The cameras' health](../CAMERA.md#the-cameras-health)). The clip input waits for the newest `CLIP_WINDOW` (30)
+  frames sent and their depths only, so a device that stays connected but stops answering holds no more.
 - A loop or a seek carries the numbers and the stamps on. The device's tracker sees the video jump, and an id may
   carry over to another player **(deduction)**.
 
@@ -975,7 +975,7 @@ With models the color frame goes to the video output as the sensor took it, NV12
 - An NV12 frame transformed directly comes out with its chroma misplaced, on every backend and whatever type comes out, and its luma right, so the transform takes BGR.
 - An exact identity is no transform to the node, which then wrote nothing into the frame; the matrix keeps a perspective of 1e-9.
 - Each new reprojection of `TiltCorrection` (`TILT_STEP`) sends a whole config, which the node keeps for the frames after it. Live each node takes the newest frame only and does not block, so neither output holds the other up: frames that wait at the start would wait on, 160 ms of them. Fed, a frame and its own config go in as one message; a `Script` sends the frame to the video output first, then the two to the warp, which takes every one, so no frame is straightened by another's reading ([Fed a recording](#fed-a-recording)).
-- Live, a warp that stops does not stop the frames, so the reopen after 5 s without frames does not see it **(deduction)**, as it does not see a stopped detector.
+- Live, a warp that stops does not stop the frames and loses no device, so the camera does not open again for it **(deduction)**, as it does not for a stopped detector.
 - The GPU's transform writes BGR888i: 400 frames fed at 50 fps all came back, 0.4 to 0.9 BGR levels off the PC's on average, 2026-12-01.
 
 Measured of a version since changed, the warp's output in NV12 and sent to the PC. Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:

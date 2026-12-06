@@ -373,9 +373,15 @@ Which camera and value is off is drawn on that camera's own view too (`CameraRea
 - The streams judged are those the camera has: its video, and the OAK4's and the replay's depth where it is shown.
   The tracker's and the poses' rates are the perception's, not the camera's.
 - A camera keeps whether it runs itself and writes it into its group (`running`), set where it opens and closes: the
-  OAK4 at an open that fails, a close, and when its frames stop for `FRAME_TIMEOUT` (5 s), which is how it sees a
-  lost connection; the OAK-D at its open and close; the Vimba camera while it streams; a replay from its start to its
-  stop.
+  OAK4 and the OAK-D at an open that fails, a close, and when depthai reports the device lost, which closes it and
+  opens it again by the camera's own open path (the link, the lens, the IMU and the clock offset read anew): the OAK4
+  on any state of `Pipeline.setDeviceStateCallback` but `RUNNING`, with depthai's own reconnect off
+  (`setMaxReconnectionAttempts(0)`, as it stays on the link it had and holds the queues and controls over it); the
+  OAK-D, whose depthai 2 reports no state, when `Device.isClosed()` turns true, looked at every `DEVICE_CHECK`
+  (0.5 s). USB sees a lost device at once when the watchdog's write fails and within about 3 to 4.5 s when it does
+  not, Ethernet within 8 to 12 s **(deduction, from depthai's watchdog)**. A device that stays connected but whose
+  frames stop is not opened again; its video rate falls to 0 and turns amber. The Vimba camera runs while it streams;
+  a replay from its start to its stop.
 - A stream that stopped falls to 0 at the next update.
 - An OAK counts its drops itself, where they happen, as the stage `Camera <id>` (`utils.DropWarning`): the OAK4 its
   tracklets, crops, poses, depth and clips, the OAK-D its clips. They are warned of as a stage's are.

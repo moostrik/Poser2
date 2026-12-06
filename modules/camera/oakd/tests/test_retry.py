@@ -1,5 +1,5 @@
 """An OAK-D's thread keeps looking for its device: an open that fails or raises is tried again after the retry
-interval, the device closed each time, until `stop()`. Runs without a device, on a depthai 2 install (`.venv-oakd`)."""
+interval, the device closed each time, until `stop()`, and a lost device opens again. Runs without a device, on a depthai 2 install (`.venv-oakd`)."""
 
 import time
 import unittest
@@ -53,6 +53,34 @@ class RetryTest(unittest.TestCase):
         self.assertGreaterEqual(camera.opens, 3)                    # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(camera.closes, camera.opens)               # pyright: ignore[reportAttributeAccessIssue]
         self.assertIn('TEST camera error', logs.output[0])
+
+    def _camera_with_device(self, closed: bool) -> Camera:
+        """A camera whose opens succeed with a device that `isClosed()` reports lost or not."""
+        camera = self._camera(lambda: True)
+        fake_open = camera._open
+
+        def open_device() -> bool:
+            camera.device = mock.MagicMock(**{'isClosed.return_value': closed})
+            return fake_open()
+
+        camera._open = open_device                                  # pyright: ignore[reportAttributeAccessIssue]
+        return camera
+
+    def test_a_lost_device_opens_the_camera_again(self) -> None:
+        with mock.patch.object(oakd_camera, 'DEVICE_CHECK', 0.001), self.assertLogs(oakd_camera.logger, 'WARNING'):
+            camera = self._camera_with_device(closed=True)
+            self._run_until(camera, 3)
+        self.assertGreaterEqual(camera.opens, 3)                    # pyright: ignore[reportAttributeAccessIssue]
+
+    def test_an_open_device_stays_open(self) -> None:
+        with mock.patch.object(oakd_camera, 'DEVICE_CHECK', 0.001):
+            camera = self._camera_with_device(closed=False)
+            camera.start()
+            time.sleep(0.05)
+            opens: int = camera.opens                               # pyright: ignore[reportAttributeAccessIssue]
+            camera.stop()
+            camera.join(2.0)
+        self.assertEqual(opens, 1)
 
     def test_a_stop_ends_the_wait_between_tries(self) -> None:
         with mock.patch.object(oakd_camera, 'RETRY_INTERVAL', 60.0):

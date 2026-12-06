@@ -35,9 +35,6 @@ logger = logging.getLogger(__name__)
 
 CLIP_QUEUE_SIZE: int = 1    # the host's clip queue; a send that finds it full drops the oldest
 RETRY_INTERVAL: float = 1.0     # s between two tries to find and open the camera
-FRAME_TIMEOUT: float = 5.0      # s without a frame while open: the camera is opened again
-FIRST_FRAME_GRACE: float = 10.0 # s on top of the timeout for the first frame, while the models load
-FRAME_CHECK: float = 0.5        # s between two looks at the time of the last frame
 
 
 class Camera(Thread):
@@ -67,11 +64,11 @@ class Camera(Thread):
         self.camera_pipeline: CameraPipeline | None = pipeline
         super().__init__()
         self.stop_event = Event()
-        self._wake: Waker = Waker()                 # the thread's waits: set by the clip info and by `stop()`
+        self._wake: Waker = Waker()                 # the thread's waits: set by the clip info, a lost device and `stop()`
+        self._lost: Event = Event()                 # depthai reported the open device lost; cleared at each open
         self.running: bool = False
         self._problem: str = ''             # why there are no frames, as logged; '' while they come
         self._clock_offset: float = clock_offset()  # perf_counter less depthai's clock, read anew at each open
-        self._last_frame: float = 0.0
 
         self.cam_id: int = cam_id
 
@@ -162,12 +159,12 @@ class Camera(Thread):
         if self.feed is not None:
             logger.info(f'{self.device_id} waits for the recording to open')
             self._wake.wait(None)                   # the clip info, or a stop
-        # The thread opens and starts over when the camera was not there or its frames stopped: one
+        # The thread opens and starts over when the camera was not there or depthai lost it: one
         # just closed by the last run comes free by itself, a lost one when it is back
         while not self.stop_event.is_set():
             try:
                 if self._open():
-                    self._watch_frames()
+                    self._wait_open()
             except Exception as e:
                 self._warn(f'{self.device_id} camera error: {e}', exc_info=True)
             finally:
@@ -182,23 +179,22 @@ class Camera(Thread):
         self._tracklet_callbacks.clear()
         self._wake.close()
 
-    def _last_sign(self) -> float:
-        """The moment the wait for a frame counts from: the last frame's, and with clips no earlier than the send of
-        the oldest frame not back yet; now while none is out, as a stopped or paused player sends nothing."""
-        if self.feed is None:
-            return self._last_frame
-        sent: float | None = self.feed.oldest_out()
-        return max(self._last_frame, sent) if sent is not None else time.perf_counter()
-
-    def _watch_frames(self) -> None:
-        """Until told to stop, or until the frames have stopped (a cable, its power, a crashed device)."""
+    def _wait_open(self) -> None:
+        """While the device is open: until told to stop, or until depthai reports it lost (a cable, its power, a
+        crashed device)."""
         while True:
-            self._wake.wait(time.perf_counter() + FRAME_CHECK)
+            self._wake.wait(None)
             if self.stop_event.is_set():
                 return
-            if time.perf_counter() - self._last_sign() > FRAME_TIMEOUT:
-                self._warn(f'no frame for {FRAME_TIMEOUT:.0f} s, opening the camera again')
+            if self._lost.is_set():
+                self._warn(f'{self.device_id} lost, opening the camera again')
                 return
+
+    def _device_state(self, device: dai.Device, state: dai.DeviceState) -> None:
+        """depthai's report of the device's state, on its monitor thread: any state but RUNNING is a lost device."""
+        if state != dai.DeviceState.RUNNING:
+            self._lost.set()
+            self._wake.set()
 
     def _warn(self, problem: str, exc_info: bool = False) -> None:
         """A reason there are no frames: logged when it is a new one, not at every retry; with its traceback for an
@@ -210,6 +206,7 @@ class Camera(Thread):
     # ── Open and close ─────────────────────────────────────────────────
 
     def _open(self) -> bool:
+        self._lost.clear()                          # the FAILED of the last close is not this open's
         devices: list[dai.DeviceInfo] = dai.Device.getAllAvailableDevices()    # one scan for the id and its link
         device_list: list[str] = get_device_list(devices=devices)
         if not self.device_id and device_list:
@@ -233,10 +230,14 @@ class Camera(Thread):
         except Exception as e:
             self._warn(f'{self.device_id} could not open: {e}')
             return False
+        # depthai's own reconnect stays on the link it had and holds our queues and controls over it: a lost device
+        # is opened again by this open, which reads the link, the lens, the IMU and the clock offset anew
+        self.device.setMaxReconnectionAttempts(0)
         self._read_mount_calibration()
         self._update_correction(math.nan, math.nan)
         try:
             self.pipeline = dai.Pipeline(self.device)
+            self.pipeline.setDeviceStateCallback(self._device_state)
             control: dai.Node.Input | None = None
             clips: dai.Node.Input | None = None
             warp: ColorWarpNodes | None = (add_color_warp(self.pipeline, self._color_warp(), self.frame_size)
@@ -270,7 +271,6 @@ class Camera(Thread):
         self.device_readout.open(link_name(info.protocol))
         log_platform(self.device, self.device_id)
         log_connected_sensors(self.device, self.device_id)
-        self._last_frame = time.perf_counter() + FIRST_FRAME_GRACE
         self.running = self.settings.running = True
         return True
 
@@ -422,7 +422,6 @@ class Camera(Thread):
     def _video_callback(self, name: str, msg: dai.ImgFrame) -> None:
         arrival: float = time.perf_counter()
         timestamp: float = capture_time(msg, self._clock_offset)
-        self._last_frame = arrival
         if self._problem:
             logger.info(f'{self.device_id} delivers frames again')
             self._problem = ''

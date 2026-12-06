@@ -1,10 +1,12 @@
-"""The camera keeps trying: a failed open waits and tries again, with its callbacks kept, and frames
-that stop open the camera again. Runs without a device. On a depthai 3 install (`.venv`)."""
+"""The camera keeps trying: a failed open waits and tries again, with its callbacks kept, and a device depthai
+reports lost opens the camera again. Runs without a device. On a depthai 3 install (`.venv`)."""
 
 import math
 import time
 import unittest
 from unittest.mock import MagicMock, patch
+
+import depthai as dai
 
 from modules.camera import CameraSettings, ImuSettings
 from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
@@ -15,28 +17,31 @@ CAMERA: str = 'modules.camera.oak4.camera'
 
 
 class FakeOpenCamera(Camera):
-    """Opens without a device, with the time of its last frame set by the test."""
+    """Opens without a device; at its first open depthai reports `state`, or nothing; its close reports FAILED, as our
+    own close does."""
 
-    def __init__(self, last_frame_offset: float, stop_after: int) -> None:
+    def __init__(self, stop_after: int, state: dai.DeviceState | None = None) -> None:
         super().__init__(CameraSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
-        self.last_frame_offset: float = last_frame_offset
+        self.state: dai.DeviceState | None = state
         self.stop_after: int = stop_after
         self.opens: int = 0
         self.closes: int = 0
 
     def _open(self) -> bool:
         self.opens += 1
+        self._lost.clear()                                          # as `_open` does
         if self.opens >= self.stop_after:
             self.stop()
-        self._last_frame = time.perf_counter() + self.last_frame_offset
+        if self.state is not None and self.opens == 1:
+            self._device_state(MagicMock(), self.state)
         return True
 
     def _close(self) -> None:
         self.closes += 1
+        self._device_state(MagicMock(), dai.DeviceState.FAILED)
 
 
 @patch(f'{CAMERA}.RETRY_INTERVAL', 0.001)
-@patch(f'{CAMERA}.FRAME_CHECK', 0.001)
 class RetryTest(unittest.TestCase):
     def test_a_failed_open_tries_again_with_its_callbacks_until_stopped(self) -> None:
         camera = Camera(CameraSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
@@ -119,33 +124,50 @@ class RetryTest(unittest.TestCase):
         self.assertFalse(camera.connected)
         self.assertFalse(camera._frame_callbacks)
 
-    @patch(f'{CAMERA}.FRAME_TIMEOUT', 0.01)
-    def test_frames_that_stop_open_the_camera_again(self) -> None:
-        camera = FakeOpenCamera(last_frame_offset=0.0, stop_after=2)
-        with self.assertLogs(CAMERA, 'WARNING'):
-            camera.run()
-        self.assertEqual((camera.opens, camera.closes), (2, 2))
+    def test_a_device_reported_lost_opens_the_camera_again(self) -> None:
+        for state in (dai.DeviceState.DISCONNECTED, dai.DeviceState.RECONNECTING, dai.DeviceState.FAILED):
+            camera = FakeOpenCamera(stop_after=2, state=state)
+            with self.assertLogs(CAMERA, 'WARNING'):
+                camera.run()
+            self.assertEqual((camera.opens, camera.closes), (2, 2))
 
     def test_a_wait_that_raises_closes_the_camera_and_logs_its_traceback(self) -> None:
-        camera = FakeOpenCamera(last_frame_offset=100.0, stop_after=2)
+        camera = FakeOpenCamera(stop_after=2)
 
         def raising() -> None:
             raise RuntimeError('lost')
 
-        camera._watch_frames = raising                              # pyright: ignore[reportAttributeAccessIssue]
+        camera._wait_open = raising                                 # pyright: ignore[reportAttributeAccessIssue]
         with self.assertLogs(CAMERA, 'WARNING') as logs:
             camera.run()
         self.assertEqual((camera.opens, camera.closes), (2, 2))
         self.assertIsNotNone(logs.records[0].exc_info)
 
-    def test_frames_that_come_keep_it_open(self) -> None:
-        camera = FakeOpenCamera(last_frame_offset=100.0, stop_after=2)
+    def run_for(self, camera: FakeOpenCamera, seconds: float) -> int:
+        """The opens in `seconds` of the camera's thread."""
         camera.start()
-        time.sleep(0.05)
+        time.sleep(seconds)
         opens: int = camera.opens
         camera.stop()
         camera.join(timeout=2)
-        self.assertEqual(opens, 1)
+        return opens
+
+    def test_a_running_device_keeps_it_open(self) -> None:
+        for state in (dai.DeviceState.RUNNING, None):
+            self.assertEqual(self.run_for(FakeOpenCamera(stop_after=10, state=state), 0.05), 1)
+
+    def test_the_failed_of_its_own_close_leaves_the_next_open_open(self) -> None:
+        camera = FakeOpenCamera(stop_after=10, state=dai.DeviceState.DISCONNECTED)
+        with self.assertLogs(CAMERA, 'WARNING'):
+            self.assertEqual(self.run_for(camera, 0.05), 2)
+
+    def test_a_state_reported_during_a_close_leaves_the_next_open_open(self) -> None:
+        camera = Camera(CameraSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
+        camera._device_state(MagicMock(), dai.DeviceState.FAILED)  # our own close's
+        with patch(f'{CAMERA}.get_device_list', lambda **kwargs: []), self.assertLogs(CAMERA, 'WARNING'):
+            camera._open()
+        self.assertFalse(camera._lost.is_set())
+        camera._wake.close()
 
 
 class ConnectedTest(unittest.TestCase):
