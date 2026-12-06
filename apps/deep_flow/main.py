@@ -8,18 +8,18 @@ OAK4, their depth beside it.
 import time
 from functools import partial
 
-from modules.camera import CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
-from modules.camera.oak4 import Camera, picker_gates
+from modules.camera import CameraHealth, TiltCorrection
+from modules.camera.oak4 import Camera
 from modules.recording import Player, Recorder, Track, replay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
-from modules.tracker import PlayerGates
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import CameraPoseProducer, GpuDepth, GpuImage, Depth, PerceptionFrameJoin, SerialUploader
+from modules.perception import GpuImage, PerceptionFrameJoin, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
+from .camera_perception import CameraPerception
 from .camera_pipeline import DeepFlowCameraPipeline
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
@@ -61,7 +61,7 @@ class DeepFlowMain:
         configure_features(max_players)
 
         self.cameras: list[Camera | replay.Camera] = []
-        pose_sources: list[DeepFlowCameraPipeline | replay.Camera] = []     # each camera's poses: its pipeline's, or the recording's
+        camera_pipelines: list[DeepFlowCameraPipeline] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
@@ -73,10 +73,8 @@ class DeepFlowMain:
                 cam = self.settings.setup.camera.cameras[i]
                 correction = TiltCorrection(cam.reprojection.tilt_correction, cam.reprojection.view_tilt,
                                             int(cam.reprojection.rotation))
-                played = replay.Camera(self.player, cam, cam.sensor, cam.imu, cam.depth, i, correction,
-                                       requested_fps=cam.requested_fps)
-                self.cameras.append(played)
-                pose_sources.append(played)
+                self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, cam.depth, i, correction,
+                                                  requested_fps=cam.requested_fps))
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
@@ -84,53 +82,50 @@ class DeepFlowMain:
                                                          perception.camera_pose_crop, max_players)
                 self.cameras.append(Camera(cam, cam_id=i, device=cam.device, imu=cam.imu, sensor=cam.sensor, reprojection=cam.reprojection, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
                                            pipeline=camera_pipeline))
-                pose_sources.append(camera_pipeline)
+                camera_pipelines.append(camera_pipeline)
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
-        # POSES — the camera pipeline's, in a replay the recording's as the camera's, made into the pose pipeline's frames
-        self.pose_producer = CameraPoseProducer(max_players)
-        for source in pose_sources:
-            source.add_poses_callback(self.pose_producer.submit)
-        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join,(Depth,))    # the color and depth of one moment, for the render; it reads the newest poses at its tick
-
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them, with the
-        # players the camera holds, to the board and the recorder. The camera's tracking is the only one: no tracker here.
+        # players the camera holds, to perception, the board and the recorder.
         for source in self.cameras:
             source.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
             source.add_frame_callback(self.recorder.submit_frame)
-            source.add_tracklet_callback(self.uploader.submit_tracklets)
+
+        # PERCEPTION — the camera's, its results taken onto the PC: the players, to the board for the perception
+        # monitor, the poses and each uploaded depth. The camera's tracking is the only one: no tracker here.
+        self.perception = CameraPerception(perception, self.uploader, self.cameras, camera_pipelines, max_players)
+        self.perception.add_players_callback(self.board.set_tracklets)
         # What each camera's frames wait for from the first: tracklets with the players held, of a replay where the
         # recording plays them (`_expect_played_tracks`), and the poses, of a replay so too
         for i in range(num_cams):
             self.recorder.expect_tracks(i, tracklets=not replaying, poses=not replaying, players=not replaying)
         if self.player is not None and replaying:
             self.player.add_jump_callback(partial(self._expect_played_tracks, self.player))
-        # The tracklets in the straight image: to the board, their players to it for the perception monitor, and to
-        # the recorder
-        self._players: dict[int, TrackletDict[None]] = {}          # each camera's newest, on the uploader's thread
+        # The tracklets in the straight image: to the board and the recorder
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
-        self.uploader.add_tracklet_callback(self._on_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
+        # PERCEPTION FRAME JOIN — the color and what perception joins it with (the depth) of one moment, for the
+        # render; it reads the newest poses at its tick
+        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, self.perception.join_results)
+        self.perception.add_result_callback(self.perception_frame_join.submit)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. The producer's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
         # go to the board and the sound; the board also reads each stage's window.
-        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.pose_producer))
+        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
-        self.pose_producer.add_pose_set_callback(self._record_poses)     # each frame's poses, with the video
+        self.perception.add_pose_set_callback(self._record_poses)     # each frame's poses, with the video
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join and
-        # the camera's interval; each uploaded depth to the perception frame join
+        # the camera's interval; each uploaded depth to perception, which the route wired
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
         self.uploader.add_finished_gpu_image_callback(self._on_image)
-        self.uploader.add_finished_gpu_depth_callback(self._on_depth)
-
-        # PERCEPTION FRAME JOIN — each uploaded image and its depth, as one frame on the board
+        # The join's frames to the board
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
@@ -139,7 +134,7 @@ class DeepFlowMain:
 
         # RENDER
         self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
-                                     lambda: PlayerGates(*picker_gates(perception.camera_pose_crop)), num_cams=len(self.cameras), max_players=max_players)
+                                     self.perception.gates, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for source in self.cameras:
             self.render.add_update_callback(source.update)
@@ -159,9 +154,9 @@ class DeepFlowMain:
     def start(self) -> None:
         self.panel_server.start()
 
-        # The pipeline before the producer, the stages before the cameras: each stage's inputs come once it runs
+        # The pipeline before perception, the stages before the cameras: each stage's inputs come once it runs
         self.pipeline.start()
-        self.pose_producer.start()
+        self.perception.start()
         self.perception_frame_join.start()
         self.uploader.start()
         for camera in self.cameras:
@@ -195,18 +190,6 @@ class DeepFlowMain:
             self.recorder.expect_tracks(c, tracklets=player.plays(c, Track.TRACKLETS), poses=player.plays(c, Track.POSES),
                                         players=player.plays(c, Track.PLAYERS))
 
-    def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """A camera's tracklets in the straight image, on the uploader's thread: the players it holds, with every other
-        camera's newest, to the board; none of a replay whose recording holds no players."""
-        if cam_tracklets.players is None:
-            return
-        self._players[cam_tracklets.cam_id] = cam_tracklets.players
-        self.board.set_tracklets({slot: player for players in self._players.values() for slot, player in players.items()})
-
-    def _on_depth(self, depth: GpuDepth) -> None:
-        """An uploaded depth, on the uploader's thread, to the perception frame join."""
-        self.perception_frame_join.submit(Depth.of(depth))
-
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
         series: Series | None = TIMER_SERIES.get(name)
         if series is not None:
@@ -236,7 +219,7 @@ class DeepFlowMain:
 
         self.osc_sound.stop()
 
-        self.pose_producer.stop()
+        self.perception.stop()
         self.perception_frame_join.stop()
 
         for camera in self.cameras:

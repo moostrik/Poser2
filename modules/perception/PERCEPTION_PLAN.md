@@ -28,26 +28,12 @@ to the camera.
 
 ## A. How the flow apps wire perception, and its readout
 
-Agreed 2026-12-05. Each app's camera pipeline class (`camera_pipeline.py`) builds the chain on the camera and ends
-at its receivers; everything after it sits in the apps' `main.py`.
+Agreed 2026-12-05. Each app's camera pipeline class (`camera_pipeline.py`) builds the chain on the camera; its route
+classes (`camera_perception.py`, low_flow's `pc_perception.py`) take perception onto the PC; `main.py` wires the joins.
 
-1. **The after numbers.** The before numbers are in TIMING.md "The flow apps' perception wiring". After step 4 the
+1. **The after numbers.** The before numbers are in TIMING.md "The flow apps' perception wiring". After step 2 the
    same three runs (`F:\_scratch\perception_a\run.py`), with players, poses and masks as before, in the same table.
-2. **One class per route, in the app.** Problem **(seen)**: low_flow's `main.py` builds the PC chain in
-   `_pc_perception` and takes the camera's results in `_camera_perception`; both flow apps make the pose producer and
-   keep each camera's players in `main.py` (`_on_tracklets`; low_flow also `_on_players`, deep_flow inline in `__init__`). On CAMERA low_flow
-   still builds the PC's `Perception` with an empty `CropExtractor` only to pass the camera's poses through. Fix:
-   - `camera_perception.py` in deep_flow and in low_flow (each app its own, pipelines are built whole): takes the
-     camera's results onto the PC, fed by its camera pipelines or, in a replay, by `replay.Camera`: the players from
-     the tracklets, the poses through `CameraPoseProducer`, the masks for the frame join.
-   - `pc_perception.py` in low_flow: the whole PC chain (PersonDetector, OC-SORT per camera, PerCamTracker,
-     CropExtractor, PoseDetector, PersonSegmenter, `Perception`).
-   - Both hand out the same three things: the players, the pose sets, and the results the frame join waits for. In
-     low_flow a small protocol says so; `main.py` reads `device` once, builds one class and wires its outputs. The two
-     share no code; the empty `CropExtractor` on CAMERA goes.
-3. **The joins stay in `main.py`.** `PerceptionFrameJoin` and the pose pipeline join perception with the uploader and
-   the render, so `main.py` wires them; the route class says what the join waits for (`Masks`, `FrameMasks`, `Depth`).
-4. **Perception readout.** Problem **(seen)**: the tracker and pose rates left the cameras' readings
+2. **Perception readout.** Problem **(seen)**: the tracker and pose rates left the cameras' readings
    (CAMERA_PLAN), and nothing shows the rate of perception's outputs or judges a camera that delivers no players or
    poses (`PerceptionFrameJoinSettings` and `PosePipelineSettings` have rates and latencies only). Fix, from the
    camera contract's existing parts (`StreamMeter`, `StreamSettings`: rate, capture-to-arrival latency, and

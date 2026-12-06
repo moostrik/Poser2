@@ -1,0 +1,45 @@
+"""PerceptionRoute: what low_flow's perception hands out, on the camera (`CameraPerception`) or on the PC
+(`PcPerception`)."""
+
+from collections.abc import Callable
+from typing import Protocol
+
+from modules.camera import TrackletDictCallback
+from modules.pose import FrameDictCallback
+from modules.perception import PerceptionResult, PoseSetCallback
+from modules.tracker import PlayerGates
+
+ResultCallback = Callable[[PerceptionResult], None]
+AskedCallback = Callable[[int, float, bool], None]
+
+
+class PerceptionRoute(Protocol):
+    """The players, the pose sets and the results the perception frame join waits for, from the uploader's images; the
+    pose pipeline's frame source."""
+
+    @property
+    def join_results(self) -> tuple[type[PerceptionResult], ...]:
+        """The result types the perception frame join waits for."""
+        ...
+
+    @property
+    def track_ids(self) -> list[int]:
+        """The ids its poses can have: one slot per player."""
+        ...
+
+    def add_players_callback(self, callback: TrackletDictCallback[None]) -> None: ...
+    def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
+    def add_pose_set_callback(self, callback: PoseSetCallback) -> None: ...
+    def add_result_callback(self, callback: ResultCallback) -> None: ...
+
+    def add_asked_callback(self, callback: AskedCallback) -> None:
+        """Per camera image, its camera, capture time and whether its asked results come; a route whose results come
+        for every image calls none."""
+        ...
+
+    def gates(self) -> PlayerGates:
+        """The gates its players are picked by, as the perception monitor draws them."""
+        ...
+
+    def start(self) -> None: ...
+    def stop(self) -> None: ...

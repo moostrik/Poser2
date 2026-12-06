@@ -17,6 +17,15 @@ from the repository's `data/models`. The tracklets go out through the camera; th
 `add_poses_callback` and `add_masks_callback`, as a replay's poses through `replay.Camera`. At `PC` the camera runs no
 pipeline and hands on its frames only.
 
+## The perception routes
+
+`main.py` reads `device` once and builds one class: `CameraPerception` ([camera_perception.py](camera_perception.py))
+takes the camera's results onto the PC, `PcPerception` ([pc_perception.py](pc_perception.py)) runs the whole chain on the
+PC. Both are a `PerceptionRoute` ([perception_route.py](perception_route.py)): the players, the pose sets (the pose
+pipeline's frame source) and the results the perception frame join waits for, `FrameMasks` on the camera (none in a
+replay), RVM's `Masks` on the PC with which images' masks come. The two share no code; `main.py` wires the join, the
+pose pipeline, the board and the recorder to the one it built.
+
 ## The producers of poses compared
 
 Both ways run on the same values (the detector's thresholds, the tracker's, the crop's padding, the pose model), so
