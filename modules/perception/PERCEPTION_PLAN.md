@@ -23,6 +23,32 @@ from one of them:
 - **P4. One settings class per component**, one panel group, in pipeline order; the runner is a component of its own,
   by composition.
 
+## A. One answer per image, and one readout helper
+
+Agreed 2026-12-06, after the flow apps' perception routes and readout were built.
+
+1. **RVM answers every image.** Problem **(seen)**: on the PC route RVM runs only on an image the crop step cut a
+   player from, with the segmenter enabled, and stays silent otherwise; so the crop step's `add_asked_callback`
+   tells the frame join per image whether masks come (`PcPerception._on_masks_asked` to
+   `PerceptionFrameJoin.expect`), through `PerceptionRoute.add_asked_callback`, which does nothing on the camera
+   route; and the PC readout counts an image without a player as answered when asked. Fix: the PC route hands the
+   frame join one `Masks` result for every image, keeping "not searched" apart from "nobody", as the recording format
+   does (`null` not asked, `{}` nobody): masks `None` when RVM did not run on it (segmenter off, or skipped by its
+   interval); an empty set when it ran and the tracker held no player; the masks as now otherwise. Then
+   `add_asked_callback` (crop step, `PcPerception`, `PerceptionRoute`), `PerceptionFrameJoin.expect` and the readout's
+   special case go. Check at the build whether the camera's `FrameMasks` keep "not run" apart from "nobody"; if not,
+   they follow the same rule.
+2. **One readout helper.** Problem **(seen)**: the function that updates one output's per-camera `StreamMeter`s and
+   shows the worst camera is written twice: `apps/low_flow/perception_readout.py` `update_readout` and a copy in
+   `apps/deep_flow/camera_perception.py`. It is about stream meters, not an app: it goes once beside `StreamMeter` in
+   `modules/camera` and both apps call it; `apps/low_flow/perception_readout.py` goes.
+
+Checks: low_flow `-sim` on PC (replay) and on CAMERA (fed), deep_flow `-sim` fed, 5 s between OAK4 runs, a minute
+each after 10 s: masks into the join one per image, players, poses and timings as in TIMING.md "The flow apps'
+perception wiring"; the readout green with a player and with an empty stretch; camera tests for the helper.
+
+Changes with it: LOW_FLOW.md "The perception routes", PERCEPTION.md, CAMERA.md (the helper), the frame join's tests.
+
 LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed it
 to the camera.
 
