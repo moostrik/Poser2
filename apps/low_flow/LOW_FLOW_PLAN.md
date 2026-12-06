@@ -36,6 +36,50 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
+## A. The panels mirror the classes
+
+main.py's sections and the panel's tabs mirror each other: each section one tab, each class in it one group, in
+the data's order: the camera's image, perception, the pose, the flow, the render; a part that only receives after
+the part that feeds it. Today they part in four places; each step fixes the class, the panel follows. The steps
+hold for both flow apps, low_flow and deep_flow (his word, 2026-12-06), apart from A1: deep_flow has one perception
+pipeline, and its `PerceptionGroup` holds only that.
+
+- **A1.** One settings class per perception pipeline. Today one `PerceptionGroup` serves `CameraPerception` and
+  `PcPerception`: each greys the other's groups, and the PC's model fields (`runtime`, the model paths, `verbose`)
+  sit at its top for both. `CameraPerceptionSettings` holds the camera's person detector, its pose crop and the
+  camera's players, poses and masks readouts; `PcPerceptionSettings` the model fields, the person detector and its
+  run, the tracker, the pose model and its run, the mask and its run, and the PC's readouts. `PerceptionGroup` holds
+  `device`, `camera`, `pc` and the perception frame join; the route not chosen greys as a whole. The setup file's
+  keys move with them, every value kept. LOW_FLOW.md's perception routes follow.
+- **A2.** Perception builds the camera pipeline (his card, 2026-12-06). Today main builds each
+  `LowFlowCameraPipeline` in its camera section, while its settings sit in the Perception tab. `CameraPerception`
+  makes each camera's pipeline; main builds the perception route before the cameras, hands each camera its
+  pipeline, then gives the route its cameras. So: `SerialUploader` is built first (it needs nothing);
+  `CameraPerception` sizes its meters by `num_cams` and takes the cameras in a later call, which wires their
+  tracklets and a replay's pose sources; in a replay it builds no pipelines. main asks `CameraPerception` for the
+  pipelines in its CAMERA branch: the `PerceptionRoute` protocol gets no pipeline method, the PC route has none
+  (Perception thread's review, 2026-12-06). main's sections and the tabs keep the data's order, camera before
+  perception; only the line that makes the route moves above the cameras, with a comment: a camera takes its
+  pipeline at construction. deep_flow the same: its `CameraPerception` makes each `DeepFlowCameraPipeline`.
+- **A3.** The Pose tab by stage. Today `PoseGroup` groups by feature (point, velocity, motion, then four windows)
+  while `pose/pipeline.py` runs by stage, so the tab jumps between stages. `PoseGroup` holds `raw`, `clean`,
+  `smooth` and `lerp`, each with its steps' settings in the order they run and its window: clean the confidence
+  filter and the velocity extractor; smooth the point estimator, the motion extractor and the moving average; lerp
+  the interpolator and the spring follower, with the motion extractor shared from smooth by path. deep_flow's
+  `PoseGroup` the same, by its own `pose/pipeline.py`. The setup file's
+  keys move with them, every value kept.
+- **A4.** The angles' box from the pose model. Today `AngleExtractorSettings` holds one field, `aspect_ratio`
+  (0.75, INIT), the shape of the box the points are counted in: fixed structure, not a setting. Inferred, checked at
+  the build: it is the pose model's input, 288 × 384. `AngleExtractor`, `AngleVelocityFromPointsExtractor` and
+  `TorsoTiltExtractor` (white_space; its own `aspect_ratio` field) take it by constructor from the pose model;
+  `AngleExtractorSettings` and the torso tilt's field go, in every app that uses them (deep_flow, hd_trio,
+  white_space too).
+- **A5.** `inout.osc_control` goes, in both apps. Today nothing in either uses it: a group with no component.
+- **A6.** main builds the OSC sound after the pose pipeline that feeds it. Today it builds it beside the board,
+  while its tab sits after the render. deep_flow the same.
+
+The Flow tab mirrors the render's chain (`render/chain.py`), which the render builds inside itself: a tab of its own by design, the app's main purpose.
+
 ## D. The 2D fluid
 
 The 3D fluid's features that have a meaning on a plane, each as the 2D's own kernels, each checked in the GPU
@@ -78,12 +122,19 @@ pressure") limits how far. The water gets a speed of sound too, so a push travel
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
+| A1-A3    | low_flow, deep_flow and settings tests; each setup file loaded before and after, every value equal; low_flow started on PC and on CAMERA, deep_flow started |
+| A4       | pose tests; each app that uses the angles started                                                    |
+| A5, A6   | low_flow and deep_flow tests; both started                                                           |
 | D7       | GPU harness for each new kernel; -sim                                                               |
 | D8       | -sim, the GPU fluid time                                                                            |
 | G4       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 widths/s, no sub-steps), carried with a flow; its energy kept with `fade_time` 0, a ripple of 0.1 widths at 10 widths/s surviving; a closed wall reflecting it, an open one letting it out; `fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
 
 ## Rules it touches
 
+- Pass fixed structure through constructors; tunable values come from settings: A4.
+- Prefer a shared class that holds only what all its users have: A1.
+- Keep presets and settings schemas in sync with code changes: A1, A3, A4, A5.
+- Update all affected call sites in the same change: A4.
 - Keep settings files in sync with code changes: D7, G4.
 - Shaders get checked in a GPU harness: D7, G4.
 - Prefer the textbook unit for a quantity: G4 in widths/s and s.
