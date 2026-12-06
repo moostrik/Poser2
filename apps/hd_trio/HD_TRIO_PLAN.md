@@ -33,7 +33,11 @@ flow, render), and updates the documents it makes stale.
   `ModelPipeline.OFF`; per camera the PC's person detector (YOLO26n) and OC-SORT tracker, then the crop, RTMPose-l
   and RVM; the tracklet `CameraSync` goes. low_flow's `PcPerception` stays low_flow's: it is typed on
   `SerialUploader` and one camera, hd_trio's on `BatchUploader` and three **(seen)**. The tracker's settings move from
-  the camera tab to perception; the perception join's from pose.
+  the camera tab to perception; the perception join's from pose. The camera runs at 30 or 60 fps, no longer the
+  OAK-D model's 23; the visuals' target stays 60. Each model takes its turn by its runner's `interval`: the
+  segmentation every frame (its mask is on screen and gates the flow; RVM's memory changes when it skips
+  **(deduction)**), the pose every other frame, lerped to the render rate (every frame to try on the UMU PC), the
+  person detector every frame, alternating with the pose only if the GPU runs short.
 - **B2.** The render reads the perception join. Today the render reads the separate crop and segmentation board
   slots, so a crop, its mask and its pose can come from different captures **(seen)**. The board's perception frame
   store replaces `set_crop_images` and `set_segmentation_images`; the center layers cut their own steady view from
@@ -102,7 +106,7 @@ flow, render), and updates the documents it makes stale.
 |------|-------|
 | each | hd_trio's tests and pyright; the app started |
 | A2   | -sim: poses on the figure, flow on the three screens (Matthias, by eye) |
-| B    | -sim on `apps/hd_trio/data/test_video/intro_1` with the PC detector: three players found and kept, their poses on the figure |
+| B    | -sim on `apps/hd_trio/data/test_video/intro_1` with the PC detector: three players found and kept, their poses on the figure; live (the recording is 23 fps), the camera at 30 and at 60 fps, each read for the render's frame rate, the GPU time and the drops per model |
 | C    | -sim: the fluid on the three screens, each fading with its own player; rough look only |
 | D    | the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
 | E    | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |
