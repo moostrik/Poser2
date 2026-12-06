@@ -17,12 +17,23 @@ from modules.utils import Rect
 
 class EveryOther:
     """A model whose turn is every other set."""
+    max_batch: int = 4
 
     def is_due(self, index: int) -> bool:
         return index % 2 == 0
 
 
-def crop_of(width: int = 192, height: int = 256, model: EveryOther | None = None) -> Crop:
+class Batch:
+    """A model whose turn is every set, `max_batch` players at most."""
+
+    def __init__(self, max_batch: int) -> None:
+        self.max_batch: int = max_batch
+
+    def is_due(self, index: int) -> bool:
+        return True
+
+
+def crop_of(width: int = 192, height: int = 256, model: EveryOther | Batch | None = None) -> Crop:
     """One crop: its settings, its size and its model."""
     settings = PoseDetectorSettings(padding=0.0)
     settings.initialize()
@@ -176,7 +187,22 @@ class CropStepTest(unittest.TestCase):
         crops.process({0: self.pose, 1: other}, self.upload_two())
         frames, images = cut[0]
         self.assertEqual((set(frames), frames[1].timestamp, images[0].crop is None, images[1].crop), ({0, 1}, 1.0, False, None))
-        self.assertEqual(crops._cut_warning.total, 1)
+        self.assertEqual(crops._cut_warnings[crops._key(None)].total, 1)
+
+    def test_a_player_past_the_largest_batch_is_counted_and_goes_on_with_its_crop_none(self) -> None:
+        pose_crop, segmentation_crop = crop_of(model=Batch(2)), crop_of(768, 1024, Batch(1))
+        crops = CropStep(pose_crop, segmentation_crop, max_players=4)
+        cut: dict[str, tuple] = {}
+        crops.add_set_callback(lambda frames, images, _: cut.update(pose=(frames, images)))
+        crops.add_set_callback(lambda frames, images, _: cut.update(segmentation=(frames, images)), segmentation_crop.settings)
+        others = {i: Frame(track_id=i, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.1, 0.1, 0.2, 0.2))}) for i in (1, 2)}
+        crops.process({0: self.pose, **others}, self.upload_two())
+        for size, ran in (('pose', [True, True, False]), ('segmentation', [True, False, False])):
+            frames, images = cut[size]
+            self.assertEqual(sorted(frames), [0, 1, 2])                              # every player goes on
+            self.assertEqual([images[i].crop is not None for i in range(3)], ran)
+            self.assertEqual(frames[2].timestamp, 1.0)                              # at its image's capture time
+        self.assertEqual([crops._cut_warnings[c].total for c in (pose_crop, segmentation_crop)], [1, 2])
 
     def test_the_finished_crops_are_written_when_handed_on(self) -> None:
         crops = CropStep(crop_of(), max_players=4)

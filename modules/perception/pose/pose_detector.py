@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
-from modules.utils import DropWarning, PerformanceTimer
+from modules.utils import PerformanceTimer
 
 from ..runner import Engine, Runtime, ScheduledRunner, ScheduledRunnerSettings, make_engine
 from ..models import ModelCard, PoseDetectorModel
@@ -35,8 +35,8 @@ class PoseDetector(PoseSetCallbackMixin):
 
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted,
     and its poses go to the callbacks without points (NaN, score 0.0), from the runner's thread in their place, as do
-    the poses of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players;
-    those past it go on without points too, counted. A set off its turn (its poses None) goes through the queue too
+    the poses of a batch without crops (a set dropped before the model, or a player past `max_batch`, which the crop step
+    leaves out and counts). A set off its turn (its poses None) goes through the queue too
     and on as None, so every set is answered in capture order.
     """
 
@@ -48,7 +48,6 @@ class PoseDetector(PoseSetCallbackMixin):
         self._stream: torch.cuda.Stream | None = None
 
         self.max_batch: int = min(max_players, 8)
-        self._cut_warning: DropWarning = DropWarning('PoseDetector', f'players past the largest batch ({self.max_batch})')
         self.card: ModelCard = model.card
         self._model_size: tuple[int, int] = (self.card.width, self.card.height)
         self._engine: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.name),
@@ -87,14 +86,6 @@ class PoseDetector(PoseSetCallbackMixin):
                 images.append(image)
                 ready = crops[track_id].ready
 
-        max_batch: int = self.max_batch
-        if len(images) > max_batch:             # the players past it go on without points, counted
-            cut: int = len(images) - max_batch
-            self._cut_warning.add(cut)
-            track_ids, images = track_ids[:max_batch], images[:max_batch]
-        for frame in poses.values():            # the warning paced by the poses' capture time
-            self._cut_warning.warn(frame.timestamp)
-            break
         self.runner.put(0, (poses, timestamps, track_ids, images, ready))
 
     def process(self, items: dict[int, Batch]) -> None:

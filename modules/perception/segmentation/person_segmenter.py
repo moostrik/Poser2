@@ -43,7 +43,7 @@ class PersonSegmenter:
     times: the poses None for a set off its turn, none while not `enabled`, which has no masks to hold; both go through
     the queue too, so every set is answered in capture order. A single-slot queue: a batch still waiting when a newer one comes
     is dropped and counted. A dropped batch's poses go to the callbacks in its place with each player's mask None, as
-    does a player whose crop is None (its image dropped); everything from the runner's thread. `crop_size` (width, height) is its crops' size,
+    does a player whose crop is None (its image dropped, or past `max_batch`, which the crop step leaves out and counts); everything from the runner's thread. `crop_size` (width, height) is its crops' size,
     which it is warmed up at.
 
     Each player's memory is kept with the player's birth (its crop's `created_at`): a crop of another birth on the id
@@ -106,11 +106,6 @@ class PersonSegmenter:
                 images.append(image)
                 boxes.append(crops[track_id].box)
                 ready = crops[track_id].ready
-
-        max_batch: int = self.max_batch
-        if len(images) > max_batch:
-            logger.warning(f"Segmentation: batch size {len(images)} exceeds max {max_batch}, only the first {max_batch} run")
-            track_ids, births, images, boxes = track_ids[:max_batch], births[:max_batch], images[:max_batch], boxes[:max_batch]
         self.runner.put(0, (poses, timestamps, track_ids, births, images, boxes, ready))
 
     def add_segmentation_callback(self, callback: ImageCallback) -> None:

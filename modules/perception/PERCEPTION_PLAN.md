@@ -36,15 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A4. Players past a model's largest batch are left out in the crop step.** `PoseDetector.submit` and
-  `PersonSegmenter.submit` each cut the same set of crops at their `max_batch`, and differ where they should not: the
-  segmenter logs a warning on every batch past its largest (`logger.warning`, unpaced, not counted in the panel's
-  drop tally), where the pose model counts it with a `DropWarning` **(seen)**; the crops past the batch are cut on
-  the GPU for nothing. The crop step cuts each crop only up to its model's largest batch and counts the players it
-  leaves out, one `DropWarning` per crop; those players go on with their crop None, which the models already handle.
-  The segmenter's warning goes. A test copied from the pose model's
-  `test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points`. Check: the crop tests, the pose and
-  segmenter tests.
 - **A5. The uploaders' tracklets written once.** `SerialUploader` and `BatchUploader` each hold the same tracklet path
   (`submit_tracklets`, the tracklet half of `_run` and `_dropped`, the early warning, the wait timer)
   **(seen)**. `TrackletStraightening` takes the counting of tracklets before a frame and hands back the message

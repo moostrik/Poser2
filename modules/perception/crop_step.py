@@ -31,7 +31,8 @@ class CropStep:
     the crop stream is waited for, only when a crop that is cut has such a callback.
 
     An image that is None (an upload or a set dropped before) is cut from nothing: its poses go on with their crops
-    None, and the models hand them on without results.
+    None, and the models hand them on without results. So do the players past a model's largest batch, counted for each
+    crop, so no crop is cut that its model would not run.
 
     The first crop of a player the tracker has lost is cut around all the points of the player's last pose
     (`set_last_poses`), where its producer hands them back here.
@@ -41,11 +42,14 @@ class CropStep:
 
     def __init__(self, *crops: Crop, max_players: int) -> None:
         """`crops`: each model's crop, the pose model's first; with none it cuts nothing.
-        `max_players`: the players a crop cuts at most."""
+        `max_players`: the players a crop cuts at most; a model's crop no more than its largest batch."""
         self.max_players: int = max_players
         self.settings: CropSettings | None = crops[0].settings if crops else None
         self._crops: tuple[Crop, ...] = crops
-        self._cut_warning: DropWarning = DropWarning('CropStep', 'players past max_players')
+        # each crop's players at most, and the count of those it leaves out
+        self._limits: dict[Crop, int] = {c: min(max_players, c.model.max_batch) if c.model is not None else max_players for c in crops}
+        self._cut_warnings: dict[Crop, DropWarning] = {c: DropWarning('CropStep', _reason(c, self._limits[c]))
+                                                       for c in crops}
         self._set_callbacks: dict[Crop, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
             c: Broadcast(name="crop set") for c in crops}
         self._finished_callbacks: dict[Crop, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
@@ -145,8 +149,8 @@ class CropStep:
              crops_ready: torch.cuda.Event) -> tuple[FrameDict, CropImageDict]:
         """One `crop` of every pose, at its width and height, around its box in `boxes`, else its own, queued on the crop stream,
         carrying its player's birth in `births`; a pose whose image is None (dropped
-        before), whose box is NaN (an expired player, `Perception.frames`) or that comes past `max_players`
-        (counted) goes on with its crop None, stamped with its image's capture time."""
+        before), whose box is NaN (an expired player, `Perception.frames`) or that comes past the model's largest
+        batch or `max_players` (counted) goes on with its crop None, stamped with its image's capture time."""
         cropped: FrameDict = {}
         crops: CropImageDict = {}
         width, height = crop.width, crop.height
@@ -157,9 +161,9 @@ class CropStep:
                 continue
             try:
                 image = current[cam_id]
-                past: bool = sum(1 for c in crops.values() if c.crop is not None) >= self.max_players
+                past: bool = sum(1 for c in crops.values() if c.crop is not None) >= self._limits[crop]
                 if past:
-                    self._cut_warning.add()
+                    self._cut_warnings[crop].add()
                 if image is None or past or pose[BBox].valid_count < len(BBox.enum()):
                     cropped[track_id] = replace(pose, {}, timestamps.get(cam_id, pose.timestamp))
                     crops[track_id] = Image(crop=None, created_at=births.get(track_id))
@@ -174,7 +178,7 @@ class CropStep:
             except Exception:
                 logger.exception(f"Error processing pose {track_id}")
         if timestamps:
-            self._cut_warning.warn(max(timestamps.values()))     # paced by the images' capture time
+            self._cut_warnings[crop].warn(max(timestamps.values()))     # paced by the images' capture time
         return cropped, crops
 
     @staticmethod
@@ -204,3 +208,10 @@ class CropStep:
             crop = F.interpolate(crop.unsqueeze(0), size=(height, width), mode='bilinear',
                                  align_corners=False, antialias=True).squeeze(0)
         return crop
+
+
+def _reason(crop: Crop, limit: int) -> str:
+    """What a crop's drop warning counts: the players past its model's largest batch, else past `max_players`."""
+    if crop.model is None:
+        return f'players past max_players ({limit})'
+    return f'players past the largest batch of {type(crop.model).__name__} ({limit})'

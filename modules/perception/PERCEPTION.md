@@ -210,9 +210,9 @@ made while running (the model's `setup`), and then runs every waiting item (`pro
 wait. Each model class keeps its model's
 own steps (the pose's ImageNet normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
 
-A player past the crop step's `max_players` or past the pose model's largest batch
-is counted, warned of at most once a second, and goes on without its crop or
-points. A batch dropped or without crops goes on through the usual callbacks: the pose detector's poses without points
+A player past the crop step's `max_players` or past a crop's model's largest batch is left out by the crop step:
+counted for each crop, warned of at most once a second, and on without its crop, so no crop is cut that its model would
+not run; the models hand it on without results. A batch dropped or without crops goes on through the usual callbacks: the pose detector's poses without points
 (NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection, the
 face detector's as a frame without faces. A
 reader that keeps the latest masks or crops keeps a player's last one over a None, and clears them only when there are

@@ -14,7 +14,10 @@ class CropSettings(Protocol):
 
 
 class CropModel(Protocol):
-    """The model a crop is cut for, which says the sets of its turn (`ScheduledRunner`)."""
+    """The model a crop is cut for: the players it runs at most in one batch, and the sets of its turn
+    (`ScheduledRunner`)."""
+    max_batch: int
+
     def is_due(self, index: int) -> bool: ...
 
 
@@ -26,7 +29,7 @@ class Crop:
         settings: The model's settings, which hold the padding; the key the crop's callbacks are registered by.
         width:    The model's input width (pixels).
         height:   The model's input height (pixels).
-        model:    The model, which says the sets of its turn; None for every set.
+        model:    The model, which says its largest batch and the sets of its turn; None for every set, up to `max_players`.
     """
     settings: CropSettings
     width: int

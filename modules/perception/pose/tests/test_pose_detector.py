@@ -128,41 +128,6 @@ class PoseDetectorTest(unittest.TestCase):
         self.assertEqual((len(told), told[0][1], estimator.runner.dropped), (1, {0: 1.0}, 1))
         self.assertTrue(np.all(np.isnan(told[0][0][0][Points2D].values)))
 
-    def test_a_player_past_the_largest_batch_is_counted_and_goes_on_without_points(self) -> None:
-        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX)
-        settings.initialize()
-        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pose.PoseDetectorSettings(), settings, 2)
-        runner = FakeModel()
-        runner.release.set()
-        estimator.setup = lambda stream: None
-        estimator._infer = runner.infer
-        told: list = []
-        done = threading.Event()
-
-        def on_frames(frames, _timestamps) -> None:
-            told.append(frames)
-            done.set()
-
-        estimator.add_pose_set_callback(on_frames)
-        estimator.start()
-        try:
-            for _ in range(200):
-                if estimator.is_ready:
-                    break
-                threading.Event().wait(0.01)
-            box = {BBox: BBox.from_rect(Rect(0.0, 0.0, 1.0, 1.0))}
-            players = {i: Frame(track_id=i, cam_id=0, timestamp=1.5, features=box) for i in range(3)}
-            estimator.submit(players, {i: crop_image() for i in range(3)}, {0: 1.5})
-            self.assertTrue(done.wait(2.0))
-        finally:
-            estimator.stop()
-
-        self.assertEqual(estimator._cut_warning.total, 1)
-        self.assertEqual(sorted(told[0]), [0, 1, 2])
-        self.assertEqual(told[0][2].timestamp, 1.5)                              # at its capture time
-        self.assertEqual([bool(np.all(np.isnan(told[0][i][Points2D].values))) for i in range(3)], [False, False, True])
-
-
 class ModelFileTest(unittest.TestCase):
     def test_each_model_its_size_and_its_name(self) -> None:
         for model, size, name in ((PoseDetectorModel.RTMPOSE_L, (288, 384), 'rtmpose-l_384x288_fp16'),
