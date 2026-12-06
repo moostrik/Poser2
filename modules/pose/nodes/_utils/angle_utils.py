@@ -37,7 +37,7 @@ _HEAD: int = int(AngleLandmark.head)
 class AngleUtils:
 
     @staticmethod
-    def from_points(points: Points2D, aspect_ratio: float = 0.75, min_dist: float = 0.02) -> Angles:
+    def from_points(points: Points2D, aspect_ratio: float, min_dist: float = 0.02) -> Angles:
         """Create angle measurements from keypoint data.
 
         Computes the geometric joint angles from 2D keypoint positions and mirrors right-side
@@ -88,7 +88,7 @@ class AngleUtils:
         return Angles(values=angle_values, scores=angle_scores)
 
     @staticmethod
-    def velocity_from_points(points: Points2D, velocities: np.ndarray, aspect_ratio: float = 0.75,
+    def velocity_from_points(points: Points2D, velocities: np.ndarray, aspect_ratio: float,
                              min_dist: float = 0.02) -> AngleVelocity:
         """The angular velocity (rad/s) of every angle ``from_points`` gives, by the chain rule from the points
         and their ``velocities`` (n, 2), counted in the points' box (box sizes per second): the same geometry,

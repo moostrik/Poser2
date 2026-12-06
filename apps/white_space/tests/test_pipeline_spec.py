@@ -6,11 +6,14 @@ from pathlib import Path
 
 from modules.pose import Age, Angles, FrameDict, GroupRecord, GroupSync, LegDeviation, MotionGate, TorsoTilt, \
                          configure_features
+from modules.perception import PoseDetectorModel
 from modules.pose.pipeline import Domain, PosePipeline, PosePipelineSettings
 
 from apps.white_space.pose import Dummy, Hit, HitStreak, PlayheadOffset, dummy_id
 from apps.white_space.pose.pipeline import pipeline_spec
 from apps.white_space.settings import Settings, Stage
+
+ASPECT: float = PoseDetectorModel.RTMPOSE_L.card.aspect_ratio      # the box of the points, as main.py hands it
 
 
 class _Source:
@@ -31,9 +34,9 @@ class PipelineSpecTest(unittest.TestCase):
         ps = self.settings.setup.pose
         self.players = self.settings.setup.max_players
         configure_features(self.players)                     # the track features' width, as main.py sets it
-        self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator,
+        self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ASPECT, ps.angle_calibrator,
                            dummy_id(self.players), Path(self.tmp.name) / 'poses.json')
-        self.pipeline = PosePipeline(PosePipelineSettings(), pipeline_spec(ps, self.settings.setup.light, _Source(list(range(self.players))), self.dummy, lambda _cam, x: x, lambda: 0.25, lambda: 0.0))
+        self.pipeline = PosePipeline(PosePipelineSettings(), pipeline_spec(ps, ASPECT, self.settings.setup.light, _Source(list(range(self.players))), self.dummy, lambda _cam, x: x, lambda: 0.25, lambda: 0.0))
 
     def tearDown(self) -> None:
         self.tmp.cleanup()

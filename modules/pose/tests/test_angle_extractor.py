@@ -7,7 +7,7 @@ import numpy as np
 
 from modules.pose.features import AngleLandmark, Angles, AngleVelocity, PointLandmark, Points2D
 from modules.pose.frame import Frame
-from modules.pose.nodes import AngleExtractor, AngleExtractorSettings, AngleVelocityExtractor
+from modules.pose.nodes import AngleExtractor, AngleVelocityExtractor
 
 from ._builders import FPS, frame, points, scalar, skeleton, skeleton_coords, wrap
 
@@ -15,9 +15,7 @@ A = AngleLandmark
 
 
 def _angles(pts: Points2D, aspect_ratio: float = 0.75) -> Angles:
-    settings = AngleExtractorSettings()
-    settings.aspect_ratio = aspect_ratio
-    return AngleExtractor(settings).process(frame(features={Points2D: pts}))[Angles]
+    return AngleExtractor(aspect_ratio).process(frame(features={Points2D: pts}))[Angles]
 
 
 class AngleExtractorTest(unittest.TestCase):

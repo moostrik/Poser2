@@ -128,7 +128,8 @@ class LowFlowMain:
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
         # go to the board and the sound; the board also reads each stage's window.
-        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception))
+        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception,
+                                                                                 self.perception.pose_model.card.aspect_ratio))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))

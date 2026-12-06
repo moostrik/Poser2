@@ -13,6 +13,11 @@ class ModelCard:
     width: int
     height: int
 
+    @property
+    def aspect_ratio(self) -> float:
+        """Its input's width over its height."""
+        return self.width / self.height
+
 
 class BoxLayout(IntEnum):
     """How a person detector's output gives a box."""

@@ -24,7 +24,7 @@ from modules.pose.features import (
 )
 from modules.pose.frame import FrameDict, GroupRecord, replace
 from modules.pose.nodes import (
-    AgeExtractor, AngleCalibrator, AngleCalibratorSettings, AngleExtractor, AngleExtractorSettings,
+    AgeExtractor, AngleCalibrator, AngleCalibratorSettings, AngleExtractor,
     AngleMotionExtractor, AngleMotionExtractorSettings, AngleSymmetryExtractor, AngleVelocityExtractor,
     AngleVelocityExtractorSettings, ArmDeviationExtractor, ArmDeviationExtractorSettings, ArmTravelExtractor,
     ArmTravelExtractorSettings, AzimuthExtractor, ChaseInterpolator, ChaseInterpolatorSettings,
@@ -75,7 +75,7 @@ class _Settings:
     def __init__(self) -> None:
         self.confidence = DualConfidenceFilterSettings()
         self.point_sticky = StickyFillerSettings()
-        self.angle_extractor = AngleExtractorSettings()
+        self.aspect_ratio = 0.75           # the pose model's input, as the app hands it by constructor
         self.angle_calibrator = AngleCalibratorSettings()
         self.velocity_extractor = AngleVelocityExtractorSettings()
         self.point_smoother = EuroSmootherSettings()
@@ -115,14 +115,14 @@ class _Stages:
                 PoseStep(DualConfidenceFilter, ps.confidence, Points2D),
                 PoseStep(StickyFiller, ps.point_sticky, Points2D),
                 PoseStep(AzimuthExtractor, lambda _cam, x: x),
-                PoseStep(AngleExtractor, ps.angle_extractor),
+                PoseStep(AngleExtractor, ps.aspect_ratio),
                 PoseStep(AngleCalibrator, ps.angle_calibrator),
                 PoseStep(AngleVelocityExtractor, ps.velocity_extractor),
             ]),
 
             StageSpec(Stage.SMOOTH, Stage.CLEAN, [
                 PoseStep(EuroSmoother, ps.point_smoother, Points2D),
-                PoseStep(AngleExtractor, ps.angle_extractor),
+                PoseStep(AngleExtractor, ps.aspect_ratio),
                 PoseStep(AngleCalibrator, ps.angle_calibrator),
                 PoseStep(AngleVelocityExtractor, ps.velocity_extractor),
                 PoseStep(EuroSmoother, ps.velocity_smoother, AngleVelocity),
@@ -135,7 +135,7 @@ class _Stages:
                 PoseStep(ArmDeviationExtractor, ps.arm_deviation),
                 PoseStep(ArmTravelExtractor, ps.arm_travel),
                 PoseStep(ShoulderDifferenceExtractor),
-                PoseStep(TorsoTiltExtractor, ps.torso_tilt),
+                PoseStep(TorsoTiltExtractor, ps.torso_tilt, ps.aspect_ratio),
                 PoseStep(MotionTimeExtractor),
                 PoseStep(AgeExtractor),
                 # The group steps: the held analytics result stamped, a present pair's gap bridged; then smoothed.
@@ -158,7 +158,7 @@ class _Stages:
                 PoseStep(ArmDeviationExtractor, ps.arm_deviation),
                 PoseStep(ArmTravelExtractor, ps.arm_travel),
                 PoseStep(ShoulderDifferenceExtractor),
-                PoseStep(TorsoTiltExtractor, ps.torso_tilt),
+                PoseStep(TorsoTiltExtractor, ps.torso_tilt, ps.aspect_ratio),
                 PoseStep(MotionTimeExtractor),
                 PoseStep(AgeExtractor),
                 PoseStep(StickyFiller, ps.velocity_sticky, AngleVelocity),

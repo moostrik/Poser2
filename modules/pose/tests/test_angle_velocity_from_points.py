@@ -13,6 +13,7 @@ from modules.utils import Rect
 from ._builders import frame, skeleton_coords, wrap
 
 N = len(PointLandmark)
+ASPECT = 0.75               # the box of the points, as `skeleton_coords` squeezes them
 H = 1e-3                    # s, half the step of the finite difference
 
 
@@ -53,14 +54,14 @@ def _pose(t: float, scores: np.ndarray | None = None, velocity: np.ndarray | Non
 
 def _angles(t: float) -> np.ndarray:
     points = Points2D(_in_box(t).astype(np.float64), np.ones(N, dtype=np.float32))
-    return AngleExtractor().process(frame(t=t, features={Points2D: points}))[Angles].values.astype(float)
+    return AngleExtractor(ASPECT).process(frame(t=t, features={Points2D: points}))[Angles].values.astype(float)
 
 
 class AngleVelocityFromPointsTest(unittest.TestCase):
     def test_equals_the_finite_difference_of_the_angles(self) -> None:
         # The box walks and grows evenly meanwhile: that turns no angle, and the velocity in the image counted
         # in the box leaves it out.
-        extractor = AngleVelocityFromPointsExtractor()
+        extractor = AngleVelocityFromPointsExtractor(ASPECT)
         for t in (0.3, 1.1, 2.4):
             with self.subTest(t=t):
                 got = extractor.process(_pose(t))[AngleVelocity]
@@ -73,13 +74,13 @@ class AngleVelocityFromPointsTest(unittest.TestCase):
 
     def test_still_points_in_a_moving_box_turn_no_angle(self) -> None:
         # Points fixed in the box while the box walks: in the image every point has the box's velocity.
-        extractor = AngleVelocityFromPointsExtractor()
+        extractor = AngleVelocityFromPointsExtractor(ASPECT)
         walk = np.tile([0.1, 0.05], (N, 1))
         got = extractor.process(_pose(0.0, velocity=walk))[AngleVelocity]
         np.testing.assert_allclose(got.values, 0.0, atol=1e-6)
 
     def test_missing_point_gives_nan_with_score_zero(self) -> None:
-        extractor = AngleVelocityFromPointsExtractor()
+        extractor = AngleVelocityFromPointsExtractor(ASPECT)
         scores = np.ones(N, dtype=np.float32)
         scores[PointLandmark.left_wrist] = 0.0
         scores[PointLandmark.right_knee] = 0.5
@@ -92,7 +93,7 @@ class AngleVelocityFromPointsTest(unittest.TestCase):
         self.assertTrue(ok, err)
 
     def test_pose_without_box_or_velocity_has_no_angle_velocity(self) -> None:
-        extractor = AngleVelocityFromPointsExtractor()
+        extractor = AngleVelocityFromPointsExtractor(ASPECT)
         self.assertEqual(extractor.process(_pose(0.7, box=False))[AngleVelocity].valid_count, 0)
         bare = frame(t=0.7, features={Points2D: _pose(0.7)[Points2D], BBox: BBox.from_rect(_box(0.7))})
         self.assertEqual(extractor.process(bare)[AngleVelocity].valid_count, 0)

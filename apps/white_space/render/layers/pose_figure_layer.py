@@ -13,7 +13,7 @@ from typing import Protocol
 import numpy as np
 
 from modules.board import HasFrames
-from modules.pose import Azimuth, Points2D, PointLandmark, nodes
+from modules.pose import Azimuth, Points2D, PointLandmark
 from modules import render
 
 from ...light.layers import normalize_azimuth
@@ -56,10 +56,10 @@ class PoseFigureLayer(render.LayerBase):
     the projection row's, sized by the last `allocate`.
     """
 
-    def __init__(self, board: PoseFigureBoard, colors: render.ColorSettings, angle_extractor: nodes.AngleExtractorSettings) -> None:
+    def __init__(self, board: PoseFigureBoard, colors: render.ColorSettings, aspect_ratio: float) -> None:
         self._board: PoseFigureBoard = board
         self._colors: render.ColorSettings = colors
-        self._angle_extractor: nodes.AngleExtractorSettings = angle_extractor   # its aspect_ratio is the crop's
+        self._aspect_ratio: float = aspect_ratio      # the crop's, the pose model's input
         self._shader: render.PosePointLines = render.PosePointLines()
         self._width: int = 1
         self._height: int = 1
@@ -82,7 +82,7 @@ class PoseFigureLayer(render.LayerBase):
         frames = self._board.get_frames(int(Stage.LERP))
         if not frames:
             return
-        aspect: float = float(self._angle_extractor.aspect_ratio)
+        aspect: float = self._aspect_ratio
         height: float = _HEIGHT
         width: float = _HEIGHT * self._height / self._width * aspect     # the figure keeps the crop's aspect
         y: float = (1.0 - height) / 2.0                                  # centerd, so the same from either edge

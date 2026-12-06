@@ -206,9 +206,6 @@
         "detection_timeout": 2.0,
         "box_prediction": true
       },
-      "angle_extractor": {
-        "aspect_ratio": 0.75
-      },
       "bbox": {
         "interpolator": {
           "responsiveness": 0.16,

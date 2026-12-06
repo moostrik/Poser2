@@ -2,7 +2,7 @@
 
 from .nodes import                              NodeBase, FilterNode, GroupNode, InterpolatorNode
 
-from .extractors.angle_extractor import         AngleExtractor, AngleExtractorSettings
+from .extractors.angle_extractor import         AngleExtractor
 from .extractors.angle_velocity_extractor import AngleVelocityExtractor, AngleVelocityExtractorSettings
 from .extractors.angle_velocity_from_points_extractor import AngleVelocityFromPointsExtractor
 from .extractors.points_from_image_points_extractor import PointsFromImagePointsExtractor

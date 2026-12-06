@@ -278,7 +278,6 @@ class PoseGroup(BaseSettings):
     perception      : Group[PerceptionSettings]               = Group(PerceptionSettings)
     perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
-    angle_extractor : Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point           : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
     angle           : Group[AngleFeature]                     = Group(AngleFeature, share=_feature_share)

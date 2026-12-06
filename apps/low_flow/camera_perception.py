@@ -8,7 +8,7 @@ from modules.camera.oak4 import Camera, picker_gates
 from modules.recording import replay
 from modules.tracker import PlayerGates
 from modules.pose import FrameDict, FrameDictCallback
-from modules.perception import CameraPoseProducer, FrameMasks, PerceptionResult, PoseSetCallback, SerialUploader
+from modules.perception import CameraPoseProducer, FrameMasks, PerceptionResult, PoseDetectorModel, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
 
 from .camera_pipeline import LowFlowCameraPipeline
@@ -56,6 +56,11 @@ class CameraPerception:
     @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:
         return () if self._replaying else (FrameMasks,)
+
+    @property
+    def pose_model(self) -> PoseDetectorModel:
+        """The pipelines' pose model, whose input is the box of the poses' points; a replay's poses are of it too."""
+        return LowFlowCameraPipeline.pose_model
 
     @property
     def track_ids(self) -> list[int]:

@@ -12,14 +12,15 @@ from modules.pose import nodes, pipeline, AngleMotion, Points2D
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource) -> pipeline.PipelineSpec:
-    """The pipeline on the app's pose settings ``ps``; ``perception`` is the perception stage its poses come from."""
+def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource, aspect_ratio: float) -> pipeline.PipelineSpec:
+    """The pipeline on the app's pose settings ``ps``; ``perception`` is the perception stage its poses come from,
+    ``aspect_ratio`` the width over the height of the box their points are in: the pose model's input."""
     return pipeline.PipelineSpec([
         pipeline.StageSpec(Stage.RAW, perception, [], window=ps.raw.window),
 
         pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
             pipeline.PoseStep(nodes.DualConfidenceFilter, ps.clean.confidence_filter, Points2D),
-            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleCalibrator),
             pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.clean.velocity_extractor),
         ], window=ps.clean.window),
@@ -28,9 +29,9 @@ def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource) -> pipeline.P
             # The points are estimated once, in the image; the angles and their velocities are read from that
             # estimate (the velocity by the chain rule, with no difference between frames) and not smoothed again.
             pipeline.PoseStep(nodes.PointEstimator, ps.smooth.point_estimator),
-            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleCalibrator),
-            pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleMotionExtractor, ps.smooth.motion_extractor),
             pipeline.PoseStep(nodes.MovingAverageSmoother, ps.smooth.moving_average, AngleMotion),
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
@@ -44,9 +45,9 @@ def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource) -> pipeline.P
         # from the tick's velocities and eased by the spring follower.
         pipeline.StageSpec(Stage.LERP, Stage.SMOOTH, [
             pipeline.PoseStep(nodes.PointsFromImagePointsExtractor),
-            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleCalibrator),
-            pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),

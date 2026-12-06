@@ -22,10 +22,11 @@ from .neutral_weight import NeutralWeight
 from .playhead_offset import PlayheadOffset, PlayheadOffsetExtractor
 
 
-def pipeline_spec(ps: PoseGroup, light: LightSettings, perception: pipeline.FrameSource, dummy: Dummy,
+def pipeline_spec(ps: PoseGroup, aspect_ratio: float, light: LightSettings, perception: pipeline.FrameSource, dummy: Dummy,
                   column_to_azimuth: Callable[[int, float], float], playhead_phase: Callable[[], float],
                   playhead_bars: Callable[[], float]) -> pipeline.PipelineSpec:
-    """The pipeline on the app's pose settings ``ps`` and the light settings (the playhead's rate, for the hit);
+    """The pipeline on the app's pose settings ``ps``, with ``aspect_ratio`` the width over the height of the box the
+    points are in (the pose model's input), and the light settings (the playhead's rate, for the hit);
     ``perception`` is the perception stage its poses come from, ``column_to_azimuth`` the
     tracker's geometry for the eye azimuth, ``playhead_phase`` and ``playhead_bars`` the board's playhead for the
     LERP stage's playhead offset and the hit sync's round."""
@@ -38,14 +39,14 @@ def pipeline_spec(ps: PoseGroup, light: LightSettings, perception: pipeline.Fram
             # Here, not later: the keypoints are still normalised in the crop they came from, so the box's
             # jitter cancels out of the eye azimuth. A held eye moves with the box.
             pipeline.PoseStep(nodes.AzimuthExtractor, column_to_azimuth),
-            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleCalibrator, ps.angle_calibrator),
             pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
         ], window=ps.window_clean),
 
         pipeline.StageSpec(Stage.SMOOTH, Stage.CLEAN, [
             pipeline.PoseStep(nodes.EuroSmoother, ps.point.smoother, Points2D),
-            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleCalibrator, ps.angle_calibrator),
             pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
             pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),
@@ -59,7 +60,7 @@ def pipeline_spec(ps: PoseGroup, light: LightSettings, perception: pipeline.Fram
             pipeline.PoseStep(nodes.ArmDeviationExtractor, ps.arm_deviation_extractor),
             pipeline.PoseStep(nodes.ArmTravelExtractor, ps.arm_travel_extractor),
             pipeline.PoseStep(nodes.ShoulderDifferenceExtractor),
-            pipeline.PoseStep(nodes.TorsoTiltExtractor, ps.torso_tilt_extractor),
+            pipeline.PoseStep(nodes.TorsoTiltExtractor, ps.torso_tilt_extractor, aspect_ratio),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
             # The group steps: the posture similarity (the pairwise distance of the poses as a 0..1 similarity)
@@ -91,7 +92,7 @@ def pipeline_spec(ps: PoseGroup, light: LightSettings, perception: pipeline.Fram
             pipeline.PoseStep(nodes.ArmDeviationExtractor, ps.arm_deviation_extractor),
             pipeline.PoseStep(nodes.ArmTravelExtractor, ps.arm_travel_extractor),
             pipeline.PoseStep(nodes.ShoulderDifferenceExtractor),
-            pipeline.PoseStep(nodes.TorsoTiltExtractor, ps.torso_tilt_extractor),
+            pipeline.PoseStep(nodes.TorsoTiltExtractor, ps.torso_tilt_extractor, aspect_ratio),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
             pipeline.PoseStep(nodes.StickyFiller, ps.velocity.sticky, AngleVelocity),

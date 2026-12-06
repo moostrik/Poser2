@@ -12,23 +12,24 @@ from modules.pose import nodes, pipeline, AngleMotion, AngleVelocity, Angles, BB
 from ..settings import PoseGroup, Stage
 
 
-def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource,
+def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource, aspect_ratio: float,
                   similarity_hold: nodes.SimilarityResultHold) -> pipeline.PipelineSpec:
-    """The pipeline on the app's pose settings ``ps``; ``perception`` is the perception stage its poses come from and
+    """The pipeline on the app's pose settings ``ps``; ``perception`` is the perception stage its poses come from,
+    ``aspect_ratio`` the width over the height of the box their points are in (the pose model's input) and
     ``similarity_hold`` the step the threaded analytics write their result to."""
     return pipeline.PipelineSpec([
         pipeline.StageSpec(Stage.RAW, perception, [], window=ps.window_raw),
 
         pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
             pipeline.PoseStep(nodes.DualConfidenceFilter, ps.point.confidence_filter, Points2D),
-            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleCalibrator),
             pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
         ], window=ps.window_clean),
 
         pipeline.StageSpec(Stage.SMOOTH, Stage.CLEAN, [
             pipeline.PoseStep(nodes.EuroSmoother, ps.point.smoother, Points2D),
-            pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
+            pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
             pipeline.PoseStep(nodes.AngleCalibrator),
             pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
             pipeline.PoseStep(nodes.EuroSmoother, ps.velocity.smoother, AngleVelocity),

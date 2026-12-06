@@ -14,6 +14,8 @@ from modules.pose import nodes, trackers, Angles, AngleLandmark, Azimuth, BBox, 
 
 from apps.white_space.pose import Dummy, DummySettings, Measures, REST, dummy_id
 
+ASPECT: float = 0.75        # the box of the points: the pose model's input, 288 x 384
+
 POSES = Path('apps/white_space/data/poses.json')
 JOINTS = ('left_shoulder', 'right_shoulder', 'left_elbow', 'right_elbow', 'left_hip', 'right_hip', 'left_knee', 'right_knee')
 ID = dummy_id(4)            # four live players: the dummy is 4
@@ -46,11 +48,10 @@ class FigureTest(unittest.TestCase):
     """The dummy's degrees are the angle extractor's angles: what is set is what it reads."""
 
     def setUp(self) -> None:
-        self.angle_settings = nodes.AngleExtractorSettings()
-        self.extractor = nodes.AngleExtractor(self.angle_settings)
+        self.extractor = nodes.AngleExtractor(ASPECT)
 
     def _read(self, m: Measures) -> np.ndarray:
-        points = Dummy.points(m, self.angle_settings.aspect_ratio)
+        points = Dummy.points(m, ASPECT)
         return self.extractor.process(Frame(0, 0, 0.0, features={Points2D: points}))[Angles].values
 
     def _assert_reads_as_set(self, m: Measures) -> None:
@@ -131,8 +132,7 @@ class ReadingsTest(unittest.TestCase):
     on a person, and the dummy reading a little off after that is information."""
 
     def setUp(self) -> None:
-        self.angle_settings = nodes.AngleExtractorSettings()
-        self.extractor = nodes.AngleExtractor(self.angle_settings)
+        self.extractor = nodes.AngleExtractor(ASPECT)
         raw = self._raw(NEUTRAL)
         up = self._raw(UP)
         self.calibration = nodes.AngleCalibratorSettings()
@@ -144,10 +144,10 @@ class ReadingsTest(unittest.TestCase):
         self.calibration.knee_neutral = math.degrees(float(raw[AngleLandmark.left_knee]))
         self.pipeline = trackers.FilterPipeline([self.extractor, nodes.AngleCalibrator(self.calibration),
                                         nodes.LegDeviationExtractor(nodes.LegDeviationExtractorSettings()),
-                                        nodes.TorsoTiltExtractor(nodes.TorsoTiltExtractorSettings())])
+                                        nodes.TorsoTiltExtractor(nodes.TorsoTiltExtractorSettings(), ASPECT)])
 
     def _frame(self, m: Measures) -> Frame:
-        return Frame(0, 0, 0.0, features={Points2D: Dummy.points(m, self.angle_settings.aspect_ratio)})
+        return Frame(0, 0, 0.0, features={Points2D: Dummy.points(m, ASPECT)})
 
     def _raw(self, m: Measures) -> np.ndarray:
         return self.extractor.process(self._frame(m))[Angles].values
@@ -224,7 +224,7 @@ class DummyTest(unittest.TestCase):
         self.path.write_text(json.dumps({'up': {'left_shoulder': 180.0, 'right_shoulder': 180.0}}), encoding='utf-8')
         self.settings = DummySettings()
         self.settings.morph = 1.0
-        self.dummy = Dummy(self.settings, nodes.AngleExtractorSettings(), nodes.AngleCalibratorSettings(), track_id=ID, poses_path=self.path)
+        self.dummy = Dummy(self.settings, ASPECT, nodes.AngleCalibratorSettings(), track_id=ID, poses_path=self.path)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -241,13 +241,13 @@ class DummyTest(unittest.TestCase):
         self.path.write_text(json.dumps({'up': {'left_shoulder': 180.0}, 'neutral': {'left_shoulder': -20.0, 'left_hip': -10.0}}), encoding='utf-8')
         settings = DummySettings()
         settings.left_shoulder = 90.0                                  # where a settings file left it
-        dummy = Dummy(settings, nodes.AngleExtractorSettings(), nodes.AngleCalibratorSettings(), track_id=ID, poses_path=self.path)
+        dummy = Dummy(settings, ASPECT, nodes.AngleCalibratorSettings(), track_id=ID, poses_path=self.path)
         self.assertEqual(settings.pose, 'neutral')
         self.assertEqual(settings.left_shoulder, -20.0)
         self.assertEqual(settings.left_hip, -10.0)
         settings.enabled = True
         frames = dummy.update(0.0)
-        points = Dummy.points(Measures(left_shoulder=-20.0, left_hip=-10.0), nodes.AngleExtractorSettings().aspect_ratio)
+        points = Dummy.points(Measures(left_shoulder=-20.0, left_hip=-10.0), ASPECT)
         np.testing.assert_allclose(frames[ID][Points2D].values, points.values, atol=1e-6)     # in neutral at once, no morph
 
     def test_picking_a_pose_sets_the_measures(self) -> None:
@@ -258,7 +258,7 @@ class DummyTest(unittest.TestCase):
     def test_picking_a_pose_leaves_the_placement_alone(self) -> None:
         self.path.write_text(json.dumps({'old': {'azimuth': 180.0, 'distance': 0.5, 'left_shoulder': 180.0}}), encoding='utf-8')
         settings = DummySettings()
-        Dummy(settings, nodes.AngleExtractorSettings(), nodes.AngleCalibratorSettings(), track_id=ID, poses_path=self.path)
+        Dummy(settings, ASPECT, nodes.AngleCalibratorSettings(), track_id=ID, poses_path=self.path)
         settings.azimuth, settings.distance = 90.0, 0.2
         settings.pose = 'old'
         self.assertEqual(settings.left_shoulder, 180.0)
@@ -376,7 +376,7 @@ class DummyTest(unittest.TestCase):
         self.settings.left_knee = self.settings.right_knee = -90.0
         frames = self.dummy.update(0.0)
         filters = trackers.FilterPipeline([nodes.LegDeviationExtractor(nodes.LegDeviationExtractorSettings()),
-                                  nodes.TorsoTiltExtractor(nodes.TorsoTiltExtractorSettings())])
+                                  nodes.TorsoTiltExtractor(nodes.TorsoTiltExtractorSettings(), ASPECT)])
         f = filters.process(frames[ID])
         self.assertAlmostEqual(f[LegDeviation].value, 1.0, delta=1e-3)
         self.assertAlmostEqual(f[TorsoTilt].value, 1.0, delta=1e-3)

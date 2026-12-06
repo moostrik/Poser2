@@ -9,6 +9,7 @@ from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSett
     PlayerMasksReceiver, PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, \
     YOLO26N_SEG_ARCHIVE, add_detector, add_nms, add_player_masks, add_pose_crop, add_pose_gather, add_pose_model, \
     add_tracker, output_queue
+from modules.perception import PoseDetectorModel
 from modules.utils import Broadcast, DropWarning
 
 
@@ -18,6 +19,8 @@ class LowFlowCameraPipeline:
     gather puts them into the frame, back to the crop for a lost player's box; the detector's mask of each frame
     labeled with the players' slots. The archives are read from `MODELS`, the detector's thresholds from `detector`.
     Each frame's poses go to `add_poses_callback`, its masks to `add_masks_callback`."""
+
+    pose_model: PoseDetectorModel = PoseDetectorModel.RTMPOSE_L     # RTMPOSE_L_ARCHIVE's network: its crops at its input's size
 
     def __init__(self, cam_id: int, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
                  max_players: int) -> None:

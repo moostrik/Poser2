@@ -55,6 +55,8 @@ class WhiteSpaceMain:
         num_cams: int = self.settings.setup.num_cams
         logger.info("Settings loaded: %s players, %s cameras, simulation=%s", max_players, num_cams, simulation)
         ps = self.settings.setup.pose
+        pose_model: PoseDetectorModel = PoseDetectorModel.RTMPOSE_L
+        aspect_ratio: float = pose_model.card.aspect_ratio      # the box the poses' points are in: the pose model's input
 
         # BLACKBOARD
         self.board = RenderBoard()
@@ -64,7 +66,7 @@ class WhiteSpaceMain:
         self.osc_sound_sender = OscSound(self.settings.setup.inout.osc_sound_sender, max_players, self.sound_extras.slot_count, self.sound_extras)
         # The dummy has its own id above the live players: a source of the LERP stage, polled on the light
         # tick, so it is a pose like any other from there.
-        self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, ps.angle_extractor, ps.angle_calibrator, dummy_id(max_players),
+        self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, aspect_ratio, ps.angle_calibrator, dummy_id(max_players),
                            Path(DATA_PATH) / "poses.json")
         self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS,
                                       chunks=self.settings.setup.session.video.chunks)
@@ -101,7 +103,7 @@ class WhiteSpaceMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.settings.setup.pc.pose_detector, self.settings.setup.pc.pose_detector_runner,
+        self.pose_detector = pose.PoseDetector(pose_model, self.settings.setup.pc.pose_detector, self.settings.setup.pc.pose_detector_runner,
                                                max_players)
         self.crops = CropStep(Crop(self.settings.setup.pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
@@ -158,7 +160,7 @@ class WhiteSpaceMain:
         # the light tick drives the output domain (LERP, where the dummy joins).
         # Every stage's frames and group record go to the board, which also reads each stage's window; the sound
         # reads LERP, and so do the instrument and the state machine (the group sync on the LERP record).
-        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.settings.setup.light, self.perception, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
+        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, aspect_ratio, self.settings.setup.light, self.perception, self.dummy, self._column_to_azimuth, self.board.get_playhead_phase,
                                                    self.board.get_playhead_bars))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
@@ -200,7 +202,7 @@ class WhiteSpaceMain:
 
         # RENDER
         self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.tracker,
-                                       self.cameras, ps.angle_extractor, max_players, num_cams)
+                                       self.cameras, aspect_ratio, max_players, num_cams)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)

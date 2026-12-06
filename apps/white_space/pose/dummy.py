@@ -151,12 +151,12 @@ _ARMS: tuple[tuple[str, PointLandmark], ...] = (
 class Dummy:
     """The dummy in the pose pipeline, a tick source of the LERP stage; see the module docstring."""
 
-    def __init__(self, settings: DummySettings, angle_extractor: nodes.AngleExtractorSettings,
+    def __init__(self, settings: DummySettings, aspect_ratio: float,
                  angle_calibrator: nodes.AngleCalibratorSettings, track_id: int, poses_path: Path) -> None:
         self._settings = settings
-        self._extractor = nodes.AngleExtractor(angle_extractor)
+        self._extractor = nodes.AngleExtractor(aspect_ratio)
         self._calibrator = nodes.AngleCalibrator(angle_calibrator)      # the dummy enters after the stages that run these
-        self._aspect_ratio = float(angle_extractor.aspect_ratio)
+        self._aspect_ratio: float = aspect_ratio      # the box of the poses' points: the pose model's input
         self._track_id = track_id
         self._poses_path = Path(poses_path)
         self._poses: dict[str, dict[str, float]] = self._read_poses()

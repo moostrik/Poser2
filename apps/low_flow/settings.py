@@ -165,7 +165,6 @@ class PoseGroup(BaseSettings):
     output_frequency:   Field[float]                = Field(60.0)
 
     pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
-    angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
     raw            : Group[RawStageSettings]                 = Group(RawStageSettings)
     clean          : Group[CleanStageSettings]               = Group(CleanStageSettings)
     smooth         : Group[SmoothStageSettings]              = Group(SmoothStageSettings)

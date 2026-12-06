@@ -104,9 +104,6 @@
     "pose": {
       "output_frequency": 60.0,
       "pose_pipeline": {},
-      "angle_extractor": {
-        "aspect_ratio": 0.75
-      },
       "raw": {
         "window": {
           "window_size": 360,

@@ -371,9 +371,6 @@
       "perception": {
         "detection_timeout": 1.0
       },
-      "angle_extractor": {
-        "aspect_ratio": 0.75
-      },
       "angle_calibrator": {
         "neutral": true,
         "shoulder_neutral": -20.0,
@@ -404,8 +401,7 @@
       },
       "torso_tilt_extractor": {
         "neutral_dead_zone": 6.0,
-        "tilt_degrees": 24.0,
-        "aspect_ratio": 0.75
+        "tilt_degrees": 24.0
       },
       "bbox": {},
       "point": {

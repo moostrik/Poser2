@@ -47,8 +47,7 @@ class TorsoTiltExtractorTest(unittest.TestCase):
     def setUp(self) -> None:
         cfg = TorsoTiltExtractorSettings()
         cfg.tilt_degrees = TILT_DEGREES
-        cfg.aspect_ratio = ASPECT
-        self.extractor = TorsoTiltExtractor(cfg)
+        self.extractor = TorsoTiltExtractor(cfg, ASPECT)
 
     def _tilt(self, frame: Frame) -> float:
         return self.extractor.process(frame)[TorsoTilt].value
@@ -68,9 +67,8 @@ class TorsoTiltExtractorTest(unittest.TestCase):
     def test_the_neutral_zone_reads_zero_and_full_lean_still_one(self) -> None:
         cfg = TorsoTiltExtractorSettings()
         cfg.tilt_degrees = TILT_DEGREES
-        cfg.aspect_ratio = ASPECT
         cfg.neutral_dead_zone = 5.0
-        extractor = TorsoTiltExtractor(cfg)
+        extractor = TorsoTiltExtractor(cfg, ASPECT)
         for degrees, expected in ((3.0, 0.0), (-3.0, 0.0), (5.0, 0.0), (25.0, 0.5), (-25.0, -0.5), (TILT_DEGREES, 1.0), (60.0, 1.0)):
             tilt = extractor.process(_lean(math.radians(degrees)))[TorsoTilt].value
             self.assertAlmostEqual(tilt, expected, places=3, msg=f"{degrees}°")
@@ -82,8 +80,7 @@ class TorsoTiltExtractorTest(unittest.TestCase):
         # Without the y correction the same crop-space geometry reads as a bigger lean.
         cfg = TorsoTiltExtractorSettings()
         cfg.tilt_degrees = TILT_DEGREES
-        cfg.aspect_ratio = 1.0
-        uncorrected = TorsoTiltExtractor(cfg).process(_lean(TILT_RAD / 2.0))[TorsoTilt].value
+        uncorrected = TorsoTiltExtractor(cfg, 1.0).process(_lean(TILT_RAD / 2.0))[TorsoTilt].value
         self.assertGreater(uncorrected, self._tilt(_lean(TILT_RAD / 2.0)))
 
     def test_missing_keypoint_leaves_feature_absent(self) -> None:

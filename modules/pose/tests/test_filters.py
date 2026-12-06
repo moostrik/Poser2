@@ -16,7 +16,7 @@ from modules.pose.nodes import (
     AzimuthExtractor, DualConfidenceFilter, DualConfidenceFilterSettings, EuroSmoother, EuroSmootherSettings, FilterNode,
     LegDeviationExtractor, MotionGateExtractor, MotionTimeExtractor, MovingAverageSmoother, MovingAverageSmootherSettings,
     PredictionMethod, Predictor, PredictorSettings, RateLimiter, RateLimiterSettings, SimilarityResultHold,
-    StickyFiller, StickyFillerSettings, TorsoTiltExtractor, WindowType,
+    StickyFiller, StickyFillerSettings, TorsoTiltExtractor, TorsoTiltExtractorSettings, WindowType,
 )
 from modules.utils import Rect
 
@@ -32,7 +32,7 @@ def _stage_nodes() -> list[FilterNode]:
         DualConfidenceFilter(DualConfidenceFilterSettings(), Points2D),
         StickyFiller(StickyFillerSettings(), Points2D),
         AzimuthExtractor(lambda _cam, x: x),
-        AngleExtractor(),
+        AngleExtractor(0.75),
         AngleCalibrator(),
         AngleVelocityExtractor(),
         EuroSmoother(EuroSmootherSettings(), Points2D),
@@ -43,7 +43,7 @@ def _stage_nodes() -> list[FilterNode]:
         MovingAverageSmoother(MovingAverageSmootherSettings(), AngleMotion),
         AngleSymmetryExtractor(),
         LegDeviationExtractor(),
-        TorsoTiltExtractor(),
+        TorsoTiltExtractor(TorsoTiltExtractorSettings(), 0.75),
         MotionTimeExtractor(),
         AgeExtractor(),
         EuroSmoother(EuroSmootherSettings(), Similarity),

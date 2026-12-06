@@ -23,8 +23,6 @@ class TorsoTiltExtractorSettings(BaseSettings):
                                             description="Lean within this of upright reads 0 (°)")
     tilt_degrees: Field[float] = Field(45.0, min=1.0, max=90.0, step=0.5,
                                        description="Spine angle from vertical (°) that counts as full lean (±1.0)")
-    aspect_ratio: Field[float] = Field(0.75, access=Field.INIT,
-                                       description="Crop width/height, corrects the y axis to isotropic space")
 
 
 class TorsoTiltExtractor(FilterNode):
@@ -38,18 +36,20 @@ class TorsoTiltExtractor(FilterNode):
     measured — in 2D it is only foreshortening. Leaves the frame unchanged when any spine
     keypoint is missing or the spine is degenerate.
 
-    Assumes a level camera: the image vertical stands in for gravity.
+    Assumes a level camera: the image vertical stands in for gravity. ``aspect_ratio`` is the width over the height
+    of the box the points are counted in: the pose model's input.
     """
 
-    def __init__(self, settings: TorsoTiltExtractorSettings | None = None) -> None:
-        self.settings = settings if settings is not None else TorsoTiltExtractorSettings()
+    def __init__(self, settings: TorsoTiltExtractorSettings, aspect_ratio: float) -> None:
+        self.settings: TorsoTiltExtractorSettings = settings
+        self.aspect_ratio: float = aspect_ratio
 
     def process(self, pose: Frame) -> Frame:
         points = pose[Points2D]
         if not points.are_valid(_SPINE):
             return pose
 
-        ar_scale = np.array([1.0, 1.0 / self.settings.aspect_ratio], dtype=np.float32)
+        ar_scale = np.array([1.0, 1.0 / self.aspect_ratio], dtype=np.float32)
         shoulders = np.mean(points.values[_SHOULDERS], axis=0) * ar_scale
         hips      = np.mean(points.values[_HIPS],      axis=0) * ar_scale
         spine = shoulders - hips                     # image y grows downward: upright → dy < 0

@@ -6,6 +6,7 @@ import numpy as np
 
 from modules.pose import Angles, AngleVelocity, BBox, Frame, FrameDict, ImagePoints2D, Points2D, configure_features
 from modules.pose.pipeline import Domain, PosePipeline, PosePipelineSettings
+from modules.perception import PoseDetectorModel
 from modules.utils import Rect
 
 from apps.deep_flow.pose.pipeline import pipeline_spec
@@ -34,7 +35,8 @@ class PipelineSpecTest(unittest.TestCase):
         self.players = self.settings.setup.max_players
         configure_features(self.players)                     # the track features' width, as main.py sets it
         self.source = _Source(list(range(self.players)))
-        self.pipeline = PosePipeline(PosePipelineSettings(), pipeline_spec(self.settings.setup.pose, self.source))
+        self.pipeline = PosePipeline(PosePipelineSettings(), pipeline_spec(self.settings.setup.pose, self.source,
+                                                                                   PoseDetectorModel.RTMPOSE_L.card.aspect_ratio))
         self.pipeline.start()
         self.addCleanup(self.pipeline.stop)
 

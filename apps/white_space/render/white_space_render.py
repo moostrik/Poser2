@@ -10,7 +10,7 @@ from modules.gl import clear_color, BlendState
 from modules.window import Render
 from modules.camera import HasCameraStatus, frame_size
 from modules.tracker import PanoramicTrackerSettings
-from modules.pose import BaseScalarFeature, nodes
+from modules.pose import BaseScalarFeature
 from modules.utils import Color, Rect, Point2f
 from modules import render
 
@@ -46,7 +46,7 @@ class WhiteSpaceRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, window: WhiteSpaceWindowManagerSettings,
                  tracker: PanoramicTrackerSettings,
                  sources: Sequence[HasCameraStatus],
-                 angle_extractor: nodes.AngleExtractorSettings, max_players: int, num_cams: int) -> None:
+                 aspect_ratio: float, max_players: int, num_cams: int) -> None:
         super().__init__(window)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -113,7 +113,7 @@ class WhiteSpaceRender(Render):
         self.L[Layers.light_simulation][0]      = LightSimulationLayer(board)
         self.L[Layers.beam_light_simulation][0] = BeamLightSimulationLayer(board, settings.beam_light_sim)
         self.L[Layers.azimuth_overlay][0]       = AzimuthOverlayLayer(board, settings.colors)
-        self.L[Layers.pose_figures][0]          = PoseFigureLayer(board, settings.colors, angle_extractor)
+        self.L[Layers.pose_figures][0]          = PoseFigureLayer(board, settings.colors, aspect_ratio)
 
         self.subdivision_rows: list[render.SubdivisionRow] = self._build_rows()
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
