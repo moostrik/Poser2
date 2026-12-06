@@ -4,55 +4,13 @@ What is not built in `modules/perception`, apart from the threads the app refact
 ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)). What is built is in [PERCEPTION.md](PERCEPTION.md), its times and how
 the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** marks what is inferred.
 
-## Principles
-
-Agreed 2026-12-03 for a clean perception: its models, settings and link with the camera. Every step below follows
-from one of them:
-
-- **P1. A device owns what runs on it.** The camera owns its compiled models and its stage lists (model chain,
-  depth); perception owns the PC's models. Neither defines the other's.
-- **P2. Each pipeline owns its settings.** The camera's pipeline has its settings classes in the camera package, one
-  per component it runs; the PC's pipeline has its own in perception. No settings object goes from one pipeline to
-  the other: an app with one pipeline shows only its groups, and low_flow, which holds both, shows both. The
-  backends (oak4, oakd) import neither perception, the tracker nor `modules/pose`; perception and the tracker import
-  the camera contract. Where both pipelines run the same rule, each holds its own copy, and the parity guards
-  (`tests/test_parity.py`) keep them equal.
-- **P3. Structure is wiring, a component's values are settings.** Which components, stages and models an app has is
-  chosen in its code (its composition root) and passed through constructors; a component's own values, live or
-  `Field.INIT`, are its settings. An app shows a structure choice only on purpose, as one setting (`device`).
-- **P4. One settings class per component**, one panel group, in pipeline order; the runner is a component of its own,
-  by composition.
-
-LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed it
-to the camera.
-
 ## Owed
 
 - low_flow's two masks compared in the fluid by eye (Matthias): `-sim` with `replay` off, `device` `CAMERA` (the
   camera's mask, 13 to 17 ms later than RVM's) against `PC` (RVM), TIMING.md "low_flow's mask from the camera: the build".
 - The mask's edges at ratio 0.8 and the artifacts with the reset off, judged by eye in low_flow (Matthias).
-
-## A. The package scan's fixes (2026-12-06)
-
-Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
-
-- **A11. The principles leave the plan.** P1–P4 above describe the built design, and a plan holds only what is left
-  **(seen)**. P1's and P2's camera parts go to CAMERA.md, the rest to PERCEPTION.md; the Principles section here
-  goes. Check: pyright.
+- LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed
+  it to the camera.
 
 Open question: should a reader of finished images hear a dropped image as missing? Today neither a queue drop nor a
 failed upload wait reaches it **(seen)**.
-
-Rules topic A touches:
-- CLAUDE.md Naming: name a concept by its textbook word, one word everywhere (A1, A9)
-- CLAUDE.md Naming: never reject a name because its word names something else; qualify it where the two meet (A1)
-- CLAUDE.md API evolution: remove obsolete pathways instead of leaving parallel legacy ones (A2)
-- CLAUDE.md Packages: inside a package, prefer writing code that does the same once (A4, A5)
-- CLAUDE.md Concurrency: a stage that drops an item shows the count to the user (A4)
-- CLAUDE.md Data pipeline: a stage that drops an item hands on its result as missing (A4)
-- CLAUDE.md Types: no string keys; a plain `Enum` here, as these keys index nothing (A5)
-- `.claude/rules/docs.md`: a component is described in its own document (A6, A11)
-- CLAUDE.md Settings: prefer a description for every field and panel shown to the user (A7)
-- CLAUDE.md Packages: its files each hold one class or one subject, named after it (A8)
-- `.claude/rules/perception.md`: a tensor read on another stream is marked there (A10)
-- CLAUDE.md Plans and commits: a document describes what is built; what is not built is in the plan (A11)

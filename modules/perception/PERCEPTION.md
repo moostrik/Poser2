@@ -10,6 +10,19 @@ on is in [INPUT_THREADS.md](../flow/INPUT_THREADS.md). **(deduction)** marks wha
 No code in the package is one app's: the face model is smile's alone, the segmentation hd_trio's and low_flow's,
 `CameraPoseProducer` deep_flow's and low_flow's, but each is general code with one user, as the camera's backends are.
 
+## Its models and settings
+
+- Perception owns the PC's models, as the camera owns what runs on it
+  ([CAMERA.md](../camera/CAMERA.md#the-camera-beside-perception)); neither defines the other's.
+- The PC's pipeline has its settings classes here, the camera's in the camera package. No settings object goes from one
+  pipeline to the other: an app with one pipeline shows only its groups, and low_flow, which holds both, shows both.
+  Where both run the same rule, each holds its own copy, and the parity guards (`tests/test_parity.py`) keep them equal.
+- Which components, stages and models an app has is chosen in its code (its composition root) and passed through
+  constructors; a component's own values, live or `Field.INIT`, are its settings. An app shows a structure choice only
+  on purpose, as one setting (low_flow's `device`).
+- Each component has one settings class and one panel group, in pipeline order; the runner is a component of its own,
+  by composition.
+
 ## The parts
 
 `upload/` puts the cameras' frames on the GPU (the uploaders, depth alignment, camera sync, tracklet straightening);

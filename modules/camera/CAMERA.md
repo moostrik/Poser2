@@ -534,6 +534,15 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 | Tracklets against their video frame      | same stamp and sequence number, 686 of 686  |
 | `perf_counter` minus `dai.Clock`         | −8.3 µs first, −3.7 µs last, −53 to −0.9 µs |
 
+## The camera beside perception
+
+A device owns what runs on it: the camera owns its compiled models and its stage lists (the model chain, the depth),
+as perception owns the PC's models, and neither defines the other's. The camera's pipeline has its settings classes in
+this package, one per component it runs, and takes no settings object of the PC's pipeline. The backends (`oak4`,
+`oakd`) import neither perception, the tracker nor `modules/pose`; perception and the tracker import the camera
+contract. Where the camera's pipeline and the PC's run the same rule, each holds its own copy, and the parity guards
+keep them equal ([PERCEPTION.md](../perception/PERCEPTION.md#its-models-and-settings)).
+
 ## The package's parts
 
 | Part                 | Holds                                                                                               |
