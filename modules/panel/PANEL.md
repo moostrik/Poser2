@@ -114,7 +114,11 @@ The palette is the one place the panel's colors are written: named variables on 
 role (`.poser-box`, `.poser-light-ok`, …). A box is a step lighter than what it sits on, as in Primer: a tab's body
 `--poser-tab`, a group box and a layer list `--poser-group`; an inner box, a list or a menu, is `--poser-box`. The greys and borders follow the Render tab mockup; every blue and every color that carries
 meaning is GitHub's dark theme, Primer (`@primer/primitives` 11.10.0, `dark.css`), used the way Primer uses them: a
-status light is a lamp in its color, a log level keeps its text in its color.
+status light is a lamp in its color, a log level keeps its text in its color. An action's role
+(`file_button.ActionRole`) colors a dialog button's edge and word, or an icon button's icon: Primer's green
+(`--poser-action-main`) for a dialog's main action (Save), its red (`--poser-action-destructive`) for one that stops
+or loses something (Stop, Delete, Discard, the off icon), white for the rest (Cancel). An action is no setting, so the
+header's actions and the dialogs differ from the settings' controls there.
 
 `process.py` sets Quasar's brand colors from the palette (`ui.colors` with `var(--poser-…)`), one strength per name:
 `primary` the accent, `positive`, `warning` and `negative` Primer's text colors, the others the accent. So a control

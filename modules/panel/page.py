@@ -21,7 +21,7 @@ from modules.settings import SETUP, BaseSettings, Field, Access, Group, Widget
 
 from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupBox, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
-from .file_button import confirm, file_button
+from .file_button import ROLE_CLASSES, ActionRole, confirm, file_button
 from .settings_file import SettingsFile
 from .state import PanelState
 
@@ -270,7 +270,7 @@ def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callab
                     else:
                         await stop()
                 ui.button(icon="power_settings_new", on_click=do_exit, color=None).props(ICON_BUTTON).classes(
-                    "poser-icon-button").tooltip("Exit application")
+                    f"poser-icon-button {ROLE_CLASSES[ActionRole.DESTRUCTIVE]}").tooltip("Exit application")
 
 
 def cam_ids(root: BaseSettings) -> dict[int, str]:

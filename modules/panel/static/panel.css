@@ -39,6 +39,8 @@
     --poser-success: #3fb950;           /* Primer fgColor-success */
     --poser-attention: #d29922;         /* Primer fgColor-attention: a warning, the startup star */
     --poser-danger: #f85149;            /* Primer fgColor-danger: an error, delete, exit */
+    --poser-action-main: #3fb950;       /* Primer fgColor-success: a dialog's main action (Save, Load) */
+    --poser-action-destructive: #f85149;  /* Primer fgColor-danger: an action that stops or loses something */
     --poser-light-ok: #238636;          /* Primer bgColor-*-emphasis: the lights */
     --poser-light-warning: #9e6a03;
     --poser-light-error: #da3633;
@@ -226,6 +228,11 @@ body { color: var(--poser-text); }
 .poser-icon-button.q-btn .q-icon { font-size: 20px; }
 .poser-icon-button.q-btn:active { color: var(--q-primary); }
 .poser-icon-button .q-focus-helper { display: none; }
+
+/* An action (`file_button.ActionRole`): a button's edge and word, an icon button's icon, in its role's color; the rest
+   white. */
+.q-btn.poser-action-main { color: var(--poser-action-main); border-color: var(--poser-action-main); }
+.q-btn.poser-action-destructive { color: var(--poser-action-destructive); border-color: var(--poser-action-destructive); }
 .poser-fold-arrow { transition: none; }
 .poser-no-fold { visibility: hidden; pointer-events: none; }
 
