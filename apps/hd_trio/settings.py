@@ -153,7 +153,7 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [requested_fps, resolution]
+    _cam_share: list = [requested_fps, resolution.as_('sensor.resolution')]
 
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)

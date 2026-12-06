@@ -124,7 +124,7 @@ class SmileMain():
             device_name = 'vimba'
         elif cam_type == CamType.OAK4:
             device = oak4.Camera(self.settings.setup.camera.oak4, device=self.settings.setup.camera.oak4.device,
-                                 reprojection=self.settings.setup.camera.oak4.reprojection)
+                                 sensor=self.settings.setup.camera.oak4.sensor, reprojection=self.settings.setup.camera.oak4.reprojection)
             device_name = 'oak4'
         else:
             device = webcam.Camera(self.settings.setup.camera.webcam)

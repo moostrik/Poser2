@@ -15,18 +15,20 @@ from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, 
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
 from ..oak_device import clock_offset, capture_time, frame_readings, read_lens_calibration, lens_report, \
-    imu_rotation_to_camera, log_connected_sensors, SensorControl, SensorSettings, ColorSensorControl, ColorSensorSettings, WarpSettings, IrLightControl, \
+    imu_rotation_to_camera, log_connected_sensors, ColorControl, WarpSettings, IrLightControl, \
     has_ir_lights, CameraPersonDetectorSettings, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
 from modules.utils import Broadcast, DropWarning, Waker
 
 from .clip_input import ClipInput
 from .device import get_device_list
+from .exposure_control import OakExposureControl
 from .imu import IMU_BOARD_ROLL
 from .models import ModelPipeline
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
-from .settings import OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, ReprojectionPlacement
+from .settings import OakCameraSettings, OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, \
+    OakSensorSettings, ReprojectionPlacement
 from .warp_mesh import frame_to_sensor
 
 logger = logging.getLogger(__name__)
@@ -42,13 +44,15 @@ class Camera(Thread):
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None, *,
-                 device: OakDeviceSettings, reprojection: OakReprojectionSettings, projection: Projection,
+                 device: OakDeviceSettings, sensor: OakSensorSettings | OakColorSensorSettings,
+                 reprojection: OakReprojectionSettings, projection: Projection,
                  fov: float | None = None, square: bool = False,
                  warp: WarpSettings | None = None,
                  model_pipeline: ModelPipeline = ModelPipeline.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
-        """Its sensor group's kind says which sensor gives the video: a `ColorSensorSettings` the color one, with its
-        controls, else the mono one. `device`: the OAK-D to open, and its load and link written into it.
+        """`device`: the OAK-D to open, and its load and link written into it. `sensor`: the sensor that gives the
+        video, its mode and its exposure, live; its class says which: an `OakColorSensorSettings` the color one, with
+        its color, else the mono one.
         `reprojection`: how its frame is straightened, read at construction.
         `projection`: the straight image's, the app's; `fov`: the strip (°) a
         CYLINDRICAL frame spans, quoted for the full sensor width, which a PERSPECTIVE frame does not use; `square`:
@@ -75,9 +79,10 @@ class Camera(Thread):
         self.device_id: str =           device.device_id
         self.requested_fps: float =     settings.requested_fps
         self.square: bool =             square
-        self.color: bool =              isinstance(settings.sensor, ColorSensorSettings)
+        self.sensor: OakSensorSettings | OakColorSensorSettings = sensor
+        self.color: bool =              isinstance(sensor, OakColorSensorSettings)
         self.model_pipeline: ModelPipeline =  model_pipeline
-        self.resolution: CameraResolution = settings.resolution
+        self.resolution: CameraResolution = sensor.resolution
         self.tilt_correction: bool =    reprojection.tilt_correction
         self.warp: WarpSettings | None = warp
         self.detector: CameraPersonDetectorSettings | None = detector
@@ -113,12 +118,13 @@ class Camera(Thread):
         self.pipeline: dai.Pipeline | None = None
         self.device: dai.Device | None = None
         self.queues: list[dai.DataOutputQueue | dai.DataInputQueue] = []
-        self.control: SensorControl | None = None        # the camera's sensor's
+        self.exposure_control: OakExposureControl | None = None
+        self.color_control: ColorControl | None = None  # a color sensor's
         self.ir_lights: IrLightControl | None = None
         self.clip_input: ClipInput | None = None       # the open device's clip queue, with clips
 
         # PARTS — each its own readings' writer
-        self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
+        self.video: StreamMeter = StreamMeter(sensor, 'video')
         self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
         self.parts: CameraParts = CameraParts(settings, self.video, imu=self.imu)
         self.clip_drops: DropWarning = DropWarning(f'Camera {cam_id}', 'clips')
@@ -236,9 +242,12 @@ class Camera(Thread):
         if self.device is None:
             return
         self.clip_input = None
-        if self.control is not None:
-            self.control.close()
-            self.control = None
+        if self.exposure_control is not None:
+            self.exposure_control.close()
+            self.exposure_control = None
+        if self.color_control is not None:
+            self.color_control.close()
+            self.color_control = None
         if self.ir_lights is not None:
             self.ir_lights.close()
             self.ir_lights = None
@@ -276,13 +285,13 @@ class Camera(Thread):
         self._setup_imu_queue()
         control: dai.DataInputQueue = self.device.getInputQueue(CONTROL_STREAM)
         self.queues.append(control)
-        sensor: SensorSettings = self.settings.sensor
-        self.control = (ColorSensorControl(sensor, control) if isinstance(sensor, ColorSensorSettings)
-                        else SensorControl(sensor, control))
         src_w, src_h = self.src_size
         to_sensor = (frame_to_sensor(self.src_size, self.out_size, src_w, self.mount_config) if self.on_device
                      else lambda x, y: (x * src_w, y * src_h))         # at PC the frame is the sensor's
-        self.control.place_exposure_region(to_sensor, self.src_size)
+        sensor: OakSensorSettings | OakColorSensorSettings = self.sensor
+        self.exposure_control = OakExposureControl(sensor.exposure, control, to_sensor, self.src_size)
+        if isinstance(sensor, OakColorSensorSettings):
+            self.color_control = ColorControl(sensor.color, control)
         if has_ir_lights(self.device):                  # a device without them has no IR stage
             self.ir_lights = IrLightControl(self.settings.ir_lights, self.device)
 
@@ -420,8 +429,10 @@ class Camera(Thread):
         if clip_input is not None:
             self.clip_drops.add(clip_input.returned.count(msg.getSequenceNum()))
             self.clip_drops.warn(arrival)
-        if self.control is not None:
-            self.control.readback(msg)
+        if self.exposure_control is not None:
+            self.exposure_control.readback(msg)
+        if self.color_control is not None:
+            self.color_control.readback(msg)
         self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, frame_readings(msg, *self.imu.measured))
 
     def _tracker_callback(self, msg: dai.Tracklets) -> None:

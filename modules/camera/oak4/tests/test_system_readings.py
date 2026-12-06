@@ -8,7 +8,7 @@ from typing import Any
 import depthai as dai
 
 from modules.camera.oak4 import CameraLink, Oak4CameraSettings, Oak4DeviceReadout, Oak4DeviceSettings, \
-    Oak4ReprojectionSettings
+    Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.device import link_name
 from modules.utils import Verdict
@@ -16,7 +16,7 @@ from modules.utils import Verdict
 
 class SystemReadingsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
+        self.camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
         message: Any = SimpleNamespace(cpuAvgUsage=SimpleNamespace(average=0.48), ddrMemoryUsage=SimpleNamespace(used=1, total=4),
                                        chipTemperature=SimpleNamespace(average=54.5))
         self.camera._system_callback('system', message)

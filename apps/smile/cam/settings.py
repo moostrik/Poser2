@@ -4,7 +4,7 @@ from `input/` and the device readout, the OAK4's own (its rotation, rate and sen
 recording of the device's frames (the recorder, started and stopped by one pair of buttons), and, read only in -sim, the player of a recording and what the replay camera it feeds says of itself."""
 
 from modules import camera
-from modules.camera.oak4 import Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings
+from modules.camera.oak4 import Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.vimba import VimbaCameraSettings
 from modules.camera.webcam import WebcamCameraSettings
 from modules.perception import RunnerSettings, Runtime
@@ -24,8 +24,9 @@ class _RecorderSettings(RecorderSettings):
 class _Oak4Settings(Oak4CameraSettings):
     """smile's OAK4: color frames only, no model and no depth on the camera (smile finds the faces), at the sensor's
     4K mode, since the portrait is cut from the full frame. Tilt correction stays off: smile needs none."""
-    resolution:  Field[camera.CameraResolution] =Field(camera.CameraResolution.P2160, access=Field.INIT, description="Delivered size on USB; the sensor mode follows it")
     device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings, description="The OAK4 to open, its link, load and temperature")
+    sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings, defaults={"resolution": camera.CameraResolution.P2160},
+                                            description="The color sensor: its frame size, exposure, white balance and image")
     reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings, description="How the color frame is straightened")
 
 

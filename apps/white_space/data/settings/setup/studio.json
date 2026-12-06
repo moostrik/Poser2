@@ -241,8 +241,10 @@
           "reprojection_placement": "CAMERA"
         },
         "sensor": {
-          "exposure": 0,
-          "iso": 0
+          "exposure": {
+            "exposure": 0,
+            "iso": 0
+          }
         },
         "ir_lights": {
           "dot_projector": 0.0
@@ -262,8 +264,10 @@
           "reprojection_placement": "CAMERA"
         },
         "sensor": {
-          "exposure": 0,
-          "iso": 0
+          "exposure": {
+            "exposure": 0,
+            "iso": 0
+          }
         },
         "ir_lights": {
           "dot_projector": 0.0
@@ -283,8 +287,10 @@
           "reprojection_placement": "CAMERA"
         },
         "sensor": {
-          "exposure": 0,
-          "iso": 0
+          "exposure": {
+            "exposure": 0,
+            "iso": 0
+          }
         },
         "ir_lights": {
           "dot_projector": 0.0
@@ -304,8 +310,10 @@
           "reprojection_placement": "CAMERA"
         },
         "sensor": {
-          "exposure": 0,
-          "iso": 0
+          "exposure": {
+            "exposure": 0,
+            "iso": 0
+          }
         },
         "ir_lights": {
           "dot_projector": 0.0

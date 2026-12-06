@@ -1,23 +1,40 @@
-"""One OAK4 camera's settings: a rig camera's plus what shapes its pipeline and the sensor controls; the device
-(`Oak4DeviceSettings`), the reprojection (`Oak4ReprojectionSettings`), the depth (`DepthSettings`) and the IR lights
-(`oak_device.IrLightSettings`), groups an app's camera class adds, the last two when it uses depth. Pure data;
-`Oak4DeviceReadout`, `Oak4SensorControl`, `IrLightControl` and `DepthControl` write them."""
+"""One OAK4 camera's settings: a rig camera's; the device (`Oak4DeviceSettings`), the sensor (`Oak4SensorSettings`,
+its exposure and its color), the reprojection (`Oak4ReprojectionSettings`), the depth (`DepthSettings`) and the IR
+lights (`oak_device.IrLightSettings`), groups an app's camera class adds, the last two when it uses depth. Pure data;
+`Oak4DeviceReadout`, `Oak4ExposureControl`, `ColorControl`, `IrLightControl` and `DepthControl` write them."""
 
 from .. import CameraResolution, RigCameraSettings, Rotation, StreamSettings
-from ..oak_device import ColorSensorSettings
+from ..oak_device import AntiBanding, COMPENSATION_RANGE, ColorSettings
 from modules.settings import BaseSettings, Field, Group, Widget
-from modules.utils import Verdict
+from modules.utils import Rect, Verdict
 
 from .device import CameraLink
 from .sensor import EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
 
 
-class Oak4SensorSettings(ColorSensorSettings):
-    """The color sensor's settings on the OAK4: its IMX586's exposure and ISO ranges, the highest ISO auto exposure
-    may use, its white balance and image controls."""
-    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], widget=Widget.slider, description="Exposure (µs)")
-    iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="ISO")
+class Oak4ExposureSettings(BaseSettings):
+    """The OAK4's IMX586's exposure, in the order it is sent: what auto exposure works within, auto exposure, the
+    manual values, each beside the one in use, and the part of the frame auto exposure measures. `exposure` and `iso`
+    are the user's manual values, the `_used` fields what the sensor uses now."""
     auto_iso_limit: Field[int]  = Field(ISO_RANGE[1], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="Highest ISO auto exposure may use")
+    anti_banding:   Field[AntiBanding] = Field(AntiBanding.MAINS_50_HZ, description="Mains flicker auto exposure avoids")
+    exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter")
+    auto_exposure:  Field[bool] = Field(True, block=True, description="Auto exposure")
+    auto_exposure_lock: Field[bool] = Field(False, description="Hold auto exposure where it is now")
+    exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], widget=Widget.slider, description="Exposure (µs)")
+    exposure_used:  Field[int]  = Field(0, access=Field.DISPLAY, saved=False, description="Exposure the sensor uses now (µs)")
+    iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="ISO")
+    iso_used:       Field[int]  = Field(0, access=Field.DISPLAY, saved=False, description="ISO the sensor uses now")
+    exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), min=0.0, max=1.0, block=True, description="Part of the delivered frame auto exposure measures, in fractions of it")
+
+
+class Oak4SensorSettings(StreamSettings):
+    """The OAK4's color sensor: the video it makes, the size it delivers on each link, its exposure and its color."""
+    resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Delivered size on USB; the sensor mode follows it")
+    ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
+
+    exposure:     Group[Oak4ExposureSettings] = Group(Oak4ExposureSettings, description="The sensor's exposure")
+    color:        Group[ColorSettings]        = Group(ColorSettings, description="The sensor's white balance and image")
 
 
 class Oak4DeviceSettings(BaseSettings):
@@ -56,9 +73,5 @@ class DepthSettings(StreamSettings):
 
 
 class Oak4CameraSettings(RigCameraSettings):
-    """One OAK4 camera: a rig camera's settings and what shapes its pipeline; the lens is the unit's own, off its
-    calibration. It delivers color video off its IMX586."""
-    resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Delivered size on USB; the sensor mode follows it")
-    ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
-
-    sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings, description="The color sensor's exposure, white balance and image")
+    """One OAK4 camera: a rig camera's settings; the lens is the unit's own, off its calibration. It delivers color
+    video off its IMX586."""

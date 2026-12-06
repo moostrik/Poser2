@@ -1,13 +1,14 @@
-"""One OAK-D camera's settings: a rig camera's plus what shapes its pipeline and its sensor, mono
-(`OakSensorSettings`) or color (`OakColorSensorSettings`, which an app's camera class declares as its `sensor` for
-color cameras); the device (`OakDeviceSettings`) and the reprojection (`OakReprojectionSettings`), groups an app's
-camera class adds. Pure data; the camera writes the device's readings, `oak_device`'s controls the sensor fields."""
+"""One OAK-D camera's settings: a rig camera's and its IR lights; the device (`OakDeviceSettings`), the sensor, mono
+(`OakSensorSettings`) or color (`OakColorSensorSettings`), and the reprojection (`OakReprojectionSettings`), groups an
+app's camera class adds. Pure data; the camera writes the device's readings, `OakExposureControl` the exposure,
+`oak_device`'s controls the color and the IR lights."""
 
 from enum import IntEnum
 
-from .. import CameraResolution, RigCameraSettings, Rotation
-from ..oak_device import ColorSensorSettings, SensorSettings, IrLightSettings
+from .. import CameraResolution, RigCameraSettings, Rotation, StreamSettings
+from ..oak_device import AntiBanding, COMPENSATION_RANGE, ColorSettings, IrLightSettings
 from modules.settings import BaseSettings, Field, Group, Widget
+from modules.utils import Rect
 
 from .sensor import EXPOSURE_RANGE, ISO_RANGE
 
@@ -33,14 +34,34 @@ class OakReprojectionSettings(BaseSettings):
                                          description="Where the frame is straightened: CAMERA, its warp; PC, the uploader")
 
 
-class OakSensorSettings(SensorSettings):
-    """The OAK-D's sensor's settings: its exposure and ISO ranges."""
+class OakExposureSettings(BaseSettings):
+    """The OAK-D's sensor's exposure, in the order it is sent: what auto exposure works within, auto exposure, the
+    manual values, each beside the one in use, and the part of the frame auto exposure measures. `exposure` and `iso`
+    are the user's manual values, the `_used` fields what the sensor uses now."""
+    anti_banding:   Field[AntiBanding] = Field(AntiBanding.MAINS_50_HZ, description="Mains flicker auto exposure avoids")
+    exposure_compensation: Field[int] = Field(0, min=COMPENSATION_RANGE[0], max=COMPENSATION_RANGE[1], widget=Widget.slider, description="Auto exposure target, darker or brighter")
+    auto_exposure:  Field[bool] = Field(True, block=True, description="Auto exposure")
+    auto_exposure_lock: Field[bool] = Field(False, description="Hold auto exposure where it is now")
     exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], widget=Widget.slider, description="Exposure (µs)")
+    exposure_used:  Field[int]  = Field(0, access=Field.DISPLAY, saved=False, description="Exposure the sensor uses now (µs)")
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="ISO")
+    iso_used:       Field[int]  = Field(0, access=Field.DISPLAY, saved=False, description="ISO the sensor uses now")
+    exposure_region: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0), min=0.0, max=1.0, block=True, description="Part of the delivered frame auto exposure measures, in fractions of it")
 
 
-class OakColorSensorSettings(OakSensorSettings, ColorSensorSettings):
-    """The OAK-D's color sensor's settings: its exposure and ISO ranges, its white balance and image controls."""
+class OakSensorSettings(StreamSettings):
+    """The OAK-D's mono sensor: the video it makes, its sensor mode and its exposure."""
+    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
+
+    exposure:     Group[OakExposureSettings] = Group(OakExposureSettings, description="The sensor's exposure")
+
+
+class OakColorSensorSettings(StreamSettings):
+    """The OAK-D's color sensor: the video it makes, its sensor mode, its exposure and its color."""
+    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Sensor mode")
+
+    exposure:     Group[OakExposureSettings] = Group(OakExposureSettings, description="The sensor's exposure")
+    color:        Group[ColorSettings]       = Group(ColorSettings, description="The sensor's white balance and image")
 
 
 class OakDeviceSettings(BaseSettings):
@@ -53,12 +74,5 @@ class OakDeviceSettings(BaseSettings):
 
 
 class OakCameraSettings(RigCameraSettings):
-    """One OAK-D camera: a rig camera's settings and its sensor mode; the sensor controls in their own
-    groups. Its sensor group's kind says which sensor gives the video: a color one the color sensor, else the mono
-    one."""
-
-    # Initial settings
-    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
-
-    sensor:       Group[OakSensorSettings]   = Group(OakSensorSettings, description="The sensor's exposure")
+    """One OAK-D camera: a rig camera's settings and its IR lights."""
     ir_lights:    Group[IrLightSettings]     = Group(IrLightSettings, description="The device's IR lights")

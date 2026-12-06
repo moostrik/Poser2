@@ -62,14 +62,13 @@ from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, Camera
     CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
-    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, PlayerMasksReceiver, \
+    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, Oak4DeviceSettings, Oak4ExposureControl, Oak4ReprojectionSettings, Oak4SensorSettings, PlayerMasksReceiver, \
     PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
     YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, add_depth, add_detector, add_nms, add_player_masks, add_pose_crop, \
     add_pose_gather, add_pose_model, add_tracker, get_device_list, output_queue  # noqa: E402
-from modules.camera.oak4.control import Oak4SensorControl  # noqa: E402
 from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
 from modules.camera.oak4.stages import CONFIDENCE_STREAM, DEPTH_STREAM, DepthControl  # noqa: E402
-from modules.camera.oak_device import IrLightControl, IrLightSettings, capture_time, clock_offset, has_ir_lights  # noqa: E402
+from modules.camera.oak_device import ColorControl, IrLightControl, IrLightSettings, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.perception import CropExtractor, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
     PoseDetectorModel, PoseDetectorSettings, ScheduledRunnerSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
@@ -618,7 +617,7 @@ class LiveSensors:
         self._depths: list[tuple[float, float]] = []            # each depth's capture and its arrival
         self._clock_offset: float = clock_offset()
         self._queues: list[dai.MessageQueue] = []               # kept, as a queue ends with its object
-        self._controls: list[Oak4SensorControl | DepthControl | IrLightControl] = []
+        self._controls: list[Oak4ExposureControl | ColorControl | DepthControl | IrLightControl] = []
 
     def open(self, pipeline: dai.Pipeline, models: dai.Node.Output, fps: float, clock_offset: float,
              emit_tracklets: TrackletEmit, depth: DepthFrames | None) -> None:
@@ -642,13 +641,15 @@ class LiveSensors:
 
     def _add_color(self, pipeline: dai.Pipeline) -> None:
         live = self._live
-        frames, control = add_camera(pipeline, self._settings.requested_fps, live.resolution)
+        frames, control = add_camera(pipeline, self._settings.requested_fps, live.sensor.resolution)
         counter: dai.node.Script = pipeline.create(dai.node.Script)
         counter.setScript(SENSOR_COUNTER)
         frames.link(counter.inputs['frames'])
         self._read(counter.outputs['rate'], self._on_rate)
         self._read(add_imu(pipeline), self._on_imu)
-        self._controls.append(Oak4SensorControl(live.sensor, control.createInputQueue()))
+        queue: dai.InputQueue = control.createInputQueue()
+        self._controls.append(Oak4ExposureControl(live.sensor.exposure, queue))
+        self._controls.append(ColorControl(live.sensor.color, queue))
 
     def _read(self, output: dai.Node.Output, callback) -> None:
         queue: dai.MessageQueue = output.createOutputQueue(maxSize=4, blocking=False)
@@ -770,8 +771,9 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
 
 
 class ProbeCameraSettings(Oak4CameraSettings):
-    """The camera under test, its device, its reprojection and the IR lights its depth sees by."""
+    """The camera under test, its device, its sensor, its reprojection and the IR lights its depth sees by."""
     device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings)
+    sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings)
     reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings)
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
 
@@ -783,7 +785,7 @@ def probe_recording(settings: ProbeCameraSettings, probed: ProbedCameraPipeline,
     measured and reported; `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside it."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.requested_fps, warm_up + seconds, start, swing)
-    camera = Camera(settings, device=settings.device, reprojection=settings.reprojection, clips=clips,
+    camera = Camera(settings, device=settings.device, sensor=settings.sensor, reprojection=settings.reprojection, clips=clips,
                     pipeline=sensors if sensors is not None else camera_pipeline)
     poses_pipeline: PosesPipeline | None = camera_pipeline if isinstance(camera_pipeline, PosesPipeline) else None
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
@@ -931,10 +933,10 @@ def mean_brightness(frame: CameraFrame) -> float:
 def probe_compensation(settings: ProbeCameraSettings, setup) -> int:
     """Auto exposure on, compensation stepped through `COMPENSATION_STEPS`, `COMPENSATION_STEP` s each, without models
     or depth: each step's mean brightness, exposure and ISO at its end."""
-    settings.sensor.auto_exposure = True
-    settings.sensor.exposure_compensation = COMPENSATION_STEPS[0]
+    settings.sensor.exposure.auto_exposure = True
+    settings.sensor.exposure.exposure_compensation = COMPENSATION_STEPS[0]
     last: deque[CameraFrame] = deque(maxlen=1)
-    camera = Camera(settings, device=settings.device, reprojection=settings.reprojection)
+    camera = Camera(settings, device=settings.device, sensor=settings.sensor, reprojection=settings.reprojection)
     camera.add_frame_callback(lambda frame: last.append(frame) if frame.kind == FrameType.VIDEO else None)
     rows: list[tuple[int, float, int, int]] = []
     camera.start()
@@ -946,13 +948,13 @@ def probe_compensation(settings: ProbeCameraSettings, setup) -> int:
             logger.error('the camera did not open')
             return 1
         for step in COMPENSATION_STEPS:
-            settings.sensor.exposure_compensation = step
+            settings.sensor.exposure.exposure_compensation = step
             time.sleep(COMPENSATION_STEP)
             camera.update(time.perf_counter())
             if not last:
                 logger.error('no frame arrived')
                 return 1
-            rows.append((step, mean_brightness(last[-1]), settings.sensor.exposure_used, settings.sensor.iso_used))
+            rows.append((step, mean_brightness(last[-1]), settings.sensor.exposure.exposure_used, settings.sensor.exposure.iso_used))
             logger.info(f'compensation {step:+d}: brightness {rows[-1][1]:.1f}, exposure {rows[-1][2]} us, iso {rows[-1][3]}')
     finally:
         camera.stop()
@@ -1007,8 +1009,8 @@ def main(argv: list[str] | None = None) -> int:
     settings = ProbeCameraSettings()
     settings.device.device_id = args.device_id or devices[0]
     settings.requested_fps = args.fps
-    settings.resolution = CameraResolution[args.resolution]
-    settings.ethernet_resolution = CameraResolution[args.resolution]
+    settings.sensor.resolution = CameraResolution[args.resolution]
+    settings.sensor.ethernet_resolution = CameraResolution[args.resolution]
     settings.device.link = CameraLink[args.link]
     settings.ir_lights.dot_projector = args.projector
     settings.ir_lights.flood_light = args.flood_light
@@ -1045,7 +1047,7 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, device=settings.device, reprojection=settings.reprojection, depth=depth if depth_model is not None else None,
+    camera = Camera(settings, device=settings.device, sensor=settings.sensor, reprojection=settings.reprojection, depth=depth if depth_model is not None else None,
                     ir_lights=settings.ir_lights,
                     pipeline=camera_pipeline)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
@@ -1074,7 +1076,7 @@ def main(argv: list[str] | None = None) -> int:
         logger.info(f'{len(frames)} frames, {settings.sensor.fps:.1f} fps, {settings.sensor.latency:.1f} ms, '
                     f'{len(tracklets)} tracklet messages, '
                     f'{len(depths)} depth frames, {depth.fps:.1f} fps, {depth.latency:.1f} ms, '
-                    f'exposure {settings.sensor.exposure} us iso {settings.sensor.iso}, '
+                    f'exposure {settings.sensor.exposure.exposure} us iso {settings.sensor.exposure.iso}, '
                     f'tilt {settings.imu.tilt_measured:+.1f} roll {settings.imu.roll_measured:+.1f}, '
                     f'cpu {settings.device.cpu:.0f} % memory {settings.device.memory:.0f} % {settings.device.temperature:.0f} C, '
                     f'link {settings.device.link_used}')

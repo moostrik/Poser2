@@ -1,18 +1,16 @@
-"""The sensors' settings and controls, shared by both OAKs: every value goes out once at the open, a change sends its
-own, the auto values come back off a frame, the exposure region goes out once placed, the IR lights go off at the
+"""The sensors' controls shared by both OAKs: the color's every value goes out once at the open, a change sends its own,
+the balance in use comes back off a frame; the exposure region in the sensor's pixels; the IR lights go off at the
 close, a device names its IR lights. Runs without a device, on depthai 2 or 3."""
 
 import unittest
-from datetime import timedelta
 from unittest.mock import MagicMock
 
 import depthai as dai
 
-from modules.camera.oak_device import ANTI_BANDING_MODES, AntiBanding, ColorSensorControl, ColorSensorSettings, \
-    IrLightControl, IrLightSettings, SensorControl, SensorSettings, has_ir_lights, sensor_region
+from modules.camera.oak_device import ANTI_BANDING_MODES, AntiBanding, ColorControl, ColorSettings, IrLightControl, \
+    IrLightSettings, has_ir_lights, sensor_region
 from modules.utils import Rect
 
-SENSOR_VALUES: int = 4      # anti-banding, compensation, auto exposure, its lock
 COLOR_VALUES: int = 8       # auto balance, its lock, brightness, contrast, saturation, luma and chroma denoise, sharpness
 
 
@@ -26,85 +24,37 @@ class FakeQueue:
 
 def a_frame() -> MagicMock:
     frame = MagicMock()
-    frame.getExposureTime.return_value = timedelta(microseconds=8333)
-    frame.getSensitivity.return_value = 400
     frame.getColorTemperature.return_value = 5600
     return frame
 
 
-class SensorControlTest(unittest.TestCase):
+class ColorControlTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.sensor = SensorSettings()
+        self.sensor = ColorSettings()
         self.queue = FakeQueue()
-        self.control = SensorControl(self.sensor, self.queue)
+        self.control = ColorControl(self.sensor, self.queue)
 
     def tearDown(self) -> None:
         self.control.close()
 
     def test_every_value_goes_out_once_at_the_open(self) -> None:
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES)
-
-    def test_a_change_sends_its_value(self) -> None:
-        self.sensor.auto_exposure = False                   # manual: the exposure goes out
-        self.sensor.exposure = 2000
-        self.sensor.exposure_compensation = 2
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES + 3)
-
-    def test_the_exposure_region_goes_out_once_placed(self) -> None:
-        self.sensor.exposure_region = Rect(0.0, 0.0, 0.5, 0.5)
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES)
-        self.control.place_exposure_region(lambda x, y: (x * 1000.0, y * 800.0), (1000, 800))
-        self.sensor.exposure_region = Rect(0.0, 0.0, 1.0, 1.0)
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES + 2)
-
-    def test_after_closing_a_change_sends_nothing(self) -> None:
-        self.control.close()
-        self.sensor.exposure_compensation = 3
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES)
-
-    def test_the_values_in_use_come_back_off_a_frame_and_leave_the_settings(self) -> None:
-        saved = self.sensor.to_dict()
-        self.control.readback(a_frame())
-        self.assertEqual((self.sensor.exposure_used, self.sensor.iso_used), (8333, 400))
-        self.assertEqual(self.sensor.to_dict(), saved)          # a settings file sees no change
-
-    def test_auto_switched_off_takes_over_the_values_in_use(self) -> None:
-        self.control.readback(a_frame())
-        self.sensor.auto_exposure = False
-        self.assertEqual((self.sensor.exposure, self.sensor.iso), (8333, 400))
-
-    def test_auto_switched_off_before_a_frame_keeps_the_settings(self) -> None:
-        before = (self.sensor.exposure, self.sensor.iso)
-        self.sensor.auto_exposure = False
-        self.assertEqual((self.sensor.exposure, self.sensor.iso), before)
-
-
-class ColorSensorControlTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.sensor = ColorSensorSettings()
-        self.queue = FakeQueue()
-        self.control = ColorSensorControl(self.sensor, self.queue)
-
-    def tearDown(self) -> None:
-        self.control.close()
-
-    def test_every_value_goes_out_once_at_the_open(self) -> None:
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES + COLOR_VALUES)
+        self.assertEqual(len(self.queue.sent), COLOR_VALUES)
 
     def test_a_color_change_sends_its_value(self) -> None:
         self.sensor.sharpness = 2
         self.sensor.chroma_denoise = 1
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES + COLOR_VALUES + 2)
+        self.assertEqual(len(self.queue.sent), COLOR_VALUES + 2)
 
     def test_after_closing_a_color_change_sends_nothing(self) -> None:
         self.control.close()
         self.sensor.contrast = 3
-        self.assertEqual(len(self.queue.sent), SENSOR_VALUES + COLOR_VALUES)
+        self.assertEqual(len(self.queue.sent), COLOR_VALUES)
 
-    def test_the_balance_in_use_comes_back_off_a_frame_and_leaves_the_setting(self) -> None:
+    def test_the_balance_in_use_comes_back_off_a_frame_and_leaves_the_settings(self) -> None:
+        saved = self.sensor.to_dict()
         self.control.readback(a_frame())
-        self.assertEqual((self.sensor.exposure_used, self.sensor.balance_used), (8333, 5600))
-        self.assertEqual(self.sensor.balance, 1000)
+        self.assertEqual(self.sensor.balance_used, 5600)
+        self.assertEqual(self.sensor.to_dict(), saved)          # a settings file sees no change
 
     def test_auto_balance_switched_off_takes_over_the_balance_in_use(self) -> None:
         self.control.readback(a_frame())
@@ -162,12 +112,8 @@ class SensorRegionTest(unittest.TestCase):
     def test_every_anti_banding_mode_has_its_depthai_mode(self) -> None:
         self.assertEqual(set(ANTI_BANDING_MODES), set(AntiBanding))
 
-    def test_the_mains_is_chosen_never_detected_and_a_file_with_auto_gets_50_hz(self) -> None:
+    def test_the_mains_is_chosen_never_detected(self) -> None:
         self.assertEqual([mode.name for mode in AntiBanding], ['OFF', 'MAINS_50_HZ', 'MAINS_60_HZ'])
-        settings = SensorSettings()
-        with self.assertLogs('modules.settings', 'WARNING'):
-            settings.update_from_dict({'anti_banding': 'AUTO'})
-        self.assertEqual(settings.anti_banding, AntiBanding.MAINS_50_HZ)
 
 
 if __name__ == '__main__':

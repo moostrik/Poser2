@@ -83,7 +83,7 @@ Measured on the color sensor at P720 and 60 fps, by asking for manual values and
 
 ### Auto exposure
 
-Auto exposure is on by default, and these settings in `sensor` shape it, live. Measured in a dark room, where it sits at 16277 µs and ISO 5832:
+Auto exposure is on by default, and these settings in `sensor.exposure` shape it, live. Measured in a dark room, where it sits at 16277 µs and ISO 5832:
 
 | Setting                     | ISO   | Mean luma |
 |-----------------------------|-------|-----------|
@@ -644,7 +644,7 @@ model on the frame straightened on the PC, 2026-12-01, one run as above with the
 
 ### Frame size
 
-`resolution` sets the delivered frame on USB and `ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/settings.json`).
+`sensor.resolution` sets the delivered frame on USB and `sensor.ethernet_resolution` the one on Ethernet. The backend reads the link the camera actually opened on, so a fallback to the other link gets that link's frame. Deep Flow runs `P800` on both (`setup/settings.json`).
 
 With the 640x512 detector and depth, on the probe, about 3 s each on USB and 10 s on Ethernet:
 

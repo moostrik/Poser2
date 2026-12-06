@@ -10,7 +10,7 @@ from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, Oak4CameraSettings, \
-    Oak4DeviceSettings, Oak4ReprojectionSettings
+    Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -38,6 +38,8 @@ class Stage(IntEnum):
 class DeepFlowCameraSettings(Oak4CameraSettings):
     """deep_flow's OAK4: an OAK4's settings, its reprojection, its depth and the IR lights the depth sees by."""
     device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings, description="The OAK4 to open, its link, load and temperature")
+    sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings, defaults={"resolution": CameraResolution.P1080},
+                                            description="The color sensor: its frame size, exposure, white balance and image")
     reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings, description="How the color frame is straightened")
     depth:    Group[DepthSettings]   = Group(DepthSettings, description="The depth: its rate and its filters, live")
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings, description="The device's IR lights, which light the depth's view")
@@ -48,7 +50,7 @@ class Oak4Group(BaseSettings):
     replay:             Field[bool]              = Field(True, access=Field.INIT, description="In -sim, play the recording on the PC; off, feed it to the OAK4")
 
     camera_health  : Group[CameraHealthSettings]           = Group(CameraHealthSettings, description="Whether the camera runs as set")
-    cam_0          : Group[DeepFlowCameraSettings] = Group(DeepFlowCameraSettings, defaults={"resolution": CameraResolution.P1080},
+    cam_0          : Group[DeepFlowCameraSettings] = Group(DeepFlowCameraSettings,
                                                                    description="The OAK4: its orientation, image and connection")
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, description="-sim: the recording played in the camera's place")
     recorder       : Group[RecorderSettings]               = Group(RecorderSettings, defaults={"keyframe_interval": 60},

@@ -7,5 +7,7 @@ require_backend('oakd')
 
 from .camera import     Camera
 from .models import     ModelPipeline
-from .settings import   OakCameraSettings, OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
-from ..oak_device import CameraPersonDetectorSettings, WarpSettings
+from .exposure_control import OakExposureControl
+from .settings import   OakCameraSettings, OakColorSensorSettings, OakDeviceSettings, OakExposureSettings, OakReprojectionSettings, \
+                        OakSensorSettings
+from ..oak_device import CameraPersonDetectorSettings, ColorSettings, WarpSettings

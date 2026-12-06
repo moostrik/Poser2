@@ -10,12 +10,12 @@ from unittest.mock import MagicMock
 import depthai as dai
 
 from modules.camera import Projection
-from modules.camera.oakd import Camera, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings
+from modules.camera.oakd import Camera, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
 
 
 class SystemReadingsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.camera = Camera(OakCameraSettings(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), reprojection=OakReprojectionSettings())
+        self.camera = Camera(OakCameraSettings(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
         message: Any = SimpleNamespace(leonCssCpuUsage=SimpleNamespace(average=0.40),
                                        leonMssCpuUsage=SimpleNamespace(average=0.20),
                                        ddrMemoryUsage=SimpleNamespace(used=1, total=4),
@@ -42,7 +42,7 @@ class SystemReadingsTest(unittest.TestCase):
         self.assertEqual((readings.cpu, readings.memory, readings.temperature, readings.link_used), (0.0, 0.0, 0.0, ''))
 
     def test_a_closed_camera_reads_no_rate(self) -> None:
-        sensor = self.camera.settings.sensor
+        sensor = self.camera.sensor
         sensor.fps, sensor.latency = 60.0, 30.0
         self.camera._close()
         self.assertEqual(sensor.fps, 0.0)

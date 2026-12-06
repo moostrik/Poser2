@@ -82,7 +82,7 @@ class DeepFlowMain:
                 cam = self.settings.setup.camera.cameras[i]
                 camera_pipeline = DeepFlowCameraPipeline(i, perception.camera_person_detector,
                                                          perception.camera_pose_crop, max_players)
-                self.cameras.append(Camera(cam, cam_id=i, device=cam.device, reprojection=cam.reprojection, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
+                self.cameras.append(Camera(cam, cam_id=i, device=cam.device, sensor=cam.sensor, reprojection=cam.reprojection, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
                                            pipeline=camera_pipeline))
                 pose_sources.append(camera_pipeline)
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread

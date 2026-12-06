@@ -1,20 +1,17 @@
-"""The OAK sensors' controls, the same on both OAKs: their settings written to the device, the auto values read back
-off the frames, on depthai 2 and 3 alike."""
+"""The OAK sensors' controls the same on both OAKs, on depthai 2 and 3 alike: what both exposure controls take, the
+color control (its settings written to the device, the balance in use read back off the frames), and the IR
+lights'."""
 
 import logging
-import math
 from collections.abc import Callable
 from typing import Any, Protocol
 
 import depthai as dai
 
-from modules.settings import BaseSettings, Field
+from modules.settings import Field
 from modules.utils import Rect
 
-from .. import FrameReadings
-
-from .frame_readings import frame_readings
-from .sensor_settings import AntiBanding, ColorSensorSettings, IrLightSettings, SensorSettings
+from .sensor_settings import AntiBanding, ColorSettings, IrLightSettings
 
 logger = logging.getLogger(__name__)
 
@@ -44,137 +41,28 @@ def sensor_region(region: Rect, to_sensor: ToSensor, sensor_size: tuple[int, int
     return (round(x0), round(y0), round(max(xs) - x0), round(max(ys) - y0))
 
 
-class SensorControl:
-    """One sensor's settings bound to its open device's control queue: every value sent once on construction, the
-    exposure region once `place_exposure_region` says where the delivered frame lies on the sensor, the values in use
-    read back off each frame into the `_used` fields; auto exposure switched off takes over the values in use as the
-    manual ones. `close()` unbinds."""
+class ColorControl:
+    """A color sensor's white balance and image bound to its open device's control queue: every value sent once on
+    construction, the balance in use read back off each frame into `balance_used`; auto white balance switched off
+    takes over the balance in use as the manual one. `close()` unbinds."""
 
-    def __init__(self, sensor: SensorSettings, control: ControlQueue) -> None:
-        self.sensor: SensorSettings = sensor
+    def __init__(self, color: ColorSettings, control: ControlQueue) -> None:
+        self.color: ColorSettings = color
         self.control: ControlQueue = control
-        self._to_sensor: ToSensor | None = None
-        self._sensor_size: tuple[int, int] = (0, 0)
-        self._read_back: bool = False           # a frame has told the values in use
-        self._bindings: list[tuple[BaseSettings, Field[Any], Callable[..., None]]] = []
-        self._bind(sensor, [
-            (SensorSettings.auto_exposure,         self._on_auto_exposure_switch),
-            (SensorSettings.exposure,              self._on_exposure),
-            (SensorSettings.iso,                   self._on_exposure),
-            (SensorSettings.auto_exposure_lock,    self._on_exposure_lock),
-            (SensorSettings.exposure_compensation, self._on_exposure_compensation),
-            (SensorSettings.anti_banding,          self._on_anti_banding),
-            (SensorSettings.exposure_region,       self._on_exposure_region),
-        ])
-        self._apply()
-
-    def close(self) -> None:
-        for settings, field, callback in self._bindings:
-            settings.unbind(field, callback)
-        self._bindings = []
-
-    def place_exposure_region(self, to_sensor: ToSensor, sensor_size: tuple[int, int]) -> None:
-        """Where the delivered frame lies on the sensor of `sensor_size`; the exposure region goes out through it."""
-        self._to_sensor = to_sensor
-        self._sensor_size = sensor_size
-        self._on_exposure_region()
-
-    def readback(self, frame: dai.ImgFrame) -> None:
-        """What the sensor uses now, into the `_used` fields."""
-        readings: FrameReadings = frame_readings(frame, math.nan, math.nan)
-        self.sensor.exposure_used = readings.exposure
-        self.sensor.iso_used = readings.iso
-        self._read_back = True
-
-    def _bind(self, settings: BaseSettings, bindings: list[tuple[Field[Any], Callable[..., None]]]) -> None:
-        for field, callback in bindings:
-            settings.bind(field, callback)
-            self._bindings.append((settings, field, callback))
-
-    def _apply(self) -> None:
-        """Every current value, once, after the open: what auto exposure works within first, then auto exposure."""
-        self._on_anti_banding()
-        self._on_exposure_compensation()
-        self._on_auto_exposure()
-        self._on_exposure_region()
-
-    def _send(self, ctrl: dai.CameraControl) -> None:
-        try:
-            self.control.send(ctrl)
-        except Exception as exc:                    # a closing device; the next open applies again
-            logger.warning(f'camera control not sent: {exc}')
-
-    def _on_auto_exposure_switch(self, value=None) -> None:
-        """Auto exposure switched by the user: off, the values in use become the manual ones, so the image holds."""
-        if not self.sensor.auto_exposure and self._read_back:
-            self.sensor.exposure = self.sensor.exposure_used
-            self.sensor.iso = self.sensor.iso_used
-        self._on_auto_exposure()
-
-    def _on_auto_exposure(self, value=None) -> None:
-        if self.sensor.auto_exposure:
-            ctrl = dai.CameraControl()
-            ctrl.setAutoExposureEnable()
-            self._send(ctrl)
-            self._on_exposure_lock()
-        else:
-            self._on_exposure()
-
-    def _on_exposure(self, value=None) -> None:
-        if self.sensor.auto_exposure:
-            return
-        ctrl = dai.CameraControl()
-        ctrl.setManualExposure(self.sensor.exposure, self.sensor.iso)
-        self._send(ctrl)
-
-    def _on_exposure_lock(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setAutoExposureLock(self.sensor.auto_exposure_lock)
-        self._send(ctrl)
-
-    def _on_exposure_compensation(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setAutoExposureCompensation(self.sensor.exposure_compensation)
-        self._send(ctrl)
-
-    def _on_anti_banding(self, value=None) -> None:
-        ctrl = dai.CameraControl()
-        ctrl.setAntiBandingMode(ANTI_BANDING_MODES[self.sensor.anti_banding])
-        self._send(ctrl)
-
-    def _on_exposure_region(self, value=None) -> None:
-        if self._to_sensor is None:
-            return
-        ctrl = dai.CameraControl()
-        ctrl.setAutoExposureRegion(*sensor_region(self.sensor.exposure_region, self._to_sensor, self._sensor_size))
-        self._send(ctrl)
-
-
-class ColorSensorControl(SensorControl):
-    """A color sensor's settings bound to its open device: every sensor's, and its white balance and image
-    controls."""
-
-    def __init__(self, sensor: ColorSensorSettings, control: ControlQueue) -> None:
-        self.color: ColorSensorSettings = sensor        # set before the base class sends them all
-        super().__init__(sensor, control)
-        self._bind(sensor, [
-            (ColorSensorSettings.auto_balance,      self._on_auto_balance_switch),
-            (ColorSensorSettings.balance,           self._on_balance),
-            (ColorSensorSettings.auto_balance_lock, self._on_balance_lock),
-            (ColorSensorSettings.brightness,        self._on_brightness),
-            (ColorSensorSettings.contrast,          self._on_contrast),
-            (ColorSensorSettings.saturation,        self._on_saturation),
-            (ColorSensorSettings.luma_denoise,      self._on_luma_denoise),
-            (ColorSensorSettings.chroma_denoise,    self._on_chroma_denoise),
-            (ColorSensorSettings.sharpness,         self._on_sharpness),
-        ])
-
-    def readback(self, frame: dai.ImgFrame) -> None:
-        self.color.balance_used = frame.getColorTemperature()
-        super().readback(frame)
-
-    def _apply(self) -> None:
-        super()._apply()
+        self._read_back: bool = False           # a frame has told the balance in use
+        self._bindings: list[tuple[Field[Any], Callable[..., None]]] = [
+            (ColorSettings.auto_balance,      self._on_auto_balance_switch),
+            (ColorSettings.auto_balance_lock, self._on_balance_lock),
+            (ColorSettings.balance,           self._on_balance),
+            (ColorSettings.brightness,        self._on_brightness),
+            (ColorSettings.contrast,          self._on_contrast),
+            (ColorSettings.saturation,        self._on_saturation),
+            (ColorSettings.luma_denoise,      self._on_luma_denoise),
+            (ColorSettings.chroma_denoise,    self._on_chroma_denoise),
+            (ColorSettings.sharpness,         self._on_sharpness),
+        ]
+        for field, callback in self._bindings:
+            color.bind(field, callback)
         self._on_auto_balance()
         self._on_brightness()
         self._on_contrast()
@@ -182,6 +70,22 @@ class ColorSensorControl(SensorControl):
         self._on_luma_denoise()
         self._on_chroma_denoise()
         self._on_sharpness()
+
+    def close(self) -> None:
+        for field, callback in self._bindings:
+            self.color.unbind(field, callback)
+        self._bindings = []
+
+    def readback(self, frame: dai.ImgFrame) -> None:
+        """The balance the sensor uses now, into `balance_used`."""
+        self.color.balance_used = frame.getColorTemperature()
+        self._read_back = True
+
+    def _send(self, ctrl: dai.CameraControl) -> None:
+        try:
+            self.control.send(ctrl)
+        except Exception as exc:                    # a closing device; the next open applies again
+            logger.warning(f'camera control not sent: {exc}')
 
     def _on_auto_balance_switch(self, value=None) -> None:
         """Auto white balance switched by the user: off, the balance in use becomes the manual one."""

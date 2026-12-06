@@ -35,31 +35,35 @@
           "device_id": "",
           "link": "USB"
         },
-        "resolution": "P2160",
-        "ethernet_resolution": "P800",
         "sensor": {
-          "exposure": 86,
-          "iso": 65,
-          "auto_exposure": true,
-          "auto_exposure_lock": false,
-          "exposure_compensation": 0,
-          "auto_iso_limit": 16585,
-          "anti_banding": "MAINS_50_HZ",
-          "exposure_region": {
-            "x": 0.0,
-            "y": 0.0,
-            "width": 1.0,
-            "height": 1.0
+          "resolution": "P2160",
+          "ethernet_resolution": "P800",
+          "exposure": {
+            "auto_iso_limit": 16585,
+            "anti_banding": "MAINS_50_HZ",
+            "exposure_compensation": 0,
+            "auto_exposure": true,
+            "auto_exposure_lock": false,
+            "exposure": 86,
+            "iso": 65,
+            "exposure_region": {
+              "x": 0.0,
+              "y": 0.0,
+              "width": 1.0,
+              "height": 1.0
+            }
           },
-          "balance": 1000,
-          "auto_balance": true,
-          "auto_balance_lock": false,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "luma_denoise": 0,
-          "chroma_denoise": 0,
-          "sharpness": 0
+          "color": {
+            "auto_balance": true,
+            "auto_balance_lock": false,
+            "balance": 1000,
+            "brightness": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "luma_denoise": 0,
+            "chroma_denoise": 0,
+            "sharpness": 0
+          }
         }
       },
       "webcam": {

@@ -12,6 +12,6 @@ from .accelerometer import IMU_RATE_HZ, accelerometer_samples
 from .straighten import   device_warp_orientation, calibrate
 from .detector import     CameraPersonDetectorSettings, TRACKER_PERSON_LABEL
 from .warp_settings import WarpSettings
-from .sensor_settings import AntiBanding, SensorSettings, ColorSensorSettings, IrLightSettings
-from .sensor_control import SensorControl, ColorSensorControl, IrLightControl, ControlQueue, ToSensor, \
+from .sensor_settings import AntiBanding, COMPENSATION_RANGE, ColorSettings, IrLightSettings
+from .sensor_control import ColorControl, IrLightControl, ControlQueue, ToSensor, \
     ANTI_BANDING_MODES, sensor_region, has_ir_lights

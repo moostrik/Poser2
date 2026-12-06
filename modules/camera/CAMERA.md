@@ -378,24 +378,27 @@ Which camera and value is off is drawn on that camera's own view too (`CameraRea
 
 ## The OAKs' sensor controls
 
-Both OAKs have one set of sensor controls (`oak_device`), each group with its settings class and its control. A
-camera has one sensor group, `sensor`, whose class says the sensor's kind: `SensorSettings` (`SensorControl`) for what
-every sensor has (auto exposure, exposure, ISO, the exposure lock and compensation, anti-banding, the exposure region),
-`ColorSensorSettings` (`ColorSensorControl`), which extends it with what a color sensor has besides (white balance and
-its lock, brightness, contrast, saturation, luma and chroma denoise, sharpness). Each OAK's class gives exposure and
-ISO its sensor's ranges: on the OAK-D `OakSensorSettings` (mono, white_space) and `OakColorSensorSettings` (hd_trio,
-which declares it as its cameras' `sensor`), on the OAK4 `Oak4SensorSettings`, a color one. The kind says which sensor
-gives the video: the OAK-D opens its color sensor for a color group, else its left mono one, and picks its control by
-it; the OAK4 delivers color only and refuses a group that is not a color one in its constructor. `ir_lights` (`IrLightSettings`,
+A camera's sensor group, `sensor`, is its OAK's own, a stream (`StreamSettings`) with the sensor mode and two groups,
+each with its control: `exposure`, each OAK's own (auto exposure, exposure, ISO, the exposure lock and compensation,
+anti-banding, the exposure region, each `_used` value beside its own, in the order they are sent), and `color`, the
+same on both (`ColorSettings`, `ColorControl` in `oak_device`: white balance and its lock, brightness, contrast,
+saturation, luma and chroma denoise, sharpness). The backend makes the exposure's control, then the color's, on one
+control queue. On the OAK4 `Oak4SensorSettings` holds `resolution`, `ethernet_resolution`, `exposure`
+(`Oak4ExposureSettings`, `Oak4ExposureControl`) and `color`; on the OAK-D `OakSensorSettings` (mono, white_space) holds
+`resolution` and `exposure` (`OakExposureSettings`, `OakExposureControl`), `OakColorSensorSettings` (hd_trio) those and
+`color`. Each exposure class gives exposure and ISO its sensor's ranges. The OAK-D's sensor class says which sensor
+gives the video: the color one for `OakColorSensorSettings`, else its left mono one; the OAK4 delivers color only.
+Each OAK's `Camera` takes the group as its `sensor` argument; an app's camera class declares it, its resolution default
+in the group's `defaults`. `ir_lights` (`IrLightSettings`,
 `IrLightControl`) holds the device's IR lights, turned off at the close. An app's camera class takes the groups its
-cameras use, so the panel shows only those: the OAK-D's settings hold `sensor` and `ir_lights`; the OAK4's hold
-`sensor`, and an app with depth adds `depth` (`DepthSettings`, its filters) and
+cameras use, so the panel shows only those: each declares `sensor`; the OAK-D's settings hold `ir_lights`, and an
+OAK4 app with depth adds `depth` (`DepthSettings`, its filters) and
 `ir_lights`, which light what the mono cameras see for depth (deep_flow), beside the Neural Depth stage of its camera
 pipeline.
 The camera gets an added group in its constructor, None where the app has none, and builds its stage only when
-given it. The OAK4 adds the highest ISO auto
-exposure may use (`auto_iso_limit`, `Oak4SensorControl`), which depthai 2 has no call for, and its IMX586's exposure and
-ISO ranges (`Oak4SensorSettings`). Its stereo pair keeps its own auto exposure **(deduction)**.
+given it. The OAK4's exposure adds the highest ISO auto
+exposure may use (`auto_iso_limit`), which depthai 2 has no call for, and its IMX586's exposure and ISO ranges. Its
+stereo pair keeps its own auto exposure **(deduction)**.
 
 `exposure_region` is in fractions of the frame as the camera delivers it; the control sends the box round its corners
 on the sensor (`sensor_region`). The OAK4 maps it through the first frame's transformation, the OAK-D through its
@@ -548,11 +551,12 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps`         |
 |                      | (the numbers a stream skipped), `system_logger` (the device's load), `accelerometer`, `straighten`, |
 |                      | `detector` (its thresholds), `warp_settings` (`WarpSettings`),                                      |
-|                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)                |
-| `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,                   |
-|                      | `device`, `imu`, `models`                                                                           |
-| `oak4/`              | the OAK4's parts: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`,    |
-|                      | `device_readout`, `imu`, `camera_pipeline` (what an app's pipeline is), `messages`,                 |
+|                      | `sensor_settings`, `sensor_control` (the color's and the IR lights' settings and controls, and     |
+|                      | what both exposure controls take)                                                                   |
+| `oakd/`              | the OAK-D: `camera`, `clip_input`, `exposure_control`, `pipeline`, `warp_mesh`, `settings`,         |
+|                      | `sensor`, `device`, `imu`, `models`                                                                 |
+| `oak4/`              | the OAK4's parts: `camera`, `clip_input`, `exposure_control`, `pipeline`, `settings`, `sensor`,     |
+|                      | `device`, `device_readout`, `imu`, `camera_pipeline` (what an app's pipeline is), `messages`,       |
 |                      | `depth_frames` (with `depth_match`), `calibration` (the color frame's lens), `color_warp`; and      |
 |                      | `stages/`, the stages                                                                               |
 |                      | an app's pipeline is written from, each file its camera half beside its PC half                     |

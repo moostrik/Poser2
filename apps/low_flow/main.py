@@ -85,7 +85,7 @@ class LowFlowMain:
                     camera_pipeline = LowFlowCameraPipeline(i, perception.camera_person_detector,
                                                             perception.camera_pose_crop, max_players)
                     self.camera_pipelines.append(camera_pipeline)
-                self.cameras.append(Camera(cam, cam_id=i, device=cam.device, reprojection=cam.reprojection, clips=self.player,
+                self.cameras.append(Camera(cam, cam_id=i, device=cam.device, sensor=cam.sensor, reprojection=cam.reprojection, clips=self.player,
                                            pipeline=camera_pipeline))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # The camera's thread only hands its frames over: to the uploader and to the recorder as they came
@@ -167,7 +167,7 @@ class LowFlowMain:
         self.tracker = PerCamTracker(perception.tracker, num_cams, max_players)
         self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         self.tracker.add_tracklet_callback(self._on_players)
-        rows: int = max(direct_size(cam.resolution)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
+        rows: int = max(direct_size(cam.sensor.resolution)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, perception.person_segmenter, perception.person_segmenter_runner,
                                                       max_players, segmentation.crop_size(rows))
         pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, perception.pose_detector, perception.pose_detector_runner, max_players)

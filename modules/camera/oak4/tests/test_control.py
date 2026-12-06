@@ -1,17 +1,19 @@
 """What the OAK4's own live controls send, without a device: the depth config, the pose crop's
-settings, the detector's thresholds and the highest ISO. Runs on a depthai 3 install."""
+settings, the detector's thresholds and the exposure. Runs on a depthai 3 install."""
 
 import struct
 import unittest
-from unittest.mock import MagicMock, patch
+from datetime import timedelta
+from unittest.mock import MagicMock
 
-from modules.camera.oak4.control import Oak4SensorControl
+from modules.camera.oak4.exposure_control import Oak4ExposureControl
 from modules.camera.oak4.stages.depth import DepthControl
 from modules.camera.oak4.stages.detector import DetectorControl
 from modules.camera.oak4.stages.nms import SETTINGS_FORMAT as NMS_FORMAT
 from modules.camera.oak4.stages.pose_crop import SETTINGS_FORMAT, CameraPoseCropSettings, PoseCropControl
 from modules.camera.oak4.sensor import FAR_LIMIT_M, NO_FAR_LIMIT_MM
-from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings
+from modules.camera.oak_device import AntiBanding
+from modules.camera.oak4.settings import DepthSettings, Oak4CameraSettings, Oak4ExposureSettings, Oak4SensorSettings
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Rect
 
@@ -104,52 +106,95 @@ class DetectorControlTest(unittest.TestCase):
         self.assertEqual([struct.unpack(NMS_FORMAT, bytes(message.getData()))[0] for message in nms.sent], [0.5, 0.5, 0.75])
 
 
-class Oak4SensorControlTest(unittest.TestCase):
-    def test_the_highest_iso_goes_out_first_and_on_a_change(self) -> None:
-        settings = Oak4CameraSettings()
-        queue = FakeQueue()
-        control = Oak4SensorControl(settings.sensor, queue)
-        opened: int = len(queue.sent)
-        settings.sensor.auto_iso_limit = 800
-        self.assertEqual(len(queue.sent), opened + 1)
-        control.close()
-        settings.sensor.auto_iso_limit = 400
-        self.assertEqual(len(queue.sent), opened + 1)
+EXPOSURE_VALUES: int = 5    # the highest ISO, anti-banding, compensation, auto exposure, its lock
 
 
-class ExposureRegionTest(unittest.TestCase):
-    def test_the_region_is_where_the_first_frame_s_transformation_takes_it(self) -> None:
-        settings = Oak4CameraSettings()
-        queue = FakeQueue()
-        settings.sensor.exposure_region = Rect(0.25, 0.5, 0.5, 0.25)
-        control = Oak4SensorControl(settings.sensor, queue)
-        frame = MagicMock()
-        transformation = frame.getTransformation.return_value
-        transformation.getSourceSize.return_value = (8000, 6000)
-        transformation.getSize.return_value = (992, 800)
-        transformation.invTransformPoint.side_effect = lambda point: MagicMock(x=280.0 + point.x * 7.5, y=point.y * 7.5)
-        with patch.object(Oak4SensorControl.__mro__[1], 'readback'):
-            control.readback(frame)
-        self.assertEqual(control._sensor_size, (8000, 6000))
-        assert control._to_sensor is not None
-        self.assertEqual(control._to_sensor(0.25, 0.5), (2140.0, 3000.0))
-        control.close()
+def a_frame() -> MagicMock:
+    """A frame whose transformation is the sensor's middle: 8000x6000, the frame 992x800 at 7.5 sensor pixels each,
+    280 cut off the left."""
+    frame = MagicMock()
+    frame.getExposureTime.return_value = timedelta(microseconds=8333)
+    frame.getSensitivity.return_value = 400
+    transformation = frame.getTransformation.return_value
+    transformation.getSourceSize.return_value = (8000, 6000)
+    transformation.getSize.return_value = (992, 800)
+    transformation.invTransformPoint.side_effect = lambda point: MagicMock(x=280.0 + point.x * 7.5, y=point.y * 7.5)
+    return frame
+
+
+class Oak4ExposureControlTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.exposure = Oak4ExposureSettings()
+        self.queue = FakeQueue()
+        self.control = Oak4ExposureControl(self.exposure, self.queue)
+
+    def tearDown(self) -> None:
+        self.control.close()
+
+    def test_every_value_goes_out_once_at_the_open(self) -> None:
+        self.assertEqual(len(self.queue.sent), EXPOSURE_VALUES)
+
+    def test_a_change_sends_its_value(self) -> None:
+        self.exposure.auto_exposure = False                 # manual: the exposure goes out
+        self.exposure.exposure = 2000
+        self.exposure.exposure_compensation = 2
+        self.exposure.auto_iso_limit = 800
+        self.assertEqual(len(self.queue.sent), EXPOSURE_VALUES + 4)
+
+    def test_after_closing_a_change_sends_nothing(self) -> None:
+        self.control.close()
+        self.exposure.exposure_compensation = 3
+        self.exposure.auto_iso_limit = 400
+        self.assertEqual(len(self.queue.sent), EXPOSURE_VALUES)
+
+    def test_the_region_goes_out_where_the_first_frame_s_transformation_takes_it(self) -> None:
+        self.exposure.exposure_region = Rect(0.25, 0.5, 0.5, 0.25)
+        self.assertEqual(len(self.queue.sent), EXPOSURE_VALUES)
+        self.control.readback(a_frame())
+        self.assertEqual(len(self.queue.sent), EXPOSURE_VALUES + 1)
+        self.assertEqual(self.control._sensor_size, (8000, 6000))
+        assert self.control._to_sensor is not None
+        self.assertEqual(self.control._to_sensor(0.25, 0.5), (2140.0, 3000.0))
+        self.control.readback(a_frame())
+        self.assertEqual(len(self.queue.sent), EXPOSURE_VALUES + 1)     # placed once
+
+    def test_the_values_in_use_come_back_off_a_frame_and_leave_the_settings(self) -> None:
+        saved = self.exposure.to_dict()
+        self.control.readback(a_frame())
+        self.assertEqual((self.exposure.exposure_used, self.exposure.iso_used), (8333, 400))
+        self.assertEqual(self.exposure.to_dict(), saved)        # a settings file sees no change
+
+    def test_auto_switched_off_takes_over_the_values_in_use(self) -> None:
+        self.control.readback(a_frame())
+        self.exposure.auto_exposure = False
+        self.assertEqual((self.exposure.exposure, self.exposure.iso), (8333, 400))
+
+    def test_auto_switched_off_before_a_frame_keeps_the_settings(self) -> None:
+        before = (self.exposure.exposure, self.exposure.iso)
+        self.exposure.auto_exposure = False
+        self.assertEqual((self.exposure.exposure, self.exposure.iso), before)
+
+    def test_a_file_with_auto_anti_banding_gets_50_hz(self) -> None:
+        with self.assertLogs('modules.settings', 'WARNING'):
+            self.exposure.update_from_dict({'anti_banding': 'AUTO'})
+        self.assertEqual(self.exposure.anti_banding, AntiBanding.MAINS_50_HZ)
 
 
 class DepthCameraSettings(Oak4CameraSettings):
-    """An app's OAK4 with depth, as an app's camera class adds the group."""
+    """An app's OAK4 with its sensor and depth, as an app's camera class adds the groups."""
+    sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings)
     depth: Group[DepthSettings] = Group(DepthSettings)
 
 
 class SettingsTest(unittest.TestCase):
     def test_the_region_and_the_depth_group_survive_a_settings_file(self) -> None:
         settings = DepthCameraSettings()
-        settings.sensor.exposure_region = Rect(0.1, 0.2, 0.3, 0.4)
+        settings.sensor.exposure.exposure_region = Rect(0.1, 0.2, 0.3, 0.4)
         settings.depth.far = 5.0
         saved = settings.to_dict()
         loaded = DepthCameraSettings()
         loaded.update_from_dict(saved)
-        self.assertEqual(loaded.sensor.exposure_region, Rect(0.1, 0.2, 0.3, 0.4))
+        self.assertEqual(loaded.sensor.exposure.exposure_region, Rect(0.1, 0.2, 0.3, 0.4))
         self.assertEqual(loaded.depth.far, 5.0)
 
     def test_an_oak4_without_depth_has_no_depth_setting(self) -> None:

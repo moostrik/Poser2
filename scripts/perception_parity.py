@@ -87,11 +87,11 @@ def run_camera(device_id: str, probed: ProbedCameraPipeline, clips: RecordingCli
     settings = ProbeCameraSettings()
     settings.device.device_id = device_id
     settings.requested_fps = fps
-    settings.resolution = CameraResolution.P800
+    settings.sensor.resolution = CameraResolution.P800
     settings.initialize()
     camera_pipeline = PosesPipeline(CameraPersonDetectorSettings(), CameraPoseCropSettings(),
                                     max_players, RTMPOSE_L_ARCHIVE, probed == ProbedCameraPipeline.POSES_MASKS_L, None)
-    camera = Camera(settings, device=settings.device, reprojection=settings.reprojection, clips=clips, pipeline=camera_pipeline)
+    camera = Camera(settings, device=settings.device, sensor=settings.sensor, reprojection=settings.reprojection, clips=clips, pipeline=camera_pipeline)
     outputs = CameraOutputs({}, {}, {}, {})
 
     def on_frame(frame: CameraFrame) -> None:

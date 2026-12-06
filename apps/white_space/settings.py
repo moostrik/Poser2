@@ -8,7 +8,8 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, WarpSettings
+from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings, \
+    WarpSettings
 from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -89,6 +90,7 @@ class Layers(IntEnum):
 class WhiteSpaceCameraSettings(OakCameraSettings):
     """One of white_space's mono OAK-Ds: an OAK-D's settings, its reprojection and its device warp's calibration."""
     device: Group[OakDeviceSettings] = Group(OakDeviceSettings, description="The OAK-D to open, its link, load and temperature")
+    sensor: Group[OakSensorSettings] = Group(OakSensorSettings, description="The mono sensor: its mode and exposure")
     reprojection: Group[OakReprojectionSettings] = Group(OakReprojectionSettings, description="How the frame is straightened")
     warp: Group[WarpSettings] = Group(WarpSettings)
 
@@ -104,9 +106,9 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [resolution, flood_light.as_('ir_lights.flood_light'),
+    _cam_share: list = [resolution.as_('sensor.resolution'), flood_light.as_('ir_lights.flood_light'),
                         view_tilt.as_('reprojection.view_tilt'), frame_height.as_('reprojection.frame_height'),
-                        auto_exposure.as_('sensor.auto_exposure')]
+                        auto_exposure.as_('sensor.exposure.auto_exposure')]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_1     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)

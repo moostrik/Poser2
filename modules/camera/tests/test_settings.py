@@ -4,13 +4,13 @@ zero offset, which is set and saved."""
 import unittest
 
 from modules.camera import CameraSettings, ImuReadoutSettings, ImuSettings, RigCameraSettings, StreamSettings
-from modules.camera.oak_device import SensorSettings
+from modules.camera.oak4 import Oak4SensorSettings
 from modules.settings import Group
 from modules.settings import Widget
 
 
 class _SensorCamera(RigCameraSettings):
-    sensor: Group[SensorSettings] = Group(SensorSettings)
+    sensor: Group[Oak4SensorSettings] = Group(Oak4SensorSettings)
 
 
 class TestParts(unittest.TestCase):
@@ -18,7 +18,7 @@ class TestParts(unittest.TestCase):
         self.assertEqual(list(StreamSettings().fields), ['health', 'fps', 'latency'])
 
     def test_a_part_that_makes_a_stream_has_its_readings_first(self) -> None:
-        self.assertEqual(list(SensorSettings().fields)[:4], ['health', 'fps', 'latency', 'auto_exposure'])
+        self.assertEqual(list(Oak4SensorSettings().fields)[:4], ['health', 'fps', 'latency', 'resolution'])
 
     def test_a_camera_starts_with_its_health(self) -> None:
         self.assertEqual(list(CameraSettings().fields)[:2], ['health', 'running'])
@@ -35,6 +35,7 @@ class TestParts(unittest.TestCase):
             self.assertNotIn(name, saved)
         self.assertEqual(saved['imu'], {'zero_tilt': 0.0, 'zero_roll': 0.0})
         self.assertNotIn('fps', saved['sensor'])
+        self.assertNotIn('exposure_used', saved['sensor']['exposure'])
 
 
 class TestZeroOffsetIsABox(unittest.TestCase):

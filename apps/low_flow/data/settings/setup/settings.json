@@ -17,31 +17,35 @@
           "device_id": "",
           "link": "USB"
         },
-        "resolution": "P800",
-        "ethernet_resolution": "P800",
         "sensor": {
-          "auto_exposure": true,
-          "exposure": 19218,
-          "iso": 2288,
-          "auto_exposure_lock": false,
-          "exposure_compensation": 0,
-          "exposure_region": {
-            "x": 0.0,
-            "y": 0.0,
-            "width": 1.0,
-            "height": 1.0
+          "resolution": "P800",
+          "ethernet_resolution": "P800",
+          "exposure": {
+            "auto_iso_limit": 16585,
+            "anti_banding": "MAINS_50_HZ",
+            "exposure_compensation": 0,
+            "auto_exposure": true,
+            "auto_exposure_lock": false,
+            "exposure": 19218,
+            "iso": 2288,
+            "exposure_region": {
+              "x": 0.0,
+              "y": 0.0,
+              "width": 1.0,
+              "height": 1.0
+            }
           },
-          "anti_banding": "MAINS_50_HZ",
-          "auto_iso_limit": 16585,
-          "auto_balance": true,
-          "balance": 4021,
-          "auto_balance_lock": false,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "sharpness": 0,
-          "luma_denoise": 1,
-          "chroma_denoise": 1
+          "color": {
+            "auto_balance": true,
+            "auto_balance_lock": false,
+            "balance": 4021,
+            "brightness": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "luma_denoise": 1,
+            "chroma_denoise": 1,
+            "sharpness": 0
+          }
         }
       },
       "simulator": {

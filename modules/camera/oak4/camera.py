@@ -13,7 +13,7 @@ from numpy import ndarray
 from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Projection, Reprojection, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
-from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
+from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorControl, \
     IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, add_system_logger
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -21,7 +21,6 @@ from .calibration import read_frame_lens
 from .camera_pipeline import CameraPipeline
 from .clip_input import ClipFeed, SentClip
 from .color_warp import ColorWarpNodes, Warp, add_color_warp, warp_config
-from .control import Oak4SensorControl
 from .device import get_device_list, find_device, link_name, link_resolution, log_platform, CameraLink
 from .imu import IMU_BOARD_ROLL
 from .messages import output_queue, packed_nv12
@@ -29,7 +28,8 @@ from .sensor import SENSOR_SOCKET, direct_size
 from .pipeline import add_camera, add_clips, add_imu, add_warped_clips, check_projection
 from .depth_frames import DepthFrames
 from .device_readout import Oak4DeviceReadout
-from .settings import DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings
+from .exposure_control import Oak4ExposureControl
+from .settings import DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 
 logger = logging.getLogger(__name__)
 
@@ -48,19 +48,18 @@ class Camera(Thread):
     recording's depth goes out beside the frames."""
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, *, device: Oak4DeviceSettings,
-                 reprojection: Oak4ReprojectionSettings,
+                 sensor: Oak4SensorSettings, reprojection: Oak4ReprojectionSettings,
                  depth: DepthSettings | None = None,
                  ir_lights: IrLightSettings | None = None, clips: ClipSource | None = None,
                  pipeline: CameraPipeline | None = None, projection: Projection = Projection.PERSPECTIVE) -> None:
-        """`device`: the OAK4 to open and the link to reach it on, and its load and link written into it.
+        """`device`: the OAK4 to open and the link to reach it on, and its load and link written into it. `sensor`:
+        its color sensor, the size it delivers on each link, its exposure and its color, live.
         `reprojection`: how its color frame is straightened, read at construction. `depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
         recording's, by the live filters of `depth`; None, no depth. `ir_lights`: the device's IR lights, which light
         the mono cameras for depth; None, the camera leaves them as they are.
         `pipeline`: the stages its app runs on the camera (`CameraPipeline`), on its straightened copy of the color
         frame; None, the camera runs no models. `projection`: the straight image's, the app's; a CYLINDRICAL one only
         without a `pipeline`."""
-        if not isinstance(settings.sensor, ColorSensorSettings):
-            raise ValueError('the OAK4: mono video is not built; its sensor group is not a color one')
         if pipeline is not None:
             check_projection(projection)
         self.camera_pipeline: CameraPipeline | None = pipeline
@@ -84,9 +83,10 @@ class Camera(Thread):
         self.ir_light_settings: IrLightSettings | None = ir_lights
 
         self.feed: ClipFeed | None = None           # with clips, made below with the camera's drops and depth
-        self.resolution: CameraResolution = settings.resolution     # until `_take_link` knows the link
+        self.sensor: Oak4SensorSettings = sensor
+        self.resolution: CameraResolution = sensor.resolution       # until `_take_link` knows the link
         self.frame_size: tuple[int, int] = (0, 0)
-        self._set_resolution(settings.resolution)
+        self._set_resolution(sensor.resolution)
         # DROPS — the camera's own, each what of it
         stage: str = f'Camera {cam_id}'
         self.clip_drops: DropWarning = DropWarning(stage, 'clips')
@@ -96,10 +96,11 @@ class Camera(Thread):
         self.device: dai.Device | None = None
         self.pipeline: dai.Pipeline | None = None
         self.queues: list[dai.MessageQueue] = []
-        self.control: Oak4SensorControl | None = None
+        self.exposure_control: Oak4ExposureControl | None = None
+        self.color_control: ColorControl | None = None
         self.ir_lights: IrLightControl | None = None
         # PARTS — each its own readings' writer
-        self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
+        self.video: StreamMeter = StreamMeter(sensor, 'video')
         depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
         self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
         self.device_readout: Oak4DeviceReadout = Oak4DeviceReadout(device)
@@ -280,7 +281,7 @@ class Camera(Thread):
     def _take_link(self, info: dai.DeviceInfo) -> None:
         """The frame this link carries. A reopen can land on the other link, so the transformation read off the last
         frames and the depth alignment made from it go too: the next frames bring them back."""
-        self._set_resolution(link_resolution(info.protocol, self.settings.resolution, self.settings.ethernet_resolution))
+        self._set_resolution(link_resolution(info.protocol, self.sensor.resolution, self.sensor.ethernet_resolution))
         self._transformation = None
         if self.depth is not None:
             self.depth.clear_lens()
@@ -308,9 +309,12 @@ class Camera(Thread):
         if self.feed is not None:
             self.feed.close()
         self._warp_queue = None
-        if self.control is not None:
-            self.control.close()
-            self.control = None
+        if self.exposure_control is not None:
+            self.exposure_control.close()
+            self.exposure_control = None
+        if self.color_control is not None:
+            self.color_control.close()
+            self.color_control = None
         if self.ir_lights is not None:
             self.ir_lights.close()
             self.ir_lights = None
@@ -355,7 +359,9 @@ class Camera(Thread):
         if control is None:
             return
         assert self.device is not None
-        self.control = Oak4SensorControl(self.settings.sensor, control.createInputQueue())
+        queue: dai.InputQueue = control.createInputQueue()
+        self.exposure_control = Oak4ExposureControl(self.sensor.exposure, queue)
+        self.color_control = ColorControl(self.sensor.color, queue)
         if self.ir_light_settings is not None and has_ir_lights(self.device):     # a camera without them has no IR stage
             self.ir_lights = IrLightControl(self.ir_light_settings, self.device)
 
@@ -422,8 +428,10 @@ class Camera(Thread):
         self.video.add(arrival, timestamp)
         if self.camera_pipeline is not None:
             self.camera_pipeline.video(timestamp)
-        if self.control is not None:
-            self.control.readback(msg)
+        if self.exposure_control is not None:
+            self.exposure_control.readback(msg)
+        if self.color_control is not None:
+            self.color_control.readback(msg)
         depth: DepthFrames | None = self.depth
         if self._transformation is None:
             self._transformation = msg.getTransformation()

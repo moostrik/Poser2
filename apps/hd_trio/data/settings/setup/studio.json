@@ -19,16 +19,20 @@
           "reprojection_placement": "CAMERA"
         },
         "sensor": {
-          "exposure": 29992,
-          "iso": 108,
-          "auto_exposure": true,
-          "balance": 3000,
-          "auto_balance": true,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "luma_denoise": 0,
-          "sharpness": 0
+          "exposure": {
+            "auto_exposure": true,
+            "exposure": 29992,
+            "iso": 108
+          },
+          "color": {
+            "auto_balance": true,
+            "balance": 3000,
+            "brightness": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "luma_denoise": 0,
+            "sharpness": 0
+          }
         },
         "ir_lights": {
           "dot_projector": 0.0,
@@ -46,16 +50,20 @@
           "reprojection_placement": "CAMERA"
         },
         "sensor": {
-          "exposure": 29992,
-          "iso": 186,
-          "auto_exposure": true,
-          "balance": 3000,
-          "auto_balance": true,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "luma_denoise": 0,
-          "sharpness": 0
+          "exposure": {
+            "auto_exposure": true,
+            "exposure": 29992,
+            "iso": 186
+          },
+          "color": {
+            "auto_balance": true,
+            "balance": 3000,
+            "brightness": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "luma_denoise": 0,
+            "sharpness": 0
+          }
         },
         "ir_lights": {
           "dot_projector": 0.0,
@@ -73,16 +81,20 @@
           "reprojection_placement": "CAMERA"
         },
         "sensor": {
-          "exposure": 29992,
-          "iso": 106,
-          "auto_exposure": true,
-          "balance": 2800,
-          "auto_balance": true,
-          "brightness": 0,
-          "contrast": 0,
-          "saturation": 0,
-          "luma_denoise": 0,
-          "sharpness": 0
+          "exposure": {
+            "auto_exposure": true,
+            "exposure": 29992,
+            "iso": 106
+          },
+          "color": {
+            "auto_balance": true,
+            "balance": 2800,
+            "brightness": 0,
+            "contrast": 0,
+            "saturation": 0,
+            "luma_denoise": 0,
+            "sharpness": 0
+          }
         },
         "ir_lights": {
           "dot_projector": 0.0,
