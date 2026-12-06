@@ -163,15 +163,21 @@ class MemoryTest(unittest.TestCase):
         self.run_batch({0: 1.0, 1: 1.0})
         self.assertEqual(self.remembered, [{}, {1: 1.0}, {1: 1.0}])
 
-    def test_a_set_not_run_is_answered_none_and_keeps_the_memory(self) -> None:
+    def test_a_set_off_its_turn_is_answered_none_and_keeps_the_memory(self) -> None:
         self.run_batch({0: 1.0})
         self.segmenter.submit(None, {}, {0: 2.0, 1: 2.0})         # not its turn
-        self.settings.enabled = False
-        self.run_batch({0: 1.0})                                  # off
-        self.settings.enabled = True
         self.run_batch({0: 1.0})
         self.assertEqual(self.remembered, [{}, {0: 1.0}])
-        self.assertEqual(self.told, [({0}, {0: 1.0}), (None, {0: 2.0, 1: 2.0}), (None, {0: 1.0}), ({0}, {0: 1.0})])
+        self.assertEqual(self.told, [({0}, {0: 1.0}), (None, {0: 2.0, 1: 2.0}), ({0}, {0: 1.0})])
+
+    def test_off_it_answers_no_masks_and_lets_the_memories_go(self) -> None:
+        self.run_batch({0: 1.0})
+        self.settings.enabled = False
+        self.run_batch({0: 1.0})
+        self.settings.enabled = True
+        self.run_batch({0: 1.0})
+        self.assertEqual(self.remembered, [{}, {}])
+        self.assertEqual(self.told, [({0}, {0: 1.0}), (set(), {0: 1.0}), ({0}, {0: 1.0})])
 
     def test_the_reset_clears_it_only_when_enabled(self) -> None:
         self.run_batch({0: 1.0})

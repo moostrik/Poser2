@@ -40,8 +40,8 @@ class PersonSegmenter:
     (`ScheduledRunner`) on its own thread and stream.
 
     It takes every set of the crop step (its set callback) and answers every camera of it, with the set's capture
-    times: the poses None for a set it does not run on (off its turn, or not `enabled`), which goes through the queue
-    too, so every set is answered in capture order. A single-slot queue: a batch still waiting when a newer one comes
+    times: the poses None for a set off its turn, none while not `enabled`, which has no masks to hold; both go through
+    the queue too, so every set is answered in capture order. A single-slot queue: a batch still waiting when a newer one comes
     is dropped and counted. A dropped batch's poses go to the callbacks in its place with each player's mask None, as
     does a player whose crop is None (its image dropped); everything from the runner's thread. `crop_size` (width, height) is its crops' size,
     which it is warmed up at.
@@ -86,8 +86,11 @@ class PersonSegmenter:
     def submit(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run,
         None off its turn (a `crop.SetCallback`); the results go to the callbacks."""
-        if poses is None or not self.settings.enabled:
+        if poses is None:
             self.runner.put(0, (None, timestamps, [], [], [], [], None))
+            return
+        if not self.settings.enabled:       # off: no players, so the readers clear their masks and the memories go
+            self.runner.put(0, ({}, timestamps, [], [], [], [], None))
             return
 
         track_ids: list[int] = []

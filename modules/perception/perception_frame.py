@@ -82,8 +82,8 @@ class Poses(PerceptionResult):
 
 @dataclass(frozen=True)
 class Masks(PerceptionResult):
-    """The segmentation's masks of the image's players, by track id; None where the segmentation did not run, a player's
-    mask None where its batch was dropped."""
+    """The segmentation's masks of the image's players, by track id; None where the segmentation skipped the image (not
+    its turn), none with nobody in it or the segmentation off, a player's mask None where its batch was dropped."""
     masks: ImageDict | None = field(default_factory=dict)
 
     @classmethod

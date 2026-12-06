@@ -179,8 +179,8 @@ in any order unless they are synchronized so
   for the sets of its model's turn, by the perception stage's count. Its set callbacks (`add_set_callback`, and
   `add_finished_set_callback` with the crops written) hear every set with the capture time of each camera in it: the
   poses cut, none with nobody in the image, or None off the model's turn. The models take every set through their
-  runner and answer each camera in capture order, None where they did not run (off its turn, or the segmenter not
-  `enabled`), so every image gets one result of each model, which keeps "not searched" apart from "nobody", as the
+  runner and answer each camera in capture order, None where they did not run (off its turn), so every image gets one
+  result of each model; the segmenter off answers none, as it has no masks to hold, which keeps "not searched" apart from "nobody", as the
   recording's `null` and `{}` do. An image that is None (its set dropped before) is cut
   from nothing: each size whose turn it is hands its poses on with their crops None, stamped with the image's capture
   time, and its results come NaN and None. Each crop carries the box it was cut at
