@@ -28,27 +28,32 @@ class HasCameraStatus(Protocol):
     def status(self) -> CameraStatus: ...
 
 
+class CameraPart(Protocol):
+    """A part of a camera, its readings' writer: its name, as the camera's status names it, its verdict and why it is
+    off ('' when it is not)."""
+    name: str
+    health: Verdict
+    reason: str
+
+
 class CameraParts:
     """The parts a camera's backend built, each its own writer, and the camera's verdict from them: red not running,
-    amber on another link than the user's, else the worst of its parts, gray counted as green; written as `health`
-    into the camera's settings, and handed as its `status`."""
+    else the worst of its parts, gray counted as green; written as `health` into the camera's settings, and handed as
+    its `status`."""
 
     def __init__(self, settings: SourceSettings, video: StreamMeter, depth: StreamMeter | None = None,
-                 imu: ImuReadout | None = None) -> None:
+                 imu: ImuReadout | None = None, device: CameraPart | None = None) -> None:
         self.settings: SourceSettings = settings
         self.video: StreamMeter = video
         self.imu: ImuReadout | None = imu
-        self._parts: list[StreamMeter | ImuReadout] = [part for part in (video, depth, imu) if part is not None]
+        self._parts: list[CameraPart] = [part for part in (device, video, depth, imu) if part is not None]
         self.status: CameraStatus = CameraStatus()
 
-    def update(self, running: bool, link: str = '') -> None:
-        """The camera's verdict, after its parts have judged; `link`: why it is on another link than the user's, ''
-        when it is not."""
+    def update(self, running: bool) -> None:
+        """The camera's verdict, after its parts have judged."""
         parts: dict[str, Verdict] = {part.name: part.health for part in self._parts}
         if not running:
             verdict, reason = Verdict.RED, 'not running'
-        elif link:
-            verdict, reason = Verdict.AMBER, link
         else:
             verdict = max(Verdict.GREEN, *parts.values())
             reason = ', '.join(part.reason for part in self._parts if part.reason)

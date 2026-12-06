@@ -9,7 +9,9 @@
       "sim_enabled": false,
       "replay": true,
       "cam_0": {
-        "device_id": "14442C101136D1D200",
+        "device": {
+          "device_id": "14442C101136D1D200"
+        },
         "reprojection": {
           "rotation": "DEG_0",
           "view_tilt": 0.0,
@@ -34,7 +36,9 @@
         }
       },
       "cam_1": {
-        "device_id": "14442C10F124D9D600",
+        "device": {
+          "device_id": "14442C10F124D9D600"
+        },
         "reprojection": {
           "rotation": "DEG_0",
           "view_tilt": 0.0,
@@ -59,7 +63,9 @@
         }
       },
       "cam_2": {
-        "device_id": "14442C10110AD3D200",
+        "device": {
+          "device_id": "14442C10110AD3D200"
+        },
         "reprojection": {
           "rotation": "DEG_0",
           "view_tilt": 0.0,

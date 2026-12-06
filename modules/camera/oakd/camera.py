@@ -26,7 +26,7 @@ from .imu import IMU_BOARD_ROLL
 from .models import ModelPipeline
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
-from .settings import OakCameraSettings, OakReprojectionSettings, ReprojectionPlacement
+from .settings import OakCameraSettings, OakDeviceSettings, OakReprojectionSettings, ReprojectionPlacement
 from .warp_mesh import frame_to_sensor
 
 logger = logging.getLogger(__name__)
@@ -42,12 +42,14 @@ class Camera(Thread):
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None, *,
-                 reprojection: OakReprojectionSettings, projection: Projection, fov: float | None = None, square: bool = False,
+                 device: OakDeviceSettings, reprojection: OakReprojectionSettings, projection: Projection,
+                 fov: float | None = None, square: bool = False,
                  warp: WarpSettings | None = None,
                  model_pipeline: ModelPipeline = ModelPipeline.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
         """Its sensor group's kind says which sensor gives the video: a `ColorSensorSettings` the color one, with its
-        controls, else the mono one. `reprojection`: how its frame is straightened, read at construction.
+        controls, else the mono one. `device`: the OAK-D to open, and its load and link written into it.
+        `reprojection`: how its frame is straightened, read at construction.
         `projection`: the straight image's, the app's; `fov`: the strip (°) a
         CYLINDRICAL frame spans, quoted for the full sensor width, which a PERSPECTIVE frame does not use; `square`:
         a square frame, with the detector made for it, else a wide one.
@@ -67,9 +69,10 @@ class Camera(Thread):
 
         # SETTINGS (reactive)
         self.settings: OakCameraSettings = settings
+        self.device_settings: OakDeviceSettings = device
 
         # FIXED SETTINGS (read from INIT fields once)
-        self.device_id: str =           settings.device_id
+        self.device_id: str =           device.device_id
         self.requested_fps: float =     settings.requested_fps
         self.square: bool =             square
         self.color: bool =              isinstance(settings.sensor, ColorSensorSettings)
@@ -226,9 +229,9 @@ class Camera(Thread):
     def _close(self) -> None:
         self.running = self.settings.running = False
         self.pipeline = None
-        settings: OakCameraSettings = self.settings         # they update on a message, and none come now
-        settings.cpu = settings.memory = settings.temperature = 0.0
-        settings.link_used = ''
+        device: OakDeviceSettings = self.device_settings    # they update on a message, and none come now
+        device.cpu = device.memory = device.temperature = 0.0
+        device.link_used = ''
         self.video.reset()                                  # it updates on a frame, and none come now
         if self.device is None:
             return
@@ -250,7 +253,7 @@ class Camera(Thread):
         """The USB speed the device opened at, into the device's settings."""
         assert self.device is not None
         try:
-            self.settings.link_used = f'USB {self.device.getUsbSpeed().name}'
+            self.device_settings.link_used = f'USB {self.device.getUsbSpeed().name}'
         except Exception as exc:                    # never let diagnostics break an open
             logger.debug(f'{self.device_id} could not read its USB speed: {exc}')
 
@@ -431,8 +434,9 @@ class Camera(Thread):
 
     def _system_callback(self, msg: dai.SystemInformation) -> None:
         """The device's report of its load: the two Leon CPUs' average, the DDR memory in use, the chip's temperature."""
-        self.settings.cpu = (msg.leonCssCpuUsage.average + msg.leonMssCpuUsage.average) / 2.0 * 100.0
-        system_readings(self.settings, msg)
+        device: OakDeviceSettings = self.device_settings
+        device.cpu = (msg.leonCssCpuUsage.average + msg.leonMssCpuUsage.average) / 2.0 * 100.0
+        device.memory, device.temperature = system_readings(msg)
 
     def _imu_callback(self, msg) -> None:
         imu: ImuSettings = self.settings.imu

@@ -49,7 +49,7 @@ came. A depth frame waits for the first color frame's transformation, so the fir
 open go without depth. The frames the device's
 detector skips show as the video rate against the tracker's, and without pose stages in dropped tracklets.
 
-The camera's group shows its own `cpu`, `memory`, `temperature` and `link_used`, once a second (see [camera load](#camera-load)).
+The camera's device group shows its `cpu`, `memory`, `temperature` and `link_used`, once a second (see [camera load](#camera-load)).
 
 ### When the camera is not found
 

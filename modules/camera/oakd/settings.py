@@ -1,11 +1,12 @@
-"""One OAK-D camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and its
-sensor, mono (`OakSensorSettings`) or color (`OakColorSensorSettings`, which an app's camera class declares as its
-`sensor` for color cameras). Pure data; `oak_device`'s controls write the sensor fields to the device."""
+"""One OAK-D camera's settings: a rig camera's plus what shapes its pipeline and its sensor, mono
+(`OakSensorSettings`) or color (`OakColorSensorSettings`, which an app's camera class declares as its `sensor` for
+color cameras); the device (`OakDeviceSettings`) and the reprojection (`OakReprojectionSettings`), groups an app's
+camera class adds. Pure data; the camera writes the device's readings, `oak_device`'s controls the sensor fields."""
 
 from enum import IntEnum
 
-from .. import CameraResolution, Rotation
-from ..oak_device import ColorSensorSettings, OakDeviceSettings, SensorSettings, IrLightSettings
+from .. import CameraResolution, RigCameraSettings, Rotation
+from ..oak_device import ColorSensorSettings, SensorSettings, IrLightSettings
 from modules.settings import BaseSettings, Field, Group, Widget
 
 from .sensor import EXPOSURE_RANGE, ISO_RANGE
@@ -42,8 +43,17 @@ class OakColorSensorSettings(OakSensorSettings, ColorSensorSettings):
     """The OAK-D's color sensor's settings: its exposure and ISO ranges, its white balance and image controls."""
 
 
-class OakCameraSettings(OakDeviceSettings):
-    """One OAK-D camera: an OAK's settings and its sensor mode; the sensor controls in their own
+class OakDeviceSettings(BaseSettings):
+    """The OAK-D to open, and what it reports of its load and its link."""
+    device_id:      Field[str]   = Field("", access=Field.INIT, description="Device ID: the OAK-D's MxID")
+    link_used:      Field[str]   = Field("", access=Field.DISPLAY, description="How the camera reaches the PC; empty while closed")
+    cpu:            Field[float] = Field(0.0, access=Field.DISPLAY, block=True, unit="%", description="Camera CPU use, all cores")
+    memory:         Field[float] = Field(0.0, access=Field.DISPLAY, unit="%", description="Camera memory in use")
+    temperature:    Field[float] = Field(0.0, access=Field.DISPLAY, unit="°C", description="Camera chip temperature, average")
+
+
+class OakCameraSettings(RigCameraSettings):
+    """One OAK-D camera: a rig camera's settings and its sensor mode; the sensor controls in their own
     groups. Its sensor group's kind says which sensor gives the video: a color one the color sensor, else the mono
     one."""
 

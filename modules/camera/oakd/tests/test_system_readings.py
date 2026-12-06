@@ -1,4 +1,4 @@
-"""An OAK-D's own report of its load and its USB speed reach the readings, and leave them when it closes, as its video's
+"""An OAK-D's own report of its load and its USB speed reach its device group, and leave it when it closes, as its video's
 rate and latency do. Runs without a device, on a depthai 2 install (`.venv-oakd`)."""
 
 import math
@@ -10,12 +10,12 @@ from unittest.mock import MagicMock
 import depthai as dai
 
 from modules.camera import Projection
-from modules.camera.oakd import Camera, OakCameraSettings, OakReprojectionSettings
+from modules.camera.oakd import Camera, OakCameraSettings, OakDeviceSettings, OakReprojectionSettings
 
 
 class SystemReadingsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.camera = Camera(OakCameraSettings(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, reprojection=OakReprojectionSettings())
+        self.camera = Camera(OakCameraSettings(), detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), reprojection=OakReprojectionSettings())
         message: Any = SimpleNamespace(leonCssCpuUsage=SimpleNamespace(average=0.40),
                                        leonMssCpuUsage=SimpleNamespace(average=0.20),
                                        ddrMemoryUsage=SimpleNamespace(used=1, total=4),
@@ -23,7 +23,7 @@ class SystemReadingsTest(unittest.TestCase):
         self.camera._system_callback(message)
 
     def test_the_report_fills_the_readings_in_percent_and_degrees(self) -> None:
-        readings = self.camera.settings
+        readings = self.camera.device_settings
         self.assertAlmostEqual(readings.cpu, 30.0)          # the two Leon CPUs' average
         self.assertAlmostEqual(readings.memory, 25.0)
         self.assertAlmostEqual(readings.temperature, 48.5)
@@ -33,12 +33,12 @@ class SystemReadingsTest(unittest.TestCase):
         device.getUsbSpeed.return_value = dai.UsbSpeed.SUPER
         self.camera.device = device
         self.camera._read_link()
-        self.assertEqual(self.camera.settings.link_used, 'USB SUPER')
+        self.assertEqual(self.camera.device_settings.link_used, 'USB SUPER')
 
     def test_a_closed_camera_reports_no_load_and_no_link(self) -> None:
-        self.camera.settings.link_used = 'USB SUPER'
+        self.camera.device_settings.link_used = 'USB SUPER'
         self.camera._close()
-        readings = self.camera.settings
+        readings = self.camera.device_settings
         self.assertEqual((readings.cpu, readings.memory, readings.temperature, readings.link_used), (0.0, 0.0, 0.0, ''))
 
     def test_a_closed_camera_reads_no_rate(self) -> None:

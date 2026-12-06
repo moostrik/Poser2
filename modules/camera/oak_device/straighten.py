@@ -8,7 +8,7 @@ from dataclasses import replace
 from .. import ImuReadout, ImuSettings
 from ..geometry import MountConfig, calibrated_orientation
 
-from .device_settings import WarpSettings
+from .warp_settings import WarpSettings
 
 logger = logging.getLogger(__name__)
 

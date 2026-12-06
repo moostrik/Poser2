@@ -6,7 +6,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, OakColorSensorSettings, OakReprojectionSettings, \
+from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, \
     WarpSettings
 from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
@@ -138,6 +138,7 @@ class LayerSettings(BaseSettings):
 class HdTrioCameraSettings(OakCameraSettings):
     """One of hd_trio's color OAK-Ds: an OAK-D's settings, its reprojection, its color sensor and its device warp's
     calibration."""
+    device: Group[OakDeviceSettings] = Group(OakDeviceSettings, description="The OAK-D to open, its link, load and temperature")
     reprojection: Group[OakReprojectionSettings] = Group(OakReprojectionSettings, description="How the frame is straightened")
     sensor:       Group[OakColorSensorSettings] = Group(OakColorSensorSettings, description="The color sensor's exposure, white balance and image")
     warp:         Group[WarpSettings]           = Group(WarpSettings)

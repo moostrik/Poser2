@@ -12,7 +12,8 @@ from .depth_frames import DepthFrames
 from .device import     CameraLink, get_device_list
 from .messages import   output_queue
 from .sensor import     direct_size
-from .settings import   DepthSettings, Oak4CameraSettings, Oak4ReprojectionSettings
+from .device_readout import Oak4DeviceReadout
+from .settings import   DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings
 from .stages import     DepthModel, DetectorControl, KEYPOINTS_OUTPUT, MODELS, YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, \
                         RTMPOSE_M_ARCHIVE, PlayerMasksReceiver, PoseCropControl, PoseGatherReceiver, \
                         SlotJoinReceiver, TrackerReceiver, TrackletEmit, CameraPoseCropSettings, add_depth, add_detector, add_nms, \

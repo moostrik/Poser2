@@ -14,7 +14,7 @@ from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings,
     CameraTrackletCallback, TiltCorrection, Projection, Reprojection, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
-    IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, system_readings, add_system_logger
+    IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, add_system_logger
 from modules.utils import Broadcast, DropWarning, Waker
 
 from .calibration import read_frame_lens
@@ -28,7 +28,8 @@ from .messages import output_queue, packed_nv12
 from .sensor import SENSOR_SOCKET, direct_size
 from .pipeline import add_camera, add_clips, add_imu, add_warped_clips, check_projection
 from .depth_frames import DepthFrames
-from .settings import DepthSettings, Oak4CameraSettings, Oak4ReprojectionSettings
+from .device_readout import Oak4DeviceReadout
+from .settings import DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +47,13 @@ class Camera(Thread):
     and depth controls; its Neural Depth runs on its own mono images as it does live and its result is dropped, and the
     recording's depth goes out beside the frames."""
 
-    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, *, reprojection: Oak4ReprojectionSettings,
+    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, *, device: Oak4DeviceSettings,
+                 reprojection: Oak4ReprojectionSettings,
                  depth: DepthSettings | None = None,
                  ir_lights: IrLightSettings | None = None, clips: ClipSource | None = None,
                  pipeline: CameraPipeline | None = None, projection: Projection = Projection.PERSPECTIVE) -> None:
-        """`reprojection`: how its color frame is straightened, read at construction. `depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
+        """`device`: the OAK4 to open and the link to reach it on, and its load and link written into it.
+        `reprojection`: how its color frame is straightened, read at construction. `depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
         recording's, by the live filters of `depth`; None, no depth. `ir_lights`: the device's IR lights, which light
         the mono cameras for depth; None, the camera leaves them as they are.
         `pipeline`: the stages its app runs on the camera (`CameraPipeline`), on its straightened copy of the color
@@ -75,8 +78,8 @@ class Camera(Thread):
         self.settings: Oak4CameraSettings = settings
 
         # FIXED SETTINGS (read from INIT fields once)
-        self.device_id: str =           settings.device_id
-        self.link: CameraLink =         settings.link
+        self.device_id: str =           device.device_id
+        self.link: CameraLink =         device.link
         self.requested_fps: float =     settings.requested_fps
         self.ir_light_settings: IrLightSettings | None = ir_lights
 
@@ -99,8 +102,8 @@ class Camera(Thread):
         self.video: StreamMeter = StreamMeter(settings.sensor, 'video')
         depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
         self.imu: ImuReadout = ImuReadout(settings.imu, IMU_BOARD_ROLL)
-        self.parts: CameraParts = CameraParts(settings, self.video, depth_meter, self.imu)
-        self._link_used: str = ''           # the link the open device is on; '' while closed
+        self.device_readout: Oak4DeviceReadout = Oak4DeviceReadout(device)
+        self.parts: CameraParts = CameraParts(settings, self.video, depth_meter, self.imu, self.device_readout)
         self.depth: DepthFrames | None = (DepthFrames(depth, depth_meter, self.depth_drops, self.device_id,
                                                       self._emit_depth)
                                           if depth is not None and depth_meter is not None else None)
@@ -260,7 +263,7 @@ class Camera(Thread):
             return False
 
         logger.info(f'{self.device_id} OPEN over {info.protocol}')
-        self._link_used = self.settings.link_used = link_name(info.protocol)
+        self.device_readout.open(link_name(info.protocol))
         log_platform(self.device, self.device_id)
         log_connected_sensors(self.device, self.device_id)
         self._last_frame = time.perf_counter() + FIRST_FRAME_GRACE
@@ -336,9 +339,7 @@ class Camera(Thread):
         self.video.reset()                                      # they update on a frame, and none come now
         if self.depth is not None:
             self.depth.meter.reset()
-        settings: Oak4CameraSettings = self.settings
-        settings.cpu = settings.memory = settings.temperature = 0.0
-        self._link_used = settings.link_used = ''
+        self.device_readout.close()
 
     def _setup_queues(self, video: dai.Node.Output, system: dai.Node.Output, control: dai.Node.Input | None,
                       imu: dai.Node.Output | None, clips: dai.Node.Input | None) -> None:
@@ -447,8 +448,7 @@ class Camera(Thread):
         self._emit_frame(FrameType.DEPTH, image, timestamp, arrival, alignment=alignment, confidence=confidence)
 
     def _system_callback(self, name: str, msg: dai.SystemInformationRVC4) -> None:
-        self.settings.cpu = msg.cpuAvgUsage.average * 100.0
-        system_readings(self.settings, msg)
+        self.device_readout.system(msg)
 
     def _imu_callback(self, name: str, msg: dai.IMUData) -> None:
         imu: ImuSettings = self.settings.imu
@@ -486,14 +486,14 @@ class Camera(Thread):
 
     def update(self, now: float) -> None:
         """The parts' readings and verdicts at `now` (perf_counter), and the camera's from them, on the app's tick: the
-        video and the depth against `requested_fps`, the IMU against the correction, the link against the user's."""
+        video and the depth against `requested_fps`, the IMU against the correction, the device's link against the
+        user's."""
         self.video.update(now, self.requested_fps)
         if self.depth is not None:
             self.depth.meter.update(now, self.requested_fps)
         self._check_mount()
-        link_used: str = self._link_used
-        self.parts.update(self.running, f'on {link_used}, not {self.link.name}'
-                          if link_used and link_used != self.link.name else '')
+        self.device_readout.update()
+        self.parts.update(self.running)
 
     def status(self) -> CameraStatus:
         return self.parts.status

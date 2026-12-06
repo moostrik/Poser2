@@ -91,11 +91,14 @@ One job: hand an app a camera. That is three things.
   own, `Field.DISPLAY`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
   extends); each stream its `health`, `fps` and `latency` (`StreamSettings`, which the sensor's and the depth's groups
   extend); the IMU its `health`, `tilt_measured` and `roll_measured` (`ImuSettings`, `RigCameraSettings.imu`, last in
-  the camera's group); an OAK its `cpu`, `memory`, `temperature` and `link_used` (`OakDeviceSettings`). Each part has
-  one writer, built by its backend for the parts it has: a `StreamMeter` per stream, the `ImuReadout`, the system
-  logger's callback (`oak_device.add_system_logger`, once a second: the OAK-D's two Leon CPUs' average, the OAK4's CPU,
-  and the DDR memory; the OAK4's figures are in [OAK4.md](oak4/OAK4.md#camera-load)); `link_used` is the OAK4's USB or
-  Ethernet, the OAK-D's USB speed (`getUsbSpeed`), and all four go back to 0 and empty when the camera closes. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
+  the camera's group); an OAK its `cpu`, `memory`, `temperature` and `link_used` in its device group, which its app's
+  camera class declares as `device` beside the `device_id` to open (`Oak4DeviceSettings`, with the OAK4's `link` and its
+  `health`; `OakDeviceSettings`). Each part has one writer, built by its backend for the parts it has: a `StreamMeter`
+  per stream, the `ImuReadout`, the OAK4's `Oak4DeviceReadout`, the OAK-D's camera itself; the system logger
+  (`oak_device.add_system_logger`, once a second) gives the OAK-D's two Leon CPUs' average, the OAK4's CPU, and the DDR
+  memory and temperature both read alike (`system_readings`); the OAK4's figures are in
+  [OAK4.md](oak4/OAK4.md#camera-load). `link_used` is the OAK4's USB or Ethernet, the OAK-D's USB speed
+  (`getUsbSpeed`), and all four go back to 0 and empty when the camera closes. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
   played recording's values through the same writers into the app's camera's groups, smile's into its own
   `ReplayCameraSettings`. An angle is NaN until it is measured. The camera asks its streams for `requested_fps`, so
   each stream's measured rate is `fps` in its own group.
@@ -347,8 +350,9 @@ verdict is the `health` at the top of its part's group (`Verdict`: gray, green, 
 | stream  | its rate more than `FPS_TOLERANCE` (5 %) off `requested_fps` (`StreamMeter`)      | no requested rate (webcam)    |
 | IMU     | a tilt or roll deviation past `TILT_STEP` (0.25°) (`ImuReadout.check`)            |                               |
 
-The camera's verdict (`CameraParts`) is red when it does not run, amber on another link than the user's (the OAK4's
-`link_used` against `link`), else the worst of its parts', gray counted as green; its reason is the parts' reasons.
+The camera's verdict (`CameraParts`) is red when it does not run, else the worst of its parts', gray counted as green;
+its reason is the parts' reasons. The OAK4's device is one of its parts (`Oak4DeviceReadout`): green on the link the user
+asked for, amber on the other (`link_used` against `link`), gray while closed.
 `CameraSource.status()` hands it as a `CameraStatus`: the verdict, each part's by name, the reason, the video's rate
 and the IMU's deviation. `CameraHealth` asks each camera's status on the render tick and pins one light on the panel,
 `health`, the worst camera's, because the groups themselves sit deep in the panel, where a readout goes to be
@@ -543,13 +547,14 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | message's capture time), `frame_readings` (a frame's readings), `calibration` (lens, IMU            |
 |                      | extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps`         |
 |                      | (the numbers a stream skipped), `system_logger` (the device's load), `accelerometer`, `straighten`, |
-|                      | `detector` (its thresholds), `device_settings` (`OakDeviceSettings`, `WarpSettings`),               |
+|                      | `detector` (its thresholds), `warp_settings` (`WarpSettings`),                                      |
 |                      | `sensor_settings`, `sensor_control` (the sensors' controls, which the OAK4's extend)                |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `pipeline`, `warp_mesh`, `settings`, `sensor`,                   |
 |                      | `device`, `imu`, `models`                                                                           |
 | `oak4/`              | the OAK4's parts: `camera`, `clip_input`, `control`, `pipeline`, `settings`, `sensor`, `device`,    |
-|                      | `imu`, `camera_pipeline` (what an app's pipeline is), `messages`, `depth_frames` (with              |
-|                      | `depth_match`), `calibration` (the color frame's lens), `color_warp`; and `stages/`, the stages     |
+|                      | `device_readout`, `imu`, `camera_pipeline` (what an app's pipeline is), `messages`,                 |
+|                      | `depth_frames` (with `depth_match`), `calibration` (the color frame's lens), `color_warp`; and      |
+|                      | `stages/`, the stages                                                                               |
 |                      | an app's pipeline is written from, each file its camera half beside its PC half                     |
 |                      | ([OAK4.md](oak4/OAK4.md#the-backend))                                                               |
 | `vimba/`, `webcam/`  | the Mako over GigE, the PC's own camera                                                             |

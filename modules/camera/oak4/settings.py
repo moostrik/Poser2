@@ -1,11 +1,12 @@
-"""One OAK4 camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
-sensor controls; the reprojection (`Oak4ReprojectionSettings`), the depth (`DepthSettings`) and the IR lights
+"""One OAK4 camera's settings: a rig camera's plus what shapes its pipeline and the sensor controls; the device
+(`Oak4DeviceSettings`), the reprojection (`Oak4ReprojectionSettings`), the depth (`DepthSettings`) and the IR lights
 (`oak_device.IrLightSettings`), groups an app's camera class adds, the last two when it uses depth. Pure data;
-`Oak4SensorControl`, `IrLightControl` and `DepthControl` write them to the device."""
+`Oak4DeviceReadout`, `Oak4SensorControl`, `IrLightControl` and `DepthControl` write them."""
 
-from .. import CameraResolution, Rotation, StreamSettings
-from ..oak_device import OakDeviceSettings, ColorSensorSettings
+from .. import CameraResolution, RigCameraSettings, Rotation, StreamSettings
+from ..oak_device import ColorSensorSettings
 from modules.settings import BaseSettings, Field, Group, Widget
+from modules.utils import Verdict
 
 from .device import CameraLink
 from .sensor import EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
@@ -17,6 +18,19 @@ class Oak4SensorSettings(ColorSensorSettings):
     exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], widget=Widget.slider, description="Exposure (µs)")
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="ISO")
     auto_iso_limit: Field[int]  = Field(ISO_RANGE[1], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="Highest ISO auto exposure may use")
+
+
+class Oak4DeviceSettings(BaseSettings):
+    """The OAK4 to open and the link to reach it on, and what it reports of its load and its link: its verdict on the
+    link, green on the one asked for, amber on the other, gray while closed."""
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status,
+                                           description="On the link asked for; amber on the other, gray while closed")
+    device_id:      Field[str]   = Field("", access=Field.INIT, description="Device ID: the OAK4's serial or IP; empty opens the first OAK4 found")
+    link:           Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
+    link_used:      Field[str]   = Field("", access=Field.DISPLAY, description="How the camera reaches the PC; empty while closed")
+    cpu:            Field[float] = Field(0.0, access=Field.DISPLAY, block=True, unit="%", description="Camera CPU use, all cores")
+    memory:         Field[float] = Field(0.0, access=Field.DISPLAY, unit="%", description="Camera memory in use")
+    temperature:    Field[float] = Field(0.0, access=Field.DISPLAY, unit="°C", description="Camera chip temperature, average")
 
 
 class Oak4ReprojectionSettings(BaseSettings):
@@ -41,11 +55,10 @@ class DepthSettings(StreamSettings):
     far:            Field[float] = Field(FAR_LIMIT_M, min=0.0, max=FAR_LIMIT_M, step=0.05, widget=Widget.slider, description="Drops depth further than this (m); at the top, no limit")
 
 
-class Oak4CameraSettings(OakDeviceSettings):
-    """One OAK4 camera: an OAK's settings and what shapes its pipeline; the lens is the unit's own, off its
+class Oak4CameraSettings(RigCameraSettings):
+    """One OAK4 camera: a rig camera's settings and what shapes its pipeline; the lens is the unit's own, off its
     calibration. It delivers color video off its IMX586."""
     resolution:    Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Delivered size on USB; the sensor mode follows it")
-    link:          Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")
     ethernet_resolution: Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Delivered size on Ethernet, which has less room")
 
     sensor:       Group[Oak4SensorSettings]  = Group(Oak4SensorSettings, description="The color sensor's exposure, white balance and image")

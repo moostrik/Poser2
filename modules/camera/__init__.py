@@ -8,7 +8,7 @@ from .camera_players import CameraPlayers, named_tracklets
 from .settings import       SourceSettings, CameraSettings, RigCameraSettings, StreamSettings, ImuReadoutSettings, ImuSettings, Rotation, Projection
 from .stream_meter import   StreamMeter
 from .imu_readout import    ImuReadout
-from .camera_status import  CameraStatus, CameraParts, HasCameraStatus
+from .camera_status import  CameraStatus, CameraPart, CameraParts, HasCameraStatus
 from .camera_health import  CameraHealth, CameraHealthSettings
 from .geometry import       CameraResolution, frame_size, mode_size, full_frame_height, degrees_per_pixel, \
                             FrameWindow, frame_window, warp_reprojection, warp_mesh, frame_coverage, \

@@ -3,14 +3,13 @@ zero offset, which is set and saved."""
 
 import unittest
 
-from modules.camera import CameraSettings, ImuReadoutSettings, ImuSettings, StreamSettings
+from modules.camera import CameraSettings, ImuReadoutSettings, ImuSettings, RigCameraSettings, StreamSettings
 from modules.camera.oak_device import SensorSettings
-from modules.camera.oak_device.device_settings import OakDeviceSettings
 from modules.settings import Group
 from modules.settings import Widget
 
 
-class _SensorCamera(OakDeviceSettings):
+class _SensorCamera(RigCameraSettings):
     sensor: Group[SensorSettings] = Group(SensorSettings)
 
 
@@ -30,14 +29,9 @@ class TestParts(unittest.TestCase):
         self.assertEqual(list(_SensorCamera().children), ['sensor', 'imu'])
         self.assertNotIn('imu', CameraSettings().children)
 
-    def test_an_oak_reports_its_load_and_link(self) -> None:
-        fields = list(OakDeviceSettings().fields)
-        self.assertEqual(fields[-4:], ['cpu', 'memory', 'temperature', 'link_used'])
-        self.assertIn('requested_fps', fields)
-
     def test_the_readings_stay_out_of_the_settings_file(self) -> None:
         saved = _SensorCamera().to_dict()
-        for name in ('health', 'running', 'cpu', 'link_used'):
+        for name in ('health', 'running'):
             self.assertNotIn(name, saved)
         self.assertEqual(saved['imu'], {'zero_tilt': 0.0, 'zero_roll': 0.0})
         self.assertNotIn('fps', saved['sensor'])

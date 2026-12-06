@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, Oak4ReprojectionSettings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings
 from modules.camera.oak4.camera import Camera
 from modules.utils import Verdict
 
@@ -17,7 +17,7 @@ class FakeOpenCamera(Camera):
     """Opens without a device, with the time of its last frame set by the test."""
 
     def __init__(self, last_frame_offset: float, stop_after: int) -> None:
-        super().__init__(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        super().__init__(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         self.last_frame_offset: float = last_frame_offset
         self.stop_after: int = stop_after
         self.opens: int = 0
@@ -38,7 +38,7 @@ class FakeOpenCamera(Camera):
 @patch(f'{CAMERA}.FRAME_CHECK', 0.001)
 class RetryTest(unittest.TestCase):
     def test_a_failed_open_tries_again_with_its_callbacks_until_stopped(self) -> None:
-        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         callback = lambda frame: None
         camera.add_frame_callback(callback)
         callbacks_at_try: list[bool] = []
@@ -55,7 +55,7 @@ class RetryTest(unittest.TestCase):
         self.assertFalse(camera._frame_callbacks)
 
     def test_a_problem_logs_once(self) -> None:
-        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         tries: list[int] = []
 
         def no_device(**kwargs: object) -> list[str]:
@@ -69,7 +69,7 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(len(logs.records), 1)
 
     def test_a_search_that_raises_does_not_end_the_thread(self) -> None:
-        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         tries: list[int] = []
 
         def broken(**kwargs: object) -> list[str]:
@@ -83,7 +83,7 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(len(tries), 2)
 
     def test_a_device_that_will_not_open_is_tried_again(self) -> None:
-        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         tries: list[int] = []
 
         def busy(info: object) -> None:
@@ -108,7 +108,7 @@ class RetryTest(unittest.TestCase):
 
         camera_pipeline = MagicMock()
         camera_pipeline.open.side_effect = refused
-        camera = Camera(Oak4CameraSettings(), pipeline=camera_pipeline, reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), pipeline=camera_pipeline, device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         camera.add_frame_callback(lambda frame: None)
         with patch(f'{CAMERA}.get_device_list', lambda **kwargs: ['x']), patch(f'{CAMERA}.find_device'), \
              patch(f'{CAMERA}.dai.Device'), patch(f'{CAMERA}.dai.Pipeline'), patch(f'{CAMERA}.add_color_warp'), \
@@ -149,11 +149,11 @@ class RetryTest(unittest.TestCase):
 
 class ConnectedTest(unittest.TestCase):
     def test_a_camera_that_never_opened_is_not_connected(self) -> None:
-        self.assertFalse(Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings()).connected)
+        self.assertFalse(Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings()).connected)
 
     def test_a_closed_camera_reads_no_rate(self) -> None:
         settings, depth = Oak4CameraSettings(), DepthSettings()
-        camera = Camera(settings, depth=depth, reprojection=Oak4ReprojectionSettings())
+        camera = Camera(settings, depth=depth, device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         settings.sensor.fps = 60.0
         depth.latency = 46.0
         camera._close()
@@ -161,7 +161,7 @@ class ConnectedTest(unittest.TestCase):
         self.assertTrue(math.isnan(depth.latency))
 
     def test_a_closed_camera_is_not_running_and_keeps_its_callbacks(self) -> None:
-        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         camera.running = camera.settings.running = True
         camera.add_frame_callback(lambda frame: None)
         camera._close()
@@ -170,18 +170,19 @@ class ConnectedTest(unittest.TestCase):
         self.assertTrue(camera._frame_callbacks)
 
     def test_a_closed_camera_is_red(self) -> None:
-        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         camera._close()
         camera.update(1.0)
         self.assertEqual((camera.status().verdict, camera.status().reason), (Verdict.RED, 'not running'))
         self.assertEqual(camera.settings.health, Verdict.RED)
 
     def test_another_link_than_the_user_s_is_amber(self) -> None:
-        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
+        camera = Camera(Oak4CameraSettings(), device=Oak4DeviceSettings(), reprojection=Oak4ReprojectionSettings())
         camera.running = True
-        camera._link_used = 'ETHERNET'
+        camera.device_readout.open('ETHERNET')
         camera.update(1.0)
-        self.assertEqual((camera.status().verdict, camera.status().reason), (Verdict.AMBER, 'on ETHERNET, not USB'))
+        self.assertEqual(camera.status().verdict, Verdict.AMBER)
+        self.assertTrue(camera.status().reason.startswith('on ETHERNET, not USB'))     # the device is the first part
 
 
 if __name__ == '__main__':

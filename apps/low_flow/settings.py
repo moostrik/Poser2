@@ -9,7 +9,7 @@ from enum import IntEnum, auto
 from modules.settings import Pinned, BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4CameraSettings, Oak4ReprojectionSettings
+from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -39,6 +39,7 @@ class Stage(IntEnum):
 
 class LowFlowCameraSettings(Oak4CameraSettings):
     """low_flow's OAK4: an OAK4's settings and its reprojection."""
+    device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings, description="The OAK4 to open, its link, load and temperature")
     reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings, description="How the color frame is straightened")
 
 

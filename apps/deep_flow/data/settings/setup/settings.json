@@ -12,8 +12,10 @@
           "tilt_correction": true,
           "mirror": true
         },
-        "device_id": "",
-        "link": "USB",
+        "device": {
+          "device_id": "",
+          "link": "USB"
+        },
         "resolution": "P800",
         "ethernet_resolution": "P800",
         "sensor": {

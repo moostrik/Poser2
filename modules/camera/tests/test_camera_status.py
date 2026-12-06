@@ -1,8 +1,9 @@
 """A camera's status: each stream's verdict on its rate, and the camera's verdict combined from its parts (not running,
-another link, the worst part)."""
+the worst part)."""
 
 import math
 import unittest
+from dataclasses import dataclass
 
 from modules.camera import CameraParts, ImuReadout, ImuSettings, SourceSettings, StreamMeter, StreamSettings
 from modules.camera.geometry import TILT_STEP
@@ -71,10 +72,19 @@ class TestCameraParts(unittest.TestCase):
         parts.update(False)
         self.assertEqual((parts.settings.health, parts.status.reason), (Verdict.RED, 'not running'))
 
-    def test_another_link_is_amber(self) -> None:
-        parts = self.parts()
-        parts.update(True, 'on USB, not ETHERNET')
+    def test_the_device_is_a_part(self) -> None:
+        @dataclass
+        class Device:
+            name: str = 'device'
+            health: Verdict = Verdict.AMBER
+            reason: str = 'on USB, not ETHERNET'
+
+        video = _meter('video', 30.0)
+        video.update(1.0, 30.0)
+        parts = CameraParts(_initialized(SourceSettings()), video, device=Device())
+        parts.update(True)
         self.assertEqual((parts.status.verdict, parts.status.reason), (Verdict.AMBER, 'on USB, not ETHERNET'))
+        self.assertEqual(parts.status.parts, {'device': Verdict.AMBER, 'video': Verdict.GREEN})
 
     def test_all_parts_green_is_green(self) -> None:
         parts = self.parts()

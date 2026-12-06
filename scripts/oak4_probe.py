@@ -62,7 +62,7 @@ from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, Camera
     CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
-    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, Oak4ReprojectionSettings, PlayerMasksReceiver, \
+    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, PlayerMasksReceiver, \
     PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
     YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, add_depth, add_detector, add_nms, add_player_masks, add_pose_crop, \
     add_pose_gather, add_pose_model, add_tracker, get_device_list, output_queue  # noqa: E402
@@ -770,7 +770,8 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
 
 
 class ProbeCameraSettings(Oak4CameraSettings):
-    """The camera under test, its reprojection and the IR lights its depth sees by."""
+    """The camera under test, its device, its reprojection and the IR lights its depth sees by."""
+    device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings)
     reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings)
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
 
@@ -782,7 +783,7 @@ def probe_recording(settings: ProbeCameraSettings, probed: ProbedCameraPipeline,
     measured and reported; `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside it."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.requested_fps, warm_up + seconds, start, swing)
-    camera = Camera(settings, reprojection=settings.reprojection, clips=clips,
+    camera = Camera(settings, device=settings.device, reprojection=settings.reprojection, clips=clips,
                     pipeline=sensors if sensors is not None else camera_pipeline)
     poses_pipeline: PosesPipeline | None = camera_pipeline if isinstance(camera_pipeline, PosesPipeline) else None
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
@@ -820,7 +821,7 @@ def probe_recording(settings: ProbeCameraSettings, probed: ProbedCameraPipeline,
         if not camera.running:
             logger.error('the camera did not open')
             return 1
-        link = settings.link_used
+        link = settings.device.link_used
         load: list[float] = []
         clips.start()
         deadline = time.perf_counter() + 2.0 * (warm_up + seconds)
@@ -828,12 +829,12 @@ def probe_recording(settings: ProbeCameraSettings, probed: ProbedCameraPipeline,
             time.sleep(0.5)
             camera.update(time.perf_counter())
             if len(clips.sent) >= warm_up * settings.requested_fps:
-                load.append(settings.cpu)
+                load.append(settings.device.cpu)
                 if nodes is not None:
                     nodes.read()
             logger.info(f'sent {len(clips.sent)}, back {len(frames)}, {settings.sensor.fps:.1f} fps, '
                         f'{len(messages)} tracklet messages, '
-                        f'cpu {settings.cpu:.0f} %, {settings.temperature:.0f} C')
+                        f'cpu {settings.device.cpu:.0f} %, {settings.device.temperature:.0f} C')
         time.sleep(0.5)                                 # what is on its way
         dropped = camera.clip_drops.total
         if poses_pipeline is not None:
@@ -933,7 +934,7 @@ def probe_compensation(settings: ProbeCameraSettings, setup) -> int:
     settings.sensor.auto_exposure = True
     settings.sensor.exposure_compensation = COMPENSATION_STEPS[0]
     last: deque[CameraFrame] = deque(maxlen=1)
-    camera = Camera(settings, reprojection=settings.reprojection)
+    camera = Camera(settings, device=settings.device, reprojection=settings.reprojection)
     camera.add_frame_callback(lambda frame: last.append(frame) if frame.kind == FrameType.VIDEO else None)
     rows: list[tuple[int, float, int, int]] = []
     camera.start()
@@ -1004,11 +1005,11 @@ def main(argv: list[str] | None = None) -> int:
         logger.error('no device found: is the camera on USB, or on the switch with PoE+?')
         return 1
     settings = ProbeCameraSettings()
-    settings.device_id = args.device_id or devices[0]
+    settings.device.device_id = args.device_id or devices[0]
     settings.requested_fps = args.fps
     settings.resolution = CameraResolution[args.resolution]
     settings.ethernet_resolution = CameraResolution[args.resolution]
-    settings.link = CameraLink[args.link]
+    settings.device.link = CameraLink[args.link]
     settings.ir_lights.dot_projector = args.projector
     settings.ir_lights.flood_light = args.flood_light
     settings.reprojection.mirror = args.mirror
@@ -1044,7 +1045,7 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, reprojection=settings.reprojection, depth=depth if depth_model is not None else None,
+    camera = Camera(settings, device=settings.device, reprojection=settings.reprojection, depth=depth if depth_model is not None else None,
                     ir_lights=settings.ir_lights,
                     pipeline=camera_pipeline)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
@@ -1075,8 +1076,8 @@ def main(argv: list[str] | None = None) -> int:
                     f'{len(depths)} depth frames, {depth.fps:.1f} fps, {depth.latency:.1f} ms, '
                     f'exposure {settings.sensor.exposure} us iso {settings.sensor.iso}, '
                     f'tilt {settings.imu.tilt_measured:+.1f} roll {settings.imu.roll_measured:+.1f}, '
-                    f'cpu {settings.cpu:.0f} % memory {settings.memory:.0f} % {settings.temperature:.0f} C, '
-                    f'link {settings.link_used}')
+                    f'cpu {settings.device.cpu:.0f} % memory {settings.device.memory:.0f} % {settings.device.temperature:.0f} C, '
+                    f'link {settings.device.link_used}')
     camera.stop()
     camera.join(5.0)
 

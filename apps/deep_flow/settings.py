@@ -10,7 +10,7 @@ from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, Oak4CameraSettings, \
-    Oak4ReprojectionSettings
+    Oak4DeviceSettings, Oak4ReprojectionSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -37,6 +37,7 @@ class Stage(IntEnum):
 
 class DeepFlowCameraSettings(Oak4CameraSettings):
     """deep_flow's OAK4: an OAK4's settings, its reprojection, its depth and the IR lights the depth sees by."""
+    device: Group[Oak4DeviceSettings] = Group(Oak4DeviceSettings, description="The OAK4 to open, its link, load and temperature")
     reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings, description="How the color frame is straightened")
     depth:    Group[DepthSettings]   = Group(DepthSettings, description="The depth: its rate and its filters, live")
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings, description="The device's IR lights, which light the depth's view")

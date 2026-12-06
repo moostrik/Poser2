@@ -51,7 +51,7 @@ class ImuSettings(ImuReadoutSettings):
 class SourceSettings(BaseSettings):
     """What every camera, a played recording included, says of itself: its verdict and whether it runs."""
     health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status,
-                                           description="Red not running, amber on another link, else its worst part")
+                                           description="Red not running, else its worst part")
     running:        Field[bool]  = Field(False, access=Field.DISPLAY, description="The camera is open and streaming, or its recording plays")
 
 
