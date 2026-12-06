@@ -6,7 +6,7 @@ from typing import Protocol
 
 from modules.camera import TrackletDictCallback
 from modules.pose import FrameDictCallback
-from modules.perception import PerceptionResult, PoseDetectorModel, PoseSetCallback
+from modules.perception import PerceptionResult, PoseSetCallback
 from modules.tracker import PlayerGates
 
 ResultCallback = Callable[[PerceptionResult], None]
@@ -22,8 +22,8 @@ class PerceptionRoute(Protocol):
         ...
 
     @property
-    def pose_model(self) -> PoseDetectorModel:
-        """The pose model its poses come from: its input is the box their points are counted in."""
+    def aspect_ratio(self) -> float:
+        """The width over the height of the box its poses' points are counted in: its pose model's input."""
         ...
 
     @property

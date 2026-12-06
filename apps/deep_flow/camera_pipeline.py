@@ -1,6 +1,8 @@
 """DeepFlowCameraPipeline: what deep_flow runs on each OAK4, the same fed and live: the players found and tracked, the
 players posed on the camera, and Neural Depth."""
 
+from pathlib import Path
+
 import depthai as dai
 
 from modules.camera import CameraPose, CameraPoses, CameraPosesCallback
@@ -8,7 +10,6 @@ from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSett
     DetectorControl, PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, \
     YOLO26N_ARCHIVE, add_depth, add_detector, add_nms, add_pose_crop, add_pose_gather, add_pose_model, add_tracker, \
     output_queue
-from modules.perception import PoseDetectorModel
 from modules.utils import Broadcast, DropWarning
 
 
@@ -19,7 +20,7 @@ class DeepFlowCameraPipeline:
     The archives are read from `MODELS`, the detector's thresholds from `detector`. Each frame's poses go to
     `add_poses_callback`."""
 
-    pose_model: PoseDetectorModel = PoseDetectorModel.RTMPOSE_L     # RTMPOSE_L_ARCHIVE's network: its crops at its input's size
+    pose_archive: Path = MODELS / RTMPOSE_L_ARCHIVE     # the pose model: its crops at its input size
 
     def __init__(self, cam_id: int, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
                  max_players: int) -> None:
@@ -49,8 +50,8 @@ class DeepFlowCameraPipeline:
                                                             self.detector)
         nms = add_nms(pipeline, detection.out, self.detector.overlap)
         tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
-        crop = add_pose_crop(pipeline, models, tracklets, MODELS / RTMPOSE_L_ARCHIVE, self.cam_id, self.max_players)
-        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, MODELS / RTMPOSE_L_ARCHIVE)
+        crop = add_pose_crop(pipeline, models, tracklets, self.pose_archive, self.cam_id, self.max_players)
+        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, self.pose_archive)
         poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, points)
         poses.link(crop.last_poses)
         depth.link(*add_depth(pipeline, fps, DepthModel.NEURAL_480))

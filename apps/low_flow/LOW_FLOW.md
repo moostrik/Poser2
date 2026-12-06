@@ -23,7 +23,8 @@ pipeline and hands on its frames only.
 `main.py` reads `device` once and builds one class: `CameraPerception` ([camera_perception.py](camera_perception.py))
 takes the camera's results onto the PC, `PcPerception` ([pc_perception.py](pc_perception.py)) runs the whole chain on the
 PC. Both are a `PerceptionRoute` ([perception_route.py](perception_route.py)): the players, the pose sets (the pose
-pipeline's frame source) and the results the perception frame join waits for, `FrameMasks` on the camera (none in a
+pipeline's frame source), the aspect of the box their points are counted in (`aspect_ratio`: the pose model's card on
+the PC, the pose archive's input size on the camera) and the results the perception frame join waits for, `FrameMasks` on the camera (none in a
 replay), RVM's `Masks` on the PC, one for every image ([PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-perception-frame-join)). The two share no code; `main.py` wires the join, the
 pose pipeline, the board and the recorder to the one it built. On `PC` it is the detector, OC-SORT, the tracker, the
 crop step, the pose model and RVM; on `CAMERA` the camera pipeline's players, poses and masks, and no tracker on the PC.

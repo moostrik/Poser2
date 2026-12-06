@@ -109,8 +109,7 @@ class DeepFlowMain:
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. The producer's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
         # go to the board, which also reads each stage's window, and the sound below.
-        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception,
-                                                                                 self.perception.pose_model.card.aspect_ratio))
+        self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception, self.perception.aspect_ratio))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))

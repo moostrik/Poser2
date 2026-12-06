@@ -43,8 +43,8 @@ class PcPerception:
         self.tracker.add_tracklet_callback(self._on_players)
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings.person_segmenter, settings.person_segmenter_runner,
                                                       max_players, segmentation.crop_size(rows))
-        self.pose_model: PoseDetectorModel = PoseDetectorModel.RTMPOSE_L     # its input is the box of the poses' points
-        self.pose_detector = pose.PoseDetector(self.pose_model, settings.pose_detector, settings.pose_detector_runner, max_players)
+        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings.pose_detector, settings.pose_detector_runner, max_players)
+        self.aspect_ratio: float = self.pose_detector.card.aspect_ratio     # the pose model's input: the box of the poses' points
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
         self.crops = CropStep(Crop(settings.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
                               Crop(settings.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)

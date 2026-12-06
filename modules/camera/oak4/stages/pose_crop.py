@@ -16,7 +16,7 @@ from modules.settings import BaseSettings, Field, Group
 from modules.utils import Rect
 
 from ... import CameraCrop
-from .models import NUM_KEYPOINTS, nn_frame_type
+from .models import NUM_KEYPOINTS, input_size, nn_frame_type
 from .player_picker import expired_slots, first_stamps, pick_players, player_slots
 from .pose_box import pose_box
 
@@ -203,9 +203,7 @@ def add_pose_crop(pipeline: dai.Pipeline, frames: dai.Node.Output, tracklets: da
                   archive_path: Path, cam_id: int, max_players: int) -> PoseCropNodes:
     """The crops of the picked players, at the input size and type of the model at `archive_path`."""
     archive = dai.NNArchive(archive_path)
-    size: tuple[int, int] | None = archive.getInputSize()
-    if size is None:
-        raise ValueError(f'{archive_path.name} names no input size')
+    size: tuple[int, int] = input_size(archive)
     script: dai.node.Script = pipeline.create(dai.node.Script)
     script.setScript(crop_script(*size, nn_frame_type(archive), cam_id, max_players))
     for name, waiting in ((FRAMES, 1), (SETTINGS, 1), (TRACKLETS, TRACKLETS_WAITING), (LAST_POSES, POSES_WAITING)):     # the newest, none waited for

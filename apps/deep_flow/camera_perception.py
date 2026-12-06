@@ -3,12 +3,14 @@
 import time
 from collections.abc import Callable, Sequence
 
+import depthai as dai
+
 from modules.camera import CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback, update_readout
-from modules.camera.oak4 import Camera, picker_gates
+from modules.camera.oak4 import Camera, input_size, picker_gates
 from modules.recording import replay
 from modules.tracker import PlayerGates
 from modules.pose import FrameDict, FrameDictCallback
-from modules.perception import CameraPoseProducer, Depth, GpuDepth, PerceptionResult, PoseDetectorModel, PoseSetCallback, SerialUploader
+from modules.perception import CameraPoseProducer, Depth, GpuDepth, PerceptionResult, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
 
 from .camera_pipeline import DeepFlowCameraPipeline
@@ -28,6 +30,8 @@ class CameraPerception:
         self.settings: PerceptionGroup = settings
         self.requested_fps: float = requested_fps
         self._uploader: SerialUploader = uploader
+        width, height = input_size(dai.NNArchive(DeepFlowCameraPipeline.pose_archive))
+        self.aspect_ratio: float = width / height       # the pose archive's input: the box of the poses' points, a replay's too
         self._players: dict[int, TrackletDict[None]] = {}      # each camera's newest, on the uploader's thread
         self._players_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='camera players')
         self._result_callbacks: Broadcast[[PerceptionResult]] = Broadcast(name='camera results')
@@ -53,11 +57,6 @@ class CameraPerception:
     @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:
         return (Depth,)
-
-    @property
-    def pose_model(self) -> PoseDetectorModel:
-        """The pipelines' pose model, whose input is the box of the poses' points; a replay's poses are of it too."""
-        return DeepFlowCameraPipeline.pose_model
 
     @property
     def track_ids(self) -> list[int]:

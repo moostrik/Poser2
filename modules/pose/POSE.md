@@ -248,8 +248,8 @@ so their low end lies under RAW's. The last row is the two times a joint stopped
 
 `AngleExtractor` reads the joint angles from `Points2D`, in the box, scaled to square pixels by
 `aspect_ratio`, the box's width over its height. The box is the pose model's input (288 × 384 for RTMPose), on the
-PC's crop and the camera's alike, so the app hands it to the extractors from the pose model's card
-(`ModelCard.aspect_ratio`). `AngleCalibrator` maps them from two reference poses.
+PC's crop and the camera's alike, so the app hands it to the extractors: the PC's from the pose model's card
+(`ModelCard.aspect_ratio`), the camera's from the pose archive's input size (`input_size` in `modules/camera/oak4`). `AngleCalibrator` maps them from two reference poses.
 
 There are two angle velocities:
 

@@ -25,6 +25,14 @@ KEYPOINTS_OUTPUT: str = 'keypoints'     # RTMPose's in its archives, (1, NUM_KEY
 TRACKER_TYPE: dai.TrackerType = dai.TrackerType.SHORT_TERM_IMAGELESS    # this chip has no ZERO_TERM_IMAGELESS, the `oakd` backend's type
 
 
+def input_size(archive: dai.NNArchive) -> tuple[int, int]:
+    """The (width, height) the archive's model takes, off its config."""
+    size: tuple[int, int] | None = archive.getInputSize()
+    if size is None:
+        raise ValueError('the archive names no input size')
+    return size
+
+
 def nn_frame_type(archive: dai.NNArchive) -> dai.ImgFrame.Type:
     """The frame type the archive's model takes, off its config; BGR888i when it does not say."""
     try:

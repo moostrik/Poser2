@@ -1,6 +1,8 @@
 """LowFlowCameraPipeline: what low_flow runs on each OAK4 when its perception is on the camera (`device` CAMERA): the
 players found and tracked, the players posed on the camera, and each frame's player masks."""
 
+from pathlib import Path
+
 import depthai as dai
 from numpy import ndarray
 
@@ -9,7 +11,6 @@ from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSett
     PlayerMasksReceiver, PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, \
     YOLO26N_SEG_ARCHIVE, add_detector, add_nms, add_player_masks, add_pose_crop, add_pose_gather, add_pose_model, \
     add_tracker, output_queue
-from modules.perception import PoseDetectorModel
 from modules.utils import Broadcast, DropWarning
 
 
@@ -20,7 +21,7 @@ class LowFlowCameraPipeline:
     labeled with the players' slots. The archives are read from `MODELS`, the detector's thresholds from `detector`.
     Each frame's poses go to `add_poses_callback`, its masks to `add_masks_callback`."""
 
-    pose_model: PoseDetectorModel = PoseDetectorModel.RTMPOSE_L     # RTMPOSE_L_ARCHIVE's network: its crops at its input's size
+    pose_archive: Path = MODELS / RTMPOSE_L_ARCHIVE     # the pose model: its crops at its input size
 
     def __init__(self, cam_id: int, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
                  max_players: int) -> None:
@@ -50,8 +51,8 @@ class LowFlowCameraPipeline:
                                                             dai.NNArchive(MODELS / YOLO26N_SEG_ARCHIVE), self.detector)
         nms = add_nms(pipeline, detection.out, self.detector.overlap)
         tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
-        crop = add_pose_crop(pipeline, models, tracklets, MODELS / RTMPOSE_L_ARCHIVE, self.cam_id, self.max_players)
-        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, MODELS / RTMPOSE_L_ARCHIVE)
+        crop = add_pose_crop(pipeline, models, tracklets, self.pose_archive, self.cam_id, self.max_players)
+        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, self.pose_archive)
         poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, points)
         poses.link(crop.last_poses)
         masks: dai.Node.Output = add_player_masks(pipeline, nms.grouped, tracklets, crop.crops)
