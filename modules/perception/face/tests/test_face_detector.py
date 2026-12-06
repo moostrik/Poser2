@@ -50,7 +50,7 @@ class FaceDetectorTest(unittest.TestCase):
         expected = self.expected[0]
         face = frame.faces[0]
         np.testing.assert_allclose(face.bbox, expected['bbox'], atol=1.0)
-        np.testing.assert_allclose(face.kps, expected['kps'], atol=1.0)
+        np.testing.assert_allclose(face.keypoints, expected['keypoints'], atol=1.0)
         np.testing.assert_allclose(face.landmarks, expected['landmarks'], atol=1.5)
         self.assertAlmostEqual(face.score, expected['score'], delta=0.01)
         self.assertAlmostEqual(face.pose.yaw, expected['yaw'], delta=0.5)

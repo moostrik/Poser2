@@ -37,23 +37,23 @@ def _derolled(points: np.ndarray, roll: float, origin: np.ndarray) -> np.ndarray
     return (points - origin) @ matrix.T + origin
 
 
-def head_pose(kps: np.ndarray, neutral: float = NOSE_NEUTRAL) -> HeadPose:
+def head_pose(keypoints: np.ndarray, neutral: float = NOSE_NEUTRAL) -> HeadPose:
     """Yaw, pitch and roll from the 5 keypoints: the eye line gives the roll; with the roll undone,
     the nose tip's offset between the eyes gives the yaw and its height between the eye line and
     the mouth line gives the pitch, zero at `neutral`. Approximate degrees: the face proportions
     are assumed."""
-    eye_a, eye_b = kps[0], kps[1]
+    eye_a, eye_b = keypoints[0], keypoints[1]
     if eye_a[0] > eye_b[0]:
         eye_a, eye_b = eye_b, eye_a
     roll: float = math.degrees(math.atan2(eye_b[1] - eye_a[1], eye_b[0] - eye_a[0]))
 
     eye_mid: np.ndarray = (eye_a + eye_b) * 0.5
-    points: np.ndarray = _derolled(np.asarray(kps, dtype=np.float64), roll, eye_mid)
-    eye_dist: float = max(1e-6, float(abs(points[1][0] - points[0][0])))
+    points: np.ndarray = _derolled(np.asarray(keypoints, dtype=np.float64), roll, eye_mid)
+    level_eye_distance: float = max(1e-6, float(abs(points[1][0] - points[0][0])))     # with the roll undone
     nose: np.ndarray = points[2]
     mouth_mid: np.ndarray = (points[3] + points[4]) * 0.5
 
-    yaw_ratio: float = float(nose[0] - eye_mid[0]) / eye_dist
+    yaw_ratio: float = float(nose[0] - eye_mid[0]) / level_eye_distance
     yaw: float = math.degrees(math.atan(yaw_ratio / NOSE_DEPTH_YAW))
 
     face_height: float = max(1e-6, float(mouth_mid[1] - eye_mid[1]))
@@ -74,6 +74,6 @@ def eye_openness(landmarks: np.ndarray, roll: float) -> float:
     return min(openness)
 
 
-def eye_distance(kps: np.ndarray) -> float:
+def eye_distance(keypoints: np.ndarray) -> float:
     """Distance between the two eye keypoints, in pixels: the face's scale, whatever the roll."""
-    return float(np.linalg.norm(np.asarray(kps[1], dtype=np.float64) - np.asarray(kps[0], dtype=np.float64)))
+    return float(np.linalg.norm(np.asarray(keypoints[1], dtype=np.float64) - np.asarray(keypoints[0], dtype=np.float64)))

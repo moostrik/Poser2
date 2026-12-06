@@ -20,14 +20,14 @@ def keypoints(roll: float = 0.0) -> np.ndarray:
     return points @ matrix.T + np.array([300.0, 200.0])
 
 
-def detected(box: np.ndarray, kps: np.ndarray) -> Face:
+def detected(box: np.ndarray, keypoints: np.ndarray) -> Face:
     """A detector's face with that box and those points (its landmarks and eyes left out of these checks)."""
-    return Face(bbox=box, score=0.9, kps=kps, landmarks=np.zeros((106, 2)), pose=head_pose(kps), eyes=0.3, eye_dist=0.1)
+    return Face(bbox=box, score=0.9, keypoints=keypoints, landmarks=np.zeros((106, 2)), pose=head_pose(keypoints), eyes=0.3, eye_distance=0.1)
 
 
 class TestGate(unittest.TestCase):
-    def check(self, score=0.9, eye_dist=0.1, edge=0.1, yaw=0.0, pitch=0.0, roll=0.0, crop_margin=0.0):
-        return gate(score, eye_dist, edge, HeadPose(yaw, pitch, roll, 0.48), confidence=0.7, eye_min=0.05, crop_margin=crop_margin,
+    def check(self, score=0.9, eye_distance=0.1, edge=0.1, yaw=0.0, pitch=0.0, roll=0.0, crop_margin=0.0):
+        return gate(score, eye_distance, edge, HeadPose(yaw, pitch, roll, 0.48), confidence=0.7, eye_min=0.05, crop_margin=crop_margin,
                     max_yaw=20.0, max_pitch=25.0, max_roll=30.0)
 
     def test_a_good_face_passes(self):
@@ -35,14 +35,14 @@ class TestGate(unittest.TestCase):
 
     def test_each_check_in_order(self):
         self.assertEqual(self.check(score=0.5), Rejection.LOW_SCORE)
-        self.assertEqual(self.check(eye_dist=0.03), Rejection.SMALL)
+        self.assertEqual(self.check(eye_distance=0.03), Rejection.SMALL)
         self.assertEqual(self.check(edge=-0.01), Rejection.OUTSIDE)
         self.assertEqual(self.check(yaw=-25.0), Rejection.TURNED)
         self.assertEqual(self.check(pitch=30.0), Rejection.PITCHED)
         self.assertEqual(self.check(roll=-40.0), Rejection.TILTED)
 
     def test_the_first_failing_check_is_the_reason(self):
-        self.assertEqual(self.check(eye_dist=0.03, yaw=40.0), Rejection.SMALL)
+        self.assertEqual(self.check(eye_distance=0.03, yaw=40.0), Rejection.SMALL)
         self.assertEqual(self.check(edge=-0.2, yaw=40.0), Rejection.OUTSIDE)
 
     def test_the_margin_sets_how_near_the_edge_the_crop_may_come(self):
@@ -53,14 +53,14 @@ class TestGate(unittest.TestCase):
 
 
 class TestDistance(unittest.TestCase):
-    def far(self, score=0.9, eye_dist=0.1, edge=0.1, yaw=0.0, pitch=0.0, roll=0.0, eyes=None, falloff=1.0, crop_margin=0.0):
-        return distance(score, eye_dist, edge, HeadPose(yaw, pitch, roll, 0.48), eyes, confidence=0.7, eye_min=0.05, crop_margin=crop_margin,
+    def far(self, score=0.9, eye_distance=0.1, edge=0.1, yaw=0.0, pitch=0.0, roll=0.0, eyes=None, falloff=1.0, crop_margin=0.0):
+        return distance(score, eye_distance, edge, HeadPose(yaw, pitch, roll, 0.48), eyes, confidence=0.7, eye_min=0.05, crop_margin=crop_margin,
                         max_yaw=20.0, max_pitch=25.0, max_roll=30.0, eye_open=0.2, falloff=falloff)
 
     def test_a_good_face_is_at_zero(self):
         self.assertEqual(self.far(), 0.0)
         self.assertEqual(self.far(eyes=0.3), 0.0)
-        self.assertEqual(self.far(yaw=20.0, eye_dist=0.05), 0.0)       # on a limit is still good
+        self.assertEqual(self.far(yaw=20.0, eye_distance=0.05), 0.0)       # on a limit is still good
 
     def test_just_past_a_limit_is_the_floor(self):
         self.assertAlmostEqual(self.far(yaw=20.01), REJECTED_FLOOR, places=3)
@@ -71,7 +71,7 @@ class TestDistance(unittest.TestCase):
     def test_it_grows_with_the_excess_to_one(self):
         half = REJECTED_FLOOR + (1.0 - REJECTED_FLOOR) * 0.5
         self.assertAlmostEqual(self.far(yaw=-30.0), half)               # a maximum: half the limit past it
-        self.assertAlmostEqual(self.far(eye_dist=0.025), half)          # a minimum: half the limit short
+        self.assertAlmostEqual(self.far(eye_distance=0.025), half)          # a minimum: half the limit short
         self.assertAlmostEqual(self.far(yaw=40.0), 1.0)
         self.assertAlmostEqual(self.far(yaw=90.0), 1.0)
         self.assertAlmostEqual(self.far(edge=-0.5), half)               # half a crop width past the edge
@@ -145,8 +145,8 @@ class TestCropEdge(unittest.TestCase):
 
 
 class TestLabels(unittest.TestCase):
-    def face(self, rejection, limit, pose=HeadPose(0.0, 0.0, 0.0, 0.48), eyes=None, score=0.9, eye_dist=0.06, edge=0.05):
-        return FaceObservation(bbox=(0, 0, 1, 1), crop=(0, 0, 1, 1), kps=(), score=score, eye_dist=eye_dist, edge=edge, pose=pose, eyes=eyes,
+    def face(self, rejection, limit, pose=HeadPose(0.0, 0.0, 0.0, 0.48), eyes=None, score=0.9, eye_distance=0.06, edge=0.05):
+        return FaceObservation(bbox=(0, 0, 1, 1), crop=(0, 0, 1, 1), keypoints=(), score=score, eye_distance=eye_distance, edge=edge, pose=pose, eyes=eyes,
                                rejection=rejection, limit=limit, distance=0.0, subject=False)
 
     def test_the_readout_shows_every_filtered_value(self):
@@ -155,7 +155,7 @@ class TestLabels(unittest.TestCase):
 
     def test_every_reason_names_the_check_the_value_and_the_limit(self):
         self.assertEqual(rejection_label(self.face(Rejection.LOW_SCORE, 0.7, score=0.55)), 'conf 0.55 < 0.70')
-        self.assertEqual(rejection_label(self.face(Rejection.SMALL, 0.05, eye_dist=0.03)), 'eyes 0.03 < 0.05')
+        self.assertEqual(rejection_label(self.face(Rejection.SMALL, 0.05, eye_distance=0.03)), 'eyes 0.03 < 0.05')
         self.assertEqual(rejection_label(self.face(Rejection.OUTSIDE, -0.1, edge=-0.12)), 'edge -0.12 < -0.10')
         self.assertEqual(rejection_label(self.face(Rejection.TURNED, 20.0, pose=HeadPose(32.0, 0.0, 0.0, 0.48))), 'yaw 32 > 20')
         self.assertEqual(rejection_label(self.face(Rejection.PITCHED, 25.0, pose=HeadPose(0.0, -41.0, 0.0, 0.48))), 'pitch -41 > 25')

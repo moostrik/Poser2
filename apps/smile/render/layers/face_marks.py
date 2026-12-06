@@ -32,7 +32,7 @@ class Mark:
     y: float
     w: float
     h: float
-    kps: tuple[tuple[float, float], ...]        # normalised keypoints
+    keypoints: tuple[tuple[float, float], ...]  # normalised keypoints
     color: Color
     line: float                                 # outline width in pixels
     label: str
@@ -84,7 +84,7 @@ def build_marks(frame: FaceObservations, subject_color: Color = SUBJECT_COLOR, c
         else:
             color = ACCEPTED_COLOR
         line: float = SUBJECT_LINE_PX if face.subject else LINE_PX
-        marks.append(Mark(x0, y0, x1 - x0, y1 - y0, face.kps, color, line, label, dots, face.subject, face.distance))
+        marks.append(Mark(x0, y0, x1 - x0, y1 - y0, face.keypoints, color, line, label, dots, face.subject, face.distance))
     order: list[int] = [i for i, f in enumerate(frame.faces)]
     order.sort(key=lambda i: (frame.faces[i].rejection is None, frame.faces[i].subject))
     return [marks[i] for i in order]
@@ -106,7 +106,7 @@ class SubjectMark:
             subject = frame.subject
         self._far = 1.0
         if subject is not None:
-            self._box = (fit_box(subject.crop, pad), subject.kps)
+            self._box = (fit_box(subject.crop, pad), subject.keypoints)
             self._far = subject.distance
 
         qualifies: bool = subject is not None and subject.rejection is None
@@ -114,6 +114,6 @@ class SubjectMark:
             self._box = None
         if self._box is None:
             return None
-        (x0, y0, x1, y1), kps = self._box
+        (x0, y0, x1, y1), keypoints = self._box
         color: Color = mix(REJECTED_COLOR, active_color, charge)
-        return Mark(x0, y0, x1 - x0, y1 - y0, kps, color, SUBJECT_LINE_PX, '', REJECTED_COLOR, True, self._far)
+        return Mark(x0, y0, x1 - x0, y1 - y0, keypoints, color, SUBJECT_LINE_PX, '', REJECTED_COLOR, True, self._far)

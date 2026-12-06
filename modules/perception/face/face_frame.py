@@ -11,13 +11,13 @@ from .measures import HeadPose
 class Face:
     """One face of an image, in the image's pixels: its box, the detector's score and five points (eyes, nose,
     mouth corners), the 106 landmarks, and what they measure."""
-    bbox: np.ndarray        # x0, y0, x1, y1
+    bbox: np.ndarray          # x0, y0, x1, y1
     score: float
-    kps: np.ndarray         # 5 x 2
-    landmarks: np.ndarray   # 106 x 2
+    keypoints: np.ndarray     # 5 x 2
+    landmarks: np.ndarray     # 106 x 2
     pose: HeadPose
-    eyes: float             # openness of the less open eye
-    eye_dist: float         # distance between the eyes, relative to the image width
+    eyes: float               # openness of the less open eye
+    eye_distance: float       # distance between the eyes, relative to the image width
 
     @property
     def width(self) -> float:

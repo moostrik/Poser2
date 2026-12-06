@@ -33,5 +33,5 @@ class MarkDrawer:
             r, g, b, a = mark.dots
             a *= alpha
         dot: Color = Color(r, g, b, a)
-        for kx, ky in mark.kps:
+        for kx, ky in mark.keypoints:
             self._rect.use(Rect(kx - KEYPOINT_PX / w, ky - KEYPOINT_PX / h, 2.0 * KEYPOINT_PX / w, 2.0 * KEYPOINT_PX / h), dot)

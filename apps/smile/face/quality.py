@@ -25,9 +25,9 @@ class FaceObservation:
     """One face of one frame, as the overlay shows it. Coordinates are normalised to the image."""
     bbox: tuple[float, float, float, float]     # x0, y0, x1, y1
     crop: tuple[float, float, float, float]     # the portrait crop as an upright box (past the image as far as crop_margin allows)
-    kps: tuple[tuple[float, float], ...]        # eyes, nose, mouth corners
+    keypoints: tuple[tuple[float, float], ...]  # eyes, nose, mouth corners
     score: float
-    eye_dist: float                             # distance between the eyes relative to the image width
+    eye_distance: float                         # distance between the eyes relative to the image width
     edge: float                                 # distance of the portrait crop from the nearest image edge, relative to the crop width; negative past it
     pose: HeadPose
     eyes: float | None                          # openness of the less open eye, None if not measured
@@ -65,7 +65,7 @@ def readout(face: FaceObservation) -> str:
     """The measured values, in the panel's names: `conf 0.92 eyes 0.06 edge 0.05 yaw 4 pitch -6 roll 2 open 0.34`."""
     p: HeadPose = face.pose
     open_: str = '-' if face.eyes is None else f'{face.eyes:.2f}'
-    return f'conf {face.score:.2f} eyes {face.eye_dist:.2f} edge {face.edge:.2f} yaw {p.yaw:.0f} pitch {p.pitch:.0f} roll {p.roll:.0f} open {open_}'
+    return f'conf {face.score:.2f} eyes {face.eye_distance:.2f} edge {face.edge:.2f} yaw {p.yaw:.0f} pitch {p.pitch:.0f} roll {p.roll:.0f} open {open_}'
 
 
 def rejection_label(face: FaceObservation) -> str:
@@ -77,7 +77,7 @@ def rejection_label(face: FaceObservation) -> str:
     if face.rejection == Rejection.LOW_SCORE:
         return f'conf {face.score:.2f} < {face.limit:.2f}'
     if face.rejection == Rejection.SMALL:
-        return f'eyes {face.eye_dist:.2f} < {face.limit:.2f}'
+        return f'eyes {face.eye_distance:.2f} < {face.limit:.2f}'
     if face.rejection == Rejection.OUTSIDE:
         return f'edge {face.edge:.2f} < {face.limit:.2f}'
     if face.rejection == Rejection.TURNED:
@@ -90,12 +90,12 @@ def rejection_label(face: FaceObservation) -> str:
     return f'open {open_} < {face.limit:.2f}'
 
 
-def gate(score: float, eye_dist: float, edge: float, pose: HeadPose, confidence: float, eye_min: float, crop_margin: float,
+def gate(score: float, eye_distance: float, edge: float, pose: HeadPose, confidence: float, eye_min: float, crop_margin: float,
          max_yaw: float, max_pitch: float, max_roll: float) -> Rejection | None:
     """The checks before the eyes, in order; None when the face passes them all."""
     if score < confidence:
         return Rejection.LOW_SCORE
-    if eye_dist < eye_min:
+    if eye_distance < eye_min:
         return Rejection.SMALL
     if edge < crop_margin:
         return Rejection.OUTSIDE
@@ -112,7 +112,7 @@ def gate(score: float, eye_dist: float, edge: float, pose: HeadPose, confidence:
 REJECTED_FLOOR: float = 0.2
 
 
-def distance(score: float, eye_dist: float, edge: float, pose: HeadPose, eyes: float | None, confidence: float, eye_min: float,
+def distance(score: float, eye_distance: float, edge: float, pose: HeadPose, eyes: float | None, confidence: float, eye_min: float,
              crop_margin: float, max_yaw: float, max_pitch: float, max_roll: float, eye_open: float, falloff: float) -> float:
     """How far a face is from qualifying: 0 when it passes every check, REJECTED_FLOOR just past a
     limit, 1 when its worst check is `falloff` times the limit past it (1: twice a maximum, or zero
@@ -124,7 +124,7 @@ def distance(score: float, eye_dist: float, edge: float, pose: HeadPose, eyes: f
     def above(value: float, limit: float) -> float:
         return (value - limit) / max(limit, 1e-6)
 
-    excess: list[float] = [below(score, confidence), below(eye_dist, eye_min), crop_margin - edge,
+    excess: list[float] = [below(score, confidence), below(eye_distance, eye_min), crop_margin - edge,
  above(abs(pose.yaw), max_yaw), above(abs(pose.pitch), max_pitch), above(abs(pose.roll), max_roll)]
     if eyes is not None:
         excess.append(below(eyes, eye_open))

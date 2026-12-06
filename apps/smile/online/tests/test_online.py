@@ -88,7 +88,7 @@ class FakeCamera:
 
 
 def observation(distance: float = 0.0, rejection: Rejection | None = None, subject: bool = True) -> FaceObservation:
-    return FaceObservation(bbox=(0.3, 0.3, 0.7, 0.7), crop=(0.2, 0.1, 0.8, 0.85), kps=(), score=0.9, eye_dist=0.1, edge=0.1,
+    return FaceObservation(bbox=(0.3, 0.3, 0.7, 0.7), crop=(0.2, 0.1, 0.8, 0.85), keypoints=(), score=0.9, eye_distance=0.1, edge=0.1,
                            pose=HeadPose(0.0, 0.0, 0.0, 0.5), eyes=0.3, rejection=rejection, limit=20.0 if rejection else 0.0,
                            distance=distance, subject=subject)
 

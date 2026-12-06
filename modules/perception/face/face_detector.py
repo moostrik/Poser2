@@ -118,12 +118,12 @@ class FaceDetector:
 
         faces: list[Face] = []
         if found:
-            poses = [head_pose(kps, self.settings.pitch_zero) for _, _, kps in found]
+            poses = [head_pose(keypoints, self.settings.pitch_zero) for _, _, keypoints in found]
             matrices: list[np.ndarray] = [landmark_matrix(box, pose.roll, self.card.landmarks.width) for (box, _, _), pose in zip(found, poses)]
             landmarks: list[np.ndarray] = self._landmark_points(pixels, matrices, width, height)
-            for (box, score, kps), pose, points in zip(found, poses, landmarks):
-                faces.append(Face(bbox=box, score=score, kps=kps, landmarks=points, pose=pose,
-                                  eyes=eye_openness(points, pose.roll), eye_dist=eye_distance(kps) / float(width)))
+            for (box, score, keypoints), pose, points in zip(found, poses, landmarks):
+                faces.append(Face(bbox=box, score=score, keypoints=keypoints, landmarks=points, pose=pose,
+                                  eyes=eye_openness(points, pose.roll), eye_distance=eye_distance(keypoints) / float(width)))
         self._timer.add_time((time.perf_counter() - start) * 1000.0, report=self.runner.settings.verbose)
         return FaceFrame(cam_id=image.cam_id, timestamp=image.timestamp, width=width, height=height, faces=tuple(faces), image=image)
 

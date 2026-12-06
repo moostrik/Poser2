@@ -11,7 +11,7 @@ from apps.smile.render.layers.face_marks import ACCEPTED_COLOR, FACES_STALE, REJ
 def observation(rejection: Rejection | None = None, subject: bool = False, eyes: float | None = 0.3, bbox=(0.1, 0.2, 0.5, 0.7),
                 limit: float = 0.0, pose: HeadPose = HeadPose(4.4, -6.0, 2.0, 0.48), distance: float = 0.0) -> FaceObservation:
     # the marks use the portrait box (crop), not the detector's
-    return FaceObservation(bbox=(0.0, 0.0, 0.0, 0.0), crop=bbox, kps=((0.2, 0.3),) * 5, score=0.9, eye_dist=0.06, edge=0.1, pose=pose,
+    return FaceObservation(bbox=(0.0, 0.0, 0.0, 0.0), crop=bbox, keypoints=((0.2, 0.3),) * 5, score=0.9, eye_distance=0.06, edge=0.1, pose=pose,
                            eyes=eyes, rejection=rejection, limit=limit, distance=distance, subject=subject)
 
 

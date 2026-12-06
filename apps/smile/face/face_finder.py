@@ -42,8 +42,8 @@ def face_in_view(face: Face, x0: float, y0: float, width_ratio: float) -> Face:
     """The face in the pixels of the view whose top left is (x0, y0) in the frame: its points moved, its eye
     distance relative to the view's width, `width_ratio` times the frame's."""
     shift: np.ndarray = np.array([x0, y0], dtype=np.float32)
-    return replace(face, bbox=face.bbox - np.concatenate([shift, shift]), kps=face.kps - shift,
-                   landmarks=face.landmarks - shift, eye_dist=face.eye_dist * width_ratio)
+    return replace(face, bbox=face.bbox - np.concatenate([shift, shift]), keypoints=face.keypoints - shift,
+                   landmarks=face.landmarks - shift, eye_distance=face.eye_distance * width_ratio)
 
 
 @dataclass(frozen=True)
@@ -127,7 +127,7 @@ class FaceFinder(Thread):
             if not (0.0 <= cx < width and 0.0 <= cy < height):
                 continue
             edge: float = crop_edge(face, s.zoom, s.offset, self._composition_width, self._composition_height, width, height)
-            rejection: Rejection | None = gate(face.score, face.eye_dist, edge, face.pose, s.confidence, s.eye_min, s.crop_margin,
+            rejection: Rejection | None = gate(face.score, face.eye_distance, edge, face.pose, s.confidence, s.eye_min, s.crop_margin,
                                                s.max_yaw, s.max_pitch, s.max_roll)
             eyes: float | None = None
             if rejection is None:
@@ -140,7 +140,7 @@ class FaceFinder(Thread):
                                               Rejection.TURNED: s.max_yaw, Rejection.PITCHED: s.max_pitch,
                                               Rejection.TILTED: s.max_roll, Rejection.EYES: s.eye_open}
             limit: float = limits[rejection] if rejection is not None else 0.0
-            far: float = distance(face.score, face.eye_dist, edge, face.pose, eyes, s.confidence, s.eye_min, s.crop_margin,
+            far: float = distance(face.score, face.eye_distance, edge, face.pose, eyes, s.confidence, s.eye_min, s.crop_margin,
                                   s.max_yaw, s.max_pitch, s.max_roll, s.eye_open, s.falloff)
             judged.append(_Judged(face, full, edge, eyes, rejection, limit, far))
 
@@ -167,9 +167,9 @@ class FaceFinder(Thread):
         return FaceObservation(
             bbox=(float(x0) / width, float(y0) / height, float(x1) / width, float(y1) / height),
             crop=(crop[0] / width, crop[1] / height, crop[2] / width, crop[3] / height),
-            kps=tuple((float(k[0]) / width, float(k[1]) / height) for k in j.face.kps),
+            keypoints=tuple((float(k[0]) / width, float(k[1]) / height) for k in j.face.keypoints),
             score=round(j.face.score, 3),
-            eye_dist=round(j.face.eye_dist, 3),
+            eye_distance=round(j.face.eye_distance, 3),
             edge=round(j.edge, 3),
             pose=j.face.pose,
             eyes=j.eyes,

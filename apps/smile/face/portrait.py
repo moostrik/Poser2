@@ -18,7 +18,7 @@ def crop_geometry(face: Face, portrait_zoom: float, portrait_offset: float, port
     real_size: float = y1 - y0
 
     # eye line -> roll angle; order the eyes left to right in the image
-    eye_a, eye_b = face.kps[0], face.kps[1]
+    eye_a, eye_b = face.keypoints[0], face.keypoints[1]
     if eye_a[0] > eye_b[0]:
         eye_a, eye_b = eye_b, eye_a
     angle: float = float(np.arctan2(eye_b[1] - eye_a[1], eye_b[0] - eye_a[0]))

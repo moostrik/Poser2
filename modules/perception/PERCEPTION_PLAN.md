@@ -36,9 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A9. The face's points by their names.** `Face.kps` and `Face.eye_dist` abbreviate keypoints and the eye distance
-  in `face/`, `face/tests/data/face_expected.json` and smile's `FaceObservation` and `Mark` fields **(seen)**. Rename
-  to `keypoints` and `eye_distance` everywhere in one change. Check: the face and smile tests.
 - **A10. The detectors mark tensors read on another stream.** `PoseDetector`, `PersonDetector` and `FaceDetector`
   read tensors made on another stream without `record_stream`; each holds them until its stream has synchronized,
   safe today **(seen; safe: deduction)**, but freed early if a later change lets go sooner. Mark each such tensor with

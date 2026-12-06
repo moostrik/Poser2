@@ -22,9 +22,9 @@ def frame_with(faces: tuple[Face, ...], timestamp: float, image: np.ndarray) -> 
 
 
 def face(box: tuple[float, float, float, float], score: float = 0.9, eyes: float = 0.3) -> Face:
-    kps = keypoints()
-    kps = kps - kps.mean(axis=0) + np.array([(box[0] + box[2]) * 0.5, (box[1] + box[3]) * 0.5])
-    return Face(bbox=np.array(box), score=score, kps=kps, landmarks=np.zeros((106, 2)), pose=head_pose(kps), eyes=eyes, eye_dist=0.1)
+    points = keypoints()
+    points = points - points.mean(axis=0) + np.array([(box[0] + box[2]) * 0.5, (box[1] + box[3]) * 0.5])
+    return Face(bbox=np.array(box), score=score, keypoints=points, landmarks=np.zeros((106, 2)), pose=head_pose(points), eyes=eyes, eye_distance=0.1)
 
 
 class TestFaceFinder(unittest.TestCase):
