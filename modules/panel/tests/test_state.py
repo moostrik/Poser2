@@ -33,6 +33,12 @@ class TestDefaults(unittest.TestCase):
         self.assertTrue(self.state.hidden("a", "__hide_init__", True))
         self.assertFalse(self.state.hidden("a", "__hide_input__", False))
 
+    def test_the_saved_address_while_the_pc_has_it_else_the_first(self):
+        self.assertEqual(self.state.address(["10.0.0.2", "192.168.1.4"], "192.168.1.4"), "192.168.1.4")
+        self.state.set_address("10.0.0.2")
+        self.assertEqual(self.state.address(["10.0.0.2", "192.168.1.4"], "192.168.1.4"), "10.0.0.2")
+        self.assertEqual(self.state.address(["192.168.1.4"], "192.168.1.4"), "192.168.1.4")
+
     def test_a_card_is_open_only_when_stored_true(self):
         self.state.set_card_open("tab.card", True)
         self.assertTrue(self.state.card_open("tab.card"))

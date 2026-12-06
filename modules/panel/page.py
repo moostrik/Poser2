@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import socket
 from functools import partial
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -20,6 +19,7 @@ from modules.utils import LogRingBuffer
 from modules.settings import SETUP, BaseSettings, Field, Access, Group, Widget
 
 from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupBox, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label
+from .address_button import address_button
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .file_button import ROLE_CLASSES, ActionRole, confirm, file_button
 from .settings_file import SettingsFile
@@ -183,16 +183,6 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Control], state:
 
 # -- the header --------------------------------------------------------------------------
 
-def local_ips() -> list[str]:
-    """All non-loopback IPv4 addresses of this machine."""
-    try:
-        hostname = socket.gethostname()
-        _, _, ips = socket.gethostbyname_ex(hostname)
-        return [ip for ip in ips if not ip.startswith("127.") and not ip.startswith("169.254.")]
-    except OSError:
-        return []
-
-
 def head(title: str) -> None:
     """The page's stylesheet and script, the overlay the script shows while the server is gone, the spans that grow to
     fit their content, a field's description on a tap on a phone and a cut-off
@@ -211,52 +201,27 @@ def _js(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callable[[], None] | None,
-           toggle_log: list[Callable[[], None]]) -> None:
-    """One line: the title and the log and connection buttons on the left, the setup's file button in the center and
-    the off button, which asks first on a touch screen, on the right.
+def header(setup: SettingsFile | None, state: PanelState, *, title: str, port: int,
+           on_exit: Callable[[], None] | None, toggle_log: list[Callable[[], None]]) -> None:
+    """One row at the row height: the setup's file button at the left, where an app's File menu sits; the app's name
+    in the center; at the right the log and the address, then a divider and the off button, which asks first on a
+    touch screen.
 
     *toggle_log* is filled by the caller once the log drawer exists, since the drawer is built
     outside the header.
     """
-    # Both sides grow alike, so the file button sits in the line's center
-    with ui.row().classes("w-full items-center no-wrap gap-1"):
+    # Both sides grow alike, so the name sits in the row's center
+    with ui.row().classes("poser-header-row w-full items-center no-wrap gap-1"):
         with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap gap-1"):
-            if title:
-                ui.label(title).classes("text-2xl font-bold truncate")
+            if setup is not None:
+                file_button(setup)
 
-            ui.button(icon="terminal", on_click=lambda: toggle_log[0]() if toggle_log else None, color=None).props(
+        ui.label(title).classes("poser-header-title truncate")
+
+        with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap gap-1 justify-end"):
+            ui.button(icon="o_terminal", on_click=lambda: toggle_log[0]() if toggle_log else None, color=None).props(
                 ICON_BUTTON).classes("poser-icon-button").tooltip("Log panel")
-
-            connection = ui.button(icon="lan", color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
-                "Connection info")
-            with connection:
-                with ui.menu().props('anchor="bottom middle" self="top middle"'):
-                    with ui.card().classes("gap-1").props("flat"):
-                        ui.label("Connect").classes("text-base font-bold")
-                        ui.separator()
-                        links = ui.column().classes("gap-0")
-                        url = f"http://localhost:{port}"
-                        ui.link(url, url, new_tab=True).classes("text-sm")
-
-        loaded = [False]
-
-        def add_ip_links() -> None:
-            """The machine's addresses, looked up at the first click: the lookup can take a moment."""
-            if loaded[0]:
-                return
-            loaded[0] = True
-            with links:
-                for ip in local_ips():
-                    url = f"http://{ip}:{port}"
-                    ui.link(url, url, new_tab=True).classes("text-sm")
-
-        connection.on("click", add_ip_links)
-
-        if setup is not None:
-            file_button(setup)
-
-        with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap justify-end"):
+            address_button(state, port)
             if on_exit:
                 async def stop() -> None:
                     await ui.run_javascript("showShutdownScreen()")
@@ -269,8 +234,9 @@ def header(setup: SettingsFile | None, *, title: str, port: int, on_exit: Callab
                         ask(stop)
                     else:
                         await stop()
-                ui.button(icon="power_settings_new", on_click=do_exit, color=None).props(ICON_BUTTON).classes(
-                    f"poser-icon-button {ROLE_CLASSES[ActionRole.DESTRUCTIVE]}").tooltip("Exit application")
+                ui.element("div").classes("poser-header-divider")
+                ui.button(icon="o_power_settings_new", on_click=do_exit, color=None).props(ICON_BUTTON).classes(
+                    f"poser-icon-button {ROLE_CLASSES[ActionRole.DESTRUCTIVE]}").tooltip("Stop the app")
 
 
 def cam_ids(root: BaseSettings) -> dict[int, str]:
@@ -454,7 +420,7 @@ def build_page(root: BaseSettings, state: PanelState, *, title: str, port: int,
     toggle_log: list[Callable[[], None]] = []
 
     with ui.column().classes("poser-header w-full sticky top-0 z-50 poser-page gap-2 px-3 pb-2"):
-        header(files.get(SETUP), title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
+        header(files.get(SETUP), state, title=title, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
             tab_bar = TabBar(entries, state, {f"{SETUP}.{part}": file for part, file in files.items() if part != SETUP})

@@ -21,8 +21,6 @@ LINES: str = f"{DATA}/credit_lines.txt"     # one line each, blank lines and # c
 URL: str = "https://oostrik.net/smile"
 FONT: str = f"{DATA}/Bangers-Regular.ttf"   # a comic book font: the credit is a joke (SIL Open Font License)
 
-QUIET_MODULES: int = 4      # white modules around the code: scanners need them (the QR standard's quiet zone)
-
 # the mark after SMILE, in fractions of the text's font size, as the page's title draws it (relay/web/style.css,
 # `.ai` and `#title .ai`: the ring 1.5 em of letters at 0.5 em, its border 0.14 em of them, raised 0.9 em of them)
 MARK_RING: float = 0.75         # the ring's outer diameter
@@ -31,26 +29,6 @@ MARK_LETTERS: float = 0.5       # the font size of "ai"
 MARK_LIFT: float = 0.635        # the ring's center above the baseline (the letters' baseline 0.45 up, their ink 0.37 tall)
 MARK_GAP: float = 0.2           # from the E to the ring
 TITLE_FONT: float = 0.9         # the text's font size, of `title_image`'s height_px; its capitals are 0.74 of that
-
-
-def qr_image(url: str, size: int) -> np.ndarray:
-    """The QR code of `url` with its quiet zone, black on white, as a BGR image of at most `size` pixels
-    square: every module is a whole number of pixels, so the code stays sharp."""
-    params = cv2.QRCodeEncoder.Params()
-    params.correction_level = cv2.QRCodeEncoder_CORRECT_LEVEL_M
-    modules: np.ndarray = cv2.QRCodeEncoder.create(params).encode(url)
-    # OpenCV adds a narrower border of its own: crop to the code, then add the standard one
-    dark = np.argwhere(modules < 128)
-    (top, left), (bottom, right) = dark.min(axis=0), dark.max(axis=0) + 1
-    modules = np.pad(modules[top:bottom, left:right], QUIET_MODULES, constant_values=255)
-    scale: int = max(1, size // modules.shape[0])
-    image: np.ndarray = np.kron(modules, np.ones((scale, scale), np.uint8))
-    return cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-
-
-def quiet_px(image: np.ndarray) -> int:
-    """The width of a QR image's white border (`qr_image`): the code itself starts this far in."""
-    return int(np.argmax(image.min(axis=(1, 2)) < 255))
 
 
 def render_text(face: Any, text: str, px: int) -> np.ndarray:

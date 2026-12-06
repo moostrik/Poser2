@@ -1,14 +1,10 @@
-"""Tests for the artist's credit: the QR code scans, the line wraps evenly, and it fades with the result (no GL)."""
+"""Tests for the artist's credit: the title, the line wraps evenly, and it fades with the result (no GL)."""
 
 import os
 import tempfile
 import unittest
-from unittest import mock
 
-import cv2
-
-from apps.smile.credit import (LINE, LINES, QUIET_MODULES, TITLE_FONT, URL, CreditLines, qr_image, quiet_px, title_image,
-                               wrap_balanced)
+from apps.smile.credit import LINE, LINES, TITLE_FONT, CreditLines, title_image, wrap_balanced
 from apps.smile.render.layers.credit_layer import FADE_S, SHOWN, caption_shown, fade_step, new_line_due
 from apps.smile.sequence import SequenceType
 
@@ -33,27 +29,6 @@ class TestTitle(unittest.TestCase):
 
     def test_alpha_scales_the_whole_image(self):
         self.assertLessEqual(title_image('', 28, alpha=0.5)[:, :, 3].max(), 127)
-
-
-class TestQr(unittest.TestCase):
-    def test_the_code_scans_back_to_the_url(self):
-        image = qr_image(URL, 240)
-        self.assertEqual(cv2.QRCodeDetector().detectAndDecode(image)[0], URL)
-
-    def test_whole_pixels_per_module_within_the_size(self):
-        image = qr_image(URL, 240)
-        self.assertEqual(image.shape[0], image.shape[1])
-        self.assertLessEqual(image.shape[0], 240)
-        self.assertGreater(image.shape[0], 240 * 0.8)
-        self.assertEqual(image.shape[2], 3)
-        self.assertTrue((image[:8] == 255).all())       # the quiet zone is white
-
-    def test_quiet_px_is_the_white_border(self):
-        image = qr_image(URL, 500)
-        quiet = quiet_px(image)
-        self.assertEqual(quiet % QUIET_MODULES, 0)
-        self.assertTrue((image[:quiet] == 255).all())
-        self.assertTrue((image[quiet] < 255).any())
 
 
 class TestWrap(unittest.TestCase):

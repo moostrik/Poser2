@@ -58,8 +58,8 @@ def confirm(question: str, action: str, role: ActionRole = ActionRole.DESTRUCTIV
 
 
 def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
-    """Part *file.part*'s file button, in the current slot: a folder icon, with a dot as a badge on it when the values
-    differ from the file; its tooltip names the part and the loaded file. Its menu names the loaded file first, then
+    """Part *file.part*'s file button, in the current slot: a folder icon, amber while the values differ from the
+    file; its tooltip names the part and the loaded file. Its menu names the loaded file first, then
     lists the files, a check on the loaded one and a star on the startup one; a pick loads it, asking "Discard changes?" first when there are any; the loaded one is no pick. Then Save, Save as…, Revert (which
     asks as a pick does), Set as startup and Delete…;
     *compact* makes it small, for the tab bar. Its dialogs open in the slot it is built in, not in the menu, which
@@ -124,8 +124,7 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
 
     with ui.button(color=None).props("dense flat no-caps :ripple=false" + (" size=sm" if compact else "")).classes(
             "poser-icon-button poser-file-button min-w-0") as button:
-        ui.icon("folder_open")
-        dot = ui.label("•").classes("poser-file-dot")
+        ui.icon("o_folder")
         tooltip = ui.tooltip()
         menu = ui.menu().props("auto-close").classes("poser-file-menu")
 
@@ -157,7 +156,10 @@ def file_button(file: SettingsFile, *, compact: bool = False) -> ui.button:
 
     def show() -> None:
         tooltip.set_text(f"{label} file: {loaded_name()}")
-        dot.set_visibility(file.changed)
+        if file.changed:
+            button.classes(add="poser-file-changed")
+        else:
+            button.classes(remove="poser-file-changed")
 
     show()
     file.on_change.add_callback(show)

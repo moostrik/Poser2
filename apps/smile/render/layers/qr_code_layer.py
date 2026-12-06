@@ -1,7 +1,7 @@
 import numpy as np
 
-from ...credit import qr_image, quiet_px
 from modules.gl import ChannelOrder, Image, Texture
+from modules.utils import qr_image, quiet_px
 
 
 class QrCodeLayer:

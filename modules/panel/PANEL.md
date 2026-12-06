@@ -53,26 +53,36 @@ at most that much, ten times a second **(deduction)**.
 
 ## The header
 
-One line: the title and the log and connection buttons on the left, the setup's file button in the center, the off
-button on the right. On a touch screen (`pointer: coarse`) the off button asks "Stop the app?" first; with a mouse it stops the app at once.
+One row at the row height (`page.header`): the setup's file button at the left, where an app's File menu sits; the
+app's name in the center, at the row's text size; at the right the log and the address, then a wider gap with a thin
+divider and the off button, red, at the far right, kept apart from the others. Its icons are one set, Material Icons
+Outlined, at one size: their glyphs are equally high. On a touch screen (`pointer: coarse`) the off button asks "Stop
+the app?" first; with a mouse it stops the app at once.
+
+The address button (`address_button.py`) lists the PC's private addresses, the chosen one on top with its QR code
+(`utils.qr_image`, as a PNG), so a phone opens the panel by its camera; a browser's share needs https, which the panel
+has not. A pick on another address makes it the chosen one, kept in the panel's state file; a kept address the PC no
+longer has gives way to the first choice: the address of the PC's default route, read from a UDP socket connected
+to an outside address, which sends nothing, else the first listed. A public address is never listed; the panel
+itself listens on every network (NiceGUI's `0.0.0.0`).
 
 ## Settings files
 
 Each part with files ([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)) has one file button
 (`file_button.file_button`), the textbook file menu: the setup's in the header, a tab's in the tab bar while that
-tab is selected. It is a folder icon, with a dot as a badge on it when the values differ from the file; its tooltip
+tab is selected. It is a folder icon, amber while the values differ from the file; its tooltip
 names the part and the loaded file, and its dialogs and notices name the part. Its menu names the loaded file first,
 then lists the files, a check on the loaded one and a star on the startup one; picking another loads it,
 after "Discard changes?" when the values differ. Below them: Save, Save as…, Revert, which asks as a pick does, Set as
 startup and Delete…, which asks first. Save overwrites the loaded file without a question; with no file loaded it is
 Save as. A dialog leaves the page where it is: the body's own scrollbar, which Quasar gives it, is hidden.
 
-The loaded file and the dot are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
+The loaded file and its comparison are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
 panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
 startup file, when it exists. A write to the mirror, by the page or by a value of the app that a file can hold, marks
 the files for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). Only what a file is saved with is
 compared: a `DISPLAY` or unsaved field an older file still holds is left out, and so are `INIT` fields, as a load cannot
-change them. After a load the app's values arrive with the next link tick, so the dot can show for that
+change them. After a load the app's values arrive with the next link tick, so the icon can show amber for that
 long.
 
 ## The pinned bar

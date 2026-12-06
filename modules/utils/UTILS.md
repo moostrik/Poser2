@@ -1,7 +1,13 @@
 # Utils
 
 utils holds small tools with no domain that many packages share. It imports nothing else of the project, only the
-standard library and numpy. Its folders group them by job: `geometry/`, `logging/`, `smoothing/`, `time/`.
+standard library, numpy and OpenCV, for the QR code. Its folders group them by job: `geometry/`, `logging/`,
+`smoothing/`, `time/`.
+
+## QR code
+
+`qr_image` draws a QR code, every module whole pixels, with the standard's quiet zone of four modules; `quiet_px`
+reads that zone's width back from the image. smile's credit and the panel's address button draw it.
 
 ## Broadcast
 

@@ -9,3 +9,4 @@ from .geometry import Point2f, Quad, Rect, fill, fit
 from .logging import LogEntry, LogRingBuffer, crash_summary, get_log_buffer, install_excepthooks, setup_logging
 from .lfo import lfo
 from .color import Color
+from .qr import QUIET_MODULES, qr_image, quiet_px

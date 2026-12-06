@@ -21,7 +21,8 @@ from modules.utils import Broadcast, LogEntry, LogRingBuffer
 from modules.settings import Access, BaseSettings, Field, SettingsStore, Widget, mirror
 
 from .app_window import APP_QUERY, SELF_CLOSE_SCRIPT, open_app_window
-from .page import STATIC_DIR, STATIC_URL, build_page, local_ips
+from .address_button import local_ips
+from .page import STATIC_DIR, STATIC_URL, build_page
 from .settings_file import SettingsFile
 from .state import STATE_FILE, PanelState
 

@@ -264,11 +264,17 @@ body { color: var(--poser-text); }
 .poser-synced { border-left: 2px solid var(--poser-attention); padding-left: 6px; }
 
 
-/* A file button (`file_button`): a folder icon, the dot a badge on it that says the values differ from the file; its
-   menu names the loaded file first. */
+/* The header (`page.header`): one row at the row height, the app's name at the row's text size in its center, a
+   wider gap and a thin divider before the off button. */
+.poser-header-row { height: 40px; }
+.poser-header-title { font-size: 13px; color: var(--poser-text); }
+.poser-header-divider { width: 1px; height: 20px; margin: 0 6px 0 12px; background: var(--poser-border); flex: none; }
+.poser-qr { width: 160px; height: 160px; image-rendering: pixelated; }
+
+/* A file button (`file_button`): a folder icon, amber while the values differ from the file; its menu names the loaded
+   file first. */
 .poser-file-button { color: var(--poser-text); }
-.poser-file-button .q-btn__content { position: relative; }
-.poser-file-dot { position: absolute; top: -6px; right: -6px; line-height: 1; }
+.q-btn.poser-file-changed { color: var(--poser-attention); }
 .poser-file-menu { min-width: 200px; }
 .poser-file-menu-name { padding: 8px 16px; color: var(--poser-text-muted); }
 

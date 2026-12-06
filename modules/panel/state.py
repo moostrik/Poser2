@@ -1,8 +1,8 @@
 """The panel state: what the panel remembers between page loads, in the app's ``.ui_state.json``.
 
-One state per app, shared by every client, as the file is: the open cards, the active tab and the
-three visibility toggles per tab. The keys are the file's format: ``"<tab>.<card>…"`` for a card,
-``"__active_tab__"`` for the tab and ``"<tab>.__hide_<kind>__"`` for a toggle.
+One state per app, shared by every client, as the file is: the open cards, the active tab, the
+chosen address and the visibility toggles per tab. The keys are the file's format: ``"<tab>.<card>…"`` for a card,
+``"__active_tab__"`` for the tab, ``"__address__"`` for the address and ``"<tab>.__hide_<kind>__"`` for a toggle.
 """
 
 import json
@@ -13,10 +13,11 @@ logger = logging.getLogger(__name__)
 
 STATE_FILE = ".ui_state.json"
 ACTIVE_TAB_KEY = "__active_tab__"
+ADDRESS_KEY = "__address__"
 
 
 class PanelState:
-    """The open cards, the active tab and the toggles, loaded from and saved to *path*."""
+    """The open cards, the active tab, the address and the toggles, loaded from and saved to *path*."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -70,6 +71,17 @@ class PanelState:
 
     def set_active_tab(self, tab: str) -> None:
         self._data[ACTIVE_TAB_KEY] = tab
+        self.save()
+
+    # -- the address ---------------------------------------------------------------
+
+    def address(self, addresses: list[str], first: str | None) -> str | None:
+        """The address the panel shows with its QR code: the saved one when it is among *addresses*, else *first*."""
+        saved = self._data.get(ADDRESS_KEY)
+        return saved if saved in addresses else first
+
+    def set_address(self, address: str) -> None:
+        self._data[ADDRESS_KEY] = address
         self.save()
 
     # -- toggles -------------------------------------------------------------------
