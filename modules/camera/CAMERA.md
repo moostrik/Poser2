@@ -459,15 +459,14 @@ sensor.
 
 **Straighten.** A device warp's mesh is fixed per open in both depthai versions **(seen in Luxonis's docs)**, and a
 tilt change on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**. So the
-warp is calibrated explicitly, in the warp's own group (`WarpSettings`, `warp`), which an app's camera class adds
-when its warp runs on the device (white_space's and hd_trio's OAK-Ds at `CAMERA`) and passes to the
-camera: `straighten`, a button per camera, writes the IMU's raw reading, before its zero offset and holding the
+warp is calibrated explicitly, in the warp's own group (`WarpSettings`, `warp`), which an app's OAK-D camera class
+adds (white_space's and hd_trio's, at either placement) and passes to the camera: `straighten`, a button per camera, writes the IMU's raw reading, before its zero offset and holding the
 rotation, into `tilt_calibrated` and `roll_calibrated`, and reopens that camera only, the others running on; the
 settings file keeps them when saved. Every open builds its mesh from them, the zero offset and the rotation applied
 (`calibrated_orientation`). A camera never straightened, or without the
 group, opens at 0 and 0. The callback only sets an event; the camera's thread writes the fields, closes and opens
-(about 8 s on the OAK-D). With no IMU reading, with clips or with `tilt_correction` off it logs and does nothing.
-A camera whose frame follows the IMU (at `PC`, and the OAK4's color) has no warp group and no button. Each
+(about 8 s on the OAK-D). With no IMU reading, with clips, at `PC` or with `tilt_correction` off it logs and does
+nothing. The OAK4's color, whose frame follows the IMU, has no warp group and no button. Each
 camera's button is its own, as a shared one
 fires every camera (`Field.fire`); white_space's and hd_trio's camera group has one that presses each camera's in
 turn. The IMU keeps being read while running, and the IMU's `health` turns amber when the tripod moved since the

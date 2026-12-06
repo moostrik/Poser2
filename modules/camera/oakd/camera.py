@@ -392,6 +392,9 @@ class Camera(Thread):
         if self.clips is not None:
             logger.info(f'{self.device_id} Straighten does nothing on clips')
             return False
+        if not self.on_device:
+            logger.info(f'{self.device_id} Straighten does nothing at PC, where the frames follow the IMU')
+            return False
         if not self.tilt_correction:
             logger.info(f'{self.device_id} Straighten does nothing with tilt_correction off')
             return False

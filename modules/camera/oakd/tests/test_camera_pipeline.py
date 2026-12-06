@@ -296,6 +296,13 @@ class StraightenTest(unittest.TestCase):
             self.assertFalse(self.camera._calibrate())
         self.assertEqual(self.warp.tilt_calibrated, 0.0)
 
+    def test_at_pc_nothing_is_written(self) -> None:
+        pc_warp = WarpSettings()
+        pc_camera = Camera(settings(), warp=pc_warp, projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=reprojection(reprojection_placement=ReprojectionPlacement.PC))
+        pc_camera.imu.raw = (12.0, 91.0)
+        self.assertFalse(pc_camera._calibrate())
+        self.assertEqual(pc_warp.tilt_calibrated, 0.0)
+
     def test_clips_and_tilt_correction_off_do_nothing(self) -> None:
         clip_camera = Camera(settings(), clips=MagicMock(), warp=WarpSettings(), projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=reprojection())
         clip_camera.imu.raw = (12.0, 91.0)
