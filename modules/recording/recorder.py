@@ -52,6 +52,7 @@ class RecorderSettings(BaseSettings):
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
     join_queued:        Field[int]              = Field(0, access=Field.DISPLAY, description="Items waiting in the join's inbox")
+    silent_tracks:      Field[str]              = Field("", access=Field.DISPLAY, description="Tracks that send nothing, per camera")
 
     video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The codec of a picture that is only looked at")
     video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Its constant quality, lower is better (0 = encoder default)")
@@ -134,6 +135,9 @@ class Recorder(Thread):
         self.recording_join.add_capture_callback(self._on_capture)
         self.recording_join.add_missing_callback(self._on_missing)
         self.recording_join.add_silence_callback(self._on_silence)
+        self._silent_lock: Lock = Lock()
+        self._silent: dict[int, set[str]] = {}          # each camera's silent tracks: the join's thread writes, this one shows
+        self._silent_shown: str = ''                    # as last shown on the panel
         self._missing_warnings: dict[str, DropWarning] = {header.name: DropWarning('Recorder captures', f'without {header.name}')
                                                           for header in headers}    # the captures that went without a track
         self.files: dict[int, dict[str, TextIO]] = {}   # each camera's line tracks' files, `captures` among them
@@ -292,6 +296,8 @@ class Recorder(Thread):
             self._newest.clear()
         self._queue_warned = False
         self._fault_logged = False
+        with self._silent_lock:
+            self._silent.clear()
         self._split_at = None
         self._held.clear()
         self.split_requested.clear()
@@ -411,12 +417,16 @@ class Recorder(Thread):
             self._on_stop()
 
     def _update_counts(self) -> None:
-        """The drops warned of, and the join's inbox to the panel when it changes; a warning, once a recording, when the inbox
-        holds more than a `KEPT` window of every camera's items."""
+        """The drops warned of, and the join's inbox and the silent tracks to the panel when they change; a warning, once
+        a recording, when the inbox holds more than a `KEPT` window of every camera's items."""
         now: float = time.perf_counter()
         self._drop_warning.warn(now)
         for warning in self._missing_warnings.values():
             warning.warn(now)
+        shown: str = self.silent_text()
+        if shown != self._silent_shown:
+            self._silent_shown = shown
+            self.settings.silent_tracks = shown
         queued: int = self.recording_join.queued
         if self._join_queued != queued:
             self._join_queued = queued
@@ -562,12 +572,23 @@ class Recorder(Thread):
         """Called when a recording has taken its last capture."""
         self._stop_callbacks.add_callback(callback)
 
+    def silent_text(self) -> str:
+        """Each camera's silent tracks, as the panel shows them: "0: confidence, depth; 1: poses"; empty for none."""
+        with self._silent_lock:
+            return '; '.join(f'{cam_id}: {", ".join(sorted(tracks))}' for cam_id, tracks in sorted(self._silent.items()) if tracks)
+
     def _on_missing(self, _cam_id: int, track: str) -> None:
         """A capture the join gave out without a track, or let go for one, that nothing upstream counts."""
         self._missing_warnings[track].add()
 
     def _on_silence(self, cam_id: int, track: str, silent: bool) -> None:
         """A track of a camera that went silent, or sends again."""
+        with self._silent_lock:
+            tracks: set[str] = self._silent.setdefault(cam_id, set())
+            if silent:
+                tracks.add(track)
+            else:
+                tracks.discard(track)
         if silent:
             logger.warning("Recorder: camera %d sends no %s, recording without it", cam_id, track)
         else:

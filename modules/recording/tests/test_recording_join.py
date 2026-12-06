@@ -304,6 +304,19 @@ class FollowingTest(RecorderTest):
         self.assertIn('tracklets', capture.samples)
         self.assertTrue(self.recorder.frames[0].empty())                # capture KEPT + 1 waits for its own
 
+    def test_the_panel_names_the_silent_tracks(self) -> None:
+        with self.assertLogs('modules.recording.recorder', 'INFO'):
+            for i in range(KEPT):
+                self.submit_capture(i)                                  # neither tracklets nor poses come
+            self.recorder._update_counts()
+            self.assertEqual(self.recorder.settings.silent_tracks, '0: poses, tracklets')
+            self.submit_tracklets(float(KEPT))
+            self.recorder._update_counts()
+            self.assertEqual(self.recorder.settings.silent_tracks, '0: poses')
+            self.submit_poses(float(KEPT))
+            self.recorder._update_counts()
+        self.assertEqual(self.recorder.settings.silent_tracks, '')
+
     def test_a_set_that_came_empty_goes_with_its_capture(self) -> None:
         self.submit_capture(0)
         self.submit_tracklets(0.0)
