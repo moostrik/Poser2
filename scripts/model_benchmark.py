@@ -4,7 +4,7 @@
     python scripts/model_benchmark.py --app hd_trio --runtime onnx --reference logs/<earlier>.npz
     python scripts/model_benchmark.py --app hd_trio --models person
 
-Loads the app's startup settings file for the models it enables and its batch size (the players), takes the models
+Loads the app's default settings file for the models it enables and its batch size (the players), takes the models
 named by `--pose-model` and `--person-model` as an app picks them in code, feeds the same seeded crops (or `--image`) at the model's size (the segmentation's at
 `--segmentation-rows` by 3:4, as the app cuts them from its camera's rows) one batch at a time,
 and times every batch: the worker's own process time and the latency from submit to callback. The
@@ -84,8 +84,8 @@ DETECTORS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], C
 DETECTOR_IMAGE: Path = Path('modules/perception/face/tests/data/face.jpg')
 
 
-# An app's default startup file, where it is not studio
-DEFAULT_STARTUP: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
+# An app's fallback name, where it is not studio
+FALLBACK_NAME: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
 
 # The settings groups of a model, by their paths in the app's setup: the model's own and its runner's
 GROUPS: dict[str, dict[str, tuple[str, ...]]] = {  # () where the apps have not the model
@@ -116,9 +116,9 @@ def model_groups(app: str, name: str, app_settings: BaseSettings) -> list[BaseSe
 
 
 def load_app_settings(app: str) -> BaseSettings:
-    """The app's setup with its startup files loaded, as the app's main builds it."""
+    """The app's setup with its default files loaded, as the app's main builds it."""
     settings = importlib.import_module(f"apps.{app}.settings").Settings()
-    SettingsStore(f"apps/{app}/data/settings", DEFAULT_STARTUP.get(app, 'studio')).load_startup(settings)
+    SettingsStore(f"apps/{app}/data/settings", FALLBACK_NAME.get(app, 'studio')).load_default_files(settings)
     settings.initialize()
     return settings.setup
 

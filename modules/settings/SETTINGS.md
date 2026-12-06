@@ -94,7 +94,7 @@ coerced are logged and skipped, so one bad key does not stop the rest. `INIT` fi
 `initialize()`. A field a file does not hold keeps its default, so a new field's key goes only into the files that need
 another value.
 
-An app builds its tree, loads its startup files, sets what its launcher decides (`sim_enabled`), then calls
+An app builds its tree, loads its default files, sets what its launcher decides (`sim_enabled`), then calls
 `initialize()`, which locks the `INIT` fields of the whole tree. Every app's files depend on what these three do.
 
 ## The store
@@ -108,7 +108,7 @@ tab file.
 
 ```
 apps/<app>/data/settings/
-    .startup.json          the startup file of each part, {"setup": "settings", "flow": "mattijs"}
+    .default.json          the default file of each part, {"setup": "settings", "flow": "mattijs"}
     setup/<name>.json      the root without the tabs with files
     flow/<name>.json       the flow tab itself
 ```
@@ -117,9 +117,9 @@ apps/<app>/data/settings/
 file is its dict, the setup's the root's dict without the tabs with files. `load(root, part, name)` loads a file
 through `update_from_dict`, a tab's wrapped as `{"setup": {tab: data}}`, so loading one part leaves every other field
 as it was. A shared field is in its parent's file only, so a tab's file holds nothing the setup shares into it. A part
-not named in `.startup.json` starts on the store's default name (`studio`; deep_flow's `settings`, smile's `Smile`).
-`load_startup(root)` loads the setup first, then each tab with files; a part without its file is logged and starts on
-its defaults, and the panel's Save then writes the file. It raises `ValueError` for `files` on a group that is no
+not named in `.default.json` starts on the store's `fallback_name` (`studio`; deep_flow's `settings`, smile's
+`Smile`). `load_default_files(root)` loads the setup first, then each tab with files; a part without its file is
+logged and starts on its fields' defaults, and the panel's Save then writes the file. It raises `ValueError` for `files` on a group that is no
 child of the setup. A name is refused when it is empty, holds a path separator or starts with a dot.
 
 The panel shows each part's files in one file button ([PANEL.md, Settings files](../panel/PANEL.md#settings-files)).
@@ -136,7 +136,7 @@ dots ("" for the root), and its name (`mirror.walk`, `mirror.find`).
 ## Measured
 
 The cost of the settings writes (`BaseSettings.__setattr__`, a field's write through it; the part that looks for a
-`property` setter in the class's MRO beside it), 2026-11-20, commit 7b787812, deep_flow `-sim` on its startup files
+`property` setter in the class's MRO beside it), 2026-11-20, commit 7b787812, deep_flow `-sim` on its default files
 (setup `studio`, flow `mattijs`), 30 s after a 25 s warm-up, 1771 render ticks; timed inside the write, so the
 timing adds to it. The most frequent writes are the pinned readouts, each once a tick.
 

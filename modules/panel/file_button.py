@@ -43,11 +43,12 @@ class PartActions:
         with self.slot, ui.dialog() as dialog, ui.card().classes("min-w-[300px]"):
             ui.label(f"Save {label} as").classes("text-lg font-bold")
             name_input = ui.input(label=f"{label} name", value=file.name or "").props("dense outlined autofocus")
+            default_box = ui.checkbox("Set as default", value=file.name is not None and file.name == file.default())
 
             def done() -> None:
                 name = (name_input.value or "").strip()
                 try:
-                    ok = file.save_as(name)
+                    ok = file.save_as(name, bool(default_box.value))
                 except ValueError:
                     ui.notify("Invalid name: empty, a slash or a leading dot", type="negative")
                     return
@@ -66,8 +67,8 @@ class PartActions:
         self.file.revert(self.discard, lambda ok: self.notify(
             ok, f"Reverted {self.label} to '{name}'", f"{self.label} '{name}' could not be loaded"))
 
-    def set_startup(self) -> None:
-        self.file.set_startup()
+    def set_default(self) -> None:
+        self.file.set_default()
         ui.notify(f"{self.label} '{self.file.name}' loads on the next start", type="positive")
 
     def delete(self, name: str) -> None:
@@ -86,8 +87,9 @@ def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
     the menu of the part used last already open, kept in *state*.
 
     A part's menu: a grey "Files" heading over its files, the loaded one checked, a pick loads it, a red delete icon at
-    a row's right deletes it after a question, but on the startup file's; then Save, Save as… and Revert; then Set as
-    startup. The startup file's name carries a small outlined star at its upper right, in the name's color."""
+    a row's right deletes it after a question, but on the default file's; then Save, Save as… and Revert; then Set as
+    default. Save as's "Set as default" box makes the new file the default too, ticked at first when the loaded file is
+    the default. The default file's name carries a small outlined star at its upper right, in the name's color."""
     slot = ui.context.slot
     actions: dict[str, PartActions] = {file.part: PartActions(file, slot) for file in files}
     submenus: dict[str, ui.menu] = {}
@@ -105,18 +107,18 @@ def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
 
     def named(text: str, file: SettingsFile, name: str | None) -> None:
         """*text*, grey, amber when it names the loaded file while its values differ; the star at its upper right when
-        *name* is the startup file."""
+        *name* is the default file."""
         changed: bool = file.changed and name is not None and name == file.name
         with ui.element("span").classes("poser-file-name" + (" poser-file-changed" if changed else "")):
             ui.label(text)
-            if name is not None and name == file.startup():
-                ui.icon("star_outline").classes("poser-startup-star")
+            if name is not None and name == file.default():
+                ui.icon("star_outline").classes("poser-default-star")
 
     def part_menu(file: SettingsFile) -> None:
         """The part's menu, in the current slot."""
         act = actions[file.part]
         ui.label("Files").classes("poser-file-menu-heading")
-        startup: str = file.startup()
+        default: str = file.default()
         for name in file.names():
             with ui.menu_item(on_click=lambda _, name=name: run(lambda: act.pick(name)), auto_close=False).props(
                     "dense"):
@@ -124,7 +126,7 @@ def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
                     ui.icon("check").classes("poser-file-check" + ("" if name == file.name else " invisible"))
                     with ui.element("div").classes("flex-1 min-w-0"):
                         named(name, file, name)
-                    if name != startup:
+                    if name != default:
                         ui.icon("o_delete").classes("poser-file-delete").on(
                             "click.stop", lambda _, name=name: run(lambda: act.delete(name)))
         ui.separator()
@@ -137,7 +139,7 @@ def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
                     ui.icon(icon).classes("poser-file-command-icon")
                     ui.label(caption)
         ui.separator()
-        item = ui.menu_item("Set as startup", on_click=lambda _: run(act.set_startup), auto_close=False).props("dense")
+        item = ui.menu_item("Set as default", on_click=lambda _: run(act.set_default), auto_close=False).props("dense")
         if file.name is None:
             item.props("disable")
 

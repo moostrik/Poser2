@@ -218,7 +218,7 @@ def main() -> None:
     mirror.apply(root, values)
     link.watch(root)
 
-    store = SettingsStore(config["folder"], config["default_startup"])
+    store = SettingsStore(config["folder"], config["fallback_name"])
     files: dict[str, SettingsFile] = {part: SettingsFile(link, store, root, part) for part in SettingsStore.parts(root)}
     for file in files.values():
         link.on_write.add_callback(file.touch)

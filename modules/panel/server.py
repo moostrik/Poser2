@@ -153,7 +153,7 @@ class PanelServer:
             "name": self.name, "port": s.port, "browser": s.browser,
             "browser_x": s.browser_x, "browser_y": s.browser_y,
             "browser_width": s.browser_width, "browser_height": s.browser_height,
-            "folder": str(self.store.folder), "default_startup": self.store.default_startup,
+            "folder": str(self.store.folder), "fallback_name": self.store.fallback_name,
             "log_level": logging.getLogger().getEffectiveLevel(),
         }
         self._send(("init", mirror.describe(self.root), mirror.values(self.root), config, [tuple(e) for e in entries]))

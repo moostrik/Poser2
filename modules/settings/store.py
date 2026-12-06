@@ -13,20 +13,20 @@ from .group import Group
 logger = logging.getLogger(__name__)
 
 SUFFIX = ".json"
-STARTUP_FILE = ".startup.json"
+DEFAULT_FILE = ".default.json"
 SETUP = "setup"
 
 
 class SettingsStore:
     """An app's settings folder: `<folder>/<part>/<name>.json` for the setup and for each tab with files (a child of
-    the setup declared `Group(..., files=True)`), and `.startup.json`, which names each part's startup file; a part it
-    does not name starts on `default_startup`.
+    the setup declared `Group(..., files=True)`), and `.default.json`, which names each part's default file; a part it
+    does not name starts on `fallback_name`.
 
     A tab's file holds that tab; the setup's file holds the root without the tabs with files."""
 
-    def __init__(self, folder: Path | str, default_startup: str = "studio") -> None:
+    def __init__(self, folder: Path | str, fallback_name: str = "studio") -> None:
         self.folder: Path = Path(folder)
-        self.default_startup: str = default_startup
+        self.fallback_name: str = fallback_name
 
     # -- names and paths -----------------------------------------------------------
 
@@ -77,26 +77,26 @@ class SettingsStore:
         self.validate_name(name)
         self.path(part, name).unlink(missing_ok=True)
 
-    # -- startup -------------------------------------------------------------------
+    # -- the default files ---------------------------------------------------------
 
-    def _startup_names(self) -> dict[str, str]:
+    def _default_names(self) -> dict[str, str]:
         try:
-            data = json.loads((self.folder / STARTUP_FILE).read_text(encoding="utf-8"))
+            data = json.loads((self.folder / DEFAULT_FILE).read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
             return {}
         return {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
 
-    def startup(self, part: str) -> str:
-        """The name of part *part*'s startup file."""
-        return self._startup_names().get(part) or self.default_startup
+    def default(self, part: str) -> str:
+        """The name of part *part*'s default file."""
+        return self._default_names().get(part) or self.fallback_name
 
-    def set_startup(self, part: str, name: str) -> None:
-        """Make *name* part *part*'s startup file."""
+    def set_default(self, part: str, name: str) -> None:
+        """Make *name* part *part*'s default file."""
         self.validate_name(name)
-        names = self._startup_names()
+        names = self._default_names()
         names[part] = name
         self.folder.mkdir(parents=True, exist_ok=True)
-        (self.folder / STARTUP_FILE).write_text(json.dumps(names, indent=2), encoding="utf-8")
+        (self.folder / DEFAULT_FILE).write_text(json.dumps(names, indent=2), encoding="utf-8")
 
     # -- load and save -------------------------------------------------------------
 
@@ -143,12 +143,12 @@ class SettingsStore:
                 pass
             raise
 
-    def load_startup(self, root: BaseSettings) -> None:
-        """Load each part's startup file, the setup's first. A part without its file keeps its defaults, logged; the
+    def load_default_files(self, root: BaseSettings) -> None:
+        """Load each part's default file, the setup's first. A part without its file keeps its defaults, logged; the
         panel's Save then writes it. Raises ``ValueError`` for `files` on a group that is no child of the setup."""
         self.validate_tree(root)
         for part in self.parts(root):
-            name = self.startup(part)
+            name = self.default(part)
             if not self.load(root, part, name):
                 logger.warning("No %s file '%s': %s starts on its defaults", part, name, part)
 

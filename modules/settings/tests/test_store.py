@@ -1,4 +1,4 @@
-"""The settings store: the setup and each tab with files saved and loaded on their own, the startup files, names and
+"""The settings store: the setup and each tab with files saved and loaded on their own, the default files, names and
 bad files."""
 
 import json
@@ -191,38 +191,38 @@ class TestNames(StoreTest):
             self.store.save(Root(), 'flow', '../out')
 
 
-class TestStartup(StoreTest):
+class TestDefault(StoreTest):
 
     def test_each_root_group_starts_on_the_default_name_until_one_is_set(self) -> None:
-        self.assertEqual(self.store.startup('setup'), 'studio')
-        self.store.set_startup('flow', 'calm')
-        self.assertEqual(self.store.startup('flow'), 'calm')
-        self.assertEqual(self.store.startup('setup'), 'studio')
-        self.assertEqual(SettingsStore(self.folder, 'Smile').startup('setup'), 'Smile')
+        self.assertEqual(self.store.default('setup'), 'studio')
+        self.store.set_default('flow', 'calm')
+        self.assertEqual(self.store.default('flow'), 'calm')
+        self.assertEqual(self.store.default('setup'), 'studio')
+        self.assertEqual(SettingsStore(self.folder, 'Smile').default('setup'), 'Smile')
 
-    def test_set_startup_rejects_an_unsafe_name(self) -> None:
+    def test_set_default_rejects_an_unsafe_name(self) -> None:
         with self.assertRaises(ValueError):
-            self.store.set_startup('flow', '../etc/passwd')
+            self.store.set_default('flow', '../etc/passwd')
 
-    def test_load_startup_loads_the_setup_then_the_tabs(self) -> None:
+    def test_load_default_files_loads_the_setup_then_the_tabs(self) -> None:
         root = Root()
         root.setup.input_fps = 60.0
         root.setup.camera.exposure = 3000
         root.setup.flow.motion.gain = 2.0
         self.store.save(root, 'setup', 'studio')
         self.store.save(root, 'flow', 'calm')
-        self.store.set_startup('flow', 'calm')
+        self.store.set_default('flow', 'calm')
         other = Root()
-        self.store.load_startup(other)
+        self.store.load_default_files(other)
         self.assertEqual(other.to_dict(), root.to_dict())
 
     def test_without_the_setup_file_the_start_goes_on_from_the_defaults(self) -> None:
         root = Root()
         with self.assertLogs('modules.settings.store', 'WARNING') as logs:
-            self.store.load_startup(root)
+            self.store.load_default_files(root)
         self.assertTrue(any("setup starts on its defaults" in line for line in logs.output))
         self.assertEqual(root.to_dict(), Root().to_dict())
-        self.store.save(root, 'setup', self.store.startup('setup'))       # the panel's Save writes the file
+        self.store.save(root, 'setup', self.store.default('setup'))       # the panel's Save writes the file
         self.assertTrue(self.store.path('setup', 'studio').exists())
 
     def test_without_a_tabs_file_its_defaults_stay(self) -> None:
@@ -231,14 +231,14 @@ class TestStartup(StoreTest):
         self.store.save(root, 'setup', 'studio')
         other = Root()
         with self.assertLogs('modules.settings.store', 'WARNING'):
-            self.store.load_startup(other)
+            self.store.load_default_files(other)
         self.assertEqual(other.setup.camera.exposure, 3000)
         self.assertEqual(other.setup.flow.motion.gain, 1.0)
 
     def test_files_on_a_group_that_is_no_child_of_the_setup_is_refused(self) -> None:
         for tree in (Nested(), Beside()):
             with self.subTest(tree=type(tree).__name__), self.assertRaises(ValueError):
-                self.store.load_startup(tree)
+                self.store.load_default_files(tree)
 
 
 if __name__ == '__main__':

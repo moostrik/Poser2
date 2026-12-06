@@ -80,15 +80,15 @@ already open, kept in the panel's state file.
 A part's menu keeps files and commands apart, opening before saving. First a grey "Files" heading over the part's
 files, the loaded one checked: a pick loads it, after "Discard changes?" when the values differ, and a small red
 delete icon at a row's right deletes that file after "Delete …?", where it is listed, without loading it first; the
-startup file's row has none, so a part always has its startup file. Then Save, Save as… and Revert, which asks as a
-pick does, each with its icon; then Set as startup, the panel's own command. The startup file's name, in a part's row
+default file's row has none, so a part always has its default file. Then Save, Save as… and Revert, which asks as a
+pick does, each with its icon; then Set as default, the panel's own command. The default file's name, in a part's row
 and in its files, carries a small outlined star at its upper right, in the name's color. Save overwrites the loaded
 file without a question; with no file loaded, after its file was deleted, it is Save as. A dialog leaves the page
 where it is: the body's own scrollbar, which Quasar gives it, is hidden.
 
 The loaded file and its comparison are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
 panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
-startup file, when it exists. A write to the mirror, by the page or by a value of the app that a file can hold, marks
+default file, when it exists. A write to the mirror, by the page or by a value of the app that a file can hold, marks
 the files for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). Only what a file is saved with is
 compared: a `DISPLAY` or unsaved field an older file still holds is left out, and so are `INIT` fields, as a load cannot
 change them. After a load the app's values arrive with the next link tick, so the icon can show amber for that

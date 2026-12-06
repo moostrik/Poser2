@@ -62,7 +62,7 @@ class TestSettingsFile(unittest.TestCase):
 
     # -- the comparison --------------------------------------------------------
 
-    def test_the_startup_file_is_loaded_and_unchanged(self) -> None:
+    def test_the_default_file_is_loaded_and_unchanged(self) -> None:
         self.assertEqual(self.file.name, "studio")
         self.assertFalse(self.file.changed)
 
@@ -128,10 +128,19 @@ class TestSettingsFile(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.file.save_as(".hidden")
 
-    def test_set_as_startup(self) -> None:
+    def test_set_as_default(self) -> None:
         self.file.save_as("show")
-        self.file.set_startup()
-        self.assertEqual(self.file.startup(), "show")
+        self.file.set_default()
+        self.assertEqual(self.file.default(), "show")
+
+    def test_save_as_the_default_makes_the_new_file_the_default(self) -> None:
+        self.assertTrue(self.file.save_as("show", default=True))
+        self.assertEqual(self.file.default(), "show")
+        self.assertEqual(self.file.name, "show")
+
+    def test_save_as_without_the_default_keeps_it(self) -> None:
+        self.file.save_as("show")
+        self.assertEqual(self.file.default(), "studio")
 
     def test_deleting_the_loaded_file_leaves_none_loaded(self) -> None:
         self.file.save_as("show")
@@ -149,13 +158,13 @@ class TestSettingsFile(unittest.TestCase):
         self.assertEqual(self.file.name, "other")
         self.assertEqual(self.file.names(), ["other", "studio"])
 
-    def test_the_startup_file_is_not_deleted(self) -> None:
+    def test_the_default_file_is_not_deleted(self) -> None:
         with self.assertRaises(ValueError):
             self.file.delete("studio")
         self.assertIn("studio", self.file.names())
 
-    def test_no_startup_file_is_no_file_loaded(self) -> None:
-        self.store.set_startup("setup", "missing")
+    def test_no_default_file_is_no_file_loaded(self) -> None:
+        self.store.set_default("setup", "missing")
         file = SettingsFile(self.app, self.store, self.root, "setup")
         self.assertIsNone(file.name)
         self.assertTrue(file.changed)

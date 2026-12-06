@@ -37,7 +37,7 @@
     --poser-field-border: #555;         /* a field's edge, a dashed add box, a switch's track */
     --poser-switch-knob: #ccc;
     --poser-success: #3fb950;           /* Primer fgColor-success */
-    --poser-attention: #d29922;         /* Primer fgColor-attention: a warning, the startup star */
+    --poser-attention: #d29922;         /* Primer fgColor-attention: a warning, unsaved values */
     --poser-danger: #f85149;            /* Primer fgColor-danger: an error, delete, exit */
     --poser-action-main: #3fb950;       /* Primer fgColor-success: a dialog's main action (Save, Load) */
     --poser-action-destructive: #f85149;  /* Primer fgColor-danger: an action that stops or loses something */
@@ -272,7 +272,7 @@ body { color: var(--poser-text); }
 .poser-qr { width: 160px; height: 160px; image-rendering: pixelated; }
 
 /* The file button (`file_button`): a folder icon, amber while a part's values differ from its file. Its menus: a file's
-   or a part's name grey, amber while unsaved, the startup file's with a small outlined star at its upper right in the
+   or a part's name grey, amber while unsaved, the default file's with a small outlined star at its upper right in the
    name's color; a grey heading over the files; a small red delete icon at a file's right; an icon before a command. */
 .poser-file-button { color: var(--poser-text); }
 .poser-file-changed, .q-btn.poser-file-changed { color: var(--poser-attention); }
@@ -282,7 +282,7 @@ body { color: var(--poser-text); }
     color: var(--poser-text-muted); }
 .poser-file-name.poser-file-changed { color: var(--poser-attention); }
 .poser-file-name > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.poser-startup-star { position: absolute; top: -3px; right: 0; font-size: 10px; color: inherit; }
+.poser-default-star { position: absolute; top: -3px; right: 0; font-size: 10px; color: inherit; }
 .poser-file-check, .poser-file-command-icon { font-size: 18px; color: var(--poser-text); }
 .poser-file-delete { font-size: 16px; color: var(--poser-action-destructive); cursor: pointer; flex: none; }
 

@@ -76,8 +76,8 @@ class SmileMain():
         # SETTINGS
         self.settings = Settings()
         self.settings.setup.panel.port = 667
-        self.store = SettingsStore(f'{DATA}/settings', default_startup='Smile')
-        self.store.load_startup(self.settings)
+        self.store = SettingsStore(f'{DATA}/settings', fallback_name='Smile')
+        self.store.load_default_files(self.settings)
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         if fullscreen:

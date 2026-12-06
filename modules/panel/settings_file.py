@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 class SettingsLink(Protocol):
     """Where a part's file is loaded into and saved from: the app's settings tree, in the app's process.
-    The files themselves (the list, the startup star, a delete) are the panel's `SettingsStore`."""
+    The files themselves (the list, the default star, a delete) are the panel's `SettingsStore`."""
 
     def load(self, part: str, name: str) -> bool: ...
 
@@ -38,8 +38,8 @@ class SettingsFile:
         self.root = root
         self.part = part
         self.on_change: Broadcast[[]] = Broadcast(name=f"{part} file")
-        startup: str = store.startup(part)
-        self.name: str | None = startup if store.path(part, startup).exists() else None
+        default: str = store.default(part)
+        self.name: str | None = default if store.path(part, default).exists() else None
         self._data: dict[str, Any] | None = None
         self._read()
         self.changed: bool = self._compare()
@@ -92,9 +92,9 @@ class SettingsFile:
         """The part's files, sorted."""
         return self.store.scan(self.part)
 
-    def startup(self) -> str:
-        """The name of the part's startup file."""
-        return self.store.startup(self.part)
+    def default(self) -> str:
+        """The name of the part's default file."""
+        return self.store.default(self.part)
 
     def pick(self, name: str, ask: Ask, done: Callable[[bool], None]) -> None:
         """Load file *name* and tell *done* whether it worked, after *ask*'s yes when the values differ from the loaded
@@ -130,26 +130,28 @@ class SettingsFile:
         """Write the app's values to the loaded file; whether it worked."""
         return self.name is not None and self.save_as(self.name)
 
-    def save_as(self, name: str) -> bool:
-        """Write the app's values to file *name*, which is then the loaded one; whether it worked. Raises
-        ``ValueError`` for a name the store refuses."""
+    def save_as(self, name: str, default: bool = False) -> bool:
+        """Write the app's values to file *name*, which is then the loaded one and, with *default*, the default file;
+        whether it worked. Raises ``ValueError`` for a name the store refuses."""
         self.store.validate_name(name)
         if not self.link.save(self.part, name):
             return False
+        if default:
+            self.store.set_default(self.part, name)
         self._loaded(name)
         return True
 
-    def set_startup(self) -> None:
-        """Make the loaded file the part's startup file."""
+    def set_default(self) -> None:
+        """Make the loaded file the part's default file."""
         if self.name is not None:
-            self.store.set_startup(self.part, self.name)
+            self.store.set_default(self.part, self.name)
             self.on_change()
 
     def delete(self, name: str) -> None:
-        """Delete file *name*; no file is loaded then when it was the loaded one. Raises ``ValueError`` for the startup
-        file, so a part always has its startup file."""
-        if name == self.startup():
-            raise ValueError(f"{self.part} '{name}' is the startup file")
+        """Delete file *name*; no file is loaded then when it was the loaded one. Raises ``ValueError`` for the default
+        file, so a part always has its default file."""
+        if name == self.default():
+            raise ValueError(f"{self.part} '{name}' is the default file")
         self.store.delete(self.part, name)
         if name == self.name:
             self._loaded(None)

@@ -37,8 +37,8 @@ class DeepFlowMain:
 
         # SETTINGS
         self.settings = Settings()
-        self.store = SettingsStore(f'{DATA_PATH}/settings', default_startup='settings')
-        self.store.load_startup(self.settings)
+        self.store = SettingsStore(f'{DATA_PATH}/settings', fallback_name='settings')
+        self.store.load_default_files(self.settings)
         self.settings.setup.camera.sim_enabled = simulation
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
