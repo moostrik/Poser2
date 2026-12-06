@@ -43,27 +43,29 @@ Both flows, the 2D and the 3D, in `modules/flow`. Today a width is each stage's 
 in portrait and the longer in landscape, and each stage divides by its own size: the motion by its velocity's
 (`lucas_kanade_flow_2d.py`, `lucas_kanade_flow_3d.py`), the depth velocity by its input's (`depth_velocity.py`), the 2D
 fluid by the output's (`fluid_2d.py`'s `_field_aspect`), the 3D fluid by its grid's (`fluid_3d.py`'s `_aspect` and
-box). A settings file means something else when the box turns, and the sizes differ even in portrait: the motion at
-448 × 800 (0.560) read by the 2D fluid at the output's 2160 × 3840 (0.5625) is 0.4% off in y **(deduction)**. Both
-apps run portrait, so no value in their settings files changes. hd_trio's own copies stay as they are.
+box). A settings file means something else when the box turns, and the stages do not share one shape. Both apps run
+portrait, so no value in their settings files changes. hd_trio's own copies stay as they are.
 
 - **A1.** Every length in L, the characteristic length (the textbook's L, as in Re = U·L/ν): the shorter of x and
-  y, never z. Problem: each stage's unit is its own image's x side, from its own size. L is set by the view window's
-  size, the size the chain starts from, handed down so that every stage takes the same w and h; held in one module
-  beside `modules/flow/pressure_reach.py` that every stage reads. The motion (2D and 3D, the depth velocity's z), the
-  view window, the bridge's lowpass step (`lowpass_step.comp`, `lowpass_step_2d.comp`), the 2D fluid at
+  y, never z. Problem: each stage's unit is its own image's x side, from its own size. The chain has one shape, the
+  output's 9:16: the view's window is cut at it (each app's view layer passes the output's shape to `fixed_window`),
+  the view keeps its pixel size, and every stage gets the shape through its layer's `allocate(width, height)`, the
+  motion layer included (it ignores its size today). Each stage converts its axes to L from that shape, never from its
+  own pixel count; the conversion is held in one module beside `modules/flow/pressure_reach.py`. What changes: the
+  motion (2D and 3D, the depth velocity's z), `view_span` (metres per view width, then per L; hd_trio's `fixed_window`
+  stays as it is), the bridge's lowpass step (`lowpass_step.comp`, `lowpass_step_2d.comp`), the 2D fluid at
   `fluid_2d.py`'s field and cell lines, which every 2D pass takes (`uRdx` in `advect.frag`, `maccormack_2d.frag`;
   `uHalfRdxInv` in `divergence.frag`, `gradient.frag`); the 3D fluid's box, `z_extent`, `spread`, `opacity` and `fog`,
   and its uniforms: `uRdx`'s x component, today a literal 1 (`advect_3d.comp`, `maccormack_3d.comp`,
   `particle_advect.comp`, `noise_coordinates_3d.comp`, `turbulent_advect_3d.comp`), `uExtent`, `uZPerPixel`,
   `uDepthPerPixel` and the light's `uStep`. `orbit.py` changes only through the box it is given. `depth_ratio` is the
-  box's depth in L, the same number; `pressure_reach` stays, a share of the longest of the three sides. In low_flow the
-  2D fluid's y moves by the 0.4% above. The 2D GPU harness is built here, on `scripts/monitor_harness.py`, and B1 uses
+  box's depth in L, the same number; `pressure_reach` stays, a share of the longest of the three sides. The 2D GPU harness is built here, on `scripts/monitor_harness.py`, and B1 uses
   it.
 - **A2.** Every setting's description and unit in L. Problem: about 30 descriptions say "image widths" or "widths",
   and no one has gone through them against the rule (one short line, what and its unit) and the flow's textbook
   units, which a scan cannot judge. Each reads L, L/s, L/s² or L²/s, in the 2D's and the 3D's settings alike, the
-  motion's "image widths per second" and the monitor's `scale` included; `DRAG_FLOOR`'s and `SPEED_DEFAULT`'s comments;
+  motion's "image widths per second" included; the render's flow layers (`modules/render/modules/flow`'s
+  `bridge_layer.py`, `motion_layer.py`); `DRAG_FLOOR`'s and `SPEED_DEFAULT`'s comments;
   `test_fluid_2d_settings.py`'s `UNIT` pattern. FLOW.md defines it: "L, the characteristic length: the shorter of the
   view's x and y; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link there.
   `.claude/rules/flow.md`'s line "Prefer the flow's textbook units: widths, widths/s, widths/s², seconds" becomes
@@ -120,7 +122,7 @@ it if it stays.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; landscape against portrait, the same push the same speed in L: the 3D on `scripts/isotropy_check.py`, the motion and the 2D fluid on new harnesses; deep_flow in -sim unchanged, low_flow in -sim but for the 0.4% |
+| A1       | the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; landscape against portrait, the same push the same speed in L: the 3D on `scripts/isotropy_check.py`, the motion on a new harness, a synthetic image moved a known distance a frame; the 2D fluid on a new harness; deep_flow and low_flow in -sim unchanged |
 | A2       | a test that every flow length description is in L                                                   |
 | B1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
 
