@@ -47,11 +47,11 @@ box). A settings file means something else when the box turns, and the stages do
 portrait, so no value in their settings files changes. hd_trio's own copies stay as they are.
 
 - **A1.** Every length in L, the characteristic length (the textbook's L, as in Re = U·L/ν): the shorter of x and
-  y, never z. Problem: each stage's unit is its own image's x side, from its own size. The chain has one shape, the
-  output's 9:16: the view's window is cut at it (each app's view layer passes the output's shape to `fixed_window`),
-  the view keeps its pixel size, and every stage gets the shape through its layer's `allocate(width, height)`, the
-  motion layer included (it ignores its size today). Each stage converts its axes to L from that shape, never from its
-  own pixel count; the conversion is held in one module beside `modules/flow/pressure_reach.py`. What changes: the
+  y, never z. Problem: each stage's unit is its own image's x side, from its own size. The flow has one shape, its
+  domain's: fixed structure the app sets once and passes by constructor to every stage, 9:16 in both apps today; L is
+  its shorter side. The view's window is cut to it (each app's view layer passes it to `fixed_window`), the view keeps
+  its pixel size, each stage converts its axes to L from it, never from its own pixel count, and the render only shows
+  it. The conversion is held in one module beside `modules/flow/pressure_reach.py`. What changes: the
   motion (2D and 3D, the depth velocity's z), `view_span` (metres per view width, then per L; hd_trio's `fixed_window`
   stays as it is), the bridge's lowpass step (`lowpass_step.comp`, `lowpass_step_2d.comp`), the 2D fluid at
   `fluid_2d.py`'s field and cell lines, which every 2D pass takes (`uRdx` in `advect.frag`, `maccormack_2d.frag`;
