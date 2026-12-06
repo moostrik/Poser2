@@ -71,7 +71,7 @@ class DeepFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation), cam.projection)
+                correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation))
                 played = replay.Camera(self.player, cam, cam.sensor, cam.imu, cam.depth, i, correction, int(cam.rotation),
                                        cam.requested_fps)
                 self.cameras.append(played)

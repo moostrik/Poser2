@@ -5,7 +5,6 @@
     "input_fps": 23.0,
     "render_fps": 122.0,
     "camera": {
-      "square": true,
       "resolution": "P1080",
       "sim_enabled": false,
       "replay": true,
@@ -13,7 +12,6 @@
         "device_id": "19443010D153874800",
         "rotation": "DEG_180",
         "mirror": true,
-        "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
         "sensor": {
           "exposure": 30001,
@@ -37,7 +35,6 @@
         "device_id": "19443010D1E4974800",
         "rotation": "DEG_180",
         "mirror": true,
-        "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
         "sensor": {
           "exposure": 30001,
@@ -61,7 +58,6 @@
         "device_id": "19443010D14C874800",
         "rotation": "DEG_180",
         "mirror": true,
-        "projection": "PERSPECTIVE",
         "reprojection_placement": "CAMERA",
         "sensor": {
           "exposure": 29994,

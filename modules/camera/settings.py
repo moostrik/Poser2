@@ -60,16 +60,11 @@ class CameraSettings(SourceSettings):
     with its parts' groups."""
     rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block=True, description="Camera turned about its lens axis (°)")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
-    projection:     Field[Projection] = Field(Projection.PERSPECTIVE, access=Field.INIT,
-                                         description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
 
 
 class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its field and its
+    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its view and its
     IMU."""
-    # Relayed down from the camera group so the warp can turn a tilt into pixels.
-    fov:          Field[float] = Field(127.0, access=Field.INIT,
-                                         description="Azimuth span (°) of a CYLINDRICAL strip, quoted for the full sensor width; PERSPECTIVE takes the lens")
     view_tilt:     Field[float] = Field(0.0, access=Field.INIT,
                                          description="Where the straight image looks (°), positive = up")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,

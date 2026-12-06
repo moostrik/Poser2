@@ -5,6 +5,7 @@ import time
 import unittest
 from unittest import mock
 
+from modules.camera import Projection
 from modules.camera.oakd import Camera, OakCameraSettings
 from modules.camera.oakd import camera as oakd_camera
 
@@ -20,7 +21,7 @@ class RetryTest(unittest.TestCase):
         self.assertFalse(camera.is_alive())
 
     def _camera(self, open_result) -> Camera:
-        camera = Camera(OakCameraSettings(device_id='TEST'), detector=mock.MagicMock())
+        camera = Camera(OakCameraSettings(device_id='TEST'), detector=mock.MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0)
         camera.opens = 0                                            # pyright: ignore[reportAttributeAccessIssue]
         camera.closes = 0                                           # pyright: ignore[reportAttributeAccessIssue]
 

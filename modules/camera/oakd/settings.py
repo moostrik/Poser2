@@ -4,7 +4,7 @@ sensor, mono (`OakSensorSettings`) or color (`OakColorSensorSettings`, which an 
 
 from enum import IntEnum
 
-from .. import CameraResolution, Projection
+from .. import CameraResolution
 from ..oak_device import ColorSensorSettings, OakDeviceSettings, SensorSettings, IrLightSettings
 from modules.settings import Field, Group, Widget
 
@@ -34,11 +34,8 @@ class OakCameraSettings(OakDeviceSettings):
     one."""
 
     # Initial settings
-    square:         Field[bool]  = Field(True, access=Field.INIT, block=True, description="Square frame (False = wide), with the detector made for it")
-    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
-    # Its defaults: straightened on the device, as a panorama.
-    projection:     Field[Projection] = Field(Projection.CYLINDRICAL, access=Field.INIT,
-                                         description="Straight image: CYLINDRICAL, a column a bearing; PERSPECTIVE, straight lines straight")
+    resolution:     Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, block=True, description="Sensor mode. P1080 and P2160 are color only; a mono camera refuses them")
+    # Its default: straightened on the device.
     reprojection_placement: Field[ReprojectionPlacement] = Field(ReprojectionPlacement.CAMERA, access=Field.INIT,
                                          description="Where the frame is straightened: CAMERA, its warp; PC, the uploader")
 

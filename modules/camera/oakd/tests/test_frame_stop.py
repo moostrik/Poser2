@@ -5,7 +5,7 @@ import unittest
 
 import numpy as np
 
-from modules.camera import CameraFrame, FrameType
+from modules.camera import CameraFrame, FrameType, Projection
 from modules.camera.oakd import Camera, OakCameraSettings
 
 IMAGE: np.ndarray = np.zeros((4, 6), np.uint8)
@@ -13,7 +13,7 @@ IMAGE: np.ndarray = np.zeros((4, 6), np.uint8)
 
 class FrameStopTest(unittest.TestCase):
     def test_no_frame_after_stop(self) -> None:
-        camera = Camera(OakCameraSettings())
+        camera = Camera(OakCameraSettings(), projection=Projection.CYLINDRICAL, fov=127.0)
         frames: list[CameraFrame] = []
         camera.add_frame_callback(frames.append)
         camera.running = True                               # as an open camera is

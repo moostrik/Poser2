@@ -143,14 +143,13 @@ class HdTrioCameraSettings(OakCameraSettings):
 class OakGroup(BaseSettings):
     num_cams       : Field[int]            = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     requested_fps     : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Rate asked of every camera (/s)")
-    square            : Field[bool]            = Field(True, access=Field.INIT, description="Use square aspect ratio")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
     sim_enabled: Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
     replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: the recording's tracklets")
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [requested_fps, square, resolution]
+    _cam_share: list = [requested_fps, resolution]
 
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)

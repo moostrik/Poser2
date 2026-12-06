@@ -9,8 +9,6 @@
       "cam_0": {
         "rotation": "DEG_0",
         "mirror": true,
-        "projection": "PERSPECTIVE",
-        "fov": 127.0,
         "view_tilt": 0.0,
         "tilt_correction": true,
         "frame_height": 0,

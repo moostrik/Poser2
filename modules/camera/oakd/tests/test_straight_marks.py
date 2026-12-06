@@ -6,14 +6,14 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera import ClipInfo, FrameType
+from modules.camera import ClipInfo, FrameType, Projection
 from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.oakd import Camera, OakCameraSettings
 
 
 def marks(placement: ReprojectionPlacement, recording: ClipInfo | None = None) -> list[bool]:
     camera = Camera(OakCameraSettings(reprojection_placement=placement),
-                    clips=MagicMock() if recording is not None else None)
+                    clips=MagicMock() if recording is not None else None, projection=Projection.CYLINDRICAL, fov=127.0)
     if recording is not None:
         camera._info_callback(recording)
     found: list = []

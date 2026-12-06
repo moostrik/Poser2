@@ -4,7 +4,6 @@
       "requested_fps": 30.0,
       "rotation": "DEG_90",
       "mirror": true,
-      "projection": "PERSPECTIVE",
       "user_set": "UserSet2",
       "sensor": {
         "target_brightness": 33,
@@ -28,8 +27,6 @@
         "requested_fps": 30.0,
         "rotation": "DEG_0",
         "mirror": false,
-        "projection": "PERSPECTIVE",
-        "fov": 127.0,
         "device_id": "",
         "link": "USB",
         "resolution": "P2160",
@@ -63,8 +60,7 @@
       },
       "webcam": {
         "rotation": "DEG_0",
-        "mirror": false,
-        "projection": "PERSPECTIVE"
+        "mirror": false
       },
       "face_detector": {
         "threshold": 0.5,

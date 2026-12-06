@@ -10,7 +10,7 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
-from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, Projection, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
@@ -41,14 +41,21 @@ class Camera(Thread):
     (its video, its IMU); with `clips`, the
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
-    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None,
+    def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None, *,
+                 projection: Projection, fov: float | None = None, square: bool = False,
                  warp: WarpSettings | None = None,
                  model_pipeline: ModelPipeline = ModelPipeline.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
         """Its sensor group's kind says which sensor gives the video: a `ColorSensorSettings` the color one, with its
-        controls, else the mono one. `warp`: the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
+        controls, else the mono one. `projection`: the straight image's, the app's; `fov`: the strip (°) a
+        CYLINDRICAL frame spans, quoted for the full sensor width, which a PERSPECTIVE frame does not use; `square`:
+        a square frame, with the detector made for it, else a wide one.
+        `warp`: the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
         `model_pipeline`: the models that run on the camera, its detector with the thresholds of `detector`, read at
         each open."""
+        if projection == Projection.CYLINDRICAL and fov is None:
+            raise ValueError('the OAK-D: a CYLINDRICAL frame takes the strip width it spans (fov), which this app has '
+                             'not handed')
         if model_pipeline != ModelPipeline.OFF and detector is None:
             raise ValueError(f'the OAK-D: model_pipeline {model_pipeline.name} takes the thresholds of a detector, which this '
                              f'app has not')
@@ -63,7 +70,7 @@ class Camera(Thread):
         # FIXED SETTINGS (read from INIT fields once)
         self.device_id: str =           settings.device_id
         self.requested_fps: float =     settings.requested_fps
-        self.square: bool =             settings.square
+        self.square: bool =             square
         self.color: bool =              isinstance(settings.sensor, ColorSensorSettings)
         self.model_pipeline: ModelPipeline =  model_pipeline
         self.resolution: CameraResolution = settings.resolution
@@ -85,8 +92,8 @@ class Camera(Thread):
         self.mount_config: MountConfig = MountConfig(
             rotation=int(settings.rotation),
             mirror=settings.mirror,
-            fov=settings.fov,
-            projection=settings.projection,
+            fov=fov if fov is not None else 0.0,
+            projection=projection,
             view_tilt=settings.view_tilt,
             tilt=settings.view_tilt,
         )

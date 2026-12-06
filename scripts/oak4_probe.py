@@ -176,7 +176,7 @@ class StraightOnPc:
         self._clips: RecordingClips = clips
         settings = camera.settings
         assert clips.info.size is not None
-        correction = TiltCorrection(settings.tilt_correction, settings.view_tilt, int(settings.rotation), settings.projection)
+        correction = TiltCorrection(settings.tilt_correction, settings.view_tilt, int(settings.rotation))
         correction.update(math.nan, math.nan, clips.info.intrinsics, clips.info.size)
         self.reprojections = []
         for readings in clips.readings[:len(clips.images)]:     # in order, as a reading within TILT_STEP keeps the last's

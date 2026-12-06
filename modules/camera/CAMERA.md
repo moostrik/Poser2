@@ -56,7 +56,7 @@ One job: hand an app a camera. That is three things.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
 - A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
-  stay flat: `cam_0.fov` and `cam_0.view_tilt` are the same keys for every rig backend. A backend whose
+  stay flat: `cam_0.view_tilt` is the same key for every rig backend. A backend whose
   device takes a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
 - `CameraSettings` holds what every camera has: `rotation`, the camera's turn about its lens axis (0, 90, 180 or 270°,
   in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The rotation
@@ -67,8 +67,10 @@ One job: hand an app a camera. That is three things.
   is a flip top to bottom, rotation 90 with the mirror a transpose. The OAK-D bakes both into its warp; the OAK4 with a pipeline
   its color into its models' color warp; the OAK4's color frame, the webcam
   and the Vimba carry the rotation in the frame's reprojection and the mirror as its flag.
-- `projection` picks the straight image by use, not by camera: `CYLINDRICAL`, a panorama whose column is a bearing
-  (white_space), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, deep_flow, low_flow).
+- The projection picks the straight image by use, not by camera, so it is no setting: the app hands it to its OAK's
+  `Camera` (`projection`, its `main`'s `PROJECTION`), `CYLINDRICAL`, a panorama whose column is a bearing
+  (white_space, with the strip width `fov`), or `PERSPECTIVE`, one view with straight lines straight (hd_trio, and
+  deep_flow and low_flow by the OAK4's default).
   The reprojection is a stage of the data pipeline, on the camera or on the PC: on the camera the camera's own mesh
   (the OAK-D's warp at `CAMERA`, [The OAK-D](#the-oak-d)) or homography (the OAK4's models' copy, whenever
   it has models, [OAK4.md](oak4/OAK4.md#the-color-warp)), on the PC the uploader's GPU grid (the OAK-D's frames at
@@ -81,8 +83,7 @@ One job: hand an app a camera. That is three things.
   device hands them on marked straight. Recording follows the
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend refuses at open, with an error that
   names it, a reprojection it cannot run: the OAK4's models not on a panorama (`check_projection`), and the PC builds
-  no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone, whatever
-  its projection.
+  no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone.
 - Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
   own, `Field.DISPLAY`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
   extends); each stream its `health`, `fps` and `latency` (`StreamSettings`, which the sensor's and the depth's groups
@@ -152,7 +153,7 @@ From [OAK-D Pro W](https://docs.luxonis.com/hardware/products/OAK-D%20Pro%20W) a
 [OAK-1 W](https://docs.luxonis.com/hardware/products/OAK-1%20W); `log_connected_sensors` logs the sensor behind each
 socket at open.
 
-`fov` is the field a cylindrical frame spans, a contract the tracker builds on (`cam_fov`, the overlaps, a column's
+`fov` is the field a cylindrical frame spans, the strip width the app hands its camera, a contract the tracker builds on (`cam_fov`, the overlaps, a column's
 azimuth). The lens is what the sensor sees, and it is not `fov`. The four White Space units' factory calibrations
 (mono CAM_B, 1280 x 800) are equidistant to 0.5 % out to 75° off axis, at 565 to 575 px/rad where `fov = 127`
 implies 577.5, with the optical center 5 to 24 px left of and about 10 px below the frame's center:
@@ -476,7 +477,8 @@ at `view_tilt`, roll 0, until the IMU reads, and is made anew when the IMU's til
 OAK4's color frame; it has no Straighten. The exposure region is in the sensor's own frame.
 
 **The detector.** The OAK-D runs the model pipeline its app passes to the constructor, its `ModelPipeline`: `OFF` or
-`PERSONS`, its YOLOv8n and the device's tracker, `square` picking the blob. The OAK4 runs the camera pipeline its app
+`PERSONS`, its YOLOv8n and the device's tracker, `square`, the frame shape its app hands the constructor (hd_trio's
+`SQUARE`), picking the blob. The OAK4 runs the camera pipeline its app
 writes out from the module's stages (`CameraPipeline`, [OAK4.md](oak4/OAK4.md#the-backend)). The detector takes its confidence and its
 overlap (IoU) from the camera's person detector settings (`CameraPersonDetectorSettings`): the OAK-D at each open,
 as depthai 2 fixes them in the pipeline, the OAK4 live. The wide blobs are built on tools.luxonis.com from the stock ultralytics yolov8n weights,

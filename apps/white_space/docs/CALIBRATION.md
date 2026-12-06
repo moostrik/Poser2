@@ -252,7 +252,8 @@ Seven constants at the settings file root define the frame, all `INIT` — baked
 changed by editing the settings file and relaunching:
 
 - **`fov`** — 127°, the azimuth span of the delivered frame, quoted for the full sensor width. A
-  contract, not a lens fact: the tracker's `cam_fov`, the overlaps and the azimuth of a column all
+  contract, not a lens fact: `main` hands it to every camera with its projection, `CYLINDRICAL`
+  (`PROJECTION`); the tracker's `cam_fov`, the overlaps and the azimuth of a column all
   follow from it. Each camera owns `target_fov = 360 / num_cams`; the excess is overlap shared
   with its neighbours. It must not exceed a unit's lens field (*The lens*) or the edge columns read
   past the sensor and go black; the warp warns.
@@ -291,7 +292,7 @@ across the top, deepest at the sides. `frame_coverage` says exactly which rows e
 and the open log summarises it (center, seams, edges). Downstream asks it rather than assuming the
 frame's top row: a raised arm near a seam is judged against what the camera could see there.
 
-`projection` is `CYLINDRICAL` and `reprojection_placement` `CAMERA` on every camera here: a column is a
+The projection is `CYLINDRICAL`, as `main` hands it (`PROJECTION`), and `reprojection_placement` `CAMERA` on every camera here: a column is a
 bearing, and each OAK-D straightens on the device.
 
 ### The lens

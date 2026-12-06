@@ -12,9 +12,9 @@ from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
 from modules.camera.oak4.camera import Camera
 
 
-def with_models(depth: DepthSettings | None = None, **settings) -> Camera:
+def with_models(depth: DepthSettings | None = None, projection: Projection = Projection.PERSPECTIVE, **settings) -> Camera:
     """A camera with a pipeline, which straightens its models' copy itself."""
-    return Camera(Oak4CameraSettings(**settings), depth=depth, pipeline=MagicMock())
+    return Camera(Oak4CameraSettings(**settings), depth=depth, pipeline=MagicMock(), projection=projection)
 
 
 def emitted(camera: Camera) -> CameraFrame:
@@ -97,7 +97,7 @@ class FrameFlagsTest(unittest.TestCase):
             with_models(projection=Projection.CYLINDRICAL)
         depth = DepthSettings()
         with_models(depth)
-        Camera(Oak4CameraSettings(projection=Projection.CYLINDRICAL), depth=depth)      # without models it runs both
+        Camera(Oak4CameraSettings(), depth=depth, projection=Projection.CYLINDRICAL)    # without models it runs both
 
     def test_no_frame_after_stop(self) -> None:
         camera = Camera(Oak4CameraSettings())

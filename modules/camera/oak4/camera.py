@@ -11,7 +11,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import TrackletDict, CameraParts, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    CameraTrackletCallback, TiltCorrection, Reprojection, ClipInfo, ClipSource
+    CameraTrackletCallback, TiltCorrection, Projection, Reprojection, ClipInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorSensorSettings, \
     IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, system_readings, add_system_logger
@@ -48,16 +48,17 @@ class Camera(Thread):
 
     def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
                  ir_lights: IrLightSettings | None = None, clips: ClipSource | None = None,
-                 pipeline: CameraPipeline | None = None) -> None:
+                 pipeline: CameraPipeline | None = None, projection: Projection = Projection.PERSPECTIVE) -> None:
         """`depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
         recording's, by the live filters of `depth`; None, no depth. `ir_lights`: the device's IR lights, which light
         the mono cameras for depth; None, the camera leaves them as they are.
         `pipeline`: the stages its app runs on the camera (`CameraPipeline`), on its straightened copy of the color
-        frame; None, the camera runs no models."""
+        frame; None, the camera runs no models. `projection`: the straight image's, the app's; a CYLINDRICAL one only
+        without a `pipeline`."""
         if not isinstance(settings.sensor, ColorSensorSettings):
             raise ValueError('the OAK4: mono video is not built; its sensor group is not a color one')
         if pipeline is not None:
-            check_projection(settings.projection)
+            check_projection(projection)
         self.camera_pipeline: CameraPipeline | None = pipeline
         super().__init__()
         self.stop_event = Event()
@@ -119,7 +120,7 @@ class Camera(Thread):
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
         self._intrinsics: list[list[float]] | None = None
         self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt_correction, settings.view_tilt,
-                                                              int(settings.rotation), settings.projection)
+                                                              int(settings.rotation), projection)
 
         # The delivered frame's transformation, off the first frame of an open, for the depth's alignment.
         self._transformation: dai.ImgTransformation | None = None
