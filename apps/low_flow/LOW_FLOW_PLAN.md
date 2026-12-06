@@ -67,7 +67,8 @@ pressure") limits how far. The pressure becomes a wave too, so a push travels in
   walls let it out, the textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the
   face), where the pressure 0 on the face would reflect it inverted; at run time one multiply per ghost and one texel
   more at the edge cells. A front arriving straight on leaves whole; one at an angle θ comes back by
-  (1 − cos θ) / (1 + cos θ), about 17% of its height at 45°, more near grazing, and `wave.fade_time` damps it. `wave.speed`'s field default 1 L/s (the width
+  (1 − cos θ) / (1 + cos θ), about 17% of its height at 45°, more near grazing, and `wave.fade_time` damps it; a sponge band along the walls is the next step up only if that
+  shows. `wave.speed`'s field default 1 L/s (the width
   crossed in 1 s, the height in 1.8 s); `wave` is off in the settings files.
   What the code does not have yet: a texture for the carried pressure (not `_pressure_fbo`'s back buffer, Jacobi's
   ping-pong); Fluid2D keeps dt_last; the pressure's advection reads the open walls' ghost (it reads CLAMP_TO_EDGE,
