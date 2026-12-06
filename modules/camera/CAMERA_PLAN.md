@@ -10,8 +10,8 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
 ## Open
 
 - smile's `CameraSettings` extends `VimbaCameraSettings` to add its sources and groups, the one app class left that
-  extends a camera's class after A6 **(seen)**. Does the Vimba become a group of smile's camera class (its keys then
-  under `camera.vimba`, `vimba.Camera` handed the group), and in A6 or when the Vimba is reworked?
+  extends a camera's class **(seen)**. Does the Vimba become a group of smile's camera class (its keys then under
+  `camera.vimba`, `vimba.Camera` handed the group), and now or when the Vimba is reworked?
 - On location, hd_trio (OAK-1 W, IMX378 at `P1080`): the lens intrinsics are asked at the mode's size from the full sensor
   width, while the 1080/4K modes read the middle 3840 of 4056 columns, so the focal is about 5 % short **(deduction)**. Fix:
   ask the intrinsics for the part of the sensor the mode reads (the call's crop corners). Check at the first open there:
@@ -29,8 +29,9 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
   step then is that measurement.
 - OAK4 video from a mono sensor: missing today **(seen)**, `add_camera` opens only `SENSOR_SOCKET` (CAM_A, the
   IMX586) as NV12 color, the exposure ranges are the IMX586's, and the OV9282s (CAM_B, CAM_C) are the depth's. On the
-  settings side it is a sensor group with the exposure group and no color group, as the OAK-D's mono sensor in topic A;
-  the refusal A5 removes comes back as that choice then. Not built until an app needs it.
+  settings side it is a sensor group with the exposure group and no color group, as the OAK-D's mono sensor has; the
+  refusal of a mono sensor, removed when each OAK got its own sensor group, comes back as that choice then. Not built
+  until an app needs it.
 
 ## Rules it touches
 

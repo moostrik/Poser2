@@ -48,10 +48,11 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
   (Matthias)? white_space is the only app that uses them **(seen)**: the tracker is `modules/tracker/panoramic/`
   (`PanoramicTracker`, `Rig`, `RigSync`), drawn by `modules/render/modules/tracker/panoramic/`; the cylinder is
   `CylindricalReprojection`, `cylindrical_view`, `warp_reprojection`'s CYLINDRICAL branch and `fov` in
-  `modules/camera/geometry/`, and only white_space's settings files set `projection` CYLINDRICAL. Shared in part
+  `modules/camera/geometry/`, and only white_space's `main` hands its cameras `projection` CYLINDRICAL (`PROJECTION`,
+  with `setup.fov` as the strip width). Shared in part
   **(seen)**: `TiltCorrection` (OAK4, deep_flow, low_flow) builds a `cylindrical_view` when its `projection` is
-  CYLINDRICAL, `straight_field` reads a `CylindricalReprojection`, the OAK-D's warp takes `projection` from the
-  camera's settings, and the pose features `bbox_azimuth` and `distance` are filled by the panoramic tracker;
+  CYLINDRICAL, `straight_field` reads a `CylindricalReprojection`, the OAK-D's warp takes `projection` as the
+  app hands it to the camera, and the pose features `bbox_azimuth` and `distance` are filled by the panoramic tracker;
   perception's upload reads only `Reprojection`. The tracker, the panorama drawing and the light calibration
   (`TestCalibration`) assume the cylinder without reading `projection` **(seen**: `RigSync` calls
   `warp_reprojection` with its default**)**.
