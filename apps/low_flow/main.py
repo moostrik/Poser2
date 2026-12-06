@@ -83,8 +83,8 @@ class LowFlowMain:
                 cam = self.settings.setup.camera.cameras[i]
                 camera_pipeline: LowFlowCameraPipeline | None = None
                 if on_camera:
-                    camera_pipeline = LowFlowCameraPipeline(i, perception.camera_person_detector,
-                                                            perception.camera_pose_crop, max_players)
+                    camera_pipeline = LowFlowCameraPipeline(i, perception.camera.person_detector,
+                                                            perception.camera.pose_crop, max_players)
                     self.camera_pipelines.append(camera_pipeline)
                 self.cameras.append(Camera(cam, cam_id=i, device=cam.device, imu=cam.imu, sensor=cam.sensor, reprojection=cam.reprojection, clips=self.player,
                                            pipeline=camera_pipeline))
@@ -95,10 +95,11 @@ class LowFlowMain:
             source.add_frame_callback(self.recorder.submit_frame)
 
         # PERCEPTION — where `device` says: on the PC or on the camera, each one pipeline from the image to the poses
-        # and the masks; the other's groups are greyed. Its players go to the board for the perception monitor.
+        # and the masks; the other's group is greyed. Its players go to the board for the perception monitor.
         self.perception: PerceptionRoute
         if on_camera:
-            self.perception = CameraPerception(perception, self.uploader, self.cameras, self.camera_pipelines, max_players,
+            perception.pc.set_inactive()
+            self.perception = CameraPerception(perception.camera, self.uploader, self.cameras, self.camera_pipelines, max_players,
                                                replaying, self.settings.setup.input_fps)
             # What each camera's frames wait for from the first: its tracklets with the players held and the poses; of
             # a replay those the recording plays (`_expect_played_tracks`)
@@ -108,7 +109,8 @@ class LowFlowMain:
                 self.player.add_jump_callback(partial(self._expect_played_tracks, self.player))
         else:
             rows: int = max(direct_size(cam.sensor.resolution)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-            self.perception = PcPerception(perception, self.uploader, num_cams, max_players, rows,
+            perception.camera.set_inactive()
+            self.perception = PcPerception(perception.pc, self.uploader, num_cams, max_players, rows,
                                            self.settings.setup.input_fps)
             for i in range(num_cams):
                 self.recorder.expect_tracks(i, tracklets=True, poses=True)

@@ -103,10 +103,19 @@ class PerceptionDevice(IntEnum):
     CAMERA =    1       # the camera's pipeline: its players, poses and masks; in replay the recording's
 
 
-class PerceptionGroup(BaseSettings):
-    """The perception pipeline, from the image to the raw pose and the mask, in its order: where it runs, the camera's
-    groups, then the PC's."""
-    device:             Field[PerceptionDevice]     = Field(PerceptionDevice.PC, access=Field.INIT, description="Where the perception runs")
+class CameraPerceptionSettings(BaseSettings):
+    """`CameraPerception`, in its order: the camera's person detector and pose crop, then the readout of the players,
+    poses and masks it takes onto the PC."""
+    person_detector: Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
+    pose_crop      : Group[CameraPoseCropSettings]       = Group(CameraPoseCropSettings, description="The camera's pose crop")
+    players        : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")
+    poses          : Group[StreamSettings]               = Group(StreamSettings, description="The pose sets' rate and latency")
+    masks          : Group[StreamSettings]               = Group(StreamSettings, description="The masks' rate and latency")
+
+
+class PcPerceptionSettings(BaseSettings):
+    """`PcPerception`, in its order: what its models run on, the person detector, the tracker, the pose model and the
+    mask, each with its run, then the readout of its players, poses and masks."""
     runtime:            Field[Runtime]              = Field(Runtime.TRT, access=Field.INIT, description="Runtime the PC's models run on")
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
     engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
@@ -114,8 +123,6 @@ class PerceptionGroup(BaseSettings):
 
     _model_share: list = [runtime, onnx_path, engine_path, verbose]
 
-    camera_person_detector : Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
-    camera_pose_crop       : Group[CameraPoseCropSettings]       = Group(CameraPoseCropSettings, description="The camera's pose crop")
     person_detector        : Group[PersonDetectorSettings]       = Group(PersonDetectorSettings, description="The PC's person detector")
     person_detector_runner : Group[ScheduledRunnerSettings]      = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
     tracker                : Group[PerCamTrackerSettings]        = Group(PerCamTrackerSettings, description="The PC's tracker")
@@ -126,7 +133,16 @@ class PerceptionGroup(BaseSettings):
     players                : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")
     poses                  : Group[StreamSettings]               = Group(StreamSettings, description="The pose sets' rate and latency")
     masks                  : Group[StreamSettings]               = Group(StreamSettings, description="The masks' rate and latency")
-    perception_frame_join  : Group[PerceptionFrameJoinSettings]  = Group(PerceptionFrameJoinSettings)
+
+
+class PerceptionGroup(BaseSettings):
+    """The perception, from the image to the raw pose and the mask: where it runs, the camera's pipeline, the PC's,
+    and the perception frame join; the pipeline not chosen is greyed."""
+    device:             Field[PerceptionDevice]     = Field(PerceptionDevice.PC, access=Field.INIT, description="Where the perception runs")
+
+    camera               : Group[CameraPerceptionSettings]    = Group(CameraPerceptionSettings, description="The perception on the camera")
+    pc                   : Group[PcPerceptionSettings]        = Group(PcPerceptionSettings, description="The perception on the PC")
+    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
 
 class PoseGroup(BaseSettings):

@@ -12,7 +12,7 @@ each runs on the camera and on the PC, and how the camera's poses are made, is i
 At `device` `CAMERA` each OAK4 runs `LowFlowCameraPipeline` ([camera_pipeline.py](camera_pipeline.py)), written out
 from the camera's stages ([OAK4.md](../../modules/camera/oak4/OAK4.md#the-backend)): YOLO26n-seg on the straightened
 copy, the suppression and the tracker; the pose crop of up to `max_players` players, RTMPose-l on each and the gather;
-and each frame's player masks. It runs by the `camera_person_detector` and `camera_pose_crop` groups, with the archives
+and each frame's player masks. It runs by `perception.camera`'s `person_detector` and `pose_crop` groups, with the archives
 from the repository's `data/models`. The tracklets go out through the camera; the poses and the masks through the pipeline's
 `add_poses_callback` and `add_masks_callback`, as a replay's poses through `replay.Camera`. At `PC` the camera runs no
 pipeline and hands on its frames only.
@@ -26,15 +26,15 @@ pipeline's frame source) and the results the perception frame join waits for, `F
 replay), RVM's `Masks` on the PC, one for every image ([PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-perception-frame-join)). The two share no code; `main.py` wires the join, the
 pose pipeline, the board and the recorder to the one it built. On `PC` it is the detector, OC-SORT, the tracker, the
 crop step, the pose model and RVM; on `CAMERA` the camera pipeline's players, poses and masks, and no tracker on the PC.
-Each pipeline has its own groups in `perception`, the camera's (`camera_person_detector`, `camera_pose_crop`) before the
-PC's, and the other pipeline's are greyed. The camera is given no group of the PC's.
+Each pipeline has its own settings class, a group in `perception`: `camera` (`CameraPerceptionSettings`) before `pc`
+(`PcPerceptionSettings`), and the pipeline not chosen is greyed as a whole. The camera is given no group of the PC's.
 
 | `device` | Live or fed ([OAK4.md](../../modules/camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                                 |
 |----------|----------------------------------------------------------------------------|---------------------------------------------------------|
 | `PC`     | no camera pipeline, the PC detector and the PC's model, RVM                | the same on the replayed video                          |
 | `CAMERA` | `LowFlowCameraPipeline`, the camera's players, poses and masks             | the recorded players and poses as the camera's, no mask |
 
-Each route reads out its outputs in the perception tab, a `StreamSettings` group each (`players`, `poses`, `masks`): one
+Each route reads out its outputs in its own group, a `StreamSettings` group each (`players`, `poses`, `masks`): one
 `StreamMeter` per camera, the worst camera's shown, updated on the render tick
 (`update_readout` in [stream_meter.py](../../modules/camera/stream_meter.py)). A meter counts every frame its output answered, an empty answer
 included, so an empty room is green; it is judged against `input_fps`, divided by the model's `interval` on the PC (the
@@ -60,7 +60,7 @@ player, with no drop in the 20 s of any run. They differ in latency and quality:
   joints' left and right are the models' own, as on the PC **(deduction)**.
 
 Measured 2026-11-29, the pose stages with Lite-HRNet as its pose model: `-sim` with `replay` off, the OAK4 fed over USB at 50 fps, the settings file's values but
-the PC's pose on every frame, the camera's models on their straightened copy, and `camera_pose_crop.padding` 0.25; `PC` with `PERSONS`,
+the PC's pose on every frame, the camera's models on their straightened copy, and `camera.pose_crop.padding` 0.25; `PC` with `PERSONS`,
 `CAMERA` with the pose stages, one run each of 20 s from the same source frame: 301 of measure
 (`20261112-125832_measure_v2`), 701 of show (`20261112-130105_show_v2`). The quality is of the source frames in both
 recordings. Latencies are from the send, median (p95) in ms; a rate is the median (lowest) of the panel's readings.

@@ -11,7 +11,7 @@ from modules.perception import pose, person, segmentation, Crop, CropStep, Masks
 from modules.utils import Broadcast
 
 from .perception_route import ResultCallback
-from .settings import PerceptionGroup
+from .settings import PcPerceptionSettings
 
 
 class PcPerception:
@@ -22,12 +22,10 @@ class PcPerception:
     camera's pose sets and masks on their model's turns, against `requested_fps` divided by the model's `interval`; the
     masks gray while RVM is off."""
 
-    def __init__(self, settings: PerceptionGroup, uploader: SerialUploader, num_cams: int, max_players: int,
+    def __init__(self, settings: PcPerceptionSettings, uploader: SerialUploader, num_cams: int, max_players: int,
                  rows: int, requested_fps: float) -> None:
-        self.settings: PerceptionGroup = settings
+        self.settings: PcPerceptionSettings = settings
         self.requested_fps: float = requested_fps
-        settings.camera_person_detector.set_inactive()
-        settings.camera_pose_crop.set_inactive()
         self._players_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='PC players')
         self._result_callbacks: Broadcast[[PerceptionResult]] = Broadcast(name='PC results')
         self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players')]     # the tracker's, of every camera
@@ -83,7 +81,7 @@ class PcPerception:
         return player_gates(self.settings.tracker)
 
     def update(self, now: float) -> None:
-        settings: PerceptionGroup = self.settings
+        settings: PcPerceptionSettings = self.settings
         update_readout(self._player_meters, now, self.requested_fps)
         update_readout(self._pose_meters, now, self.requested_fps / settings.pose_detector_runner.interval)
         masks_fps: float = self.requested_fps / settings.person_segmenter_runner.interval if settings.person_segmenter.enabled else 0.0

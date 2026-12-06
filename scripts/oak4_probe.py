@@ -373,16 +373,25 @@ class PosesPipeline:
         self._masks_callbacks(CameraMasks(0, timestamp, image, slots, straightened=True))
 
 
+def camera_perception_settings(setup) -> tuple[CameraPersonDetectorSettings, CameraPoseCropSettings]:
+    """The camera's person detector and pose crop of the app's `setup`: low_flow's in its camera pipeline's group,
+    deep_flow's in its perception, which holds only the camera's."""
+    perception = setup.perception
+    if hasattr(perception, 'camera'):
+        return perception.camera.person_detector, perception.camera.pose_crop
+    return perception.camera_person_detector, perception.camera_pose_crop
+
+
 def probed_camera_pipeline(probed: ProbedCameraPipeline, settings: 'ProbeCameraSettings', setup,
                            depth_model: DepthModel | None) -> CameraPipeline | None:
     """The pipeline the probe writes out for `probed`, by the app's `setup`; for OFF Neural Depth alone, or none."""
-    perception = setup.perception
+    person_detector, pose_crop = camera_perception_settings(setup)
     if probed == ProbedCameraPipeline.OFF:
         return DepthPipeline(depth_model) if depth_model is not None else None
     if probed == ProbedCameraPipeline.PERSONS:
-        return PersonsPipeline(perception.camera_person_detector, depth_model)
+        return PersonsPipeline(person_detector, depth_model)
     pose_archive: str = RTMPOSE_L_ARCHIVE if probed in (ProbedCameraPipeline.POSES_L, ProbedCameraPipeline.POSES_MASKS_L) else RTMPOSE_M_ARCHIVE
-    return PosesPipeline(perception.camera_person_detector, perception.camera_pose_crop, setup.max_players,
+    return PosesPipeline(person_detector, pose_crop, setup.max_players,
                          pose_archive, probed in (ProbedCameraPipeline.POSES_MASKS_L, ProbedCameraPipeline.POSES_MASKS_M), depth_model)
 
 
@@ -438,7 +447,7 @@ def app_setup(app: str, interval: int | None):
     SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_startup(settings)
     settings.initialize()
     if interval is not None:
-        settings.setup.perception.pose_detector_runner.interval = interval
+        settings.setup.perception.pc.pose_detector_runner.interval = interval
     return settings.setup
 
 
@@ -455,7 +464,7 @@ def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModel
     """The PC's models of `app`, of its `setup`; low_flow's for deep_flow, which has none."""
     if app == 'deep_flow':
         setup = app_setup('low_flow', None)
-    perception = setup.perception
+    perception = setup.perception.pc
     return PcModelSettings(detector=perception.person_detector, detector_runner=perception.person_detector_runner,
                            model=pose_model, pose=perception.pose_detector, pose_runner=perception.pose_detector_runner)
 
@@ -717,7 +726,7 @@ class PointsOnPc:
 
 def report_points(frames: list[tuple[CameraFrame, int]], outputs: PosePipelineOutputs, setup, models: PcModelSettings) -> None:
     """The camera's points of `frames` against those of the same model on the PC, in % of the box's height."""
-    on_pc = PointsOnPc(setup.perception.camera_pose_crop, models, setup.max_players)
+    on_pc = PointsOnPc(camera_perception_settings(setup)[1], models, setup.max_players)
     off: list[float] = []
     compared: int = 0
     invalid: int = 0

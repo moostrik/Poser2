@@ -89,11 +89,11 @@ DEFAULT_STARTUP: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
 
 # The settings groups of a model, by their paths in the app's setup: the model's own and its runner's
 GROUPS: dict[str, dict[str, tuple[str, ...]]] = {  # () where the apps have not the model
-    'pose':         {'low_flow': ('perception.pose_detector', 'perception.pose_detector_runner'),
+    'pose':         {'low_flow': ('perception.pc.pose_detector', 'perception.pc.pose_detector_runner'),
                      '': ('pc.pose_detector', 'pc.pose_detector_runner')},
-    'segmentation': {'low_flow': ('perception.person_segmenter', 'perception.person_segmenter_runner'),
+    'segmentation': {'low_flow': ('perception.pc.person_segmenter', 'perception.pc.person_segmenter_runner'),
                      '': ('pc.person_segmenter', 'pc.person_segmenter_runner')},
-    'person':       {'low_flow': ('perception.person_detector', 'perception.person_detector_runner'), '': ()},
+    'person':       {'low_flow': ('perception.pc.person_detector', 'perception.pc.person_detector_runner'), '': ()},
     'face':         {'': ('camera.face_detector', 'camera.face_detector_runner')},
 }
 

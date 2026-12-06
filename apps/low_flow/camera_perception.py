@@ -13,7 +13,7 @@ from modules.utils import Broadcast
 
 from .camera_pipeline import LowFlowCameraPipeline
 from .perception_route import ResultCallback
-from .settings import PerceptionGroup
+from .settings import CameraPerceptionSettings
 
 
 class CameraPerception:
@@ -23,14 +23,11 @@ class CameraPerception:
     recording's players and poses come as the camera's, and the recording holds no masks. Its readout: each camera's
     players, pose sets and masks, every frame's, against `requested_fps`; no masks in a replay."""
 
-    def __init__(self, settings: PerceptionGroup, uploader: SerialUploader, cameras: Sequence[Camera | replay.Camera],
+    def __init__(self, settings: CameraPerceptionSettings, uploader: SerialUploader, cameras: Sequence[Camera | replay.Camera],
                  camera_pipelines: Sequence[LowFlowCameraPipeline], max_players: int, replaying: bool,
                  requested_fps: float) -> None:
-        self.settings: PerceptionGroup = settings
+        self.settings: CameraPerceptionSettings = settings
         self.requested_fps: float = requested_fps
-        for group in (settings.person_detector_runner, settings.pose_detector_runner, settings.person_segmenter,
-                      settings.person_segmenter_runner):
-            group.set_inactive()
         self._replaying: bool = replaying
         self._players: dict[int, TrackletDict[None]] = {}      # each camera's newest of its own, on the uploader's thread
         self._players_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='camera players')
@@ -73,7 +70,7 @@ class CameraPerception:
         self._result_callbacks.add_callback(callback)
 
     def gates(self) -> PlayerGates:
-        return PlayerGates(*picker_gates(self.settings.camera_pose_crop))
+        return PlayerGates(*picker_gates(self.settings.pose_crop))
 
     def update(self, now: float) -> None:
         update_readout(self._player_meters, now, self.requested_fps)
