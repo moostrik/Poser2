@@ -43,7 +43,9 @@ An exploration: it is built to see its results, and stays only if it is liked.
 A push reaches the whole field at once, as incompressible water does; `pressure.reach` (built, FLUID_3D.md's "The
 pressure") limits how far. The water gets a speed of sound too, so a push travels instead of arriving at once.
 
-- **A1.** The water's speed of sound in the 2D, `pressure.sound_speed` (widths/s; 0 = off, the solve as now):
+- **A1.** The water's speed of sound in the 2D, the group `pressure.sound`: `enabled` (off: the solve as now),
+  `speed` (widths/s) and `fade_time` (s, to 1% as the other fade_times; 0 = never), `pressure.fade_time` moving into
+  it as `sound.fade_time`:
   artificial compressibility (Chorin 1967) with the pressure carried along by the water, the low-Mach form of a
   compressible fluid's pressure: ∂P/∂t + u·∇P = −c² ∇·u, and the velocity takes its gradient, so a push runs outward
   as a front at c, carried a little by the water it runs through (faster with the flow than against it, seen where c
@@ -56,12 +58,11 @@ pressure") limits how far. The water gets a speed of sound too, so a push travel
   the right-hand side the divergence and the last step's pressure carried by the velocity (the advection's shader,
   one pass) with its Laplacian; two passes more than today, no sub-steps. In the code's pressure, which is dt × the
   physical one (the gradient subtracts ∇p with no dt, `gradient.frag`); the carried pressure is rescaled by dt /
-  dt_last, as the measured step changes frame to frame. `pressure.fade_time` (s, to 1% as the other fade_times; 0 =
-  never) settles the ripples, a term dt/τ on the diagonal, τ = fade_time / ln 100. At c → ∞ it is today's solve; at
+  dt_last, as the measured step changes frame to frame. `sound.fade_time` settles the ripples, a term dt/τ on the diagonal, τ = fade_time / ln 100. At c → ∞ it is today's solve; at
   the reach's 0 there is no pressure, so no sound either. Closed walls reflect a front; open walls let it out, the
   textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the face, in the solve's
-  wall ghost), where the pressure 0 on the face would reflect it inverted. The field's default 1 width/s (the field
-  crossed in 1.8 s), the settings files 0, off. FLUID_2D.md says the setting is the 2D's alone for now. Question: the 3D's
+  wall ghost), where the pressure 0 on the face would reflect it inverted. `sound.speed`'s field default 1 width/s (the
+  field crossed in 1.8 s); `sound` is off in the settings files. FLUID_2D.md says the setting is the 2D's alone for now. Question: the 3D's
   speed of sound, after it is seen in low_flow.
 
 ## B. The 2D fluid
@@ -82,7 +83,7 @@ it if it stays.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 widths/s, no sub-steps), carried with a flow; its energy kept with `fade_time` 0, a ripple of 0.1 widths at 10 widths/s surviving; a closed wall reflecting it, an open one letting it out; `fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
+| A1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 widths/s, no sub-steps), carried with a flow; its energy kept with `sound.fade_time` 0, a ripple of 0.1 widths at 10 widths/s surviving; a closed wall reflecting it, an open one letting it out; `sound.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
 | B1       | -sim, the GPU fluid time                                                                            |
 
 ## Rules it touches
@@ -90,7 +91,6 @@ it if it stays.
 - Keep settings files in sync with code changes: A1.
 - Shaders get checked in a GPU harness: A1.
 - Prefer the textbook unit for a quantity: A1 in widths/s and s.
-- Similar things share the noun and differ by a qualifier: A1 (`pressure.fade_time`).
-- Name a concept after what it is in the domain: A1 (`sound_speed`).
-- Prefer the design with the lower latency, measured in the context of the app: A1, B1.
+- Similar things share the noun and differ by a qualifier: A1 (`sound.fade_time`).
+- Name a concept after what it is in the domain: A1 (`sound.speed`).- Prefer the design with the lower latency, measured in the context of the app: A1, B1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
