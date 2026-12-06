@@ -1,11 +1,11 @@
 """One OAK4 camera's settings: an OAK's (`oak_device.OakDeviceSettings`) plus what shapes its pipeline and the
-sensor controls; the depth (`DepthSettings`) and the IR lights (`oak_device.IrLightSettings`), groups an app's camera
-class adds when it uses depth. Pure data; `Oak4SensorControl`, `IrLightControl` and `DepthControl` write them to the
-device."""
+sensor controls; the reprojection (`Oak4ReprojectionSettings`), the depth (`DepthSettings`) and the IR lights
+(`oak_device.IrLightSettings`), groups an app's camera class adds, the last two when it uses depth. Pure data;
+`Oak4SensorControl`, `IrLightControl` and `DepthControl` write them to the device."""
 
-from .. import CameraResolution, StreamSettings
+from .. import CameraResolution, Rotation, StreamSettings
 from ..oak_device import OakDeviceSettings, ColorSensorSettings
-from modules.settings import Field, Group, Widget
+from modules.settings import BaseSettings, Field, Group, Widget
 
 from .device import CameraLink
 from .sensor import EXPOSURE_RANGE, ISO_RANGE, DEPTH_SCORE_RANGE, FAR_LIMIT_M
@@ -17,6 +17,16 @@ class Oak4SensorSettings(ColorSensorSettings):
     exposure:       Field[int]  = Field(EXPOSURE_RANGE[0], min=EXPOSURE_RANGE[0], max=EXPOSURE_RANGE[1], widget=Widget.slider, description="Exposure (µs)")
     iso:            Field[int]  = Field(ISO_RANGE[0], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="ISO")
     auto_iso_limit: Field[int]  = Field(ISO_RANGE[1], min=ISO_RANGE[0], max=ISO_RANGE[1], widget=Widget.slider, description="Highest ISO auto exposure may use")
+
+
+class Oak4ReprojectionSettings(BaseSettings):
+    """How the OAK4's color frame is straightened, in the order the frame takes them: turned, aimed, corrected for the
+    IMU's tilt and roll, and the straight image mirrored."""
+    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, description="Camera turned about its lens axis (°)")
+    view_tilt:      Field[float] = Field(0.0, access=Field.INIT, description="Where the straight image looks (°), positive = up")
+    tilt_correction: Field[bool] = Field(True, access=Field.INIT,
+                                         description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
+    mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
 
 
 class DepthSettings(StreamSettings):

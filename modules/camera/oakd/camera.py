@@ -26,7 +26,7 @@ from .imu import IMU_BOARD_ROLL
 from .models import ModelPipeline
 from .pipeline import build_pipeline, VIDEO_STREAM, TRACKLETS_STREAM, IMU_STREAM, CONTROL_STREAM, CLIPS_STREAM, \
     SYSTEM_STREAM
-from .settings import OakCameraSettings, ReprojectionPlacement
+from .settings import OakCameraSettings, OakReprojectionSettings, ReprojectionPlacement
 from .warp_mesh import frame_to_sensor
 
 logger = logging.getLogger(__name__)
@@ -42,12 +42,13 @@ class Camera(Thread):
     recording's frames go through the device in place of the sensor's, without its IMU and sensor controls."""
 
     def __init__(self, settings: OakCameraSettings, cam_id: int = 0, clips: ClipSource | None = None, *,
-                 projection: Projection, fov: float | None = None, square: bool = False,
+                 reprojection: OakReprojectionSettings, projection: Projection, fov: float | None = None, square: bool = False,
                  warp: WarpSettings | None = None,
                  model_pipeline: ModelPipeline = ModelPipeline.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
         """Its sensor group's kind says which sensor gives the video: a `ColorSensorSettings` the color one, with its
-        controls, else the mono one. `projection`: the straight image's, the app's; `fov`: the strip (°) a
+        controls, else the mono one. `reprojection`: how its frame is straightened, read at construction.
+        `projection`: the straight image's, the app's; `fov`: the strip (°) a
         CYLINDRICAL frame spans, quoted for the full sensor width, which a PERSPECTIVE frame does not use; `square`:
         a square frame, with the detector made for it, else a wide one.
         `warp`: the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
@@ -74,7 +75,7 @@ class Camera(Thread):
         self.color: bool =              isinstance(settings.sensor, ColorSensorSettings)
         self.model_pipeline: ModelPipeline =  model_pipeline
         self.resolution: CameraResolution = settings.resolution
-        self.tilt_correction: bool =    settings.tilt_correction
+        self.tilt_correction: bool =    reprojection.tilt_correction
         self.warp: WarpSettings | None = warp
         self.detector: CameraPersonDetectorSettings | None = detector
         self.clips: ClipSource | None = clips
@@ -84,21 +85,21 @@ class Camera(Thread):
         self._missing: bool = False                 # the device was not found at the last try
         self._clock_offset: float = clock_offset()  # perf_counter less depthai's clock, read anew at each open
 
-        self.on_device: bool =          settings.reprojection_placement == ReprojectionPlacement.CAMERA
+        self.on_device: bool =          reprojection.reprojection_placement == ReprojectionPlacement.CAMERA
         require_resolution(self.color, self.resolution, f'OAK-D {self.device_id}')
 
         # The tilt and roll the warp undoes are set at each open (`_set_orientation`); `_corrected` says whether they
         # are a correction, which the mount check measures against, or `view_tilt` and roll 0.
         self.mount_config: MountConfig = MountConfig(
-            rotation=int(settings.rotation),
-            mirror=settings.mirror,
+            rotation=int(reprojection.rotation),
+            mirror=reprojection.mirror,
             fov=fov if fov is not None else 0.0,
             projection=projection,
-            view_tilt=settings.view_tilt,
-            tilt=settings.view_tilt,
+            view_tilt=reprojection.view_tilt,
+            tilt=reprojection.view_tilt,
         )
         self._corrected: bool = False
-        self.frame_height: int = settings.frame_height
+        self.frame_height: int = reprojection.frame_height
         self.src_size: tuple[int, int] = mode_size(self.resolution)
         self.out_size: tuple[int, int] = frame_size(self.resolution, self.square, self.frame_height)
         # At PC: the reprojection and mirror the PC straightens the frames by, made at each open and as the IMU moves
@@ -339,7 +340,7 @@ class Camera(Thread):
             self.mount_config = replace(self.mount_config, tilt=self.mount_config.view_tilt, roll=0.0)
             self._corrected = False
             return
-        self.mount_config = device_warp_orientation(self.settings, self.warp, self.settings.imu, self.mount_config, self.device_id)
+        self.mount_config = device_warp_orientation(self.tilt_correction, self.warp, self.settings.imu, self.mount_config, self.device_id)
         self._corrected = self.tilt_correction
 
     def _set_clip_orientation(self) -> None:

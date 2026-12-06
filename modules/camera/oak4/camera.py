@@ -28,7 +28,7 @@ from .messages import output_queue, packed_nv12
 from .sensor import SENSOR_SOCKET, direct_size
 from .pipeline import add_camera, add_clips, add_imu, add_warped_clips, check_projection
 from .depth_frames import DepthFrames
-from .settings import DepthSettings, Oak4CameraSettings
+from .settings import DepthSettings, Oak4CameraSettings, Oak4ReprojectionSettings
 
 logger = logging.getLogger(__name__)
 
@@ -46,10 +46,11 @@ class Camera(Thread):
     and depth controls; its Neural Depth runs on its own mono images as it does live and its result is dropped, and the
     recording's depth goes out beside the frames."""
 
-    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, depth: DepthSettings | None = None,
+    def __init__(self, settings: Oak4CameraSettings, cam_id: int = 0, *, reprojection: Oak4ReprojectionSettings,
+                 depth: DepthSettings | None = None,
                  ir_lights: IrLightSettings | None = None, clips: ClipSource | None = None,
                  pipeline: CameraPipeline | None = None, projection: Projection = Projection.PERSPECTIVE) -> None:
-        """`depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
+        """`reprojection`: how its color frame is straightened, read at construction. `depth`: the camera delivers depth, from the Neural Depth stage of its `pipeline` or with `clips` the
         recording's, by the live filters of `depth`; None, no depth. `ir_lights`: the device's IR lights, which light
         the mono cameras for depth; None, the camera leaves them as they are.
         `pipeline`: the stages its app runs on the camera (`CameraPipeline`), on its straightened copy of the color
@@ -111,7 +112,7 @@ class Camera(Thread):
         self._warped_by: Reprojection | None = None             # the reprojection it was last sent
         # The mirror of the color frames, or the recording's: left to the frame's flag, and the color warp's in the models'
         # copy (`warps`)
-        self.mirror: bool = settings.mirror
+        self.mirror: bool = reprojection.mirror
 
         # CALLBACKS (run in registration order)
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='OAK4 frame')
@@ -119,8 +120,8 @@ class Camera(Thread):
 
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
         self._intrinsics: list[list[float]] | None = None
-        self.tilt_correction: TiltCorrection = TiltCorrection(settings.tilt_correction, settings.view_tilt,
-                                                              int(settings.rotation), projection)
+        self.tilt_correction: TiltCorrection = TiltCorrection(reprojection.tilt_correction, reprojection.view_tilt,
+                                                              int(reprojection.rotation), projection)
 
         # The delivered frame's transformation, off the first frame of an open, for the depth's alignment.
         self._transformation: dai.ImgTransformation | None = None

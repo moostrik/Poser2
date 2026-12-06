@@ -55,11 +55,14 @@ One job: hand an app a camera. That is three things.
   frames it has no time for. The tracker's rate is the perception's, not the camera's.
 - `connected` says whether the device is open now: a backend that keeps looking for its device (Vimba, both OAKs) is started
   without one and connects when it is there.
-- A backend's settings extend `CameraSettings` or `RigCameraSettings` with its device's fields, so the settings file keys
-  stay flat: `cam_0.view_tilt` is the same key for every rig backend. A backend whose
-  device takes a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
-- `CameraSettings` holds what every camera has: `rotation`, the camera's turn about its lens axis (0, 90, 180 or 270°,
-  in the roll's direction), and `mirror`, the straight image mirrored left to right, last; a view choice. The rotation
+- An OAK's settings extend `RigCameraSettings` with its device's fields; the Vimba's and the webcam's extend
+  `SourceSettings`. `CameraSettings` adds the rate the camera is asked for, `requested_fps`. A backend whose device takes
+  a field live redeclares it without `Field.INIT`; the panel shows the backend's fields first.
+- How a camera turns and mirrors its straight image is its own: an OAK's in its reprojection group, which its app's
+  camera class declares as `reprojection` (`Oak4ReprojectionSettings`; `OakReprojectionSettings`, with the delivered
+  rows `frame_height` and `reprojection_placement`), the Vimba's and the webcam's as their own fields. `rotation` is the
+  camera's turn about its lens axis (0, 90, 180 or 270°, in the roll's direction), and `mirror` the straight image
+  mirrored left to right, last; a view choice. The rotation
   is a part of the reprojection's orientation, never a transpose after it: a quarter turn swaps the straight image's
   sides and its lens's focals (`rotated_size`), and a rotation alone turns the pixels exactly: about the camera's lens
   (`PerspectiveReprojection.fitted`, by `TiltCorrection`), or, where the lens is not known, as pixels with no lens and
@@ -123,7 +126,7 @@ A `PERSPECTIVE` frame is the unit's own lens with its distortion out: at the len
 without a factory lens hands its frame on as it is, and its open logs an error (`missing_lens_report`).
 
 A `CYLINDRICAL` frame is a virtual camera of its own: its field (`fov`), where it looks (`view_tilt`) and its rows
-(`frame_height`, shared from an app's camera group; 0 the sensor mode's rows) are set, and each unit's own lens
+(`frame_height`, the OAK-D's reprojection group's, shared from an app's camera group; 0 the sensor mode's rows) are set, and each unit's own lens
 only says where an output pixel reads the sensor ([the lens](#the-lens)). Its rows are tangents of elevation
 ([the rows](#the-rows)), which spend rows at the top, so a tilted camera's full reach needs more rows than the
 sensor has. `full_frame_height` gives the rows a lens needs: at `P800` and `view_tilt` 16, 1104 for the nominal
@@ -269,7 +272,7 @@ A tilt and a roll are rotations about the camera, so where a pixel lands does no
 reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it,
 from the frame's flat lens, so an undistorted frame, for the IMU's tilt past `view_tilt` and its roll less the
 rotation; its `tilt` and `roll` are the reading it was made for, which the camera measures its mount against
-([The cameras' health](#the-cameras-health)). Every rig camera has the two settings, fixed at the start: `view_tilt`, where
+([The cameras' health](#the-cameras-health)). Every rig camera has the two settings in its reprojection group, fixed at the start: `view_tilt`, where
 the straight image looks, and `tilt_correction`; off, the view is at `view_tilt` with roll 0 and nothing is
 corrected. The OAK-D's warp undoes its IMU's tilt and looks at `view_tilt` ([the warp](#the-warp)), the OAK4's
 color is turned by its tilt less `view_tilt`, the same window. In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled

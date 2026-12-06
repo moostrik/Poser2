@@ -114,7 +114,7 @@ gives the pixel); every angle Max receives is an azimuth.
 The bar turns counter-clockwise seen from above (site fact). The firmware's sample counter advances
 with the bar and a pixel index is that counter, so azimuth increases with the bar.
 
-On the camera side azimuth increases with the image column, and every camera has `mirror` set
+On the camera side azimuth increases with the image column, and every camera has `reprojection.mirror` set
 (`INIT`) — so the columns run counter-clockwise too, and the cameras are numbered counter-clockwise
 (deduction: the installation works, and an offset can shift a mirrored frame but never un-mirror it).
 A mirror is invisible with one person — one crossing per turn can always be phased in. Checking it

@@ -8,7 +8,7 @@ from enum import IntEnum, auto
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution
-from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, WarpSettings
+from modules.camera.oakd import CameraPersonDetectorSettings, OakCameraSettings, OakReprojectionSettings, WarpSettings
 from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -87,7 +87,8 @@ class Layers(IntEnum):
 # ---------------------------------------------------------------------------
 
 class WhiteSpaceCameraSettings(OakCameraSettings):
-    """One of white_space's mono OAK-Ds: an OAK-D's settings and its device warp's calibration."""
+    """One of white_space's mono OAK-Ds: an OAK-D's settings, its reprojection and its device warp's calibration."""
+    reprojection: Group[OakReprojectionSettings] = Group(OakReprojectionSettings, description="How the frame is straightened")
     warp: Group[WarpSettings] = Group(WarpSettings)
 
 
@@ -103,7 +104,8 @@ class OakGroup(BaseSettings):
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
     _cam_share: list = [resolution, flood_light.as_('ir_lights.flood_light'),
-                        view_tilt, frame_height, auto_exposure.as_('sensor.auto_exposure')]
+                        view_tilt.as_('reprojection.view_tilt'), frame_height.as_('reprojection.frame_height'),
+                        auto_exposure.as_('sensor.auto_exposure')]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
     cam_1     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)

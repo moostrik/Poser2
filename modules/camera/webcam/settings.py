@@ -1,9 +1,12 @@
-"""A webcam's settings: the contract's `CameraSettings` and its sensor's video."""
+"""A webcam's settings: the contract's `SourceSettings`, its rotation and mirror, and its sensor's video."""
 
-from .. import CameraSettings, StreamSettings
-from modules.settings import Group
+from .. import Rotation, SourceSettings, StreamSettings
+from modules.settings import Field, Group
 
 
-class WebcamCameraSettings(CameraSettings):
-    """A webcam: the camera's settings and its sensor's video, which has no requested rate and no latency."""
+class WebcamCameraSettings(SourceSettings):
+    """A webcam: what every camera says of itself, its rotation and mirror, and its sensor's video, which has no
+    requested rate and no latency."""
+    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block=True, description="Camera turned about its lens axis (°)")
+    mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
     sensor:         Group[StreamSettings] = Group(StreamSettings, description="The sensor's video")

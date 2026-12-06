@@ -71,9 +71,10 @@ class DeepFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation))
-                played = replay.Camera(self.player, cam, cam.sensor, cam.imu, cam.depth, i, correction, int(cam.rotation),
-                                       cam.requested_fps)
+                correction = TiltCorrection(cam.reprojection.tilt_correction, cam.reprojection.view_tilt,
+                                            int(cam.reprojection.rotation))
+                played = replay.Camera(self.player, cam, cam.sensor, cam.imu, cam.depth, i, correction,
+                                       requested_fps=cam.requested_fps)
                 self.cameras.append(played)
                 pose_sources.append(played)
         else:
@@ -81,7 +82,7 @@ class DeepFlowMain:
                 cam = self.settings.setup.camera.cameras[i]
                 camera_pipeline = DeepFlowCameraPipeline(i, perception.camera_person_detector,
                                                          perception.camera_pose_crop, max_players)
-                self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
+                self.cameras.append(Camera(cam, cam_id=i, reprojection=cam.reprojection, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
                                            pipeline=camera_pipeline))
                 pose_sources.append(camera_pipeline)
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread

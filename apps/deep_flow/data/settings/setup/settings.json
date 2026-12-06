@@ -6,11 +6,12 @@
     "camera": {
       "replay": true,
       "cam_0": {
-        "rotation": "DEG_0",
-        "mirror": true,
-        "view_tilt": 0.0,
-        "frame_height": 0,
-        "tilt_correction": true,
+        "reprojection": {
+          "rotation": "DEG_0",
+          "view_tilt": 0.0,
+          "tilt_correction": true,
+          "mirror": true
+        },
         "device_id": "",
         "link": "USB",
         "resolution": "P800",

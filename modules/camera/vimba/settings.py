@@ -1,8 +1,8 @@
-"""One Vimba camera's settings: the contract's `CameraSettings` plus the features of the camera
+"""One Vimba camera's settings: the contract's `SourceSettings` plus the features of the camera
 (Allied Vision Mako G-125C over GigE), its sensor's in their own group. Pure data; `SensorControl` writes the features
 to the camera."""
 
-from .. import CameraSettings, StreamSettings
+from .. import Rotation, SourceSettings, StreamSettings
 from modules.settings import Field, Group, Widget
 
 
@@ -34,10 +34,12 @@ class VimbaSensorSettings(StreamSettings):
     gamma:         Field[float]     = Field(1.0, min=0.25, max=4.0, step=0.01, description="Gamma (1 = linear)")
 
 
-class VimbaCameraSettings(CameraSettings):
-    """One Vimba camera: the camera's settings, with its rate and mirror live, and its sensor."""
-    user_set:       Field[str]   = Field('', access=Field.INIT, description="User set loaded from the camera's flash at open; empty loads none")
+class VimbaCameraSettings(SourceSettings):
+    """One Vimba camera: what every camera says of itself, its rotation, its mirror and its rate, both live, and its
+    sensor."""
+    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block=True, description="Camera turned about its lens axis (°)")
     mirror:         Field[bool]  = Field(False, description="Mirror the straight image left to right")
+    user_set:       Field[str]   = Field('', access=Field.INIT, description="User set loaded from the camera's flash at open; empty loads none")
     requested_fps:  Field[float] = Field(30.0, min=1.0, max=30.0, step=1.0, description="Rate asked of the camera (/s); an exposure longer than a frame lowers it")
 
     sensor:         Group[VimbaSensorSettings] = Group(VimbaSensorSettings, description="The sensor's video, exposure, gain, white balance and color")

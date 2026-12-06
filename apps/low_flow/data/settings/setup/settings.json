@@ -7,11 +7,12 @@
       "replay": true,
       "camera_health": {},
       "cam_0": {
-        "rotation": "DEG_0",
-        "mirror": true,
-        "view_tilt": 0.0,
-        "tilt_correction": true,
-        "frame_height": 0,
+        "reprojection": {
+          "rotation": "DEG_0",
+          "view_tilt": 0.0,
+          "tilt_correction": true,
+          "mirror": true
+        },
         "device_id": "",
         "resolution": "P800",
         "link": "USB",

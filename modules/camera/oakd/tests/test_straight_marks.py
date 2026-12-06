@@ -8,12 +8,12 @@ import numpy as np
 
 from modules.camera import ClipInfo, FrameType, Projection
 from modules.camera.oakd.settings import ReprojectionPlacement
-from modules.camera.oakd import Camera, OakCameraSettings
+from modules.camera.oakd import Camera, OakCameraSettings, OakReprojectionSettings
 
 
 def marks(placement: ReprojectionPlacement, recording: ClipInfo | None = None) -> list[bool]:
-    camera = Camera(OakCameraSettings(reprojection_placement=placement),
-                    clips=MagicMock() if recording is not None else None, projection=Projection.CYLINDRICAL, fov=127.0)
+    camera = Camera(OakCameraSettings(),
+                    clips=MagicMock() if recording is not None else None, projection=Projection.CYLINDRICAL, fov=127.0, reprojection=OakReprojectionSettings(reprojection_placement=placement))
     if recording is not None:
         camera._info_callback(recording)
     found: list = []

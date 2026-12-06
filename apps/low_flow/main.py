@@ -73,9 +73,10 @@ class LowFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                correction = TiltCorrection(cam.tilt_correction, cam.view_tilt, int(cam.rotation))
-                self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, None, i, correction, int(cam.rotation),
-                                                  cam.requested_fps))
+                correction = TiltCorrection(cam.reprojection.tilt_correction, cam.reprojection.view_tilt,
+                                            int(cam.reprojection.rotation))
+                self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, None, i, correction,
+                                                  requested_fps=cam.requested_fps))
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its pipeline
                 cam = self.settings.setup.camera.cameras[i]
@@ -84,7 +85,8 @@ class LowFlowMain:
                     camera_pipeline = LowFlowCameraPipeline(i, perception.camera_person_detector,
                                                             perception.camera_pose_crop, max_players)
                     self.camera_pipelines.append(camera_pipeline)
-                self.cameras.append(Camera(cam, cam_id=i, clips=self.player, pipeline=camera_pipeline))
+                self.cameras.append(Camera(cam, cam_id=i, reprojection=cam.reprojection, clips=self.player,
+                                           pipeline=camera_pipeline))
         self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
         # The camera's thread only hands its frames over: to the uploader and to the recorder as they came
         for source in self.cameras:

@@ -25,14 +25,16 @@
       "image_next": false,
       "oak4": {
         "requested_fps": 30.0,
-        "rotation": "DEG_0",
-        "mirror": false,
+        "reprojection": {
+          "rotation": "DEG_0",
+          "view_tilt": 0.0,
+          "tilt_correction": false,
+          "mirror": false
+        },
         "device_id": "",
         "link": "USB",
         "resolution": "P2160",
         "ethernet_resolution": "P800",
-        "tilt_correction": false,
-        "view_tilt": 0.0,
         "sensor": {
           "exposure": 86,
           "iso": 65,

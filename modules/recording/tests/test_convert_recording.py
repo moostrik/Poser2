@@ -29,7 +29,7 @@ def settings_file(root: Path, camera: dict) -> Path:
     return path
 
 
-FLOW: dict = {'cam_0': {'rotation': 'DEG_0', 'tilt_correction': True, 'view_tilt': 5.0}}
+FLOW: dict = {'cam_0': {'reprojection': {'rotation': 'DEG_0', 'view_tilt': 5.0, 'tilt_correction': True}}}
 SMILE: dict = {'rotation': 'DEG_90'}
 
 

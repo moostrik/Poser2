@@ -233,9 +233,11 @@
       "auto_exposure": false,
       "cam_0": {
         "device_id": "14442C10110AD3D200",
-        "rotation": "DEG_0",
-        "mirror": true,
-        "reprojection_placement": "CAMERA",
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
+        },
         "sensor": {
           "exposure": 20000,
           "iso": 1549
@@ -250,9 +252,11 @@
       },
       "cam_1": {
         "device_id": "14442C10F124D9D600",
-        "rotation": "DEG_0",
-        "mirror": true,
-        "reprojection_placement": "CAMERA",
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
+        },
         "sensor": {
           "exposure": 20000,
           "iso": 1149
@@ -267,9 +271,11 @@
       },
       "cam_2": {
         "device_id": "14442C101136D1D200",
-        "rotation": "DEG_0",
-        "mirror": true,
-        "reprojection_placement": "CAMERA",
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
+        },
         "sensor": {
           "exposure": 20000,
           "iso": 1549
@@ -284,9 +290,11 @@
       },
       "cam_3": {
         "device_id": "14442C1031DDD2D200",
-        "rotation": "DEG_0",
-        "mirror": true,
-        "reprojection_placement": "CAMERA",
+        "reprojection": {
+          "rotation": "DEG_0",
+          "mirror": true,
+          "reprojection_placement": "CAMERA"
+        },
         "sensor": {
           "exposure": 20000,
           "iso": 1549

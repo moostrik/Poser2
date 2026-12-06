@@ -14,7 +14,7 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import CameraFrame, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, SourceFrame
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, Oak4ReprojectionSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
@@ -131,7 +131,7 @@ class ClipCameraTest(unittest.TestCase):
                depth: DepthSettings | None = None) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """A camera fed `recording`, with a pipeline or none, with `depth` or none, open as far as its clip input."""
         settings = Oak4CameraSettings()
-        camera = Camera(settings, depth=depth, clips=MagicMock(), pipeline=MagicMock() if models else None)
+        camera = Camera(settings, depth=depth, clips=MagicMock(), pipeline=MagicMock() if models else None, reprojection=Oak4ReprojectionSettings())
         camera.feed._info_callback(recording)
         camera._set_resolution(settings.resolution)
         camera._read_frame_lens()
@@ -321,7 +321,7 @@ class ClipCameraTest(unittest.TestCase):
         self.assertEqual([f.kind for f in frames], [FrameType.VIDEO])
 
     def test_fed_its_neural_depth_runs_as_live_and_is_dropped(self) -> None:
-        camera = Camera(Oak4CameraSettings(), depth=DepthSettings(), clips=MagicMock())
+        camera = Camera(Oak4CameraSettings(), depth=DepthSettings(), clips=MagicMock(), reprojection=Oak4ReprojectionSettings())
         depth = camera.depth
         assert depth is not None
         depth.open(camera._clock_offset, fed=True)
@@ -344,7 +344,7 @@ class FakeOpenCamera(Camera):
     """Opens without a device, its clip input the test's."""
 
     def __init__(self, clip_input: MagicMock) -> None:
-        super().__init__(Oak4CameraSettings(), clips=MagicMock())
+        super().__init__(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(), clips=MagicMock())
         self.test_input: MagicMock = clip_input
         self.opens: int = 0
 

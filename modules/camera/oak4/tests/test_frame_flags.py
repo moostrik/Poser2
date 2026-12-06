@@ -8,13 +8,13 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import CameraFrame, FrameType, Projection
-from modules.camera.oak4 import DepthSettings, Oak4CameraSettings
+from modules.camera.oak4 import DepthSettings, Oak4CameraSettings, Oak4ReprojectionSettings
 from modules.camera.oak4.camera import Camera
 
 
-def with_models(depth: DepthSettings | None = None, projection: Projection = Projection.PERSPECTIVE, **settings) -> Camera:
+def with_models(depth: DepthSettings | None = None, projection: Projection = Projection.PERSPECTIVE, **reprojection) -> Camera:
     """A camera with a pipeline, which straightens its models' copy itself."""
-    return Camera(Oak4CameraSettings(**settings), depth=depth, pipeline=MagicMock(), projection=projection)
+    return Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(**reprojection), depth=depth, pipeline=MagicMock(), projection=projection)
 
 
 def emitted(camera: Camera) -> CameraFrame:
@@ -27,33 +27,33 @@ def emitted(camera: Camera) -> CameraFrame:
 
 class FrameFlagsTest(unittest.TestCase):
     def test_a_frame_carries_the_mirror_the_camera_leaves_to_the_host(self) -> None:
-        camera = Camera(Oak4CameraSettings(mirror=True))
+        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(mirror=True))
         camera.mirror = True
         self.assertTrue(emitted(camera).mirror)
 
     def test_a_camera_at_rotation_0_sends_no_reprojection_without_a_tilt(self) -> None:
-        self.assertIsNone(emitted(Camera(Oak4CameraSettings())).reprojection)
+        self.assertIsNone(emitted(Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())).reprojection)
 
     def test_a_color_camera_turned_sends_its_rotation(self) -> None:
-        camera = Camera(Oak4CameraSettings(rotation=180))
+        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(rotation=180))
         camera.tilt_correction.update(float('nan'), float('nan'), None, (4, 4))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None
         self.assertEqual(reprojection.rotation, -180)      # the frame's rows run against the lens's
 
     def test_a_tilt_goes_through_the_rotation(self) -> None:
-        camera = Camera(Oak4CameraSettings(rotation=90, tilt_correction=True))
+        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(rotation=90, tilt_correction=True))
         camera.tilt_correction.update(-20.0, 90.0, [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]], (640, 480))
         reprojection = emitted(camera).reprojection
         assert reprojection is not None
         self.assertEqual((reprojection.size, reprojection.tilt), ((480, 640), 20.0))
 
     def test_the_view_tilt_is_the_correction_s(self) -> None:
-        camera = Camera(Oak4CameraSettings(view_tilt=12.0, tilt_correction=False))
+        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(view_tilt=12.0, tilt_correction=False))
         self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (12.0, False))
 
     def test_the_color_is_delivered_alike_with_models_or_without(self) -> None:
-        for camera in (Camera(Oak4CameraSettings(mirror=True, tilt_correction=True)), with_models(mirror=True, tilt_correction=True)):
+        for camera in (Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(mirror=True, tilt_correction=True)), with_models(mirror=True, tilt_correction=True)):
             lens = [[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]
             camera._intrinsics = lens
             camera.frame_size = (640, 480)
@@ -63,11 +63,11 @@ class FrameFlagsTest(unittest.TestCase):
             self.assertEqual((frame.reprojection.tilt, frame.mirror, frame.straightened, frame.intrinsics), (20.0, True, False, lens))
 
     def test_the_sensor_s_frames_are_not_straight_with_models_or_without(self) -> None:
-        self.assertFalse(emitted(Camera(Oak4CameraSettings())).straightened)
+        self.assertFalse(emitted(Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())).straightened)
         self.assertFalse(emitted(with_models()).straightened)
 
     def test_a_depth_is_never_straight(self) -> None:
-        for camera in (Camera(Oak4CameraSettings()), with_models()):
+        for camera in (Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings()), with_models()):
             frames: list[CameraFrame] = []
             camera.running = True
             camera.add_frame_callback(frames.append)
@@ -97,10 +97,10 @@ class FrameFlagsTest(unittest.TestCase):
             with_models(projection=Projection.CYLINDRICAL)
         depth = DepthSettings()
         with_models(depth)
-        Camera(Oak4CameraSettings(), depth=depth, projection=Projection.CYLINDRICAL)    # without models it runs both
+        Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings(), depth=depth, projection=Projection.CYLINDRICAL)    # without models it runs both
 
     def test_no_frame_after_stop(self) -> None:
-        camera = Camera(Oak4CameraSettings())
+        camera = Camera(Oak4CameraSettings(), reprojection=Oak4ReprojectionSettings())
         emitted(camera)
         frames: list[CameraFrame] = []
         camera.add_frame_callback(frames.append)

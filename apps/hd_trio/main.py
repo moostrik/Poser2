@@ -98,13 +98,13 @@ class HDTrioMain:
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(Camera(cam, i, clips=self.player, projection=PROJECTION, square=SQUARE, warp=cam.warp,
+                    self.cameras.append(Camera(cam, i, clips=self.player, reprojection=cam.reprojection, projection=PROJECTION, square=SQUARE, warp=cam.warp,
                                                model_pipeline=ModelPipeline.PERSONS,
                                                detector=self.settings.setup.camera.camera_person_detector))
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, projection=PROJECTION, square=SQUARE, warp=cam.warp,
+                self.cameras.append(Camera(cam, i, reprojection=cam.reprojection, projection=PROJECTION, square=SQUARE, warp=cam.warp,
                                            model_pipeline=ModelPipeline.PERSONS,
                                            detector=self.settings.setup.camera.camera_person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
@@ -116,7 +116,7 @@ class HDTrioMain:
         pc = self.settings.setup.pc
         self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, pc.pose_detector_runner, max_players)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
-        rows: int = max(frame_size(cam.resolution, SQUARE, cam.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
+        rows: int = max(frame_size(cam.resolution, SQUARE, cam.reprojection.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, pc.person_segmenter_runner, max_players,
                                                      segmentation.crop_size(rows))
         self.crops = CropExtractor((pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),

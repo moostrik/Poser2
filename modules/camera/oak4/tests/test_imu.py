@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from modules.camera.geometry import unroll_imu_frame
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.imu import IMU_BOARD_ROLL
-from modules.camera.oak4.settings import Oak4CameraSettings
+from modules.camera.oak4.settings import Oak4CameraSettings, Oak4ReprojectionSettings
 from modules.camera.tests.test_imu_readout import gravity
 
 
@@ -16,7 +16,7 @@ class ZeroOffsetTest(unittest.TestCase):
         settings = Oak4CameraSettings(device_id='A')
         settings.initialize()
         settings.imu.zero_tilt, settings.imu.zero_roll = 1.0, -2.0
-        camera = Camera(settings)
+        camera = Camera(settings, reprojection=Oak4ReprojectionSettings())
         sample = unroll_imu_frame(gravity(11.0, 3.0), -IMU_BOARD_ROLL)
         camera._imu_callback('imu', SimpleNamespace(packets=[SimpleNamespace(acceleroMeter=SimpleNamespace(
             x=sample[0], y=sample[1], z=sample[2]))]))

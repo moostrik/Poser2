@@ -62,8 +62,8 @@ from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, Camera
     CameraResolution, CameraTracklet, CameraTracklets, ClipFrame, ClipFrameCallback, ClipInfo, ClipInfoCallback, FrameReadings, FrameType, \
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
-    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, PlayerMasksReceiver, PoseCropControl, \
-    PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
+    DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, Oak4ReprojectionSettings, PlayerMasksReceiver, \
+    PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
     YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, add_depth, add_detector, add_nms, add_player_masks, add_pose_crop, \
     add_pose_gather, add_pose_model, add_tracker, get_device_list, output_queue  # noqa: E402
 from modules.camera.oak4.control import Oak4SensorControl  # noqa: E402
@@ -172,11 +172,10 @@ class RecordingClips:
 class StraightOnPc:
     """Each frame sent as the PC straightens it, through the camera's own tilt correction."""
 
-    def __init__(self, clips: RecordingClips, camera: Camera) -> None:
+    def __init__(self, clips: RecordingClips, reprojection: Oak4ReprojectionSettings) -> None:
         self._clips: RecordingClips = clips
-        settings = camera.settings
         assert clips.info.size is not None
-        correction = TiltCorrection(settings.tilt_correction, settings.view_tilt, int(settings.rotation))
+        correction = TiltCorrection(reprojection.tilt_correction, reprojection.view_tilt, int(reprojection.rotation))
         correction.update(math.nan, math.nan, clips.info.intrinsics, clips.info.size)
         self.reprojections = []
         for readings in clips.readings[:len(clips.images)]:     # in order, as a reading within TILT_STEP keeps the last's
@@ -771,18 +770,20 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
 
 
 class ProbeCameraSettings(Oak4CameraSettings):
-    """The camera under test and the IR lights its depth sees by."""
+    """The camera under test, its reprojection and the IR lights its depth sees by."""
+    reprojection: Group[Oak4ReprojectionSettings] = Group(Oak4ReprojectionSettings)
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
 
 
-def probe_recording(settings: Oak4CameraSettings, probed: ProbedCameraPipeline, camera_pipeline: CameraPipeline | None, setup,
+def probe_recording(settings: ProbeCameraSettings, probed: ProbedCameraPipeline, camera_pipeline: CameraPipeline | None, setup,
                     models: PcModelSettings, folder: Path, warm_up: float, seconds: float, image: str, start: int | None,
                     swing: float, with_pc: bool = False, node_times: bool = False, sensors: LiveSensors | None = None) -> int:
     """The camera fed `folder`, with `camera_pipeline` (`probed`, by the app's `setup`): `warm_up` s, then `seconds`
     measured and reported; `with_pc`, the PC's stages on its frames; `sensors`, the sensors running beside it."""
     nodes: NodeTimes | None = NodeTimes() if node_times else None
     clips = RecordingClips(folder, settings.requested_fps, warm_up + seconds, start, swing)
-    camera = Camera(settings, clips=clips, pipeline=sensors if sensors is not None else camera_pipeline)
+    camera = Camera(settings, reprojection=settings.reprojection, clips=clips,
+                    pipeline=sensors if sensors is not None else camera_pipeline)
     poses_pipeline: PosesPipeline | None = camera_pipeline if isinstance(camera_pipeline, PosesPipeline) else None
     frames: list[tuple[CameraFrame, bool]] = []         # each with whether its image was compared and differed, without its image
     recent: deque[CameraFrame] = deque(maxlen=RECENT)   # the last ones with theirs
@@ -888,7 +889,7 @@ def probe_recording(settings: Oak4CameraSettings, probed: ProbedCameraPipeline, 
     logger.info(f'RESULT messages with the stamp of a frame back: {sum(m.timestamp in stamps for m in messages)} of {len(messages)}')
     logger.info(f'RESULT numbers: {sum(b[1] > a[1] for a, b in zip(back, back[1:]))} of {len(back) - 1} rise; '
                 f'{sum(differs for _, differs in frames)} frames back differ from the frame sent, one in {CHECK_EVERY + 1} compared')
-    on_pc = StraightOnPc(clips, camera)
+    on_pc = StraightOnPc(clips, settings.reprojection)
     straight = [(replace(frame, image=straight_image(frame)), number) for frame, number in straight]   # as their points are
     if straight:
         offs: list[float] = [on_pc.off(frame, number) for frame, number in straight]
@@ -926,13 +927,13 @@ def mean_brightness(frame: CameraFrame) -> float:
     return float((cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image).mean())
 
 
-def probe_compensation(settings: Oak4CameraSettings, setup) -> int:
+def probe_compensation(settings: ProbeCameraSettings, setup) -> int:
     """Auto exposure on, compensation stepped through `COMPENSATION_STEPS`, `COMPENSATION_STEP` s each, without models
     or depth: each step's mean brightness, exposure and ISO at its end."""
     settings.sensor.auto_exposure = True
     settings.sensor.exposure_compensation = COMPENSATION_STEPS[0]
     last: deque[CameraFrame] = deque(maxlen=1)
-    camera = Camera(settings)
+    camera = Camera(settings, reprojection=settings.reprojection)
     camera.add_frame_callback(lambda frame: last.append(frame) if frame.kind == FrameType.VIDEO else None)
     rows: list[tuple[int, float, int, int]] = []
     camera.start()
@@ -1010,10 +1011,10 @@ def main(argv: list[str] | None = None) -> int:
     settings.link = CameraLink[args.link]
     settings.ir_lights.dot_projector = args.projector
     settings.ir_lights.flood_light = args.flood_light
-    settings.mirror = args.mirror
-    settings.rotation = Rotation(args.rotation)
-    settings.tilt_correction = args.view_tilt is not None
-    settings.view_tilt = args.view_tilt or 0.0
+    settings.reprojection.mirror = args.mirror
+    settings.reprojection.rotation = Rotation(args.rotation)
+    settings.reprojection.tilt_correction = args.view_tilt is not None
+    settings.reprojection.view_tilt = args.view_tilt or 0.0
     settings.initialize()
     pose_model = PoseDetectorModel[args.pose_model]
     probed: ProbedCameraPipeline = ProbedCameraPipeline[args.camera_pipeline]
@@ -1043,7 +1044,8 @@ def main(argv: list[str] | None = None) -> int:
     frames: list[CameraFrame] = []
     depths: list[CameraFrame] = []
     tracklets: list[list[CameraTracklet]] = []
-    camera = Camera(settings, depth=depth if depth_model is not None else None, ir_lights=settings.ir_lights,
+    camera = Camera(settings, reprojection=settings.reprojection, depth=depth if depth_model is not None else None,
+                    ir_lights=settings.ir_lights,
                     pipeline=camera_pipeline)
     camera.add_frame_callback(lambda frame: (frames if frame.kind == FrameType.VIDEO else depths).append(frame))
     poses: list[CameraPoses] = []

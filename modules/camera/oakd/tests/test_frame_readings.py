@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import numpy as np
 
 from modules.camera import CameraFrame, FrameReadings, Projection
-from modules.camera.oakd import Camera, OakCameraSettings
+from modules.camera.oakd import Camera, OakCameraSettings, OakReprojectionSettings
 from modules.camera.oak_device.capture_clock import clock_now
 
 IMAGE: np.ndarray = np.zeros((4, 6), np.uint8)
@@ -28,7 +28,7 @@ class FrameReadingsTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = OakCameraSettings()
         settings.initialize()
-        self.camera = Camera(settings, detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0)
+        self.camera = Camera(settings, detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, reprojection=OakReprojectionSettings())
         self.frames: list[CameraFrame] = []
         self.camera.add_frame_callback(self.frames.append)
         self.camera.running = True                          # as an open camera is

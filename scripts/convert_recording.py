@@ -11,7 +11,8 @@ The layouts it reads, which have metadata and no `version`:
   (rotation 90) is the turn with the mirror toggled. `flip_v` goes, as no host-flipped chunk has it.
 - A chunk without `tracklets` holds those its lines have, as the camera delivered them. They are straightened and
   mirrored here as their frame is in the upload: by its recorded tilt and roll on the recorded lens, through the
-  settings file's rotation, `view_tilt` and `tilt_correction` (`TiltCorrection`, PERSPECTIVE); by the rotation alone where a
+  settings file's rotation, `view_tilt` and `tilt_correction`, an OAK's in its `reprojection` group (`TiltCorrection`,
+  PERSPECTIVE); by the rotation alone where a
   camera of the settings file has no `tilt_correction`.
 - A chunk without `poses` plays none: its lines' poses are left out.
 
@@ -58,6 +59,7 @@ def tilt_correction(settings_file: Path, cam_id: int) -> TiltCorrection:
     """The camera's correction as the app's -sim makes it, from its settings file."""
     camera: dict = json.loads(settings_file.read_text(encoding='utf-8'))['setup']['camera']
     settings: dict = camera.get(f'cam_{cam_id}', camera)
+    settings = settings.get('reprojection', settings)       # an OAK's own group, else the camera's root (smile's Vimba)
     return TiltCorrection(settings.get('tilt_correction', False), settings.get('view_tilt', 0.0), int(Rotation[settings.get('rotation', Rotation.DEG_0.name)]))
 
 

@@ -5,7 +5,7 @@ import logging
 import math
 from dataclasses import replace
 
-from .. import ImuReadout, ImuSettings, RigCameraSettings
+from .. import ImuReadout, ImuSettings
 from ..geometry import MountConfig, calibrated_orientation
 
 from .device_settings import WarpSettings
@@ -13,12 +13,12 @@ from .device_settings import WarpSettings
 logger = logging.getLogger(__name__)
 
 
-def device_warp_orientation(settings: RigCameraSettings, warp: WarpSettings | None, imu: ImuSettings,
+def device_warp_orientation(tilt_correction: bool, warp: WarpSettings | None, imu: ImuSettings,
                             mount: MountConfig, device_id: str) -> MountConfig:
     """The mount with the tilt and roll a device warp undoes, for this open: the calibration Straighten wrote in `warp`
     (0 and 0 without one) less the `imu`'s zero offset, the roll less the rotation too
     (`calibrated_orientation`). With `tilt_correction` off, `view_tilt` and roll 0, which correct for nothing."""
-    if not settings.tilt_correction:
+    if not tilt_correction:
         logger.info(f'{device_id} tilt correction off: warp at view tilt {mount.view_tilt:+.2f}, roll 0')
         return replace(mount, tilt=mount.view_tilt, roll=0.0)
     calibrated: tuple[float, float] = (warp.tilt_calibrated, warp.roll_calibrated) if warp is not None else (0.0, 0.0)

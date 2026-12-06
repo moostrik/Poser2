@@ -1,5 +1,5 @@
-"""A camera's settings, a rig camera's on top (its rotation and its view), and its parts' groups: each carries its
-own readings beside its settings."""
+"""A camera's settings, a rig camera's on top (its IMU), and its parts' groups: each carries its own readings beside
+its settings."""
 
 from enum import IntEnum
 
@@ -56,22 +56,11 @@ class SourceSettings(BaseSettings):
 
 
 class CameraSettings(SourceSettings):
-    """The camera as every app knows it: its verdict, its rotation and its mirror; a backend's settings extend it
-    with its parts' groups."""
-    rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, block=True, description="Camera turned about its lens axis (°)")
-    mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
+    """The camera as every app knows it: its verdict, whether it runs and the rate it is asked for; a backend's
+    settings extend it with its parts' groups."""
+    requested_fps:  Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Rate asked of every stream of the camera (/s)")
 
 
 class RigCameraSettings(CameraSettings):
-    """A camera of a tracking rig, as the tracker and the render know it: its rate, its rotation, its view and its
-    IMU."""
-    view_tilt:     Field[float] = Field(0.0, access=Field.INIT,
-                                         description="Where the straight image looks (°), positive = up")
-    tilt_correction: Field[bool] = Field(True, access=Field.INIT,
-                                         description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
-
-    requested_fps:  Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, block=True, description="Rate asked of every stream of the camera (/s)")
-    frame_height:  Field[int]   = Field(0, min=0, step=16, access=Field.INIT,
-                                         description="Rows of a warped frame (px); 0 = the sensor mode's rows")
-
+    """A camera of a tracking rig, as the tracker and the render know it: its rate and its IMU."""
     imu:          Group[ImuSettings]  = Group(ImuSettings, last=True, description="The camera's IMU: its mount")
