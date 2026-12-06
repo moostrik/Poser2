@@ -48,7 +48,7 @@ class ScheduleTest(unittest.TestCase):
         pose_model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.crop_settings, self.pose_settings, 1)     # built, not loaded: it only says its turns
         crops = CropExtractor((self.crop_settings, 192, 256, pose_model), max_players=4)
         self.cut: list[float] = []
-        crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]))
+        crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]) if frames is not None else None)
         self.perception = Perception(1, crops, FakePoses(), self.detector)
 
     def tearDown(self) -> None:

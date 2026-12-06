@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32).view(1, 3, 1, 1)
 IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32).view(1, 3, 1, 1)
 
-Batch: TypeAlias = tuple[FrameDict, dict[int, float], list[int], list[torch.Tensor], torch.cuda.Event | None]     # poses, capture times, ids, crops, their event
+Batch: TypeAlias = tuple[FrameDict | None, dict[int, float], list[int], list[torch.Tensor], torch.cuda.Event | None]     # poses (None: not its turn), capture times, ids, crops, their event
 
 
 def _all_without_points(poses: FrameDict) -> FrameDict:
@@ -36,7 +36,8 @@ class PoseDetector(PoseSetCallbackMixin):
     A single-slot queue: a batch still waiting when a newer one comes is dropped and counted,
     and its poses go to the callbacks without points (NaN, score 0.0), from the runner's thread in their place, as do
     the poses of a batch without crops (a set dropped before the model). A batch runs at most `max_batch` players;
-    those past it go on without points too, counted.
+    those past it go on without points too, counted. A set off its turn (its poses None) goes through the queue too
+    and on as None, so every set is answered in capture order.
     """
 
     def __init__(self, model: PoseDetectorModel, settings: PoseDetectorSettings, runner_settings: ScheduledRunnerSettings,
@@ -70,9 +71,12 @@ class PoseDetector(PoseSetCallbackMixin):
     def is_due(self, index: int) -> bool:
         return self.runner.is_due(index)
 
-    def submit(self, poses: FrameDict, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
-        """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run;
-        the results go to the callbacks (a `crop.SetCallback`)."""
+    def submit(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
+        """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run,
+        None off its turn; the results go to the callbacks (a `crop.SetCallback`)."""
+        if poses is None:
+            self.runner.put(0, (None, timestamps, [], [], None))
+            return
         track_ids: list[int] = []
         images: list[torch.Tensor] = []
         ready: torch.cuda.Event | None = None      # the crops' event, one for the batch
@@ -95,6 +99,9 @@ class PoseDetector(PoseSetCallbackMixin):
 
     def process(self, items: dict[int, Batch]) -> None:
         poses, timestamps, track_ids, images, ready = items[0]
+        if poses is None:
+            self._notify_pose_set_callbacks(None, timestamps)
+            return
         if not images:      # no players, or a set dropped before the model
             self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
             return
@@ -115,7 +122,7 @@ class PoseDetector(PoseSetCallbackMixin):
     def drop(self, key: int, item: Batch) -> None:
         """A dropped batch: its poses without points."""
         poses, timestamps, *_ = item
-        self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
+        self._notify_pose_set_callbacks(None if poses is None else _all_without_points(poses), timestamps)
 
     def setup(self, stream: torch.cuda.Stream) -> None:
         self._stream = stream

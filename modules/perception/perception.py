@@ -16,7 +16,7 @@ last model: it gets each image of a set that is due to it after the crops, and i
 the detector read their turns from that one count.
 
 The producer's poses come out of here (`add_frames_callback`, the pose pipeline's frame source), and with their set's
-capture times by camera (`add_pose_set_callback`)."""
+capture times by camera (`add_pose_set_callback`), a set its producer did not run on as None."""
 
 import logging
 import math
@@ -96,7 +96,7 @@ class Perception:
         self._nis_count: int = 0
         self._nis_published: float | None = None
         self._frames_callbacks: Broadcast[[FrameDict]] = Broadcast(name='Perception poses')
-        self._pose_set_callbacks: Broadcast[[FrameDict, dict[int, float]]] = Broadcast(name='Perception pose set')
+        self._pose_set_callbacks: Broadcast[[FrameDict | None, dict[int, float]]] = Broadcast(name='Perception pose set')
         poses.add_pose_set_callback(self._on_pose_set)
         self._stage: Stage[ImageSnapshot] = Stage('Perception', job=self._run, drop=self._dropped, size=WAITING)
 
@@ -112,12 +112,13 @@ class Perception:
         self._frames_callbacks.add_callback(callback)
 
     def add_pose_set_callback(self, callback: PoseSetCallback) -> None:
-        """Each image set's poses with its capture times by camera, an empty set included, from the producer's thread,
-        after the frames callbacks."""
+        """Each image set's poses with its capture times by camera, an empty set included and None for one its producer
+        did not run on, from the producer's thread, after the frames callbacks."""
         self._pose_set_callbacks.add_callback(callback)
 
-    def _on_pose_set(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
-        self._frames_callbacks(poses)
+    def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
+        if poses is not None:
+            self._frames_callbacks(poses)
         self._pose_set_callbacks(poses, timestamps)
 
     # ── Lifecycle ─────────────────────────────────────────────────────

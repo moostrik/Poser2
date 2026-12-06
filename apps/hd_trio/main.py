@@ -148,9 +148,8 @@ class HDTrioMain:
         # DETECTION
         features.configure_features(max_players)
 
-        # The tracker's players to perception; the crop step, on perception's thread, tells the poses asked per camera
+        # The tracker's players to perception
         self.tracker.add_tracklet_callback(self.perception.set_tracklets)
-        self.crops.add_asked_callback(self._on_asked)
 
         # THE SYNCS' HAND-OFFS, each on its own thread: the frames' set to the uploader, the tracklets' to the tracker
         self.frame_sync.add_set_callback(self.uploader.submit_set)
@@ -163,9 +162,9 @@ class HDTrioMain:
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
         self.uploader.add_snapshot_callback(self.perception.submit)
         # The segmentation, the board and the perception frame join read the segmentation's crops, cut from the same
-        # images and boxes as the pose model's
-        self.crops.add_image_callback(self.segmenter.submit, pc.person_segmenter)
-        self.crops.add_finished_image_callback(self._on_crops, pc.person_segmenter)
+        # images and boxes as the pose model's; every set, so each answers every image
+        self.crops.add_set_callback(self.segmenter.submit, pc.person_segmenter)
+        self.crops.add_finished_set_callback(self._on_crops, pc.person_segmenter)
         self.segmenter.add_segmentation_callback(self._on_masks)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
@@ -181,7 +180,7 @@ class HDTrioMain:
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
-        self.pipeline.add_frames_callback(Stage.RAW, lambda poses: self.perception_frame_join.submit(*Poses.by_camera(poses)))
+        self.perception.add_pose_set_callback(self._on_pose_set)
 
         # The threaded analytics read the SMOOTH window and hand their result to the hold.
         self.window_similarity  = analytics.WindowSimilarity(max_players, ps.similarity.window_similarity)
@@ -249,31 +248,37 @@ class HDTrioMain:
         of their capture times."""
         self.tracker.update(max(message.timestamp for message in items.values()))
 
-    def _on_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
-        """A set's poses for one camera, on perception's thread: the perception frame join hears whether
-        poses, crops and masks come for the camera's image, so a frame without a player does not wait."""
-        taken: bool = asked is not None
-        self.perception_frame_join.expect(cam_id, timestamp, taken and bool(asked) and self.settings.setup.pc.person_segmenter.enabled)
+    def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
+        """Each image set's poses, on the pose model's thread, to the perception frame join, one result a camera."""
+        self.perception_frame_join.submit(*Poses.by_camera(poses, timestamps))
 
-    def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
+    def _on_crops(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The segmentation's crops, written, on perception's thread, to the perception frame join, and to the board, which
-        keeps the latest: a player whose crop is None (its image dropped) keeps its last one."""
-        self.perception_frame_join.submit(*Crops.by_camera(poses, crops))
+        keeps the latest: a player whose crop is None (its image dropped) keeps its last one, and all keep theirs off
+        the segmentation's turn."""
+        self.perception_frame_join.submit(*Crops.by_camera(poses, crops, timestamps))
+        if poses is None:
+            return
         last = self.board.get_crop_image
         self.board.set_crop_images({track_id: image if image.crop is not None else last(track_id) or image
                                     for track_id, image in crops.items()})
 
-    def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
+    def _on_masks(self, poses: FrameDict | None, masks: segmentation.ImageDict, timestamps: dict[int, float]) -> None:
         """The segmentation's masks, on its thread, to the perception frame join, and to the board, which keeps the
-        latest: a player whose mask is None (its batch dropped) keeps its last one; no players clears them."""
-        self.perception_frame_join.submit(*Masks.by_camera(poses, masks))
+        latest: a player whose mask is None (its batch dropped) keeps its last one; no players clears them, a set not
+        run keeps them."""
+        self.perception_frame_join.submit(*Masks.by_camera(poses, masks, timestamps))
+        if poses is None:
+            return
         last = self.board.get_segmentation_image
         self.board.set_segmentation_images({track_id: image if image.mask is not None else last(track_id) or image
                                             for track_id, image in masks.items()})
 
-    def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+    def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
-        hand-over, stamped here; the recorder packs them on its own thread."""
+        hand-over, stamped here; the recorder packs them on its own thread. A set not run has none."""
+        if poses is None:
+            return
         self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _expect_played_tracklets(self, player: Player) -> None:

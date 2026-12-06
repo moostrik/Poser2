@@ -11,7 +11,7 @@ from modules.perception import pose, person, segmentation, CropExtractor, Masks,
 from modules.utils import Broadcast
 
 from .perception_readout import update_readout
-from .perception_route import AskedCallback, ResultCallback
+from .perception_route import ResultCallback
 from .settings import PerceptionGroup
 
 
@@ -19,9 +19,9 @@ class PcPerception:
     """The camera's YOLO26n finds the people in each image, OC-SORT tracks them per camera, the tracker picks the
     players, the crop step cuts each player's crops, RTMPose finds the poses and RVM the masks, at `rows`, the
     cameras' delivered rows: the largest a player can be. Takes the uploader's tracklets and image sets; hands out the
-    players, the pose sets and RVM's masks (`Masks`), and per image whether its masks come. Its readout: the tracker's
-    players, each camera's pose sets on the pose model's turns and each camera's masks on RVM's, an image without a
-    player answered at once, against `requested_fps`, each output's divided by its model's `interval`."""
+    players, the pose sets and RVM's masks (`Masks`), one for every image. Its readout: the tracker's players, each
+    camera's pose sets and masks on their model's turns, against `requested_fps` divided by the model's `interval`; the
+    masks gray while RVM is off."""
 
     def __init__(self, settings: PerceptionGroup, uploader: SerialUploader, num_cams: int, max_players: int,
                  rows: int, requested_fps: float) -> None:
@@ -31,7 +31,6 @@ class PcPerception:
         settings.camera_pose_crop.set_inactive()
         self._players_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='PC players')
         self._result_callbacks: Broadcast[[PerceptionResult]] = Broadcast(name='PC results')
-        self._asked_callbacks: Broadcast[[int, float, bool]] = Broadcast(name='PC asked')
         self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players')]     # the tracker's, of every camera
         self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
         self._mask_meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
@@ -53,9 +52,7 @@ class PcPerception:
                                    (settings.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-        self.crops.add_image_callback(self.segmenter.submit, settings.person_segmenter)
-        # The crop step, on perception's thread, says which images' masks come
-        self.crops.add_asked_callback(self._on_masks_asked, settings.person_segmenter)
+        self.crops.add_set_callback(self.segmenter.submit, settings.person_segmenter)     # every set: RVM answers each image
         self.segmenter.add_segmentation_callback(self._on_masks)
         self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector)
         self.perception.add_pose_set_callback(self._on_pose_set)
@@ -80,13 +77,8 @@ class PcPerception:
         self.perception.add_pose_set_callback(callback)
 
     def add_result_callback(self, callback: ResultCallback) -> None:
-        """RVM's masks, one result a camera, on its thread."""
+        """RVM's masks, one result for every image, on its thread."""
         self._result_callbacks.add_callback(callback)
-
-    def add_asked_callback(self, callback: AskedCallback) -> None:
-        """Per camera image, on perception's thread, whether RVM's masks come for it, so a frame without a player does
-        not wait."""
-        self._asked_callbacks.add_callback(callback)
 
     def gates(self) -> PlayerGates:
         return player_gates(self.settings.tracker)
@@ -95,7 +87,8 @@ class PcPerception:
         settings: PerceptionGroup = self.settings
         update_readout(self._player_meters, now, self.requested_fps)
         update_readout(self._pose_meters, now, self.requested_fps / settings.pose_detector_runner.interval)
-        update_readout(self._mask_meters, now, self.requested_fps / settings.person_segmenter_runner.interval)
+        masks_fps: float = self.requested_fps / settings.person_segmenter_runner.interval if settings.person_segmenter.enabled else 0.0
+        update_readout(self._mask_meters, now, masks_fps)
 
     def start(self) -> None:
         """The models before perception, the tracker last: each stage's inputs come once it runs."""
@@ -123,20 +116,18 @@ class PcPerception:
         self.perception.set_tracklets(players)
         self._players_callbacks(players)
 
-    def _on_pose_set(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+    def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
+        """A pose set, metered where the pose model ran."""
+        if poses is None:
+            return
         now: float = time.perf_counter()
         for cam_id, timestamp in timestamps.items():
             self._pose_meters[cam_id].add(now, timestamp)
 
-    def _on_masks_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
-        """An image's ask, None off RVM's turn: a turn whose masks do not come is answered now, without latency."""
-        coming: bool = bool(asked) and self.segmenter.settings.enabled
-        if asked is not None and not coming:
-            self._mask_meters[cam_id].add(time.perf_counter())
-        self._asked_callbacks(cam_id, timestamp, coming)
-
-    def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
+    def _on_masks(self, poses: FrameDict | None, masks: segmentation.ImageDict, timestamps: dict[int, float]) -> None:
+        """RVM's set, one result a camera, metered where it ran."""
         now: float = time.perf_counter()
-        for result in Masks.by_camera(poses, masks):
-            self._mask_meters[result.cam_id].add(now, result.timestamp)
+        for result in Masks.by_camera(poses, masks, timestamps):
+            if result.masks is not None:
+                self._mask_meters[result.cam_id].add(now, result.timestamp)
             self._result_callbacks(result)

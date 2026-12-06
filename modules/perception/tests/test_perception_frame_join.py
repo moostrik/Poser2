@@ -31,12 +31,22 @@ def players(t: float, cam_id: int = 0) -> FrameDict:
 
 
 def poses(t: float, cam_id: int = 0) -> Poses:
-    return Poses.by_camera(players(t, cam_id))[0]
+    return Poses.by_camera(players(t, cam_id), {cam_id: t})[0]
 
 
 def masks(t: float, cam_id: int = 0) -> Masks:
     """The segmentation's result for the frame captured at `t`, found by the poses it was cut for."""
-    return Masks.by_camera(players(t, cam_id), {0: segmentation.Image(mask=torch.full((1,), t), foreground=torch.zeros(1))})[0]
+    return Masks.by_camera(players(t, cam_id), {0: segmentation.Image(mask=torch.full((1,), t), foreground=torch.zeros(1))}, {cam_id: t})[0]
+
+
+def not_run(t: float, cam_id: int = 0) -> tuple[Poses, Masks]:
+    """The models' results for the frame captured at `t` where they did not run on it."""
+    return Poses.by_camera(None, {cam_id: t})[0], Masks.by_camera(None, {}, {cam_id: t})[0]
+
+
+def nobody(t: float, cam_id: int = 0) -> tuple[Poses, Masks]:
+    """The models' results for the frame captured at `t` with nobody in it."""
+    return Poses.by_camera({}, {cam_id: t})[0], Masks.by_camera({}, {}, {cam_id: t})[0]
 
 
 def camera_masks(t: float, cam_id: int = 0) -> CameraMasks:
@@ -66,29 +76,27 @@ class PerceptionFrameJoinTest(unittest.TestCase):
         self.join.settle()
         return self.frames
 
-    def moment(self, t: float, asked: bool, cam_id: int = 0) -> None:
-        self.join.expect(cam_id, t, asked)
+    def moment(self, t: float, cam_id: int = 0) -> None:
         self.join.submit_image(image(t, cam_id))
         self.join.submit(depth(t, cam_id))
 
-    def test_a_moment_the_models_were_not_asked_for_goes_out_with_its_depth(self) -> None:
+    def test_a_moment_its_models_did_not_run_on_goes_out_with_their_results_none(self) -> None:
         self.join.submit_image(image(1.0))
-        self.join.expect(0, 1.0, False)
+        self.join.submit(*not_run(1.0))
         self.assertEqual(self.handed(), [])                     # its depth is on its way
         self.join.submit(depth(1.0))
         self.assertEqual(len(self.handed()), 1)
-        self.assertNotIn(Poses, self.frames[0])
-        self.assertEqual(self.frames[0][Poses].poses, {})       # not carried: reads empty
+        self.assertEqual((self.frames[0][Poses].poses, self.frames[0][Masks].masks), (None, None))
 
-    def test_a_moment_waits_for_its_ask(self) -> None:
-        self.join.submit_image(image(1.0))
-        self.join.submit(depth(1.0))
+    def test_a_moment_with_nobody_in_it_waits_for_its_empty_results(self) -> None:
+        self.moment(1.0)
         self.assertEqual(self.handed(), [])
-        self.join.expect(0, 1.0, False)
+        self.join.submit(*nobody(1.0))
         self.assertEqual(len(self.handed()), 1)
+        self.assertEqual((self.frames[0][Poses].poses, self.frames[0][Masks].masks), ({}, {}))
 
-    def test_an_asked_moment_waits_with_no_timer_until_its_results_come(self) -> None:
-        self.moment(1.0, True)
+    def test_a_moment_waits_with_no_timer_until_its_results_come(self) -> None:
+        self.moment(1.0)
         self.join.submit(poses(1.0))
         self.assertEqual(self.handed(), [])                     # its masks are on their way
         self.join.submit(masks(1.0))
@@ -96,56 +104,59 @@ class PerceptionFrameJoinTest(unittest.TestCase):
         self.assertEqual((frame[Poses].poses[0].timestamp, float(frame[Masks].masks[0].mask[0])), (1.0, 1.0))
 
     def test_a_dropped_result_completes_its_moment_with_nan_and_none(self) -> None:
-        self.moment(1.0, True)
+        self.moment(1.0)
         self.join.submit(poses(1.0).dropped(), masks(1.0).dropped())
         frame = self.handed()[0]
         self.assertTrue(np.all(np.isnan(frame[Poses].poses[0][Points2D].values)))
         self.assertIsNone(frame[Masks].masks[0].mask)
 
     def test_a_later_result_of_a_stream_tells_the_moment_its_own_never_comes(self) -> None:
-        self.moment(1.0, True)
+        self.moment(1.0)
         self.join.submit(masks(1.0))
-        self.moment(1.0 + FRAME, True)
+        self.moment(1.0 + FRAME)
         self.join.submit(poses(1.0 + FRAME), masks(1.0 + FRAME))
         self.assertEqual([f.timestamp for f in self.handed()], [1.0, 1.0 + FRAME])
         self.assertNotIn(Poses, self.frames[0])                 # never came: left out, not an older one in its place
         self.assertIn(Poses, self.frames[1])
 
     def test_moments_go_out_in_the_order_of_capture(self) -> None:
-        self.moment(1.0, True)
-        self.moment(1.0 + FRAME, False)                         # ready, but the one before waits
-        self.assertEqual(self.handed(), [])
-        self.join.submit(poses(1.0), masks(1.0))
+        self.moment(1.0)
+        self.join.submit(poses(1.0))
+        self.moment(1.0 + FRAME)
+        self.join.submit(poses(1.0 + FRAME))
+        self.assertEqual(self.handed(), [])                     # both wait for their masks
+        self.join.submit(masks(1.0 + FRAME))                    # the newer one's first: 1.0's never comes
         self.assertEqual([f.timestamp for f in self.handed()], [1.0, 1.0 + FRAME])
 
     def test_a_stage_that_stopped_holds_a_moment_until_kept_wait_behind_it(self) -> None:
         for i in range(KEPT):
-            self.moment(1.0 + i * FRAME, True)                  # no model ever answers
+            self.moment(1.0 + i * FRAME)                        # no model ever answers
         self.assertEqual([f.timestamp for f in self.handed()], [1.0])
 
     def test_a_depth_frame_that_never_met_its_image_is_let_go_uncounted(self) -> None:
         self.join.submit(depth(1.0))                            # its image was lost upstream
-        self.moment(1.0 + FRAME, False)
+        self.moment(1.0 + FRAME)
+        self.join.submit(*not_run(1.0 + FRAME))
         frames = self.handed()
         self.assertEqual([f.timestamp for f in frames], [1.0 + FRAME])
         self.assertEqual(frames[0][Depth].timestamp, 1.0 + FRAME)
         self.assertEqual(self.join._stage.dropped, 0)
 
     def test_an_image_whose_depth_never_came_goes_out_without_it(self) -> None:
-        self.moment(1.0 - FRAME, False)                         # the camera's first frame
-        self.join.expect(0, 1.0, False)
+        for t in (1.0 - FRAME, 1.0, 1.0 + FRAME, 1.0 + 2 * FRAME):
+            self.join.submit(*not_run(t))
+        self.moment(1.0 - FRAME)                                # the camera's first frame
         self.join.submit_image(image(1.0))
-        self.moment(1.0 + FRAME, False)
+        self.moment(1.0 + FRAME)
         self.join.submit(depth(1.0 + 2 * FRAME))                # a later depth: 1.0's never comes
         self.join.submit_image(image(1.0 + 2 * FRAME))
-        self.join.expect(0, 1.0 + 2 * FRAME, False)
         self.assertEqual([f.timestamp for f in self.handed()], [1.0 - FRAME, 1.0, 1.0 + FRAME, 1.0 + 2 * FRAME])
         self.assertNotIn(Depth, self.frames[1])
 
     def test_a_failed_match_goes_through_again_and_every_moment_goes_out_once(self) -> None:
         """The item is in its stream already when the match fails; its drop puts it there again."""
         match = self.join._match
-        for failing in range(4):                                # the ask, the image, the depth, the result
+        for failing in range(4):                                # the image, the depth, the poses, the masks
             calls: list[int] = []
 
             def fail(cam_id: int, calls: list[int] = calls, failing: int = failing) -> list[PerceptionFrame]:
@@ -156,22 +167,24 @@ class PerceptionFrameJoinTest(unittest.TestCase):
             t: float = 1.0 + failing
             with self.subTest(failing=failing), self.assertLogs('modules.utils.stage', 'ERROR'):
                 self.join._match = fail
-                self.moment(t, True)
+                self.moment(t)
                 self.join.submit(poses(t), masks(t))
                 self.handed()
                 self.join._match = match
-                self.moment(t + 0.5, True)
+                self.moment(t + 0.5)
                 self.join.submit(poses(t + 0.5), masks(t + 0.5))
                 self.assertEqual([f.timestamp for f in self.handed()][-2:], [t, t + 0.5])
         self.assertEqual((len(self.frames), self.join._stage.dropped), (8, 4))
 
     def test_cameras_are_matched_apart(self) -> None:
-        self.moment(1.0, False, cam_id=1)
-        self.moment(1.0, True, cam_id=0)
+        self.moment(1.0, cam_id=1)
+        self.join.submit(*not_run(1.0, cam_id=1))
+        self.moment(1.0, cam_id=0)
         self.assertEqual([f.cam_id for f in self.handed()], [1])
 
     def test_frames_go_out_on_the_join_thread(self) -> None:
-        self.moment(1.0, False)
+        self.moment(1.0)
+        self.join.submit(*not_run(1.0))
         self.handed()
         self.assertEqual(self.threads, ['PerceptionFrameJoin'])
 
@@ -220,7 +233,7 @@ class PerceptionFrameTypesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             join.submit(poses(1.0))
 
-    def test_the_cameras_masks_come_for_every_image_and_its_moment_waits_for_them_unasked(self) -> None:
+    def test_the_cameras_masks_come_for_every_image_and_its_moment_waits_for_them(self) -> None:
         join = self.make(FrameMasks)
         join.submit_image(image(1.0))
         join.settle()

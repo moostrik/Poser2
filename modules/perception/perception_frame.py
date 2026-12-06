@@ -7,7 +7,7 @@ carry is the app's: `PerceptionFrameJoin` is made with them."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Callable, ClassVar, Iterable, Self, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Callable, Iterable, Self, TypeAlias, TypeVar, cast
 
 import numpy as np
 
@@ -24,13 +24,12 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class PerceptionResult:
-    """What one model, or the depth's upload, gives for one camera's image captured at `timestamp`. A result dropped
-    before carries its players with their data None or NaN (a depth None, a mask None, a pose's points NaN).
-    `per_image`: one comes for every image, so a frame of an app that joins it waits for it; else one comes only for an
-    image the models were asked for (`PerceptionFrameJoin.expect`)."""
+    """What one model, or the depth's upload, gives for one camera's image captured at `timestamp`; one comes for
+    every image. A model's result holds None for an image it did not run on (off, or not its turn), and none for one
+    with nobody in it. A result dropped before carries its players with their data None or NaN (a depth None, a mask
+    None, a pose's points NaN)."""
     cam_id: int
     timestamp: float
-    per_image: ClassVar[bool] = False
 
     @classmethod
     def empty(cls, cam_id: int, timestamp: float) -> Self:
@@ -42,19 +41,17 @@ class PerceptionResult:
         return self
 
 
-def _by_camera(poses: FrameDict) -> dict[int, tuple[float, FrameDict]]:
-    """The poses by camera, each camera's with its image's capture time."""
-    by_cam: dict[int, FrameDict] = {}
-    for track_id, pose in poses.items():
-        by_cam.setdefault(pose.cam_id, {})[track_id] = pose
-    return {cam_id: (max(pose.timestamp for pose in cam_poses.values()), cam_poses) for cam_id, cam_poses in by_cam.items()}
+def _by_camera(poses: FrameDict | None, timestamps: dict[int, float]) -> list[tuple[int, float, FrameDict | None]]:
+    """Each camera of the set with its image's capture time and its poses: none with nobody in it, None for all when
+    the set was not run."""
+    return [(cam_id, timestamp, None if poses is None else {track_id: pose for track_id, pose in poses.items() if pose.cam_id == cam_id})
+            for cam_id, timestamp in timestamps.items()]
 
 
 @dataclass(frozen=True)
 class Depth(PerceptionResult):
     """The depth uploaded with the image; a frame of an app with depth waits for it."""
     depth: GpuDepth | None = None
-    per_image: ClassVar[bool] = True
 
     @classmethod
     def of(cls, depth: GpuDepth) -> Depth:
@@ -67,31 +64,37 @@ class Depth(PerceptionResult):
 
 @dataclass(frozen=True)
 class Poses(PerceptionResult):
-    """The poses of the image's players, by track id."""
-    poses: FrameDict = field(default_factory=dict)
+    """The poses of the image's players, by track id; None where the pose model did not run."""
+    poses: FrameDict | None = field(default_factory=dict)
 
     @classmethod
-    def by_camera(cls, poses: FrameDict) -> list[Poses]:
-        """A pipeline stage's poses as one result per camera, each stamped with its image's capture time."""
-        return [cls(cam_id, t, cam_poses) for cam_id, (t, cam_poses) in _by_camera(poses).items()]
+    def by_camera(cls, poses: FrameDict | None, timestamps: dict[int, float]) -> list[Poses]:
+        """A pose set as one result per camera of the set (a `PoseSetCallback`'s), each stamped with its image's
+        capture time."""
+        return [cls(cam_id, t, cam_poses) for cam_id, t, cam_poses in _by_camera(poses, timestamps)]
 
     def dropped(self) -> Poses:
+        if self.poses is None:
+            return self
         return replace(self, poses={track_id: replace_frame(pose, {Points2D: Points2D.create_dummy()})
                                     for track_id, pose in self.poses.items()})
 
 
 @dataclass(frozen=True)
 class Masks(PerceptionResult):
-    """The segmentation's masks of the image's players, by track id; a player's mask None where its batch was dropped."""
-    masks: ImageDict = field(default_factory=dict)
+    """The segmentation's masks of the image's players, by track id; None where the segmentation did not run, a player's
+    mask None where its batch was dropped."""
+    masks: ImageDict | None = field(default_factory=dict)
 
     @classmethod
-    def by_camera(cls, poses: FrameDict, masks: ImageDict) -> list[Masks]:
-        """The segmentation's masks as one result per camera, each found by the pose it was cut for."""
-        return [cls(cam_id, t, {track_id: masks[track_id] for track_id in cam_poses if track_id in masks})
-                for cam_id, (t, cam_poses) in _by_camera(poses).items()]
+    def by_camera(cls, poses: FrameDict | None, masks: ImageDict, timestamps: dict[int, float]) -> list[Masks]:
+        """The segmentation's set as one result per camera of the set, each found by the pose it was cut for."""
+        return [cls(cam_id, t, None if cam_poses is None else {track_id: masks[track_id] for track_id in cam_poses if track_id in masks})
+                for cam_id, t, cam_poses in _by_camera(poses, timestamps)]
 
     def dropped(self) -> Masks:
+        if self.masks is None:
+            return self
         return replace(self, masks={track_id: replace(image, mask=None, foreground=None, ready=None)
                                     for track_id, image in self.masks.items()})
 
@@ -103,7 +106,6 @@ class FrameMasks(PerceptionResult):
     comes for every image the camera's detector ran on; `image` None without a mask, or dropped."""
     image: np.ndarray | None = None
     slots: frozenset[int] = frozenset()
-    per_image: ClassVar[bool] = True
 
     @classmethod
     def of(cls, masks: CameraMasks) -> FrameMasks:
@@ -123,17 +125,20 @@ class FrameMasks(PerceptionResult):
 
 @dataclass(frozen=True)
 class Crops(PerceptionResult):
-    """The crop step's crops of the image's players, by track id, written; a player's crop None where its image was
-    dropped."""
-    crops: crop.CropImageDict = field(default_factory=dict)
+    """The crop step's crops of the image's players, by track id, written; None where they were not cut, a player's
+    crop None where its image was dropped."""
+    crops: crop.CropImageDict | None = field(default_factory=dict)
 
     @classmethod
-    def by_camera(cls, poses: FrameDict, crops: crop.CropImageDict) -> list[Crops]:
-        """The crop step's finished crops as one result per camera, each found by its pose."""
-        return [cls(cam_id, t, {track_id: crops[track_id] for track_id in cam_poses if track_id in crops})
-                for cam_id, (t, cam_poses) in _by_camera(poses).items()]
+    def by_camera(cls, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> list[Crops]:
+        """The crop step's finished set (a `crop.SetCallback`'s) as one result per camera of the set, each found by
+        its pose."""
+        return [cls(cam_id, t, None if cam_poses is None else {track_id: crops[track_id] for track_id in cam_poses if track_id in crops})
+                for cam_id, t, cam_poses in _by_camera(poses, timestamps)]
 
     def dropped(self) -> Crops:
+        if self.crops is None:
+            return self
         return replace(self, crops={track_id: replace(image, crop=None, ready=None) for track_id, image in self.crops.items()})
 
 

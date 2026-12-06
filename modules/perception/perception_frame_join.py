@@ -3,12 +3,11 @@
 
 The join is made with the result types its app joins (`Depth`, `FrameMasks`, `Poses`, `Masks`, `Crops`); a frame holds only items of
 its own moment. They arrive on their own threads at their own times, each stamped with its image's capture time, and
-are matched by it: the parts of one capture carry one stamp. A moment waits, with no timer, for each item it needs:
-each result that comes for every image (`PerceptionResult.per_image`: the depth, the camera's masks) where the app
-joins it, and each model's result where the models were asked for the image (`expect`, the crop step's asked callback). An item is in when it comes, whatever it holds (a result dropped before carries its data None or NaN), and
-taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage that
-stopped holds a moment until `KEPT` newer ones wait behind it, the one bound on a wait. A result not asked or not come
-is left out of the frame. The frames go out in capture order, each camera's.
+are matched by it: the parts of one capture carry one stamp. A moment waits, with no timer, for a result of each type
+the app joins, as one comes for every image (`PerceptionResult`). An item is in when it comes, whatever it holds (a
+result dropped before carries its data None or NaN, a model's that did not run None), and taken as never coming once
+a later item of its stream came. A stage that stopped holds a moment until `KEPT` newer ones wait behind it, the one
+bound on a wait. A result not come is left out of the frame. The frames go out in capture order, each camera's.
 
 The submits queue what they take for the join's own thread (`utils.Stage`): at most `KEPT` of a stream per camera, the
 oldest dropped beyond that and counted; a dropped result is matched in its place with its data None or
@@ -49,7 +48,6 @@ class _ItemKind(IntEnum):
     """What an item in the join's inbox is."""
     IMAGE = 0
     RESULT = auto()     # a PerceptionResult of one of the join's types
-    ASKED = auto()      # (timestamp, whether the models were asked for the camera's image)
 
 
 @dataclass(frozen=True)
@@ -64,20 +62,17 @@ class _Item:
 
 
 class PerceptionFrameJoin:
-    """See the module docstring. Feed it with `submit_image` (the uploader's finished image callback), `submit` (each
-    result: `Depth.of` the uploader's depth, `FrameMasks.of` the camera's masks, `Poses.by_camera` a pipeline stage's
-    poses, `Masks.by_camera` the segmentation's masks, `Crops.by_camera` the crop step's finished crops) and `expect` (the crop step's asked
-    callback)."""
+    """See the module docstring. Feed it with `submit_image` (the uploader's finished image callback) and `submit` (each
+    result: `Depth.of` the uploader's depth, `FrameMasks.of` the camera's masks, `Poses.by_camera` a pose set,
+    `Masks.by_camera` the segmentation's masks, `Crops.by_camera` the crop step's finished crops)."""
 
     def __init__(self, settings: PerceptionFrameJoinSettings, results: tuple[type[PerceptionResult], ...]) -> None:
         self.settings: PerceptionFrameJoinSettings = settings
-        self._per_image: tuple[type[PerceptionResult], ...] = tuple(kind for kind in results if kind.per_image)
-        self._asked: tuple[type[PerceptionResult], ...] = tuple(kind for kind in results if not kind.per_image)
+        self._kinds: tuple[type[PerceptionResult], ...] = results
         # The join's own, on its thread: each stream's items by capture time
         self._images: dict[int, CaptureStream[GpuImage]] = defaultdict(lambda: CaptureStream(KEPT))
         self._results: dict[type[PerceptionResult], dict[int, CaptureStream[PerceptionResult]]] = {
             kind: defaultdict(lambda: CaptureStream(KEPT)) for kind in results}
-        self._asks: dict[int, CaptureStream[bool]] = defaultdict(lambda: CaptureStream(KEPT))
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
         self._rates: dict[int, FPS] = defaultdict(FPS)              # each camera's frames handed on
         self._latencies: dict[int, Latency] = defaultdict(Latency)  # their time since the capture
@@ -127,30 +122,21 @@ class PerceptionFrameJoin:
                 raise ValueError(f"PerceptionFrameJoin: not made with {type(result).__name__}")
             self._stage.submit(_Item(_ItemKind.RESULT, result.cam_id, result))
 
-    def expect(self, cam_id: int, timestamp: float, asked: bool) -> None:
-        """Whether the models were asked for the camera's image captured at `timestamp` (the crop step's asked
-        callback): a moment whose models were not asked waits for no model's result."""
-        self._stage.submit(_Item(_ItemKind.ASKED, cam_id, (timestamp, asked)))
-
     # ── Matching, on the join's thread ─────────────────────────────────
 
     def _dropped(self, item: _Item) -> None:
         """An item dropped in the inbox: a result goes on in its place with its data None or NaN; a dropped image leaves
-        its moment out, and an ask is taken as asked."""
+        its moment out."""
         if item.kind == _ItemKind.RESULT:
             result: PerceptionResult = item.value
             self._take(_Item(_ItemKind.RESULT, item.cam_id, result.dropped()))
-        elif item.kind == _ItemKind.ASKED:
-            self._take(_Item(_ItemKind.ASKED, item.cam_id, (item.value[0], True)))
 
     def _take(self, item: _Item) -> None:
         cam_id: int = item.cam_id
         if item.kind == _ItemKind.IMAGE:
             self._images[cam_id].add(item.value.timestamp, item.value)
-        elif item.kind == _ItemKind.RESULT:
-            self._results[type(item.value)][cam_id].add(item.value.timestamp, item.value)
         else:
-            self._asks[cam_id].add(*item.value)
+            self._results[type(item.value)][cam_id].add(item.value.timestamp, item.value)
         self._emit(self._match(cam_id))
 
     def _moments(self, cam_id: int) -> list[tuple[float, GpuImage]]:
@@ -167,14 +153,7 @@ class PerceptionFrameJoin:
 
     def _ready(self, cam_id: int, timestamp: float) -> bool:
         """Whether the moment has every item it needs, or knows the rest never come."""
-        if not all(self._settled(kind, cam_id, timestamp) for kind in self._per_image):
-            return False
-        if not self._asked:
-            return True
-        asked: bool | None = self._asks[cam_id].at(timestamp)
-        if asked is None:
-            return False                # the crop step has not said yet whether the models run on it
-        return not asked or all(self._settled(kind, cam_id, timestamp) for kind in self._asked)
+        return all(self._settled(kind, cam_id, timestamp) for kind in self._kinds)
 
     def _match(self, cam_id: int) -> list[PerceptionFrame]:
         """This camera's moments, oldest first, out while each is ready; one still waiting holds the newer ones until
@@ -200,7 +179,6 @@ class PerceptionFrameJoin:
         self._images[cam_id].take_through(timestamp)
         for streams in self._results.values():
             streams[cam_id].take_through(timestamp)
-        self._asks[cam_id].take_through(timestamp)
         return PerceptionFrame(image, results, timestamp)
 
     # ── Output ─────────────────────────────────────────────────────────

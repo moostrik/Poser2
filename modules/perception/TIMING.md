@@ -828,18 +828,24 @@ the camera's video `StreamMeter` latency, item by item (capture to arrival); the
 series; the players are the board's sets, the poses RAW's sets, the join's results what perception submits to the
 perception frame join. One run each **(seen)**:
 
-| Run                     | Image arrival mean / median / p95 ms | RAW pose latency mean / median / p95 ms | Frames | Sets with a player | Pose sets with points | Join results    | Dropped                                               |
-|-------------------------|--------------------------------------|-----------------------------------------|--------|--------------------|-----------------------|-----------------|-------------------------------------------------------|
-| deep_flow, before       | 13.1 / 12.6 / 17.1                   | 23.1 / 22.2 / 31.6                      | 3000   | 2515               | 2514                  | Depth 3000      | board perception frames 4                             |
-| low_flow CAMERA, before | 12.5 / 12.6 / 14.2                   | 24.2 / 25.4 / 26.8                      | 3000   | 2580               | 2575                  | FrameMasks 3000 | none                                                  |
-| low_flow PC, before     | 12.1 / 12.0 / 13.6                   | 23.9 / 23.5 / 28.2                      | 3000   | 2686               | 1344 of 1500          | Masks 2689      | SerialUploader 2, PersonSegmenter 2, PersonDetector 1 |
-| deep_flow, after        | 13.6 / 13.1 / 17.0                   | 23.1 / 22.3 / 28.5                      | 3000   | 2516               | 2513                  | Depth 3000      | none                                                  |
-| low_flow CAMERA, after  | 11.7 / 11.6 / 13.5                   | 19.8 / 19.3 / 25.9                      | 3000   | 2578               | 2573                  | FrameMasks 3000 | none                                                  |
-| low_flow PC, after      | 12.1 / 12.0 / 13.7                   | 23.5 / 23.3 / 27.8                      | 3000   | 2686               | 1345 of 1500          | Masks 2687      | none                                                  |
+| Run                         | Image arrival mean / median / p95 ms | RAW pose latency mean / median / p95 ms | Frames | Sets with a player | Pose sets with points | Join results    | Dropped                                               |
+|-----------------------------|--------------------------------------|-----------------------------------------|--------|--------------------|-----------------------|-----------------|-------------------------------------------------------|
+| deep_flow, before           | 13.1 / 12.6 / 17.1                   | 23.1 / 22.2 / 31.6                      | 3000   | 2515               | 2514                  | Depth 3000      | board perception frames 4                             |
+| low_flow CAMERA, before     | 12.5 / 12.6 / 14.2                   | 24.2 / 25.4 / 26.8                      | 3000   | 2580               | 2575                  | FrameMasks 3000 | none                                                  |
+| low_flow PC, before         | 12.1 / 12.0 / 13.6                   | 23.9 / 23.5 / 28.2                      | 3000   | 2686               | 1344 of 1500          | Masks 2689      | SerialUploader 2, PersonSegmenter 2, PersonDetector 1 |
+| deep_flow, after            | 13.6 / 13.1 / 17.0                   | 23.1 / 22.3 / 28.5                      | 3000   | 2516               | 2513                  | Depth 3000      | none                                                  |
+| low_flow CAMERA, after      | 11.7 / 11.6 / 13.5                   | 19.8 / 19.3 / 25.9                      | 3000   | 2578               | 2573                  | FrameMasks 3000 | none                                                  |
+| low_flow PC, after          | 12.1 / 12.0 / 13.7                   | 23.5 / 23.3 / 27.8                      | 3000   | 2686               | 1345 of 1500          | Masks 2687      | none                                                  |
+| deep_flow, one answer       | 14.0 / 13.7 / 16.5                   | 21.7 / 20.7 / 27.8                      | 3000   | 2515               | 2513                  | Depth 3000      | none                                                  |
+| low_flow CAMERA, one answer | 12.1 / 12.1 / 13.9                   | 24.6 / 25.9 / 27.0                      | 2999   | 2579               | 2576                  | FrameMasks 2999 | none                                                  |
+| low_flow PC, one answer     | 12.2 / 12.1 / 14.1                   | 23.8 / 23.4 / 28.6                      | 3000   | 2688               | 1346 of 1500          | Masks 3000      | none                                                  |
 
 - Before is the apps as they wired perception in `main.py`; after, with the route classes and the readout
   (LOW_FLOW.md, "The perception routes"). The players, poses and masks are as before, within 3 of 3000 **(seen)**
 - On PC the poses run every other frame (`interval` 2): 1500 pose sets in 3000 frames **(seen)**
+- One answer is every PC result once per image, "not run" (None) apart from "nobody" (empty), and the join without its
+  asks (PERCEPTION.md, "The perception frame join"). On PC the masks are 2689 found and 311 empty in 3000 frames, every
+  frame joined; the rest is as after, within 3 of 3000 **(seen)**
 - low_flow CAMERA's pose latency is 4 to 6 ms lower after; the route no longer passes the camera's poses through
   `Perception`, a synchronous call, which cannot account for it, and the same setup has varied from 19 to 26 ms at the
   median between runs ("low_flow's mask from the camera: the build"), so it is not claimed **(deduction)**
@@ -859,3 +865,9 @@ a player included (1 in 7 to 1 in 10 of LowMeasure's, 1 in 6 of DeepMeasurement'
 
 - The players' latency is the tracklets' arrival after the uploader straightened them, on the camera route, and the
   tracker's output at the newest capture among its players, on the PC
+
+hd_trio with one answer, 2026-12-06: `-sim` with its settings file's values but `replay` off and the browser off,
+`intro_1` (no tracklets) played through the three OAK-Ds, 60 s after 10 s from the first image, by a probe outside the
+repository (`F:\_scratch\perception_a\run_hd_trio.py`), one run **(seen)**: 4132 images, 4132 perception frames;
+Crops, Masks and Poses each 2756 found and 1376 empty, none not run (both models at `interval` 1); 1385 pose sets, 1382
+with points; the join's readout 23 fps (the slowest camera) and 39 ms at the median; no drops in the window.

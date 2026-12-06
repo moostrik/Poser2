@@ -10,7 +10,6 @@ from modules.perception import PerceptionResult, PoseSetCallback
 from modules.tracker import PlayerGates
 
 ResultCallback = Callable[[PerceptionResult], None]
-AskedCallback = Callable[[int, float, bool], None]
 
 
 class PerceptionRoute(Protocol):
@@ -30,11 +29,8 @@ class PerceptionRoute(Protocol):
     def add_players_callback(self, callback: TrackletDictCallback[None]) -> None: ...
     def add_frames_callback(self, callback: FrameDictCallback) -> None: ...
     def add_pose_set_callback(self, callback: PoseSetCallback) -> None: ...
-    def add_result_callback(self, callback: ResultCallback) -> None: ...
-
-    def add_asked_callback(self, callback: AskedCallback) -> None:
-        """Per camera image, its camera, capture time and whether its asked results come; a route whose results come
-        for every image calls none."""
+    def add_result_callback(self, callback: ResultCallback) -> None:
+        """The results the perception frame join waits for, one of each type for every image."""
         ...
 
     def gates(self) -> PlayerGates:

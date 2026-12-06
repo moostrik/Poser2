@@ -74,8 +74,8 @@ def crop_step(output: Path) -> CropExtractor:
         size: PoseDetectorSettings(padding=PADDING) for size in ORIGINALS}
     extractor = CropExtractor(*((settings[size], original.width, original.height, None) for size, original in ORIGINALS.items()), max_players=MAX_PLAYERS)
 
-    def writer(folder: Path) -> crop.ImageCallback:
-        def write(_: FrameDict, images: crop.CropImageDict) -> None:
+    def writer(folder: Path) -> crop.SetCallback:
+        def write(_: FrameDict | None, images: crop.CropImageDict, _timestamps: dict[int, float]) -> None:
             for track_id, image in images.items():
                 if image.crop is not None:
                     picture: np.ndarray = (image.crop.float().clamp(0, 1) * 255).round().byte().cpu().numpy().transpose(1, 2, 0)
@@ -83,7 +83,7 @@ def crop_step(output: Path) -> CropExtractor:
         return write
 
     for size in ORIGINALS:
-        extractor.add_finished_image_callback(writer(output / size), settings[size])
+        extractor.add_finished_set_callback(writer(output / size), settings[size])
     return extractor
 
 

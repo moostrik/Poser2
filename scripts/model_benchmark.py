@@ -74,7 +74,7 @@ def _face_output(frame: Any) -> dict[str, np.ndarray]:
 # name, the worker class, how its results are registered and read
 MODELS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
     ('pose', pose.PoseDetector, lambda p, cb: p.add_pose_set_callback(lambda poses, _timestamps: cb(poses)), _pose_output),
-    ('segmentation', segmentation.PersonSegmenter, lambda p, cb: p.add_segmentation_callback(lambda _poses, images: cb(images)), _segmentation_output),
+    ('segmentation', segmentation.PersonSegmenter, lambda p, cb: p.add_segmentation_callback(lambda _poses, images, _timestamps: cb(images)), _segmentation_output),
 ]
 # name, the worker class, how its results are registered and read; on a whole image
 DETECTORS: list[tuple[str, type, Callable[[Any, Callable[[Any], None]], None], Callable[[Any], dict[str, np.ndarray]]]] = [
@@ -194,11 +194,11 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
         memory_mb = gpu_used_mb() - memory_before
 
         poses, crops = make_batch(max_players, crop_w, crop_h, image, seed)
-        timestamps: list[dict[int, float]] = [{0: 0.0}] if name == 'pose' else []      # a pose set names its images
+        timestamps: dict[int, float] = {0: 0.0}        # a set names its images
         for i in range(warmup + iterations):
             done.clear()
             start = time.perf_counter()
-            worker.submit(poses, crops, *timestamps)
+            worker.submit(poses, crops, timestamps)
             if not done.wait(RESULT_TIMEOUT):
                 raise RuntimeError(f"{label}: no result for batch {i + 1}")
             latency_ms = (time.perf_counter() - start) * 1000.0

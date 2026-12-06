@@ -290,10 +290,11 @@ class LowFlowRender(Render):
                 self._frame_masks[i] = frame_masks.mask(min(frame_masks.slots)) if frame_masks.slots else None
             view.set_input(ViewInput(image.texture, frame.timestamp, frame_mask=self._frame_masks.get(i)))
         else:
-            masks: segmentation.ImageDict = frame[Masks].masks
-            found: segmentation.Image | None = masks[min(masks)] if masks else None
-            if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
-                self._masks[i] = found
+            masks: segmentation.ImageDict | None = frame[Masks].masks
+            if masks is not None:                           # None: the segmenter did not run on it, the last one stays
+                found: segmentation.Image | None = masks[min(masks)] if masks else None
+                if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
+                    self._masks[i] = found
             view.set_input(ViewInput(image.texture, frame.timestamp, self._masks.get(i)))
         self._view_timer.begin()
         view.update()

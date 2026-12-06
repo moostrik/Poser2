@@ -81,6 +81,31 @@ class PoseDetectorTest(unittest.TestCase):
         self.assertTrue(np.allclose(points[0], [0.25, 0.5]))   # 72 of 288, 192 of 384
         self.assertTrue(np.all(np.isnan(points[1])))           # the dropped pose's points
 
+    def test_a_set_off_its_turn_goes_on_as_none_after_the_one_running(self) -> None:
+        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX)
+        settings.initialize()
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pose.PoseDetectorSettings(), settings, 1)
+        runner = FakeModel()
+        estimator.setup = lambda stream: None
+        estimator._infer = runner.infer
+        told: list = []
+        estimator.add_pose_set_callback(lambda frames, timestamps: told.append((None if frames is None else sorted(frames), timestamps)))
+        estimator.start()
+        try:
+            for _ in range(200):
+                if estimator.is_ready:
+                    break
+                threading.Event().wait(0.01)
+            frame = Frame(track_id=0, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.0, 0.0, 1.0, 1.0))})
+            estimator.submit({0: frame}, {0: crop_image()}, {0: 1.0})           # runs
+            self.assertTrue(runner.running.wait(2.0))
+            estimator.submit(None, {}, {0: 1.1})                                # not its turn
+            runner.release.set()
+            self.assertTrue(estimator.runner.settle())
+        finally:
+            estimator.stop()
+        self.assertEqual(told, [([0], {0: 1.0}), (None, {0: 1.1})])            # in capture order
+
     def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
         settings = ScheduledRunnerSettings(runtime=Runtime.ONNX)
         settings.initialize()

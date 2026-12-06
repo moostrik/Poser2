@@ -32,4 +32,4 @@ class Image:
 
 
 ImageDict: TypeAlias = dict[int, Image]
-ImageCallback: TypeAlias = Callable[[FrameDict, ImageDict], None]
+ImageCallback: TypeAlias = Callable[[FrameDict | None, ImageDict, dict[int, float]], None]     # the poses (None: not run), their masks, the capture time of each camera of the set

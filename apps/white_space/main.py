@@ -152,7 +152,7 @@ class WhiteSpaceMain:
         self.tracker.add_observation_callback(self.tracker_journal.submit_observations)
         self.tracker.add_tracklet_callback(self.tracker_journal.submit_tracklets)
 
-        self.crops.add_finished_image_callback(self._on_crops)
+        self.crops.add_finished_set_callback(self._on_crops)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the light tick drives the output domain (LERP, where the dummy joins).
@@ -261,16 +261,20 @@ class WhiteSpaceMain:
         of their capture times."""
         self.tracker.update(max(message.timestamp for message in items.values()))
 
-    def _on_crops(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
+    def _on_crops(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The pose crops, written, on perception's thread, to the board, which keeps the latest: a player whose crop is
-        None (its image dropped) keeps its last one."""
+        None (its image dropped) keeps its last one, and all keep theirs off the pose model's turn."""
+        if poses is None:
+            return
         last = self.board.get_crop_image
         self.board.set_crop_images({track_id: image if image.crop is not None else last(track_id) or image
                                     for track_id, image in crops.items()})
 
-    def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+    def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
-        hand-over, stamped here; the recorder packs them on its own thread."""
+        hand-over, stamped here; the recorder packs them on its own thread. A set not run has none."""
+        if poses is None:
+            return
         self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _expect_played_tracklets(self, player: Player) -> None:

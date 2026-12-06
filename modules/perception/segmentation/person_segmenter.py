@@ -21,7 +21,7 @@ CROP_ASPECT: float = 3 / 4                      # a crop's width over its height
 STATE_INPUTS: tuple[str, ...] = ('r1i', 'r2i', 'r3i', 'r4i')
 STATE_OUTPUTS: tuple[str, ...] = ('r1o', 'r2o', 'r3o', 'r4o')
 
-Batch: TypeAlias = tuple[FrameDict, list[int], list[float | None], list[torch.Tensor], list[Rect | None], torch.cuda.Event | None]     # poses, ids, their births, crops, their boxes, their event
+Batch: TypeAlias = tuple[FrameDict | None, dict[int, float], list[int], list[float | None], list[torch.Tensor], list[Rect | None], torch.cuda.Event | None]     # poses (None: not run), capture times, ids, their births, crops, their boxes, their event
 
 
 def crop_size(rows: int) -> tuple[int, int]:
@@ -39,9 +39,11 @@ class PersonSegmenter:
     """Person masks (Robust Video Matting) for the crops of a batch of poses, kept on the GPU, run by its runner
     (`ScheduledRunner`) on its own thread and stream.
 
-    A single-slot queue: a batch still waiting when a newer one comes is dropped and counted.
-    A dropped batch's poses go to the callbacks in its place with each player's mask None, as does a player whose crop
-    is None (its image dropped); everything from the runner's thread. `crop_size` (width, height) is its crops' size,
+    It takes every set of the crop step (its set callback) and answers every camera of it, with the set's capture
+    times: the poses None for a set it does not run on (off its turn, or not `enabled`), which goes through the queue
+    too, so every set is answered in capture order. A single-slot queue: a batch still waiting when a newer one comes
+    is dropped and counted. A dropped batch's poses go to the callbacks in its place with each player's mask None, as
+    does a player whose crop is None (its image dropped); everything from the runner's thread. `crop_size` (width, height) is its crops' size,
     which it is warmed up at.
 
     Each player's memory is kept with the player's birth (its crop's `created_at`): a crop of another birth on the id
@@ -64,7 +66,7 @@ class PersonSegmenter:
         self._reset_interval: int = settings.reset_interval
         self._batch_count: int = 0
 
-        self._callbacks: Broadcast[[FrameDict, ImageDict]] = Broadcast(name="Segmentation mask")
+        self._callbacks: Broadcast[[FrameDict | None, ImageDict, dict[int, float]]] = Broadcast(name="Segmentation mask")
 
         self._process_timer = PerformanceTimer(name="Segmentation", sample_count=1000, report_interval=100, color='cyan', omit_init=25)
 
@@ -81,9 +83,11 @@ class PersonSegmenter:
     def is_due(self, index: int) -> bool:
         return self.runner.is_due(index)
 
-    def submit(self, poses: FrameDict, crops: crop.CropImageDict) -> None:
-        """The poses and their crops on the GPU, keyed by track id, to run; the results go to the callbacks."""
-        if not self.settings.enabled:
+    def submit(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
+        """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run,
+        None off its turn (a `crop.SetCallback`); the results go to the callbacks."""
+        if poses is None or not self.settings.enabled:
+            self.runner.put(0, (None, timestamps, [], [], [], [], None))
             return
 
         track_ids: list[int] = []
@@ -104,7 +108,7 @@ class PersonSegmenter:
         if len(images) > max_batch:
             logger.warning(f"Segmentation: batch size {len(images)} exceeds max {max_batch}, only the first {max_batch} run")
             track_ids, births, images, boxes = track_ids[:max_batch], births[:max_batch], images[:max_batch], boxes[:max_batch]
-        self.runner.put(0, (poses, track_ids, births, images, boxes, ready))
+        self.runner.put(0, (poses, timestamps, track_ids, births, images, boxes, ready))
 
     def add_segmentation_callback(self, callback: ImageCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -112,14 +116,17 @@ class PersonSegmenter:
     def remove_segmentation_callback(self, callback: ImageCallback) -> None:
         self._callbacks.remove_callback(callback)
 
-    def _notify_callbacks(self, poses: FrameDict, images: ImageDict) -> None:
-        self._callbacks(poses, images)
+    def _notify_callbacks(self, poses: FrameDict | None, images: ImageDict, timestamps: dict[int, float]) -> None:
+        self._callbacks(poses, images, timestamps)
 
     def process(self, items: dict[int, Batch]) -> None:
-        poses, track_ids, births, images, boxes, ready = items[0]
+        poses, timestamps, track_ids, births, images, boxes, ready = items[0]
+        if poses is None:   # not run: the memories stay
+            self._notify_callbacks(None, {}, timestamps)
+            return
         self._keep_states(poses, track_ids, births)
         if not images:      # no players, or their images dropped: each player's mask None
-            self._notify_callbacks(poses, _without_masks(poses))
+            self._notify_callbacks(poses, _without_masks(poses), timestamps)
             return
 
         # Every player's memory cleared each `reset_interval` batches, while `reset_enabled`
@@ -136,7 +143,7 @@ class PersonSegmenter:
             if track_id in poses:
                 results[track_id] = Image(mask=masks[i], foreground=foregrounds[i], timestamp=poses[track_id].timestamp,
                                            ready=written, box=boxes[i])
-        self._notify_callbacks(poses, results)
+        self._notify_callbacks(poses, results, timestamps)
 
     def _keep_states(self, poses: FrameDict, track_ids: list[int], births: list[float | None]) -> None:
         """The memories this batch goes on from: an id no longer among the poses lets its memory go, a crop of another
@@ -150,7 +157,8 @@ class PersonSegmenter:
 
     def drop(self, key: int, item: Batch) -> None:
         """A dropped batch: each of its players' mask None."""
-        self._notify_callbacks(item[0], _without_masks(item[0]))
+        poses, timestamps, *_ = item
+        self._notify_callbacks(poses, {} if poses is None else _without_masks(poses), timestamps)
 
     def setup(self, stream: torch.cuda.Stream) -> None:
         self._stream = stream

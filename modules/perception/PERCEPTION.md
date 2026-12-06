@@ -140,8 +140,7 @@ RVM's in the crop on average, and moves more from frame to frame ([TIMING.md](TI
 
 Perception hands the camera's masks on as they came, unfiltered: each frame's mask of slots is a result of its own
 (`FrameMasks`, beside RVM's `Masks`), which the perception frame join pairs with its image by capture time. One comes
-for every image the camera's detector ran on, so the join waits for it as for the depth (`PerceptionResult.per_image`);
-it comes later than the image, after the detector, the suppression and the tracker on the camera, and an image the
+for every image the camera's detector ran on, so the join waits for it as for the depth; it comes later than the image, after the detector, the suppression and the tracker on the camera, and an image the
 detector skipped goes out without one once a later mask came. No crop is cut for it: the crop step cuts nothing on this
 route. The render refines it where it holds the frame: low_flow's view cuts the player's mask at its window and moves
 its edge onto the view's image with the GL guided filter deep_flow's view uses (`ViewMask` in
@@ -177,12 +176,14 @@ in any order unless they are synchronized so
   output pixel and alias. All sizes share one `crops_ready` event; each size has its own callbacks, and its finished callbacks
   for readers outside the package, called after the crop stream has run. It cuts the perception stage's
   box, so it runs on that stage's thread, not in the upload. A size is cut
-  for the sets of its model's turn, by the perception stage's count; after the crops it tells
-  each size's asked callbacks per camera which poses were cut, none with nobody in the image and None for an image not
-  cut, so the perception frame join does not wait for results that do not come. A producer of poses takes its crops from the
-  set callbacks (`add_set_callback`), which also give the capture time of each camera cut. An image that is None (its set dropped before) is cut
+  for the sets of its model's turn, by the perception stage's count. Its set callbacks (`add_set_callback`, and
+  `add_finished_set_callback` with the crops written) hear every set with the capture time of each camera in it: the
+  poses cut, none with nobody in the image, or None off the model's turn. The models take every set through their
+  runner and answer each camera in capture order, None where they did not run (off its turn, or the segmenter not
+  `enabled`), so every image gets one result of each model, which keeps "not searched" apart from "nobody", as the
+  recording's `null` and `{}` do. An image that is None (its set dropped before) is cut
   from nothing: each size whose turn it is hands its poses on with their crops None, stamped with the image's capture
-  time, and the asked callbacks hear them asked, so their results come. Each crop carries the box it was cut at
+  time, and its results come NaN and None. Each crop carries the box it was cut at
   (`crop.Image.box`), and the segmentation's mask takes it (`segmentation.Image.box`), where the mask lies in the
   camera image.
 - Each model waits for the crops' event on its stream and runs there. The pose detector synchronizes once,
@@ -332,14 +333,14 @@ holds both to the GL `DepthAlign` shader on recorded frames.
 `PerceptionFrame` (`perception_frame.py`): its identity (`cam_id`, `timestamp`, the image) and its results keyed by
 their type (`Depth`, `Poses`, `Masks`, `Crops`), read as `frame[Poses]`, which never raises; a type the frame does
 not carry reads as its empty one (no players), as the pose `Frame` reads its features. Each result carries its
-camera and its image's capture time; a dropped one holds NaN points, or None for its depth, masks or crops.
+camera and its image's capture time; a model's holds None where it did not run on the image and none with nobody in
+it; a dropped one holds NaN points, or None for its depth or a player's mask or crop.
 A frame holds only items of its own moment: deep_flow joins `Depth`, low_flow `Masks`, hd_trio `Crops`, `Masks` and
 `Poses`; a reader that wants the newest poses, as deep_flow's render does, reads them from the board at its tick.
 
-A moment waits, with no timer, for each item it needs: its depth where the app has depth, and each model's result
-where the crop step asked the models for the image (`expect`). An item is in when it comes, whatever it holds, and
-taken as never coming once a later item of its stream came; a moment whose ask has not come waits for it. A stage
-that stopped holds a moment until `KEPT` (8) newer ones wait behind it, the one bound on a wait. The frames go out
+A moment waits, with no timer, for a result of each type the app joins, as one comes for every image. An item is in
+when it comes, whatever it holds, and taken as never coming once a later item of its stream came. A stage that
+stopped holds a moment until `KEPT` (8) newer ones wait behind it, the one bound on a wait. The frames go out
 in the order of capture. Its submits queue the parts for its own thread (`utils.Stage`), at most 8 of a stream per
 camera (the oldest dropped, and a dropped result matched with NaN or None).
 

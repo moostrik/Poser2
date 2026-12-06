@@ -60,7 +60,7 @@ class SegmenterTest(unittest.TestCase):
         events: list[object] = []
         empty: list[list[bool]] = []
 
-        def on_masks(poses, masks) -> None:
+        def on_masks(poses, masks, timestamps) -> None:
             told.append((sorted(masks), threading.current_thread().name))
             events.extend(image.ready for image in masks.values() if image.mask is not None)
             empty.append([image.mask is None for image in masks.values()])
@@ -75,10 +75,10 @@ class SegmenterTest(unittest.TestCase):
                     break
                 threading.Event().wait(0.01)
             frame = Frame(track_id=0, cam_id=0, timestamp=1.0, features={BBox: BBox.from_rect(Rect(0.0, 0.0, 1.0, 1.0))})
-            segmenter.submit({0: frame}, {0: crop_image()})           # runs
+            segmenter.submit({0: frame}, {0: crop_image()}, {0: 1.0})           # runs
             self.assertTrue(runner.running.wait(2.0))
-            segmenter.submit({1: frame}, {1: crop_image()})           # waits
-            segmenter.submit({2: frame}, {2: crop_image()})           # replaces it
+            segmenter.submit({1: frame}, {1: crop_image()}, {0: 1.0})           # waits
+            segmenter.submit({2: frame}, {2: crop_image()}, {0: 1.0})           # replaces it
             runner.release.set()
             self.assertTrue(done.wait(2.0))
         finally:
@@ -102,11 +102,11 @@ class SegmenterTest(unittest.TestCase):
         segmenter.setup = lambda stream: None
         segmenter._infer = fail
         told: list = []
-        segmenter.add_segmentation_callback(lambda poses, masks: told.append(masks))
+        segmenter.add_segmentation_callback(lambda poses, masks, timestamps: told.append(masks))
         segmenter.start()
         try:
             with self.assertLogs('modules.utils.stage', 'ERROR'):
-                segmenter.submit({0: Frame(track_id=0, cam_id=0, timestamp=1.0)}, {0: crop_image()})
+                segmenter.submit({0: Frame(track_id=0, cam_id=0, timestamp=1.0)}, {0: crop_image()}, {0: 1.0})
                 self.assertTrue(segmenter.runner.settle())
         finally:
             segmenter.stop()
@@ -124,6 +124,9 @@ class MemoryTest(unittest.TestCase):
         self.segmenter._infer = self.infer
         self.segmenter.runner.put = lambda key, item: self.segmenter.process({key: item})     # run at once, on this thread
         self.remembered: list[dict[int, float | None]] = []     # per run: the births of the memories it went on from
+        self.told: list[tuple[set[int] | None, dict[int, float]]] = []     # per set: the players answered, None not run
+        self.segmenter.add_segmentation_callback(
+            lambda poses, masks, timestamps: self.told.append((None if poses is None else set(masks), timestamps)))
 
     def infer(self, images: list[torch.Tensor], track_ids: list[int], births: list[float | None],
               ready: torch.cuda.Event | None) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
@@ -140,7 +143,7 @@ class MemoryTest(unittest.TestCase):
         ids: set[int] = set(crops) if players is None else players
         poses = {t: Frame(track_id=t, cam_id=0, timestamp=1.0) for t in ids}
         images = {t: crop.Image(crop=torch.zeros(1) if birth is not None else None, created_at=birth) for t, birth in crops.items()}
-        self.segmenter.submit(poses, images)
+        self.segmenter.submit(poses, images, {0: 1.0})
 
     def test_a_new_birth_on_the_id_starts_from_zero(self) -> None:
         self.run_batch({0: 1.0})
@@ -159,6 +162,16 @@ class MemoryTest(unittest.TestCase):
         self.run_batch({1: 1.0})
         self.run_batch({0: 1.0, 1: 1.0})
         self.assertEqual(self.remembered, [{}, {1: 1.0}, {1: 1.0}])
+
+    def test_a_set_not_run_is_answered_none_and_keeps_the_memory(self) -> None:
+        self.run_batch({0: 1.0})
+        self.segmenter.submit(None, {}, {0: 2.0, 1: 2.0})         # not its turn
+        self.settings.enabled = False
+        self.run_batch({0: 1.0})                                  # off
+        self.settings.enabled = True
+        self.run_batch({0: 1.0})
+        self.assertEqual(self.remembered, [{}, {0: 1.0}])
+        self.assertEqual(self.told, [({0}, {0: 1.0}), (None, {0: 2.0, 1: 2.0}), (None, {0: 1.0}), ({0}, {0: 1.0})])
 
     def test_the_reset_clears_it_only_when_enabled(self) -> None:
         self.run_batch({0: 1.0})

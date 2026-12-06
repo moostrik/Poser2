@@ -1,6 +1,6 @@
 """The crop step with the pose model behind it: the crops cut from exactly the images it is handed, never a newer
-upload, at every size from the same images and boxes, each size at its interval, the poses asked told per camera, an
-image that is None or a box that is NaN cut from nothing, the finished crops written. Runs on a CUDA install."""
+upload, at every size from the same images and boxes, each size at its interval, every set handed on with every
+camera's time, an image that is None or a box that is NaN cut from nothing, the finished crops written. Runs on a CUDA install."""
 
 import unittest
 
@@ -76,14 +76,14 @@ class CropStepTest(unittest.TestCase):
         self.assertEqual(cut['segmentation'][0][0][BBox].to_rect(), cut['pose'][0][0][BBox].to_rect())   # one region
         self.assertIs(cut['segmentation'][1][0].ready, cut['pose'][1][0].ready)                      # one pass
 
-    def test_the_poses_asked_are_told_per_camera_with_its_time(self) -> None:
+    def test_the_set_is_handed_on_with_each_camera_s_time(self) -> None:
         crops = CropExtractor(crop_of(), max_players=4)
-        asked: list[tuple[int, float, set]] = []
-        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, timestamp, set(poses))))
+        told: list[tuple[set, dict[int, float]]] = []
+        crops.add_set_callback(lambda frames, images, timestamps: told.append((set(frames or {}), timestamps)))
         crops.process({0: self.pose}, self.upload_two())
-        self.assertEqual(asked, [(0, 1.0, {0})])
+        self.assertEqual(told, [({0}, {0: 1.0})])
 
-    def test_a_set_not_the_model_s_turn_is_not_cut_and_told_not_asked(self) -> None:
+    def test_a_set_not_the_model_s_turn_is_not_cut_and_handed_on_as_none(self) -> None:
         pose_crop, segmentation_crop = crop_of(192, 256, EveryOther()), crop_of(768, 1024)
         crops = CropExtractor(pose_crop, segmentation_crop, max_players=4)
         cut: dict[str, int] = {'pose': 0, 'segmentation': 0}
@@ -93,28 +93,26 @@ class CropStepTest(unittest.TestCase):
             return on_cut
         crops.add_image_callback(count('pose'))
         crops.add_image_callback(count('segmentation'), segmentation_crop[0])
-        asked: list[set | None] = []
-        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
+        told: list[tuple[set | None, dict[int, float]]] = []
+        crops.add_set_callback(lambda frames, images, timestamps: told.append((None if frames is None else set(frames), timestamps)))
         snapshot: ImageSnapshot = self.upload_two()
         for index in range(4):
             crops.process({0: self.pose}, snapshot, index=index)
         self.assertEqual(cut, {'pose': 2, 'segmentation': 4})
-        self.assertEqual(asked, [{0}, None, {0}, None])
+        self.assertEqual(told, [({0}, {0: 1.0}), (None, {0: 1.0})] * 2)
 
     def test_a_cut_with_nobody_is_told_apart_from_an_image_not_cut(self) -> None:
         pose_crop = crop_of(model=EveryOther())
         crops = CropExtractor(pose_crop, max_players=4)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append(frames))
-        captured: list[dict[int, float]] = []
-        crops.add_set_callback(lambda frames, images, timestamps: captured.append(timestamps))
-        asked: list[set | None] = []
-        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append(None if poses is None else set(poses)))
+        told: list[tuple[set | None, dict[int, float]]] = []
+        crops.add_set_callback(lambda frames, images, timestamps: told.append((None if frames is None else set(frames), timestamps)))
         snapshot: ImageSnapshot = self.upload_two()
         for index in range(2):
             crops.process({}, snapshot, index=index)
-        self.assertEqual((cut, asked), ([{}], [set(), None]))
-        self.assertEqual(captured, [{0: 1.0}])                  # the set with nobody in it names its image
+        self.assertEqual(cut, [{}])
+        self.assertEqual(told, [(set(), {0: 1.0}), (None, {0: 1.0})])     # nobody, then not cut: each names its image
 
     def test_a_crop_it_does_not_cut_is_an_error(self) -> None:
         with self.assertRaises(ValueError):
@@ -124,13 +122,13 @@ class CropStepTest(unittest.TestCase):
         crops = CropExtractor(crop_of(), max_players=4)
         cut: list = []
         crops.add_image_callback(lambda frames, images: cut.append((frames, images)))
-        asked: list[tuple[int, float, set]] = []
-        crops.add_asked_callback(lambda timestamp, cam_id, poses: asked.append((cam_id, timestamp, set(poses))))
+        told: list[tuple[set | None, dict[int, float]]] = []
+        crops.add_set_callback(lambda frames, images, timestamps: told.append((None if frames is None else set(frames), timestamps)))
         crops.process({0: self.pose}, ({0: None}, {0: 0.5}, None))      # an upload dropped before
         self.assertEqual(len(cut), 1)
         frames, images = cut[0]
         self.assertEqual((set(frames), frames[0].timestamp, images[0].crop), ({0}, 0.5, None))   # stamped with its image's time
-        self.assertEqual(asked, [(0, 0.5, {0})])        # its results come, NaN and None
+        self.assertEqual(told, [({0}, {0: 0.5})])       # cut: its results come, NaN and None
 
     def test_a_pose_whose_box_is_nan_goes_on_with_its_crop_none(self) -> None:
         crops = CropExtractor(crop_of(), max_players=4)
@@ -182,20 +180,28 @@ class CropStepTest(unittest.TestCase):
         crops = CropExtractor(crop_of(), max_players=4)
         finished: list[bool] = []
 
-        def on_finished(frames, images) -> None:
+        def on_finished(frames, images, timestamps) -> None:
             ready = images[0].ready
             assert ready is not None
             finished.append(ready.query())
-        crops.add_finished_image_callback(on_finished)
+        crops.add_finished_set_callback(on_finished)
         crops.process({0: self.pose}, self.upload_two())
         self.assertEqual(finished, [True])
+
+    def test_a_finished_set_off_the_model_s_turn_is_handed_on_as_none_without_a_wait(self) -> None:
+        crops = CropExtractor(crop_of(model=EveryOther()), max_players=4)
+        finished: list = []
+        crops.add_finished_set_callback(lambda frames, images, timestamps: finished.append((frames, images, timestamps)))
+        crops._stream = FailingStream()                 # a wait would fail and log
+        crops.process({0: self.pose}, self.upload_two(), index=1)
+        self.assertEqual(finished, [(None, {}, {0: 1.0})])
 
     def test_a_failed_wait_for_the_stream_hands_the_finished_crops_on_none_and_the_crops_once(self) -> None:
         crops = CropExtractor(crop_of(), max_players=4)
         cut: list = []
         finished: list = []
         crops.add_image_callback(lambda frames, images: cut.append(images))
-        crops.add_finished_image_callback(lambda frames, images: finished.append((set(frames), images[0].crop)))
+        crops.add_finished_set_callback(lambda frames, images, timestamps: finished.append((set(frames), images[0].crop)))
         crops._stream = FailingStream()
         with self.assertLogs('modules.perception.crop_extractor', 'ERROR'):
             crops.process({0: self.pose}, self.upload_two())

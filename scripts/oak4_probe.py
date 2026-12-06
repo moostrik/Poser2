@@ -516,8 +516,8 @@ class PcStages:
     def _on_image(self, image: GpuImage) -> None:
         self._arrived('warp', image.timestamp)
 
-    def _on_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
-        if any(has_points(each) for each in poses.values()):
+    def _on_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
+        if poses is not None and any(has_points(each) for each in poses.values()):
             self._arrived('pose', timestamps[0])
 
     def _on_sample(self, name: str, time_ms: float, timestamp: float) -> None:

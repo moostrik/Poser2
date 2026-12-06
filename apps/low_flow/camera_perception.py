@@ -13,7 +13,7 @@ from modules.utils import Broadcast
 
 from .camera_pipeline import LowFlowCameraPipeline
 from .perception_readout import update_readout
-from .perception_route import AskedCallback, ResultCallback
+from .perception_route import ResultCallback
 from .settings import PerceptionGroup
 
 
@@ -73,9 +73,6 @@ class CameraPerception:
         """The camera's masks of each frame, on its callback thread, as they came."""
         self._result_callbacks.add_callback(callback)
 
-    def add_asked_callback(self, callback: AskedCallback) -> None:
-        """None: the camera's masks come for every frame."""
-
     def gates(self) -> PlayerGates:
         return PlayerGates(*picker_gates(self.settings.camera_pose_crop))
 
@@ -99,7 +96,7 @@ class CameraPerception:
         self._players[cam_tracklets.cam_id] = cam_tracklets.players
         self._players_callbacks({slot: player for players in self._players.values() for slot, player in players.items()})
 
-    def _on_pose_set(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+    def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         now: float = time.perf_counter()
         for cam_id, timestamp in timestamps.items():
             self._pose_meters[cam_id].add(now, timestamp)

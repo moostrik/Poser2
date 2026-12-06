@@ -117,10 +117,9 @@ class LowFlowMain:
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
         self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
         # PERCEPTION FRAME JOIN — each uploaded image and what the perception route joins it with, as one frame on the
-        # board; the route says which images' asked results come
+        # board
         self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, self.perception.join_results)
         self.perception.add_result_callback(self.perception_frame_join.submit)
-        self.perception.add_asked_callback(self.perception_frame_join.expect)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
@@ -190,9 +189,11 @@ class LowFlowMain:
         if last is not None:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
-    def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+    def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
-        hand-over, stamped here; the recorder packs them on its own thread."""
+        hand-over, stamped here; the recorder packs them on its own thread. A set not run has none."""
+        if poses is None:
+            return
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _expect_played_tracks(self, player: Player) -> None:

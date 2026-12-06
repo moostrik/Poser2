@@ -88,7 +88,7 @@ class CameraPerception:
         self._players[cam_tracklets.cam_id] = cam_tracklets.players
         self._players_callbacks({slot: player for players in self._players.values() for slot, player in players.items()})
 
-    def _on_pose_set(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+    def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         now: float = time.perf_counter()
         for cam_id, timestamp in timestamps.items():
             self._pose_meters[cam_id].add(now, timestamp)

@@ -179,9 +179,11 @@ class DeepFlowMain:
         if last is not None:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
-    def _record_poses(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+    def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """A frame's poses with its capture time, on the producer's thread, to the recorder as they are: their
-        hand-over, stamped here; the recorder packs them on its own thread."""
+        hand-over, stamped here; the recorder packs them on its own thread. A set not run has none."""
+        if poses is None:
+            return
         self.recorder.submit_poses(poses, timestamps, time.perf_counter())
 
     def _expect_played_tracks(self, player: Player) -> None:

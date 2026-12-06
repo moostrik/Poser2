@@ -23,15 +23,15 @@ pipeline and hands on its frames only.
 takes the camera's results onto the PC, `PcPerception` ([pc_perception.py](pc_perception.py)) runs the whole chain on the
 PC. Both are a `PerceptionRoute` ([perception_route.py](perception_route.py)): the players, the pose sets (the pose
 pipeline's frame source) and the results the perception frame join waits for, `FrameMasks` on the camera (none in a
-replay), RVM's `Masks` on the PC with which images' masks come. The two share no code; `main.py` wires the join, the
+replay), RVM's `Masks` on the PC, one for every image ([PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-perception-frame-join)). The two share no code; `main.py` wires the join, the
 pose pipeline, the board and the recorder to the one it built.
 
 Each route reads out its outputs in the perception tab, a `StreamSettings` group each (`players`, `poses`, `masks`): one
 `StreamMeter` per camera, the worst camera's shown, updated on the render tick
 ([perception_readout.py](perception_readout.py)). A meter counts every frame its output answered, an empty answer
 included, so an empty room is green; it is judged against `input_fps`, divided by the model's `interval` on the PC (the
-poses at 2). On the PC the players are the tracker's, metered at the newest capture among them, and an image on RVM's
-turn without a player counts as answered when it is asked. A replay meters no masks.
+poses at 2). On the PC the players are the tracker's, metered at the newest capture among them; the masks are gray
+while RVM is off. A replay meters no masks.
 
 ## The producers of poses compared
 
