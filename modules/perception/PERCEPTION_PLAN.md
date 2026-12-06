@@ -36,8 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A7. Every field shown has its line.** `PersonSegmenterSettings.enabled` and `RunnerSettings.verbose` have no
-  description, `FaceDetectorSettings` no docstring **(seen)**; the panel shows them bare. Check: pyright.
 - **A8. The runner's tree and small form.** `runner/` names its settings file `runner_settings.py` where every other
   subpackage has `settings.py`, and keeps `ort_runtime.py` and `trt_runtime.py` beside the only engine that uses each
   **(seen)**: rename to `settings.py`, fold each runtime into its engine's file. With it: the unused `Frame` import in

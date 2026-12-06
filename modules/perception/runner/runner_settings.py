@@ -9,7 +9,7 @@ class RunnerSettings(BaseSettings):
     runtime:     Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the model runs on")
     onnx_path:   Field[str]     = Field("data/models", access=Field.INIT, visible=False, description="ONNX model files directory")
     engine_path: Field[str]     = Field("data/models", access=Field.INIT, visible=False, description="TensorRT engines directory")
-    verbose:     Field[bool]    = Field(False, access=Field.INIT)
+    verbose:     Field[bool]    = Field(False, access=Field.INIT, description="Log the model's run times")
 
     def model_file(self, name: str) -> str:
         """The file of the model `name` for the runtime in use."""
