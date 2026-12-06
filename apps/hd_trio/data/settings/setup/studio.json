@@ -9,7 +9,6 @@
       "resolution": "P720",
       "sim_enabled": false,
       "replay": true,
-      "model_path": "data/models",
       "cam_0": {
         "device_id": "14442C101136D1D200",
         "rotation": "DEG_0",

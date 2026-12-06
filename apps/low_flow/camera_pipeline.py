@@ -1,14 +1,12 @@
 """LowFlowCameraPipeline: what low_flow runs on each OAK4 when its perception is on the camera (`device` CAMERA): the
 players found and tracked, the players posed on the camera, and each frame's player masks."""
 
-from pathlib import Path
-
 import depthai as dai
 from numpy import ndarray
 
 from modules.camera import CameraMasks, CameraMasksCallback, CameraPose, CameraPoses, CameraPosesCallback
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthFrames, DetectorControl, \
-    PlayerMasksReceiver, PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackletEmit, RTMPOSE_L_ARCHIVE, \
+    PlayerMasksReceiver, PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, \
     YOLO26N_SEG_ARCHIVE, add_detector, add_nms, add_player_masks, add_pose_crop, add_pose_gather, add_pose_model, \
     add_tracker, output_queue
 from modules.utils import Broadcast, DropWarning
@@ -18,13 +16,12 @@ class LowFlowCameraPipeline:
     """A `CameraPipeline` for one OAK4: YOLO26n-seg on the models' copy, the suppression and the tracker on its boxes;
     the pose crop picks up to `max_players` players by the gates of `crop`, RTMPose-l finds each one's points and the
     gather puts them into the frame, back to the crop for a lost player's box; the detector's mask of each frame
-    labeled with the players' slots. The archives are read from `models`, the detector's thresholds from `detector`.
+    labeled with the players' slots. The archives are read from `MODELS`, the detector's thresholds from `detector`.
     Each frame's poses go to `add_poses_callback`, its masks to `add_masks_callback`."""
 
-    def __init__(self, cam_id: int, models: Path, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
+    def __init__(self, cam_id: int, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
                  max_players: int) -> None:
         self.cam_id: int = cam_id
-        self.models: Path = models
         self.detector: CameraPersonDetectorSettings = detector
         self.crop: CameraPoseCropSettings = crop
         self.max_players: int = max_players
@@ -47,11 +44,11 @@ class LowFlowCameraPipeline:
     def open(self, pipeline: dai.Pipeline, models: dai.Node.Output, fps: float, clock_offset: float,
              emit_tracklets: TrackletEmit, depth: DepthFrames | None) -> None:
         detection: dai.node.DetectionNetwork = add_detector(pipeline, models,
-                                                            dai.NNArchive(self.models / YOLO26N_SEG_ARCHIVE), self.detector)
+                                                            dai.NNArchive(MODELS / YOLO26N_SEG_ARCHIVE), self.detector)
         nms = add_nms(pipeline, detection.out, self.detector.overlap)
         tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
-        crop = add_pose_crop(pipeline, models, tracklets, self.models / RTMPOSE_L_ARCHIVE, self.cam_id, self.max_players)
-        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, self.models / RTMPOSE_L_ARCHIVE)
+        crop = add_pose_crop(pipeline, models, tracklets, MODELS / RTMPOSE_L_ARCHIVE, self.cam_id, self.max_players)
+        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, MODELS / RTMPOSE_L_ARCHIVE)
         poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, points)
         poses.link(crop.last_poses)
         masks: dai.Node.Output = add_player_masks(pipeline, nms.grouped, tracklets, crop.crops)

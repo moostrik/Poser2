@@ -97,7 +97,6 @@ class OakGroup(BaseSettings):
     resolution        : Field[CameraResolution] = Field(CameraResolution.P800, access=Field.INIT, description="Sensor mode, all four cameras. P800 is the full readout, P720 a vertical crop")
     sim_enabled       : Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
     replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: the recording's tracklets")
-    model_path        : Field[str]             = Field("data/models", access=Field.INIT, description="Model files directory")
     flood_light    : Field[float]           = Field(0.8, min=0.0, max=1.0, widget=Widget.slider, description="IR flood light")
     view_tilt         : Field[float]           = Field(0.0, access=Field.INIT, description="Where all four straight images look (°), positive = up")
     frame_height      : Field[int]             = Field(0, min=0, step=16, access=Field.INIT, description="Rows of all four frames (px); 0 = the sensor mode's rows")
@@ -105,7 +104,7 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [square, resolution, model_path, flood_light.as_('ir_lights.flood_light'), fov,
+    _cam_share: list = [square, resolution, flood_light.as_('ir_lights.flood_light'), fov,
                         view_tilt, frame_height, auto_exposure.as_('sensor.auto_exposure')]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)

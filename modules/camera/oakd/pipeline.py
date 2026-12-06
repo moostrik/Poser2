@@ -25,19 +25,20 @@ CONTROL_STREAM: str = 'control'         # the sensor controls, on a device
 CLIPS_STREAM: str = 'clips'             # the clip camera's frames, in
 SYSTEM_STREAM: str = 'system'           # the device's CPU, memory and temperature
 
+MODELS: Path = Path(__file__).resolve().parents[3] / 'data' / 'models'     # the repository's models folder
 
-def model_path(models: str, square: bool, clips: bool) -> Path:
+
+def model_path(square: bool, clips: bool) -> Path:
     """The detector blob for this frame shape; the clip camera's has one shave more."""
     if square:
         name: str = YOLOV8_SQUARE_7S if clips else YOLOV8_SQUARE_6S
     else:
         name = YOLOV8_WIDE_7S if clips else YOLOV8_WIDE_6S
-    return (Path(models) / name).resolve().absolute()
+    return MODELS / name
 
 
 def build_pipeline(
     pipeline: dai.Pipeline,
-    models: str,
     fps: float,
     color: bool,
     square: bool,
@@ -65,7 +66,7 @@ def build_pipeline(
     add_video_output(pipeline, frames)
     if model_pipeline == ModelPipeline.PERSONS:
         assert detector is not None
-        add_detector(pipeline, frames, square, model_path(models, square, clips), detector)
+        add_detector(pipeline, frames, square, model_path(square, clips), detector)
     if not clips:
         add_imu(pipeline)
     add_system_output(pipeline)

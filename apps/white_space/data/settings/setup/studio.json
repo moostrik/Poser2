@@ -230,7 +230,6 @@
       "square": false,
       "sim_enabled": true,
       "replay": false,
-      "model_path": "data/models",
       "flood_light": 0.75,
       "auto_exposure": true,
       "cam_0": {

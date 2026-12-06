@@ -9,7 +9,6 @@
       "resolution": "P1080",
       "sim_enabled": false,
       "replay": true,
-      "model_path": "data/models",
       "cam_0": {
         "device_id": "19443010D153874800",
         "rotation": "DEG_180",

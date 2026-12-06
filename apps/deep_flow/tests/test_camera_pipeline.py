@@ -2,7 +2,6 @@
 on what the app reads: the tracklets, the poses and the depth. On a depthai 3 install (`.venv`)."""
 
 import unittest
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from modules.camera import CameraPoses
@@ -10,13 +9,12 @@ from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSett
 
 from apps.deep_flow.camera_pipeline import DeepFlowCameraPipeline
 
-MODELS: Path = Path('data/models')
 PIPELINE: str = 'apps.deep_flow.camera_pipeline'
 
 
 class DeepFlowCameraPipelineTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.camera_pipeline = DeepFlowCameraPipeline(0, MODELS, CameraPersonDetectorSettings(), CameraPoseCropSettings(), 3)
+        self.camera_pipeline = DeepFlowCameraPipeline(0, CameraPersonDetectorSettings(), CameraPoseCropSettings(), 3)
         self.read: list = []            # each queue's callback
         self.depth = MagicMock()
         with patch(f'{PIPELINE}.output_queue', lambda output, callback: self.read.append(callback) or MagicMock()):

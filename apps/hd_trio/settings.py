@@ -147,11 +147,10 @@ class OakGroup(BaseSettings):
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
     sim_enabled: Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
     replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: the recording's tracklets")
-    model_path        : Field[str]             = Field("data/models", access=Field.INIT, visible=False, description="Model files directory")
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [requested_fps, square, resolution, model_path]
+    _cam_share: list = [requested_fps, square, resolution]
 
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)

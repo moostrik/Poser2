@@ -1,11 +1,8 @@
 """The archives an app's camera pipeline loads from the models folder. Runs on a depthai 3 install."""
 
 import unittest
-from pathlib import Path
 
-from modules.camera.oak4.stages.models import ARCHIVES
-
-MODELS: Path = Path('data/models')
+from modules.camera.oak4.stages.models import ARCHIVES, MODELS
 
 
 class ModelArchivesTest(unittest.TestCase):

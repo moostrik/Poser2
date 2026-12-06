@@ -86,10 +86,10 @@ def run_camera(device_id: str, probed: ProbedCameraPipeline, clips: RecordingCli
     """The camera fed `clips`, its pipeline by the default settings; everything it hands on."""
     settings = ProbeCameraSettings()
     settings.device_id = device_id
-    settings.fps = fps
+    settings.requested_fps = fps
     settings.resolution = CameraResolution.P800
     settings.initialize()
-    camera_pipeline = PosesPipeline(Path(settings.model_path), CameraPersonDetectorSettings(), CameraPoseCropSettings(),
+    camera_pipeline = PosesPipeline(CameraPersonDetectorSettings(), CameraPoseCropSettings(),
                                     max_players, RTMPOSE_L_ARCHIVE, probed == ProbedCameraPipeline.POSES_MASKS_L, None)
     camera = Camera(settings, clips=clips, pipeline=camera_pipeline)
     outputs = CameraOutputs({}, {}, {}, {})

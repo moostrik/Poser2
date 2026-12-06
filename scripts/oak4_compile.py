@@ -218,7 +218,7 @@ def compile_pose(models: Path, original: PoseOriginal, crops: Path, docker: str)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="compile an OAK4 pose model in Docker into data/models")
-    parser.add_argument('--models', default='data/models', help='the folder, the backend\'s model_path')
+    parser.add_argument('--models', default='data/models', help='the folder, the backends\' MODELS')
     parser.add_argument('--size', choices=ORIGINALS, default='l', help='the model: RTMPose-l or RTMPose-m')
     parser.add_argument('--crops', required=True, help='the folder of scripts/oak4_crops.py, with one folder a size')
     parser.add_argument('--docker', default='docker', help='the docker program')

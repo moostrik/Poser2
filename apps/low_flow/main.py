@@ -8,7 +8,6 @@ OAK4.
 import time
 from collections.abc import Callable
 from functools import partial
-from pathlib import Path
 
 from modules.camera import CameraMasks, CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
 from modules.camera.oak4 import Camera, direct_size, picker_gates
@@ -82,7 +81,7 @@ class LowFlowMain:
                 cam = self.settings.setup.camera.cameras[i]
                 camera_pipeline: LowFlowCameraPipeline | None = None
                 if on_camera:
-                    camera_pipeline = LowFlowCameraPipeline(i, Path(cam.model_path), perception.camera_person_detector,
+                    camera_pipeline = LowFlowCameraPipeline(i, perception.camera_person_detector,
                                                             perception.camera_pose_crop, max_players)
                     self.camera_pipelines.append(camera_pipeline)
                 self.cameras.append(Camera(cam, cam_id=i, clips=self.player, pipeline=camera_pipeline))

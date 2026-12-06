@@ -2,7 +2,6 @@
 on what the app reads: the tracklets, the poses and the masks. On a depthai 3 install (`.venv`)."""
 
 import unittest
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from modules.camera import CameraMasks, CameraPoses
@@ -10,13 +9,12 @@ from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSett
 
 from apps.low_flow.camera_pipeline import LowFlowCameraPipeline
 
-MODELS: Path = Path('data/models')
 PIPELINE: str = 'apps.low_flow.camera_pipeline'
 
 
 class LowFlowCameraPipelineTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.camera_pipeline = LowFlowCameraPipeline(0, MODELS, CameraPersonDetectorSettings(), CameraPoseCropSettings(), 3)
+        self.camera_pipeline = LowFlowCameraPipeline(0, CameraPersonDetectorSettings(), CameraPoseCropSettings(), 3)
         self.read: list = []            # each queue's callback
         with patch(f'{PIPELINE}.output_queue', lambda output, callback: self.read.append(callback) or MagicMock()):
             self.camera_pipeline.open(MagicMock(), MagicMock(), 60.0, 0.0, MagicMock(), None)

@@ -62,7 +62,6 @@ class Camera(Thread):
 
         # FIXED SETTINGS (read from INIT fields once)
         self.device_id: str =           settings.device_id
-        self.model_path: str =          settings.model_path
         self.requested_fps: float =     settings.requested_fps
         self.square: bool =             settings.square
         self.color: bool =              isinstance(settings.sensor, ColorSensorSettings)
@@ -248,7 +247,7 @@ class Camera(Thread):
             logger.debug(f'{self.device_id} could not read its USB speed: {exc}')
 
     def _setup_pipeline(self, pipeline: dai.Pipeline) -> None:
-        build_pipeline(pipeline, self.model_path, self.requested_fps, self.color, self.square, self.model_pipeline, self.resolution,
+        build_pipeline(pipeline, self.requested_fps, self.color, self.square, self.model_pipeline, self.resolution,
                        self.mount_config, frame_height=self.frame_height, clips=self.clips is not None,
                        warp=self.on_device and self.raw_frames, detector=self.detector)
 

@@ -13,7 +13,7 @@ At `device` `CAMERA` each OAK4 runs `LowFlowCameraPipeline` ([camera_pipeline.py
 from the camera's stages ([OAK4.md](../../modules/camera/oak4/OAK4.md#the-backend)): YOLO26n-seg on the straightened
 copy, the suppression and the tracker; the pose crop of up to `max_players` players, RTMPose-l on each and the gather;
 and each frame's player masks. It runs by the `camera_person_detector` and `camera_pose_crop` groups, with the archives
-from the camera's `model_path`. The tracklets go out through the camera; the poses and the masks through the pipeline's
+from the repository's `data/models`. The tracklets go out through the camera; the poses and the masks through the pipeline's
 `add_poses_callback` and `add_masks_callback`, as a replay's poses through `replay.Camera`. At `PC` the camera runs no
 pipeline and hands on its frames only.
 

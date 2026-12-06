@@ -6,7 +6,6 @@ OAK4, their depth beside it.
 """
 
 import time
-from pathlib import Path
 from functools import partial
 
 from modules.camera import CameraHealth, CameraTracklets, TiltCorrection, TrackletDict
@@ -80,7 +79,7 @@ class DeepFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
-                camera_pipeline = DeepFlowCameraPipeline(i, Path(cam.model_path), perception.camera_person_detector,
+                camera_pipeline = DeepFlowCameraPipeline(i, perception.camera_person_detector,
                                                          perception.camera_pose_crop, max_players)
                 self.cameras.append(Camera(cam, cam_id=i, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
                                            pipeline=camera_pipeline))

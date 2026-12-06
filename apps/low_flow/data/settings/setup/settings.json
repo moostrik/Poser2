@@ -15,7 +15,6 @@
         "tilt_correction": true,
         "frame_height": 0,
         "device_id": "",
-        "model_path": "data/models",
         "resolution": "P800",
         "link": "USB",
         "ethernet_resolution": "P800",

@@ -63,7 +63,7 @@ from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, Camera
     Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
     DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4CameraSettings, PlayerMasksReceiver, PoseCropControl, \
-    PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
+    PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
     YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, add_depth, add_detector, add_nms, add_player_masks, add_pose_crop, \
     add_pose_gather, add_pose_model, add_tracker, get_device_list, output_queue  # noqa: E402
 from modules.camera.oak4.control import Oak4SensorControl  # noqa: E402
@@ -248,10 +248,9 @@ class DepthPipeline:
 
 class PersonsPipeline:
     """A `CameraPipeline`: YOLO26n on the models' copy, the suppression and the tracker on its boxes, at the thresholds
-    of `detector`, its archive from `models`; with `depth_model` Neural Depth beside."""
+    of `detector`, its archive from `MODELS`; with `depth_model` Neural Depth beside."""
 
-    def __init__(self, models: Path, detector: CameraPersonDetectorSettings, depth_model: DepthModel | None) -> None:
-        self.models: Path = models
+    def __init__(self, detector: CameraPersonDetectorSettings, depth_model: DepthModel | None) -> None:
         self.detector: CameraPersonDetectorSettings = detector
         self.depth_model: DepthModel | None = depth_model
         self.tracklet_drops: DropWarning = DropWarning('Camera 0', 'tracklets')
@@ -260,7 +259,7 @@ class PersonsPipeline:
 
     def open(self, pipeline: dai.Pipeline, models: dai.Node.Output, fps: float, clock_offset: float,
              emit_tracklets: TrackletEmit, depth: DepthFrames | None) -> None:
-        detection: dai.node.DetectionNetwork = add_detector(pipeline, models, dai.NNArchive(self.models / YOLO26N_ARCHIVE),
+        detection: dai.node.DetectionNetwork = add_detector(pipeline, models, dai.NNArchive(MODELS / YOLO26N_ARCHIVE),
                                                             self.detector)
         nms = add_nms(pipeline, detection.out, self.detector.overlap)
         tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
@@ -288,9 +287,8 @@ class PosesPipeline:
     gather, back to the crop; with `masks` each frame's player masks; with `depth_model` Neural Depth beside. Its
     boxes' latency, from their frame's stamp to their arrival at the join, of the frames with a box (`boxes`)."""
 
-    def __init__(self, models: Path, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
+    def __init__(self, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
                  max_players: int, pose_archive: str, masks: bool, depth_model: DepthModel | None) -> None:
-        self.models: Path = models
         self.detector: CameraPersonDetectorSettings = detector
         self.crop: CameraPoseCropSettings = crop
         self.max_players: int = max_players
@@ -314,12 +312,12 @@ class PosesPipeline:
     def open(self, pipeline: dai.Pipeline, models: dai.Node.Output, fps: float, clock_offset: float,
              emit_tracklets: TrackletEmit, depth: DepthFrames | None) -> None:
         detector_archive: str = YOLO26N_SEG_ARCHIVE if self.masks else YOLO26N_ARCHIVE
-        detection: dai.node.DetectionNetwork = add_detector(pipeline, models, dai.NNArchive(self.models / detector_archive),
+        detection: dai.node.DetectionNetwork = add_detector(pipeline, models, dai.NNArchive(MODELS / detector_archive),
                                                             self.detector)
         nms = add_nms(pipeline, detection.out, self.detector.overlap)
         tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
-        crop = add_pose_crop(pipeline, models, tracklets, self.models / self.pose_archive, 0, self.max_players)
-        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, self.models / self.pose_archive)
+        crop = add_pose_crop(pipeline, models, tracklets, MODELS / self.pose_archive, 0, self.max_players)
+        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, MODELS / self.pose_archive)
         poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, points)
         poses.link(crop.last_poses)
         link_depth(pipeline, fps, depth, self.depth_model)
@@ -380,14 +378,13 @@ class PosesPipeline:
 def probed_camera_pipeline(probed: ProbedCameraPipeline, settings: 'ProbeCameraSettings', setup,
                            depth_model: DepthModel | None) -> CameraPipeline | None:
     """The pipeline the probe writes out for `probed`, by the app's `setup`; for OFF Neural Depth alone, or none."""
-    models: Path = Path(settings.model_path)
     perception = setup.perception
     if probed == ProbedCameraPipeline.OFF:
         return DepthPipeline(depth_model) if depth_model is not None else None
     if probed == ProbedCameraPipeline.PERSONS:
-        return PersonsPipeline(models, perception.camera_person_detector, depth_model)
+        return PersonsPipeline(perception.camera_person_detector, depth_model)
     pose_archive: str = RTMPOSE_L_ARCHIVE if probed in (ProbedCameraPipeline.POSES_L, ProbedCameraPipeline.POSES_MASKS_L) else RTMPOSE_M_ARCHIVE
-    return PosesPipeline(models, perception.camera_person_detector, perception.camera_pose_crop, setup.max_players,
+    return PosesPipeline(perception.camera_person_detector, perception.camera_pose_crop, setup.max_players,
                          pose_archive, probed in (ProbedCameraPipeline.POSES_MASKS_L, ProbedCameraPipeline.POSES_MASKS_M), depth_model)
 
 
@@ -774,8 +771,7 @@ def draw(frame: CameraFrame, message: CameraTracklets, poses: dict[int, np.ndarr
 
 
 class ProbeCameraSettings(Oak4CameraSettings):
-    """The camera under test, the folder of its model files, and the IR lights its depth sees by."""
-    model_path: Field[str] = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
+    """The camera under test and the IR lights its depth sees by."""
     ir_lights: Group[IrLightSettings] = Group(IrLightSettings)
 
 

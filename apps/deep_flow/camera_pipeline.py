@@ -1,13 +1,11 @@
 """DeepFlowCameraPipeline: what deep_flow runs on each OAK4, the same fed and live: the players found and tracked, the
 players posed on the camera, and Neural Depth."""
 
-from pathlib import Path
-
 import depthai as dai
 
 from modules.camera import CameraPose, CameraPoses, CameraPosesCallback
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthFrames, DepthModel, \
-    DetectorControl, PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackletEmit, RTMPOSE_L_ARCHIVE, \
+    DetectorControl, PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, \
     YOLO26N_ARCHIVE, add_depth, add_detector, add_nms, add_pose_crop, add_pose_gather, add_pose_model, add_tracker, \
     output_queue
 from modules.utils import Broadcast, DropWarning
@@ -17,13 +15,12 @@ class DeepFlowCameraPipeline:
     """A `CameraPipeline` for one OAK4: YOLO26n on the models' copy, the suppression and the tracker on its boxes; the
     pose crop picks up to `max_players` players by the gates of `crop`, RTMPose-l finds each one's points and the gather
     puts them into the frame, back to the crop for a lost player's box; Neural Depth 480 to the camera's depth part.
-    The archives are read from `models`, the detector's thresholds from `detector`. Each frame's poses go to
+    The archives are read from `MODELS`, the detector's thresholds from `detector`. Each frame's poses go to
     `add_poses_callback`."""
 
-    def __init__(self, cam_id: int, models: Path, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
+    def __init__(self, cam_id: int, detector: CameraPersonDetectorSettings, crop: CameraPoseCropSettings,
                  max_players: int) -> None:
         self.cam_id: int = cam_id
-        self.models: Path = models
         self.detector: CameraPersonDetectorSettings = detector
         self.crop: CameraPoseCropSettings = crop
         self.max_players: int = max_players
@@ -45,12 +42,12 @@ class DeepFlowCameraPipeline:
         if depth is None:
             raise ValueError("deep_flow's camera pipeline: its Neural Depth takes the camera's depth part, which this "
                              "camera has not")
-        detection: dai.node.DetectionNetwork = add_detector(pipeline, models, dai.NNArchive(self.models / YOLO26N_ARCHIVE),
+        detection: dai.node.DetectionNetwork = add_detector(pipeline, models, dai.NNArchive(MODELS / YOLO26N_ARCHIVE),
                                                             self.detector)
         nms = add_nms(pipeline, detection.out, self.detector.overlap)
         tracklets: dai.Node.Output = add_tracker(pipeline, detection.passthrough, nms.kept, fps)
-        crop = add_pose_crop(pipeline, models, tracklets, self.models / RTMPOSE_L_ARCHIVE, self.cam_id, self.max_players)
-        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, self.models / RTMPOSE_L_ARCHIVE)
+        crop = add_pose_crop(pipeline, models, tracklets, MODELS / RTMPOSE_L_ARCHIVE, self.cam_id, self.max_players)
+        points: dai.Node.Output = add_pose_model(pipeline, crop.pictures, MODELS / RTMPOSE_L_ARCHIVE)
         poses: dai.Node.Output = add_pose_gather(pipeline, crop.crops, points)
         poses.link(crop.last_poses)
         depth.link(*add_depth(pipeline, fps, DepthModel.NEURAL_480))

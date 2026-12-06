@@ -13,7 +13,7 @@ from .device import     CameraLink, get_device_list
 from .messages import   output_queue
 from .sensor import     direct_size
 from .settings import   DepthSettings, Oak4CameraSettings
-from .stages import     DepthModel, DetectorControl, KEYPOINTS_OUTPUT, YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, \
+from .stages import     DepthModel, DetectorControl, KEYPOINTS_OUTPUT, MODELS, YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, \
                         RTMPOSE_M_ARCHIVE, PlayerMasksReceiver, PoseCropControl, PoseGatherReceiver, \
                         SlotJoinReceiver, TrackerReceiver, TrackletEmit, CameraPoseCropSettings, add_depth, add_detector, add_nms, \
                         add_player_masks, add_pose_crop, add_pose_gather, add_pose_model, add_tracker, picker_gates

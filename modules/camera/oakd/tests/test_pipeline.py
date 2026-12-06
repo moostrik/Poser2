@@ -22,7 +22,7 @@ MOUNT = MountConfig(rotation=0, mirror=True, tilt=0.0, fov=127.0)
 
 
 def build(**kwargs) -> dai.Pipeline:
-    options = dict(models='data/models', fps=30.0, color=False, square=True, model_pipeline=ModelPipeline.PERSONS,
+    options = dict(fps=30.0, color=False, square=True, model_pipeline=ModelPipeline.PERSONS,
                    resolution=CameraResolution.P800, mount=MOUNT, detector=MagicMock(confidence=0.4, overlap=0.6))
     options.update(kwargs)
     pipeline = dai.Pipeline()
@@ -146,10 +146,10 @@ class ClipPipelineTest(unittest.TestCase):
 class ModelPathTest(unittest.TestCase):
 
     def test_six_shaves_on_a_device_seven_for_clips(self) -> None:
-        self.assertEqual(oak_pipeline.model_path('m', True, False).name, 'yolov8n_coco_416x416_6S.blob')
-        self.assertEqual(oak_pipeline.model_path('m', True, True).name, 'yolov8n_coco_416x416_7S.blob')
-        self.assertEqual(oak_pipeline.model_path('m', False, False).name, 'yolov8n_coco_512x448_6S.blob')
-        self.assertEqual(oak_pipeline.model_path('m', False, True).name, 'yolov8n_coco_512x448_7S.blob')
+        self.assertEqual(oak_pipeline.model_path(True, False).name, 'yolov8n_coco_416x416_6S.blob')
+        self.assertEqual(oak_pipeline.model_path(True, True).name, 'yolov8n_coco_416x416_7S.blob')
+        self.assertEqual(oak_pipeline.model_path(False, False).name, 'yolov8n_coco_512x448_6S.blob')
+        self.assertEqual(oak_pipeline.model_path(False, True).name, 'yolov8n_coco_512x448_7S.blob')
 
 
 if __name__ == '__main__':

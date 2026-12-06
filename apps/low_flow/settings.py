@@ -38,8 +38,7 @@ class Stage(IntEnum):
 # ---------------------------------------------------------------------------
 
 class LowFlowCameraSettings(Oak4CameraSettings):
-    """low_flow's OAK4: an OAK4's settings and the folder of its camera pipeline's model files."""
-    model_path: Field[str] = Field("data/models", access=Field.INIT, description="Folder of the camera's model files")
+    """low_flow's OAK4: an OAK4's settings."""
 
 
 class Oak4Group(BaseSettings):

@@ -1,12 +1,15 @@
-"""The models on the OAK4 and its tracker: their archives in an app's models folder, and what the stages read off
-them. Each input size is read off its archive."""
+"""The models on the OAK4 and its tracker: their archives in the repository's models folder, and what the stages read
+off them. Each input size is read off its archive."""
 
+from pathlib import Path
 import logging
 
 import depthai as dai
 
 logger = logging.getLogger(__name__)
 
+
+MODELS: Path = Path(__file__).resolve().parents[4] / 'data' / 'models'     # the repository's models folder
 
 # Every archive is w8a16, compiled in the local modelconverter (OAK4.md); the pose models by `scripts/oak4_compile.py`.
 # The detectors' parsers run no NMS: the suppression runs on the camera (`nms`).
