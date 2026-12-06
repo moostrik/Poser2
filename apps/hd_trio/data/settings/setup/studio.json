@@ -7,7 +7,7 @@
     "camera": {
       "resolution": "P720",
       "sim_enabled": false,
-      "replay": true,
+      "replay": false,
       "cam_0": {
         "device": {
           "device_id": "14442C101136D1D200"
