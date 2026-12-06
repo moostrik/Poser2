@@ -6,7 +6,7 @@ from typing import TypeAlias
 import numpy as np
 import torch
 
-from modules.pose import Frame, Points2D, replace, FrameDict, decode_simcc
+from modules.pose import Points2D, replace, FrameDict, decode_simcc
 from modules.utils import PerformanceTimer
 
 from ..runner import Engine, Runtime, ScheduledRunner, ScheduledRunnerSettings, make_engine

@@ -1,16 +1,23 @@
-"""A model through TensorRT: its engine file deserialized by the shared runtime, its own execution context run on the
-worker's stream (`execute_async_v3`), the outputs made on that stream at the shapes the inputs give."""
+"""A model through TensorRT: its engine file deserialized by the runtime the models share, its own execution context run
+on the worker's stream (`execute_async_v3`), the outputs made on that stream at the shapes the inputs give. Each model
+runs its own context on its own thread and stream, without a lock between them."""
 
 import logging
+from threading import Lock
 
 import numpy as np
 import tensorrt as trt
 import torch
 
 from .engine import Engine
-from .trt_runtime import get_tensorrt_runtime
 
 logger = logging.getLogger(__name__)
+
+# One logger for every runtime: TensorRT warns about a second, and uses the first anyway
+_trt_logger: trt.Logger = trt.Logger(trt.Logger.ERROR)
+
+_trt_runtime: trt.Runtime | None = None
+_trt_runtime_lock = Lock()
 
 
 class TrtEngine(Engine):
@@ -54,3 +61,12 @@ class TrtEngine(Engine):
                 self._context.set_tensor_address(name, outputs[name].data_ptr())
             self._context.execute_async_v3(stream_handle=self._stream.cuda_stream)
         return outputs
+
+
+def get_tensorrt_runtime() -> trt.Runtime:
+    """The shared TensorRT runtime, made at the first call."""
+    global _trt_runtime
+    with _trt_runtime_lock:
+        if _trt_runtime is None:
+            _trt_runtime = trt.Runtime(_trt_logger)
+        return _trt_runtime

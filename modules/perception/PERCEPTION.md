@@ -215,7 +215,7 @@ images until its stream has synchronized, so the upload's memory is not reused w
 
 The engines run a model's named GPU tensors on the runner's stream. `TrtEngine` gives each model its own TensorRT
 execution context on the runner's thread, which needs no lock between contexts (TensorRT's thread-safety model,
-[`runner/trt_runtime.py`](runner/trt_runtime.py)), so the models run side by side. `OnnxEngine` runs ONNX Runtime's CUDA provider on the runner's stream
+[`runner/trt_engine.py`](runner/trt_engine.py)), so the models run side by side. `OnnxEngine` runs ONNX Runtime's CUDA provider on the runner's stream
 (`user_compute_stream`), so it waits no more than TensorRT; its outputs come out as torch tensors without a copy
 (DLPack). ONNX Runtime plans its kernels per shape, so the ONNX engine pads every batch to the size it was warmed up
 at and cuts the outputs back.

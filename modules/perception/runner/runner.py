@@ -6,7 +6,7 @@ import torch
 
 from modules.utils import Stage
 
-from .runner_settings import RunnerSettings, ScheduledRunnerSettings
+from .settings import RunnerSettings, ScheduledRunnerSettings
 
 logger = logging.getLogger(__name__)
 

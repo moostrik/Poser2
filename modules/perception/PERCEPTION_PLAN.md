@@ -36,12 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A8. The runner's tree and small form.** `runner/` names its settings file `runner_settings.py` where every other
-  subpackage has `settings.py`, and keeps `ort_runtime.py` and `trt_runtime.py` beside the only engine that uses each
-  **(seen)**: rename to `settings.py`, fold each runtime into its engine's file. With it: the unused `Frame` import in
-  `pose/pose_detector.py`, the `source` module exported by `upload/__init__.py` and the root that no package reads,
-  `TrackletStraightening` exported by `upload/__init__.py` for nobody outside, and `perception_frame.py`'s two `from
-  modules.pose` lines as one **(seen)**. Check: the runner tests.
 - **A9. The face's points by their names.** `Face.kps` and `Face.eye_dist` abbreviate keypoints and the eye distance
   in `face/`, `face/tests/data/face_expected.json` and smile's `FaceObservation` and `Mark` fields **(seen)**. Rename
   to `keypoints` and `eye_distance` everywhere in one change. Check: the face and smile tests.

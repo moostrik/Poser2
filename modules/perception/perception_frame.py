@@ -12,8 +12,7 @@ from typing import TYPE_CHECKING, Callable, Iterable, Self, TypeAlias, TypeVar, 
 import numpy as np
 
 from modules.camera import CameraMasks
-from modules.pose import FrameDict, Points2D
-from modules.pose import replace as replace_frame
+from modules.pose import FrameDict, Points2D, replace as replace_frame
 
 from . import crop
 from .upload import GpuDepth, GpuImage

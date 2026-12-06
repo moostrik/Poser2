@@ -3,15 +3,18 @@ outputs bound on the GPU and the outputs handed on as torch tensors without a co
 input's batch is padded to it, the shape the model is warmed up at, and the outputs cut back."""
 
 import logging
+from threading import Lock
 
 import numpy as np
+import torch   # loaded first, so onnxruntime finds its CUDA libraries next to it
 import onnxruntime as ort
-import torch
 
 from .engine import Engine
-from .ort_runtime import preload_cuda
 
 logger = logging.getLogger(__name__)
+
+_preload_lock = Lock()
+_preloaded = False
 
 TYPES: dict[str, tuple[type, torch.dtype]] = {
     'tensor(float)': (np.float32, torch.float32), 'tensor(float16)': (np.float16, torch.float16),
@@ -79,3 +82,16 @@ class OnnxEngine(Engine):
         outputs: dict[str, torch.Tensor] = {name: torch.from_dlpack(value)
                                             for name, value in zip(self.output_names, binding.get_outputs())}
         return {name: tensor[:batch] for name, tensor in outputs.items()} if padding else outputs
+
+
+def preload_cuda() -> None:
+    """Load CUDA and cuDNN for the CUDA provider once, from torch's wheel (no CUDA toolkit on the PATH)."""
+    global _preloaded
+    with _preload_lock:
+        if _preloaded:
+            return
+        _preloaded = True
+        try:
+            ort.preload_dlls()
+        except Exception as e:
+            logger.warning("onnxruntime could not preload CUDA libraries: %s", e)

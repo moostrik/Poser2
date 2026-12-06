@@ -2,7 +2,7 @@ from .runner import Runtime, RunnerSettings, ScheduledRunnerSettings
 from .models import (BoxLayout, FaceDetectorCard, FaceDetectorModel, ModelCard, PersonDetectorCard, PersonDetectorModel,
                      PersonSegmenterModel, PoseDetectorModel)
 from . import crop, face, person, pose, segmentation, upload
-from .upload import (source, GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback, ImageUpload, SerialUploader,
+from .upload import (GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback, ImageUpload, SerialUploader,
                      BatchUploader, DepthAligner, depth_meters, CameraSync, CameraSyncSettings,
                      SyncMessage, SyncSetCallback)
 from .crop import Crop, CropSettings
