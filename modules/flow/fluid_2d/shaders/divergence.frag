@@ -19,6 +19,12 @@ uniform bool uSubtractMean;    // The expansion's mean (uMean) taken off first
 layout(std430, binding = 1) readonly buffer Mean { float uMean; };
 
 uniform vec2 uHalfRdxInv;  // 1 / (2 × the cell), L, on x and y
+// The pressure wave's right-hand side (Fluid2D): + D_old − q_old / (c dt / 2)², and beyond an open wall the absorbing
+// wall's known part moved over from the Laplacian
+uniform bool uWave;
+layout(binding = 3) uniform sampler2D uDivergenceOld;  // D_old: the last step's projected velocity's divergence (R32F)
+layout(binding = 4) uniform sampler2D uCarried;        // q_old: the carried pressure, advected and rescaled (R32F)
+uniform float uCarriedWeight;  // 1 / (c dt / 2)², 1/L²
 
 #include "walls_2d.glsl"
 
@@ -69,6 +75,17 @@ void main() {
     if (uHasExpansion) {
         float expansion = textureLod(uExpansion, st, 0.0).r - (uSubtractMean ? uMean : 0.0);
         divergence -= uRate * expansion;
+    }
+    if (uWave) {
+        float carried = texture(uCarried, st).x;
+        divergence += texture(uDivergenceOld, st).x - uCarriedWeight * carried;
+        vec2 side = 0.5 / uHalfRdxInv;
+        float known_x = wall_pressure_known(carried, side.x) / (side.x * side.x);
+        float known_y = wall_pressure_known(carried, side.y) / (side.y * side.y);
+        if (cell.x - 1 < 0)       divergence -= known_x;
+        if (cell.x + 1 >= size.x) divergence -= known_x;
+        if (cell.y - 1 < 0)       divergence -= known_y;
+        if (cell.y + 1 >= size.y) divergence -= known_y;
     }
     fragColor = divergence;
 }

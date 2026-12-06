@@ -15,8 +15,9 @@ class CoarsePressure2D(ComputeShader):
         return pressure.width * pressure.height <= self.MAX_CELLS
 
     def solve(self, pressure: Texture, divergence: Texture, cell: tuple[float, float], sweeps: int, closed: bool,
-              screening: float = 0.0) -> None:
-        """`sweeps` red-black sweeps on `pressure` in place (R32F), `divergence` its right-hand side."""
+              screening: float = 0.0, wave_step: float = 0.0) -> None:
+        """`sweeps` red-black sweeps on `pressure` in place (R32F), `divergence` its right-hand side; `wave_step` the
+        pressure wave's c dt / 2 (L) at an open wall, 0 none."""
         if not self.allocated or not self.shader_program:
             return
         alpha = (1.0 / (cell[0] * cell[0]), 1.0 / (cell[1] * cell[1]))
@@ -28,4 +29,5 @@ class CoarsePressure2D(ComputeShader):
         glUniform1i(self.get_uniform_loc("uSweeps"), sweeps)
         glUniform2i(self.get_uniform_loc("uSize"), pressure.width, pressure.height)
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
         glDispatchCompute(1, 1, 1)

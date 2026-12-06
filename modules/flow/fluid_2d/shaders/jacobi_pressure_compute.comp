@@ -146,11 +146,12 @@ void main() {
             float pC = s_pressure[sid.y][sid.x];      // Center
 
             // Beyond the field the wall's ghost (walls_2d.glsl)
-            float ghost = wall_pressure(pC);
-            if (gid.y + 1 >= uSize.y) pT = ghost;
-            if (gid.y - 1 < 0)        pB = ghost;
-            if (gid.x + 1 >= uSize.x) pR = ghost;
-            if (gid.x - 1 < 0)        pL = ghost;
+            float ghost_x = wall_pressure(pC, inversesqrt(uAlpha.x));
+            float ghost_y = wall_pressure(pC, inversesqrt(uAlpha.y));
+            if (gid.y + 1 >= uSize.y) pT = ghost_y;
+            if (gid.y - 1 < 0)        pB = ghost_y;
+            if (gid.x + 1 >= uSize.x) pR = ghost_x;
+            if (gid.x - 1 < 0)        pL = ghost_x;
 
             if (uHasObstacles) {
                 // Neumann boundary conditions from shared obstacle tile

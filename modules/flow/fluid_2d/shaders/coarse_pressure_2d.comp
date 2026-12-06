@@ -31,7 +31,8 @@ ivec2 cell_of(int i) {
 }
 
 float neighbor(ivec2 c, float pC) {
-    if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, uSize))) return wall_pressure(pC);
+    if (c.x < 0 || c.x >= uSize.x) return wall_pressure(pC, inversesqrt(uAlpha.x));
+    if (c.y < 0 || c.y >= uSize.y) return wall_pressure(pC, inversesqrt(uAlpha.y));
     return s_pressure[index_of(c)];
 }
 

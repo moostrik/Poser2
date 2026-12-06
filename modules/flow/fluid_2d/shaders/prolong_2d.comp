@@ -4,7 +4,7 @@
  * Prolong2D - the coarser level's correction added to a level, read bilinearly at the fine cell's center, as
  * Prolong3D on the plane. A coarse cell beyond the field is the wall's ghost (walls_2d.glsl), the correction a
  * pressure: the same beyond a closed wall, its negative beyond an open one, so the correction is 0 on an open wall's
- * face on every level.
+ * face on every level; with the pressure wave the absorbing wall's linear part at the coarse cell.
  */
 
 layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
@@ -14,6 +14,7 @@ layout(r32f, binding = 0) uniform image2D uFine;
 
 uniform ivec2 uFineSize;
 uniform ivec2 uCoarseSize;
+uniform vec2  uCoarseCell;   // a coarse cell's sides, L
 
 #include "walls_2d.glsl"
 
@@ -21,8 +22,8 @@ uniform ivec2 uCoarseSize;
 float coarse(ivec2 cell) {
     ivec2 inside = clamp(cell, ivec2(0), uCoarseSize - 1);
     float value = imageLoad(uCoarse, inside).r;
-    if (cell.x != inside.x) value = wall_pressure(value);
-    if (cell.y != inside.y) value = wall_pressure(value);
+    if (cell.x != inside.x) value = wall_pressure(value, uCoarseCell.x);
+    if (cell.y != inside.y) value = wall_pressure(value, uCoarseCell.y);
     return value;
 }
 

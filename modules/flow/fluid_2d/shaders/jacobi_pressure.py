@@ -14,7 +14,7 @@ class JacobiPressure(Shader):
         super().__init__()
 
     def use(self, source: Texture, divergence: Texture, obstacle: Texture, cell: tuple[float, float],
-            has_obstacles: bool = True, closed: bool = True, screening: float = 0.0) -> None:
+            has_obstacles: bool = True, closed: bool = True, screening: float = 0.0, wave_step: float = 0.0) -> None:
         """Apply one Jacobi iteration.
 
         Args:
@@ -24,6 +24,8 @@ class JacobiPressure(Shader):
             cell: A cell's width and height, L
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed (the pressure beyond them the cell's), else open (its negative beyond them)
+            screening: The screened Poisson equation's 1/reach² (1/L²), on the diagonal; 0 none
+            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls_2d.glsl); 0 none
         """
         if not self.allocated or not self.shader_program:
             logger.warning("JacobiPressure shader not allocated or shader program missing.")
@@ -45,6 +47,7 @@ class JacobiPressure(Shader):
         # Obstacle flag
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
 
         # Bind textures
         source.bind(0)

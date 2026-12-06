@@ -87,6 +87,14 @@ class ExpansionSettings(BaseSettings):
     rate: Field[float]              = Field(0.0,    min=-5.0,   max=5.0,    step=0.01, description="Volume the water gains per second where the body is (1/s); below 0 it shrinks; 0 = none")
 
 
+class WaveSettings(BaseSettings):
+    """The pressure as a wave (artificial compressibility, Chorin 1967): a push runs outward as a front at `speed`
+    instead of reaching the whole field at once."""
+    enabled: Field[bool]            = Field(False,                                                  description="The pressure as a wave; off: a push reaches the whole field at once")
+    speed: Field[float]             = Field(1.0,    min=0.01,   max=1000.0, widget=Widget.log_slider, description="The front's speed (L/s), the artificial speed of sound")
+    fade_time: Field[float]         = Field(0.0,    min=0.0,    max=60.0,   step=0.1,   description="Seconds until the wave's pressure fades to 1%; 0 = never")
+
+
 class PressureSettings(BaseSettings):
     """The pressure's solve, by the solver picked."""
     enabled: Field[bool]            = Field(True,                                                   description="Solve the pressure; off: none, the water carried where it is pushed")
@@ -95,6 +103,7 @@ class PressureSettings(BaseSettings):
     relaxation: Field[float]        = Field(1.8,    min=1.0,    max=1.85,   description="SOR's over-relaxation factor omega; 1 = Gauss–Seidel; 1.95 diverged")
     cycles: Field[int]              = Field(1,      min=1,      max=8,      description="Multigrid V-cycles per step")
     reach: Field[float]             = Field(1.0,    min=0.001,  max=1.0,    widget=Widget.log_slider, description="How far a push's pressure reaches: low near, 0.5 the field's longest side, 1 everywhere")
+    wave: Group[WaveSettings]       = Group(WaveSettings)
 
 
 class DensitySettings(BaseSettings):

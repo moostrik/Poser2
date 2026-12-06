@@ -14,8 +14,10 @@ class ResidualRestrict2D(ComputeShader):
     WORKGROUP_SIZE_Z = 1
 
     def use(self, pressure: Texture, divergence: Texture, obstacle: Texture, coarse: Texture, cell: tuple[float, float],
-            factor: tuple[int, int], has_obstacles: bool, closed: bool, screening: float = 0.0) -> None:
-        """The fine level's (`pressure`, `divergence`, `cell`) residual restricted into `coarse` (R32F)."""
+            factor: tuple[int, int], has_obstacles: bool, closed: bool, screening: float = 0.0,
+            wave_step: float = 0.0) -> None:
+        """The fine level's (`pressure`, `divergence`, `cell`) residual restricted into `coarse` (R32F); `wave_step`
+        the pressure wave's c dt / 2 (L) at an open wall, 0 none."""
         if not self.allocated or not self.shader_program:
             return
         glUseProgram(self.shader_program)
@@ -30,4 +32,5 @@ class ResidualRestrict2D(ComputeShader):
         glUniform2i(self.get_uniform_loc("uCoarseSize"), coarse.width, coarse.height)
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
         self.dispatch(coarse.width, coarse.height)

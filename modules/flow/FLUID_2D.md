@@ -42,7 +42,11 @@ its default, the sizes apart (`modules/flow/tests/test_fluid_2d_settings.py`). W
 | `temperature` | `enabled`, `buoyancy`, `fade_time`, `evaporation_time`, `evaporation_knee`                     | [the buoyancy](FLUID_3D.md#the-buoyancy)                                                         |
 | `expansion`   | `enabled`, `rate`                                                                              | [the expansion](FLUID_3D.md#the-expansion)                                                       |
 | `pressure`    | `enabled`, `solver`, `iterations`, `relaxation`, `cycles`, `reach`                             | [the pressure](FLUID_3D.md#the-pressure)                                                         |
+| `wave`        | in `pressure`: `enabled`, `speed` (L/s), `fade_time` (s)                                       | the 2D's own: the pressure wave (below)                                                          |
 | `density`     | `color_space`, `sink`, `advection`, `limiter`, `advection_scale`, `fade_time`, the evaporation | [the density's blend](FLUID_3D.md#the-densitys-blend), the buoyancy                              |
+
+The `pressure.wave` group is the 2D's own, with no 3D path yet: the test names it (`OWN_SETTINGS`) and holds it to
+neither the 3D's units nor its defaults.
 
 low_flow's settings file holds every key of these settings and loads into them (`apps/low_flow/tests/test_fluid_settings_file.py`);
 its values are its own look. deep_flow's gravity points along z, so on the plane the default points down the screen
@@ -54,7 +58,7 @@ at its length, (0, −0.02).
   pass that reads a neighbor beyond the field: the divergence, the gradient, every pressure solver and multigrid
   level, the curl and the viscosity. Beyond a closed wall the velocity's component through it is turned and along
   it (2k − 1) of it, the pressure the cell's own; beyond an open wall the velocity the same, the pressure its
-  negative, 0 on the wall's face. The velocity sits at the cells' centers, so the wall's face is the mean of the
+  negative, 0 on the wall's face, or with the pressure wave the absorbing wall (below). The velocity sits at the cells' centers, so the wall's face is the mean of the
   edge cell and its ghost: closed, nothing through it. A trace that reads beyond a wall reads the field's
   texture: closed, the edge cell; open, still water, 0. The density and the temperature are read the same way.
 - A closed wall slips as the 3D's: k = 0.01^(dt / `slip_time`), the velocity along the wall of the cells against
@@ -125,6 +129,49 @@ at its length, (0, −0.02).
 
   Jacobi takes about (reach / cell)² iterations to reach the falloff: at 4000 (25.6 cells a reach) it was 39% off on
   average.
+- The pressure wave (`pressure.wave`, off by default) makes a push travel instead of reaching the whole field at
+  once: artificial compressibility (Chorin 1967), the low-Mach pressure of a compressible fluid, ∂P/∂t + u·∇P =
+  −c² ∇·u − P/τ, c `wave.speed` and τ = `wave.fade_time` / ln 100. A push runs outward as a front at c, carried a
+  little by the water, and the water can overshoot and swing back. It is stepped by Crank–Nicolson, which holds at
+  every speed with no sub-steps and keeps a wave's energy where backward Euler would damp every ripple shorter than
+  about 2π c dt; an explicit step would hold only below 0.056 L/s at 60 fps and 1080 wide. Its speed is
+  atan(ck dt/2)/(ck dt/2) of c at wavenumber k, so a front of a few cells at 10 L/s runs slower than c.
+
+  In the code's pressure q = dt × P the gradient subtracts the Crank–Nicolson mean m = dt (P_old + P_new) / 2,
+  found by the screened solve ∇²m − (1 + dt/(2τ)) m / (c dt / 2)² = ∇·u* + D_old − q_old / (c dt / 2)²: the wave's
+  term sits on the diagonal beside the reach's screening (`_wave_diagonal`), so every solver and multigrid level
+  takes it. q_old is the carried pressure (`_carried_fbo`, R32F): advected by the velocity and rescaled by
+  dt / dt_last each step (`_carry_wave_pressure`), then 2m − q_old (`WavePressure2D`, in `_end_wave_step`). D_old is
+  the divergence of the projected velocity, measured after the projection (`_divergence_old_fbo`), not advected: an
+  advected divergence drifts from its zero mean. The divergence target is R32F while the wave is on. As c grows the
+  wave term goes to 0 and the solve is the incompressible one; with `pressure.enabled` off, or reach 0, there is no
+  wave either. The wave off, no pass of it runs.
+
+  A closed wall reflects a front. An open wall absorbs it: the textbook's absorbing wall (Engquist and Majda 1977,
+  first order, ∂P/∂t + c ∂P/∂n = 0 on the face) in `walls_2d.glsl`'s `wall_pressure`, its factor from c dt / 2 and
+  the cell size across that wall at each multigrid level, its known part, the old carried pressure, read at the
+  edge cells in the right-hand side and the gradient. A front arriving straight on leaves; one at θ comes back by
+  (1 − cos θ) / (1 + cos θ), 17% at 45°, which `wave.fade_time` damps. At a large c the open wall tends to
+  ∂P/∂n = 0, not the pressure 0 it has without the wave, so a slow flow through it is not held back.
+
+  Checked in the GPU harness (`scripts/fluid_2d_check.py --wave`), 2026-12-06, a result: low_flow's 1080 × 1920
+  grid, portrait and landscape, multigrid at 4 cycles, reach 1; one run each:
+
+  | Case                                                          | Result                               |
+  |---------------------------------------------------------------|--------------------------------------|
+  | a point push's front at c 1 L/s, of c t                       | 0.988                                |
+  | the front at c 10 L/s, of c t                                 | 0.828, Crank–Nicolson's speed 0.774  |
+  | the front carried by a flow, of U t                           | 0.90                                 |
+  | a closed wall, the amplitude back, straight on / at 45°       | 1.03 / 1.10                          |
+  | an open wall, the amplitude back, straight on / at 45°        | 0.012 / 0.171                        |
+  | a ripple of 0.1 L at 10 L/s, energy kept over 1 s, por./land. | 0.82 / 0.85                          |
+  | `fade_time` 0.5 s, the energy after 1 s against 0             | 0.00038                              |
+  | dt changing frame to frame, the energy against a fixed dt     | 1.013                                |
+  | c 1000, closed, velocity off the solve without, por./land.    | 0.002 / 0.003                        |
+
+  At 1 cycle the energy grows on the harness, and at 2 the portrait's ripple grows 170 times; in low_flow 1 and 4
+  look alike **(site fact)**. A closed wall gives back slightly more than it takes **(deduction: the central
+  divergence and gradient make a wider Laplacian than the compact one the solve inverts)**.
 - MacCormack is the 3D's on the plane, its own kernel (`MacCormack2D`, [FLUID_3D.md](FLUID_3D.md#the-advection)):
   the plain step into a predictor per field (`_velocity_scratch`, `_temperature_scratch`, `_density_scratch`, each
   allocated at its field's first MacCormack step at its size), then half its error traced forward added back,

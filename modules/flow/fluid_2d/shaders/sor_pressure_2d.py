@@ -14,7 +14,8 @@ class SorPressure2D(ComputeShader):
     WORKGROUP_SIZE_Z = 1
 
     def solve(self, pressure: Texture, divergence: Texture, obstacle: Texture, cell: tuple[float, float], sweeps: int,
-              omega: float, has_obstacles: bool = True, closed: bool = True, screening: float = 0.0) -> None:
+              omega: float, has_obstacles: bool = True, closed: bool = True, screening: float = 0.0,
+              wave_step: float = 0.0) -> None:
         """`sweeps` red-black sweeps on `pressure` in place, warm from its last values.
 
         Args:
@@ -27,6 +28,7 @@ class SorPressure2D(ComputeShader):
             has_obstacles: Whether obstacle logic is active
             closed: The walls closed, else open
             screening: The screened Poisson equation's 1/reach² (1/L²), on the diagonal; 0 none
+            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls_2d.glsl); 0 none
         """
         if not self.allocated or not self.shader_program:
             return
@@ -41,6 +43,7 @@ class SorPressure2D(ComputeShader):
         glUniform2i(self.get_uniform_loc("uSize"), pressure.width, pressure.height)
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
         color_loc = self.get_uniform_loc("uColor")
         half_width = (pressure.width + 1) // 2
         for _ in range(sweeps):

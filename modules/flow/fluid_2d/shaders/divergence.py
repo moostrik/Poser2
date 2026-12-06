@@ -15,7 +15,8 @@ class Divergence(Shader):
 
     def use(self, velocity: Texture, obstacle: Texture, cell: tuple[float, float],
             has_obstacles: bool = True, expansion: Texture | None = None, rate: float = 0.0,
-            mean: StorageBuffer | None = None, closed: bool = True) -> None:
+            mean: StorageBuffer | None = None, closed: bool = True, wave_step: float = 0.0,
+            divergence_old: Texture | None = None, carried: Texture | None = None) -> None:
         """Compute divergence.
 
         Args:
@@ -27,6 +28,10 @@ class Divergence(Shader):
             rate: The expansion's rate, 1/s
             mean: The expansion's mean (ExpansionMean2D's, one float), taken off first (closed walls); None none
             closed: The walls closed, else open (walls_2d.glsl); the slip does not change the flux through a wall
+            wave_step: The pressure wave's c dt / 2 (L), above 0 with `divergence_old` and `carried`: the wave's
+                right-hand side, + D_old − q_old / (c dt / 2)² and the open wall's known part; 0 none
+            divergence_old: D_old, the last step's projected velocity's divergence (R32F)
+            carried: q_old, the carried pressure, advected and rescaled (R32F)
         """
         if not self.allocated or not self.shader_program:
             logger.warning("Divergence shader not allocated or shader program missing.")
@@ -59,5 +64,14 @@ class Divergence(Shader):
             glUniform1i(self.get_uniform_loc("uSubtractMean"), int(mean is not None))
             if mean is not None:
                 mean.bind_base(1)
+
+        wave: bool = wave_step > 0.0 and divergence_old is not None and carried is not None
+        glUniform1i(self.get_uniform_loc("uWave"), int(wave))
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
+        if wave:
+            assert divergence_old is not None and carried is not None
+            divergence_old.bind(3)
+            carried.bind(4)
+            glUniform1f(self.get_uniform_loc("uCarriedWeight"), 1.0 / (wave_step * wave_step))
 
         draw_quad()

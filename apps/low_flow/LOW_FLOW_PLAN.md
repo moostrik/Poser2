@@ -36,69 +36,31 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## A. The pressure wave
+## A. The fluid's input
 
-An exploration: it is built to see its results, and stays only if it is liked.
-
-A push reaches the whole field at once, as incompressible water does; `pressure.reach` (built, FLUID_3D.md's "The
-pressure") limits how far. The pressure becomes a wave too, so a push travels instead of arriving at once.
-
-- **A1.** The pressure wave in the 2D only, the new group `pressure.wave`: `enabled` (off: the solve as now),
-  `speed` (L/s) and `fade_time` (s, to 1% as the other fade_times; 0 = never). The source is the textbook's
-  artificial compressibility (Chorin 1967), the wave's speed its artificial speed of sound, with the pressure carried along by the water, the low-Mach form of a
-  compressible fluid's pressure: ∂P/∂t + u·∇P = −c² ∇·u, and the velocity takes its gradient, so a push runs outward
-  as a front at c, carried a little by the water it runs through (faster with the flow than against it, seen where c
-  is near the water's speed); the far corner answers when the front arrives, not weaker, and the water can overshoot
-  and swing back, ripples. Stepped explicitly it holds only while a front crosses less than a cell a step, c < 0.056
-  L/s at 60 fps and 1080 wide (the width, L, crossed in 18 s, the height in 32 s; portrait 1080×1920). Stepped by
-  Crank–Nicolson, the trapezoidal step, it holds at every speed (1 L/s crosses the width in 1 s and the height in
-  1.8 s, 10 L/s the height in 0.18 s) and keeps a wave's energy, where backward
-  Euler would damp every ripple shorter than about 2π c dt within frames. The damped form, ∂P/∂t + u·∇P = −c² ∇·u −
-  P/τ, τ = fade_time / ln 100, stepped by the trapezoid on all three terms, in the code's pressure q = dt × P (the
-  gradient subtracts ∇q with no dt, `gradient.frag`): the gradient subtracts the Crank–Nicolson mean m = dt (P_old +
-  P_new) / 2, found by the screened solve
-  ∇²m − (1 + dt/(2τ)) m / (c dt / 2)² = ∇·u* + D_old − q_old / (c dt / 2)²,
-  with u* the velocity before the projection, D_old the divergence of the last step's velocity before the advection
-  (0 at c → ∞, so then it is today's solve), q_old the last step's carried pressure advected by the velocity (the
-  advection's shader) and rescaled by dt / dt_last, as the measured step changes frame to frame; the new carried
-  pressure is 2m − q_old. The wave term sits on the diagonal beside `pressure_reach.screening`, added to it, not inside
-  it (the 3D uses screening); the same multigrid, three passes more than today (the advection, D_old, 2m − q_old), no
-  sub-steps. With `pressure.enabled` off there is no pressure, so no wave either. Closed walls reflect a front; open
-  walls let it out, the textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the
-  face), where the pressure 0 on the face would reflect it inverted; at run time one multiply per ghost and one texel
-  more at the edge cells. A front arriving straight on leaves whole; one at an angle θ comes back by
-  (1 − cos θ) / (1 + cos θ), about 17% of its height at 45°, more near grazing, and `wave.fade_time` damps it; a sponge band along the walls is the next step up only if that
-  shows. `wave.speed`'s field default 1 L/s (the width
-  crossed in 1 s, the height in 1.8 s); `wave` is off in the settings files.
-  What the code does not have yet: a texture for the carried pressure (not `_pressure_fbo`'s back buffer, Jacobi's
-  ping-pong); Fluid2D keeps dt_last; the pressure's advection reads the open walls' ghost (it reads CLAMP_TO_EDGE,
-  closed-style, today); the absorbing wall's linear part in `walls_2d.glsl`'s `wall_pressure`, its factor computed
-  there from one uniform, c dt / 2, and the cell each pressure shader already has, per axis and per multigrid level
-  (dx at the side walls, dy at the top and bottom); its known part, the old carried pressure, read at the edge cells
-  in the fine level's right-hand side and in the gradient; at a very large c the open wall tends to ∂P/∂n = 0, not
-  today's pressure 0; the mean subtraction (`fluid_2d.py`) runs only when both diagonal terms are 0; the R16F
-  divergence target's precision checked with the carried term added (R32F if needed); the checks on the 2D GPU harness,
-  `scripts/fluid_2d_check.py`. `test_fluid_2d_settings.py` allows a named list of 2D-only
-  settings, the `wave` group, and FLUID_2D.md's "The settings" says so. The 3D follows later, in a step of its own, if
-  the look is liked.
+- **A1.** The fluid's input at each tick's own time. The bridge steps once per capture (50 fps) and the fluid once per
+  tick (60): `LowFlowRender._wire_fluid` injects the bridges' held outputs every tick, so one capture's input is held
+  for two ticks of every six (the code). Incompressible water takes that 10 Hz beat up at once; the wave sends it out
+  as ripples, the jitter seen in the app (inferred). On the harness a jet pushed on 5 ticks of 6 changes the velocity
+  frame to frame by 0.175 of its rms speed with the wave, 0.064 without, 0.066 with the wave pushed every tick
+  (measured). The fix is where it is made, in low_flow's fluid input: each bridge output taken at the tick's time,
+  extrapolated from its last two captures, one pass on the bridge's outputs. It adds no latency; where the motion
+  turns it overshoots a little, for less than a capture interval.
 
 Each step updates the documents it makes stale (FLOW.md, MOTION.md, TIMING.md).
 
 After this plan, hd_trio is rebuilt onto the shared 2D flow, in a plan of its own, and gets the pressure wave with
-it if it stays.
+it.
 
 ## Checks
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | `scripts/fluid_2d_check.py`, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting the front leave without coming back straight on, at 45° about 17% of it; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large with closed walls the same as today's solve; the multigrid's convergence at a very large c with open walls; then in the app |
+| A1       | `scripts/fluid_2d_check.py`: a jet from a staircase input (a new value on 5 ticks of 6) against the same input extrapolated: the change frame to frame back near the every-tick value, the waves kept; then in the app |
 
 ## Rules it touches
 
-- Keep settings files in sync with code changes: A1.
-- Shaders get checked in a GPU harness: A1.
-- Prefer the textbook unit for a quantity: A1, in L/s and s.
-- Similar things share the noun and differ by a qualifier: A1 (`wave.fade_time`).
-- Name a concept by its textbook word, and use that one word everywhere the concept appears: A1 (`wave.speed`).
-- Prefer the design with the lower latency, measured in the context of the app: A1.
+- Prefer the design with the lower latency, measured in the context of the app: A1 (extrapolated, not interpolated).
+- Fix a problem where it is made, not where it shows: A1, in the fluid's input, not the wave.
+- A stage that only needs the latest value, like the render, reads it at its own tick: A1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.

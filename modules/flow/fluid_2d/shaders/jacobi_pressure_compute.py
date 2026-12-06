@@ -46,7 +46,8 @@ class JacobiPressureCompute(ComputeShader):
         iterations: int = DEFAULT_ITERATIONS_PER_DISPATCH,
         has_obstacles: bool = True,
         closed: bool = True,
-        screening: float = 0.0
+        screening: float = 0.0,
+        wave_step: float = 0.0
     ) -> None:
         """Run multiple Jacobi iterations in a single dispatch.
 
@@ -86,6 +87,7 @@ class JacobiPressureCompute(ComputeShader):
         # Obstacle flag
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
 
         # Bind textures via samplers (for filtered access to divergence, obstacles)
         divergence.bind(0)
@@ -115,7 +117,8 @@ class JacobiPressureCompute(ComputeShader):
         iterations_per_dispatch: int = DEFAULT_ITERATIONS_PER_DISPATCH,
         has_obstacles: bool = True,
         closed: bool = True,
-        screening: float = 0.0
+        screening: float = 0.0,
+        wave_step: float = 0.0
     ) -> Texture:
         """Run full pressure solve with automatic ping-pong.
 
@@ -153,7 +156,8 @@ class JacobiPressureCompute(ComputeShader):
                 iters,
                 has_obstacles,
                 closed,
-                screening
+                screening,
+                wave_step
             )
 
             # Swap buffers for next iteration

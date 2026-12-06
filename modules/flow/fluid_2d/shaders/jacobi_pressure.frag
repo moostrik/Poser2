@@ -35,14 +35,16 @@ void main() {
     vec4 xB = textureOffset(uSource, st, ivec2(0, -1));
     vec4 xR = textureOffset(uSource, st, ivec2(1, 0));
     vec4 xL = textureOffset(uSource, st, ivec2(-1, 0));
-    vec4 xW = vec4(wall_pressure(texture(uSource, st).x));
+    float pC = texture(uSource, st).x;
+    vec4 xWx = vec4(wall_pressure(pC, inversesqrt(uAlpha.x)));
+    vec4 xWy = vec4(wall_pressure(pC, inversesqrt(uAlpha.y)));
     // Beyond the field the wall's ghost (walls_2d.glsl)
     ivec2 cell = ivec2(gl_FragCoord.xy);
     ivec2 size = textureSize(uSource, 0);
-    if (cell.y + 1 >= size.y) xT = xW;
-    if (cell.y - 1 < 0)       xB = xW;
-    if (cell.x + 1 >= size.x) xR = xW;
-    if (cell.x - 1 < 0)       xL = xW;
+    if (cell.y + 1 >= size.y) xT = xWy;
+    if (cell.y - 1 < 0)       xB = xWy;
+    if (cell.x + 1 >= size.x) xR = xWx;
+    if (cell.x - 1 < 0)       xL = xWx;
 
     if (uHasObstacles) {
         vec4 xC = texture(uSource, st);

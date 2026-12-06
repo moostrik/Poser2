@@ -27,7 +27,8 @@ bool isObstacle(ivec2 coord) {
 }
 
 float neighbor(ivec2 coord, float pC) {
-    if (any(lessThan(coord, ivec2(0))) || any(greaterThanEqual(coord, uSize))) return wall_pressure(pC);
+    if (coord.x < 0 || coord.x >= uSize.x) return wall_pressure(pC, inversesqrt(uAlpha.x));
+    if (coord.y < 0 || coord.y >= uSize.y) return wall_pressure(pC, inversesqrt(uAlpha.y));
     if (uHasObstacles && isObstacle(coord)) return pC;
     return imageLoad(uPressure, coord).r;
 }

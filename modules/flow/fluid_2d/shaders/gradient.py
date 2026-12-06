@@ -1,6 +1,6 @@
 """Gradient shader - Subtract pressure gradient from velocity."""
 
-from OpenGL.GL import glUniform1i, glUniform2f, glUseProgram
+from OpenGL.GL import glUniform1f, glUniform1i, glUniform2f, glUseProgram
 from modules.gl import Shader, draw_quad, Texture
 
 import logging
@@ -14,7 +14,8 @@ class Gradient(Shader):
         super().__init__()
 
     def use(self, velocity: Texture, pressure: Texture, obstacle: Texture, cell: tuple[float, float],
-            has_obstacles: bool = True, closed: bool = True) -> None:
+            has_obstacles: bool = True, closed: bool = True, wave_step: float = 0.0,
+            carried: Texture | None = None) -> None:
         """Apply pressure gradient subtraction.
 
         Args:
@@ -24,6 +25,8 @@ class Gradient(Shader):
             cell: A cell's width and height, L
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed (the pressure beyond them the cell's), else open (its negative beyond them)
+            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls_2d.glsl); 0 none
+            carried: The pressure wave's carried pressure q_old (R32F), the open wall's known part; None no wave
         """
         if not self.allocated or not self.shader_program:
             logger.warning("Gradient shader not allocated or shader program missing.")
@@ -37,11 +40,15 @@ class Gradient(Shader):
         # Obstacle flag
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
+        glUniform1i(self.get_uniform_loc("uWave"), int(carried is not None))
 
         # Bind textures
         velocity.bind(0)
         pressure.bind(1)
         obstacle.bind(2)
+        if carried is not None:
+            carried.bind(3)
 
         # 1 / (2 × the cell), L: a central difference over two cells
         half_rdx_x = 0.5 / cell[0]

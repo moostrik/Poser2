@@ -12,6 +12,8 @@ layout(binding = 2) uniform sampler2D uObstacle;  // Obstacle mask (R8, CLAMP_TO
 uniform bool uHasObstacles;    // Skip obstacle checks when false
 
 uniform vec2 uHalfRdxInv;  // 0.5 / the cell, L, on x and y
+layout(binding = 3) uniform sampler2D uCarried;   // the pressure wave's carried pressure q_old (R32F); read with uWave
+uniform bool uWave;            // the pressure wave on: the open wall's known part added beyond it
 
 #include "walls_2d.glsl"
 
@@ -39,14 +41,18 @@ void main() {
     float pB = textureOffset(uPressure, st, ivec2(0, -1)).x;
     float pR = textureOffset(uPressure, st, ivec2(1, 0)).x;
     float pL = textureOffset(uPressure, st, ivec2(-1, 0)).x;
-    float pW = wall_pressure(texture(uPressure, st).x);
-    // Beyond the field the wall's ghost (walls_2d.glsl)
+    // Beyond the field the wall's ghost (walls_2d.glsl), each axis by its cell; with the wave its known part too
+    vec2 side = 0.5 / uHalfRdxInv;
+    float pHere = texture(uPressure, st).x;
+    float carried = uWave ? texture(uCarried, st).x : 0.0;
+    float pWx = wall_pressure(pHere, side.x) + (uWave ? wall_pressure_known(carried, side.x) : 0.0);
+    float pWy = wall_pressure(pHere, side.y) + (uWave ? wall_pressure_known(carried, side.y) : 0.0);
     ivec2 cell = ivec2(gl_FragCoord.xy);
     ivec2 size = textureSize(uPressure, 0);
-    if (cell.y + 1 >= size.y) pT = pW;
-    if (cell.y - 1 < 0)       pB = pW;
-    if (cell.x + 1 >= size.x) pR = pW;
-    if (cell.x - 1 < 0)       pL = pW;
+    if (cell.y + 1 >= size.y) pT = pWy;
+    if (cell.y - 1 < 0)       pB = pWy;
+    if (cell.x + 1 >= size.x) pR = pWx;
+    if (cell.x - 1 < 0)       pL = pWx;
 
     if (uHasObstacles) {
         float pC = texture(uPressure, st).x;

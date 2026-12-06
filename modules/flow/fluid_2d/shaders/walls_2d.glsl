@@ -2,16 +2,31 @@
 // is closed or open (`WallMode`, uClosed):
 //   closed  solid: nothing passes through; the water slides along freely (free-slip), or slowed over `slip_time`
 //           (Navier slip: uWallKeep, the share of the velocity along the wall kept a step)
-//   open    the water leaves: the pressure 0 on the wall's face, the velocity carried out unchanged
+//   open    the water leaves: the pressure 0 on the wall's face, the velocity carried out unchanged; with the
+//           pressure wave the absorbing wall, so its front leaves too
 // A value beyond the wall is a ghost cell's, mirrored from the cell inside: the projection, the curl and the
 // viscosity read the same wall, so none of them sees one the others do not.
 uniform bool uClosed;
 uniform float uWallKeep = 1.0;  // the share of the velocity along a closed wall kept a step; 1 free-slip
 
-// The pressure beyond the wall, the cell inside holding `p`: closed, the same (Neumann); open, its negative, so the
-// pressure is 0 on the wall's face (Dirichlet) on every level of the multigrid alike
-float wall_pressure(float p) {
-    return uClosed ? p : -p;
+uniform float uWaveStep = 0.0;  // c dt / 2 (L), the pressure wave's (Fluid2D); 0 no wave
+
+// The pressure beyond the wall, the cell inside holding `p`, `h` the cell's side along the wall's normal (L): closed,
+// the same (Neumann); open, its negative, so the pressure is 0 on the wall's face (Dirichlet), on every level of the
+// multigrid alike. Open with the wave, the absorbing wall's linear part (Engquist and Majda 1977, first order:
+// ∂P/∂t + c ∂P/∂n = 0 on the face, stepped by the trapezoid): −(1 − 2b) / (1 + 2b) p, b = c dt / (2 h), so a front
+// leaves; b 0 is the plain open wall. Its known part is wall_pressure_known's.
+float wall_pressure(float p, float h) {
+    if (uClosed) return p;
+    float b = uWaveStep / h;
+    return -(1.0 - 2.0 * b) / (1.0 + 2.0 * b) * p;
+}
+
+// The absorbing wall's known part beyond the wall, from the carried pressure `carried` (q_old) at the cell inside:
+// 2 q_old / (1 + 2b); 0 at a closed wall. Only the finest level's right-hand side and the gradient add it.
+float wall_pressure_known(float carried, float h) {
+    if (uClosed) return 0.0;
+    return 2.0 * carried / (1.0 + 2.0 * uWaveStep / h);
 }
 
 // The velocity beyond the wall across `axis` (0 x, 1 y), the cell inside moving `v`: closed, its component through
