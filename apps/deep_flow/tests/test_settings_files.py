@@ -49,6 +49,14 @@ class SettingsFilesTest(unittest.TestCase):
         self.assertEqual(list(Settings().setup.perception.children),
                          ['camera_person_detector', 'camera_pose_crop', 'players', 'poses', 'perception_frame_join'])
 
+    def test_the_pose_s_groups_by_stage_each_in_its_run_order(self) -> None:
+        pose = Settings().setup.pose
+        self.assertEqual([name for name in pose.children if name in ('raw', 'clean', 'smooth', 'lerp')], ['raw', 'clean', 'smooth', 'lerp'])
+        self.assertEqual(list(pose.raw.children), ['window'])
+        self.assertEqual(list(pose.clean.children), ['confidence_filter', 'velocity_extractor', 'window'])
+        self.assertEqual(list(pose.smooth.children), ['point_estimator', 'motion_extractor', 'moving_average', 'window'])
+        self.assertEqual(list(pose.lerp.children), ['interpolator', 'spring_follower', 'window'])
+
     def test_every_monitor_but_the_show_has_its_settings_in_the_render(self) -> None:
         monitors = Settings().setup.render.monitors
         self.assertEqual(list(monitors.children), [name.name.lower() for name in Monitor if name != Monitor.SHOW])

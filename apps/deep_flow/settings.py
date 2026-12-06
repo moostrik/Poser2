@@ -14,7 +14,8 @@ from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSett
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
-from modules.pose import nodes, pipeline, window
+from modules.pose import nodes, pipeline
+from modules.pose.window import WindowNodeSettings
 from modules.perception import PerceptionFrameJoinSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -77,21 +78,35 @@ class InOutGroup(BaseSettings):
 
 
 # ---------------------------------------------------------------------------
-#  Pose feature groups
+#  Pose stages (pose/pipeline.py), each its steps' settings in the order they run, then its window
 # ---------------------------------------------------------------------------
 
-class PointFeature(BaseSettings):
-    confidence_filter: Group[nodes.DualConfidenceFilterSettings] = Group(nodes.DualConfidenceFilterSettings)
-    estimator        : Group[nodes.PointEstimatorSettings]       = Group(nodes.PointEstimatorSettings)
-    interpolator     : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings)
+class RawStageSettings(BaseSettings):
+    """The raw stage: the poses as perception hands them."""
+    window            : Group[WindowNodeSettings]                = Group(WindowNodeSettings)
 
-class VelocityFeature(BaseSettings):
-    extractor   : Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
 
-class MotionFeature(BaseSettings):
-    extractor     : Group[nodes.AngleMotionExtractorSettings]  = Group(nodes.AngleMotionExtractorSettings)
-    moving_average: Group[nodes.MovingAverageSmootherSettings] = Group(nodes.MovingAverageSmootherSettings)   # on the frames
-    follower      : Group[nodes.SpringFollowerSettings]        = Group(nodes.SpringFollowerSettings)          # on the tick
+class CleanStageSettings(BaseSettings):
+    """The clean stage: the points' confidence filter, then the angles' velocities between frames."""
+    confidence_filter : Group[nodes.DualConfidenceFilterSettings]   = Group(nodes.DualConfidenceFilterSettings)
+    velocity_extractor: Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
+    window            : Group[WindowNodeSettings]                = Group(WindowNodeSettings)
+
+
+class SmoothStageSettings(BaseSettings):
+    """The smooth stage: the points' estimator, then the motion and its moving average over the frames."""
+    point_estimator   : Group[nodes.PointEstimatorSettings]         = Group(nodes.PointEstimatorSettings)
+    motion_extractor  : Group[nodes.AngleMotionExtractorSettings]   = Group(nodes.AngleMotionExtractorSettings)
+    moving_average    : Group[nodes.MovingAverageSmootherSettings]  = Group(nodes.MovingAverageSmootherSettings)
+    window            : Group[WindowNodeSettings]                = Group(WindowNodeSettings)
+
+
+class LerpStageSettings(BaseSettings):
+    """The lerp stage, on the tick: the points' interpolator, then the motion's spring follower; its motion extractor
+    is the smooth stage's."""
+    interpolator      : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings)
+    spring_follower   : Group[nodes.SpringFollowerSettings]         = Group(nodes.SpringFollowerSettings)
+    window            : Group[WindowNodeSettings]                = Group(WindowNodeSettings)
 
 
 # ---------------------------------------------------------------------------
@@ -108,18 +123,15 @@ class PerceptionGroup(BaseSettings):
 
 
 class PoseGroup(BaseSettings):
-    """The processing after the raw pose."""
+    """The processing after the raw pose, by stage in the order they run."""
     output_frequency:   Field[float]                = Field(60.0)
 
     pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     angle_extractor: Group[nodes.AngleExtractorSettings]     = Group(nodes.AngleExtractorSettings)
-    point          : Group[PointFeature]                     = Group(PointFeature, share=[output_frequency.as_('interpolator.output_frequency')])
-    velocity       : Group[VelocityFeature]                  = Group(VelocityFeature)
-    motion         : Group[MotionFeature]                    = Group(MotionFeature)
-    window_raw     : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
-    window_clean   : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
-    window_smooth  : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
-    window_lerp    : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
+    raw            : Group[RawStageSettings]                 = Group(RawStageSettings)
+    clean          : Group[CleanStageSettings]               = Group(CleanStageSettings)
+    smooth         : Group[SmoothStageSettings]              = Group(SmoothStageSettings)
+    lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings, share=[output_frequency.as_('interpolator.output_frequency')])
 
 
 # ---------------------------------------------------------------------------
@@ -263,7 +275,7 @@ class SetupSettings(BaseSettings):
 
     camera   : Group[Oak4Group]      = Group(Oak4Group, share=[input_fps.as_('cam_0.requested_fps'), input_fps.as_('simulator.fps'), input_fps.as_('recorder.fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup)
-    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('point.interpolator.input_frequency')])
+    pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render: Group[RenderSettings] = Group(RenderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)

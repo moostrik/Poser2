@@ -7,8 +7,8 @@ crossing come from [POSE_ESTIMATOR_RESEARCH.md](POSE_ESTIMATOR_RESEARCH.md), whi
 
 ## Tuning the estimator
 
-The settings are `PointEstimatorSettings` (an app's `pose.point.estimator`) and
-`DeadReckoningInterpolatorSettings` (`pose.point.interpolator`).
+The settings are `PointEstimatorSettings` (a flow app's `pose.smooth.point_estimator`) and
+`DeadReckoningInterpolatorSettings` (`pose.lerp.interpolator`).
 
 1. `jitter` first, with `adaptation` `OFF` and a player standing still: change `jitter` until the `nis`
    readout reads about 1.0. It reads about the square of the real jitter over the setting, so 0.25 means the
@@ -79,7 +79,7 @@ deep_flow and low_flow run this pipeline:
 
 On the tick nothing is held: a joint the estimator has lost is missing in the points, the angles and the
 angle velocities. The motion level is worked out from the tick's angle velocities and eased by the spring
-follower (`pose.motion.follower`); the frame stages keep their moving average, so the stages can be compared.
+follower (`pose.lerp.spring_follower`); the frame stages keep their moving average, so the stages can be compared.
 
 hd_trio and white_space still run the pipeline before the estimator: One Euro smoothers in SMOOTH, a PREDICT
 stage, and chase interpolators.

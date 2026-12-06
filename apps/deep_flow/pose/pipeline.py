@@ -15,28 +15,28 @@ from ..settings import PoseGroup, Stage
 def pipeline_spec(ps: PoseGroup, poses: pipeline.FrameSource) -> pipeline.PipelineSpec:
     """The pipeline on the app's pose settings ``ps``; ``poses`` is the producer its poses come from."""
     return pipeline.PipelineSpec([
-        pipeline.StageSpec(Stage.RAW, poses, [], window=ps.window_raw),
+        pipeline.StageSpec(Stage.RAW, poses, [], window=ps.raw.window),
 
         pipeline.StageSpec(Stage.CLEAN, Stage.RAW, [
-            pipeline.PoseStep(nodes.DualConfidenceFilter, ps.point.confidence_filter, Points2D),
+            pipeline.PoseStep(nodes.DualConfidenceFilter, ps.clean.confidence_filter, Points2D),
             pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
             pipeline.PoseStep(nodes.AngleCalibrator),
-            pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.velocity.extractor),
-        ], window=ps.window_clean),
+            pipeline.PoseStep(nodes.AngleVelocityExtractor, ps.clean.velocity_extractor),
+        ], window=ps.clean.window),
 
         pipeline.StageSpec(Stage.SMOOTH, Stage.CLEAN, [
             # The points are estimated once, in the image; the angles and their velocities are read from that
             # estimate (the velocity by the chain rule, with no difference between frames) and not smoothed again.
-            pipeline.PoseStep(nodes.PointEstimator, ps.point.estimator),
+            pipeline.PoseStep(nodes.PointEstimator, ps.smooth.point_estimator),
             pipeline.PoseStep(nodes.AngleExtractor, ps.angle_extractor),
             pipeline.PoseStep(nodes.AngleCalibrator),
             pipeline.PoseStep(nodes.AngleVelocityFromPointsExtractor, ps.angle_extractor),
-            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
-            pipeline.PoseStep(nodes.MovingAverageSmoother, ps.motion.moving_average, AngleMotion),
+            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.smooth.motion_extractor),
+            pipeline.PoseStep(nodes.MovingAverageSmoother, ps.smooth.moving_average, AngleMotion),
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
-        ], window=ps.window_smooth),
+        ], window=ps.smooth.window),
 
         # The tick: the points cross by dead reckoning from their state in the image, the box as the newest pose
         # has it. The tick's points are set in that box, and the angles and their velocities are read from them once.
@@ -50,10 +50,10 @@ def pipeline_spec(ps: PoseGroup, poses: pipeline.FrameSource) -> pipeline.Pipeli
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
-            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.motion.extractor),
-            pipeline.PoseStep(nodes.SpringFollower, ps.motion.follower, AngleMotion),
+            pipeline.PoseStep(nodes.AngleMotionExtractor, ps.smooth.motion_extractor),
+            pipeline.PoseStep(nodes.SpringFollower, ps.lerp.spring_follower, AngleMotion),
             pipeline.GroupStep(nodes.MotionGateExtractor()),
         ], domain=pipeline.Domain.OUTPUT, interpolators=[
-            pipeline.PoseStep(nodes.DeadReckoningInterpolator, ps.point.interpolator),
-        ], window=ps.window_lerp),
+            pipeline.PoseStep(nodes.DeadReckoningInterpolator, ps.lerp.interpolator),
+        ], window=ps.lerp.window),
     ])

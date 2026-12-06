@@ -5,6 +5,7 @@
     "input_fps": 50.0,
     "camera": {
       "replay": true,
+      "camera_health": {},
       "cam_0": {
         "device": {
           "device_id": "",
@@ -60,22 +61,21 @@
           "mirror": true
         }
       },
-      "camera_health": {},
       "simulator": {
+        "folder": "20261203-114356_DeepMeasurement",
         "video_path": "recordings",
-        "video_decoder": "iGPU",
-        "folder": "20261203-114356_DeepMeasurement"
+        "video_decoder": "iGPU"
       },
       "recorder": {
-        "keyframe_interval": 50,
-        "temp_path": "temp",
-        "video_encoder": "iGPU",
-        "video_codec": "HEVC",
-        "container": "MKV",
-        "video_quality": 24,
         "enabled": true,
-        "output_path": "recordings",
-        "name": "DeepMeasurement"
+        "name": "DeepMeasurement",
+        "video_codec": "HEVC",
+        "video_quality": 24,
+        "keyframe_interval": 50,
+        "container": "MKV",
+        "video_encoder": "iGPU",
+        "temp_path": "temp",
+        "output_path": "recordings"
       }
     },
     "perception": {
@@ -107,34 +107,34 @@
       "angle_extractor": {
         "aspect_ratio": 0.75
       },
-      "point": {
+      "raw": {
+        "window": {
+          "window_size": 360,
+          "emit_partial": true
+        }
+      },
+      "clean": {
         "confidence_filter": {
           "threshold_low": 0.4,
           "threshold_high": 0.5,
           "rescale_scores": true,
           "reset_gap": 0.25
         },
-        "estimator": {
+        "velocity_extractor": {},
+        "window": {
+          "window_size": 360,
+          "emit_partial": true
+        }
+      },
+      "smooth": {
+        "point_estimator": {
           "adaptation": "NIS",
           "jitter": 0.005,
           "rest_level": 0.1,
           "motion_level": 5.0,
           "max_deviation": 0.05
         },
-        "interpolator": {
-          "step": "FIXED",
-          "output_delay": 0.0,
-          "blend_mode": "RAMP",
-          "blend": 0.0,
-          "max_horizon": 0.1,
-          "rest_speed": 0.1
-        }
-      },
-      "velocity": {
-        "extractor": {}
-      },
-      "motion": {
-        "extractor": {
+        "motion_extractor": {
           "noise_threshold": 5.7,
           "max_threshold": 28.6,
           "n_top_motions": 1
@@ -143,25 +143,27 @@
           "window_size": 46,
           "window_type": "UNIFORM"
         },
-        "follower": {
-          "follow_time": 380.0
+        "window": {
+          "window_size": 360,
+          "emit_partial": true
         }
       },
-      "window_raw": {
-        "window_size": 360,
-        "emit_partial": true
-      },
-      "window_clean": {
-        "window_size": 360,
-        "emit_partial": true
-      },
-      "window_smooth": {
-        "window_size": 360,
-        "emit_partial": true
-      },
-      "window_lerp": {
-        "window_size": 360,
-        "emit_partial": true
+      "lerp": {
+        "interpolator": {
+          "step": "FIXED",
+          "output_delay": 0.0,
+          "blend_mode": "RAMP",
+          "blend": 0.0,
+          "max_horizon": 0.1,
+          "rest_speed": 0.1
+        },
+        "spring_follower": {
+          "follow_time": 380.0
+        },
+        "window": {
+          "window_size": 360,
+          "emit_partial": true
+        }
       }
     },
     "render": {
