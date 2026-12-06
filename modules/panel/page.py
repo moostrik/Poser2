@@ -312,9 +312,9 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 # -- the tabs ----------------------------------------------------------------------------
 
 class TabBar:
-    """The tabs of one client and their toolbar: the three toggles and expand/collapse-all act on
-    the active tab, and in the middle sits the file button of the active tab when it has files of its own. The state
-    remembers the active tab and each tab's toggles."""
+    """The tabs of one client and, at the right of their row, their toolbar: the init toggle and expand/collapse-all
+    act on the active tab, and before them sits the file button of the active tab when it has files of its own. The
+    state remembers the active tab and each tab's toggles."""
 
     def __init__(self, entries: list[TabEntry], state: PanelState, files: dict[str, SettingsFile]) -> None:
         """*files* is the file of each tab with files of its own, by the tab's path."""
@@ -326,20 +326,19 @@ class TabBar:
         self.buttons: dict[HideToggle, ui.button] = {}
         self.file_buttons: dict[str, ui.button] = {}
 
-        with ui.tabs().classes("w-full poser-page rounded").props("dense outside-arrows mobile-arrows") as self.tabs:
-            for entry in entries:
-                tab = ui.tab(entry.path, label=generate_label(entry.path.rsplit(".", 1)[-1]))
-                tab.on("click", partial(self.select, entry.path))
-                self.tab_of[entry.path] = tab
-
-        with ui.row().classes("w-full items-center"):
+        with ui.row().classes("w-full items-center no-wrap gap-1"):
+            with ui.tabs().classes("flex-1 min-w-0 poser-page rounded").props(
+                    "dense no-caps align=left outside-arrows mobile-arrows") as self.tabs:
+                for entry in entries:
+                    tab = ui.tab(entry.path, label=generate_label(entry.path.rsplit(".", 1)[-1]))
+                    tab.on("click", partial(self.select, entry.path))
+                    self.tab_of[entry.path] = tab
+            for path, file in files.items():
+                self.file_buttons[path] = file_button(file, compact=True)
             for toggle in TOGGLES:
                 self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle),
                                                  color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
                     toggle.tooltip)
-            with ui.row().classes("flex-1 min-w-0 items-center no-wrap justify-center"):
-                for path, file in files.items():
-                    self.file_buttons[path] = file_button(file, compact=True)
             ui.button(icon="unfold_more", on_click=self.toggle_all, color=None).props(ICON_BUTTON).classes(
                 "poser-icon-button").tooltip("Expand / Collapse All")
         self.show_toggles()
