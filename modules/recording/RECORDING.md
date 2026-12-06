@@ -166,6 +166,8 @@ The rules the recorder keeps, each with its reason:
 | Completeness first: a capture waits for its items                      | a recording is played many times; the live `PerceptionFrameJoin` puts latency first   |
 | No wait is timed: an item of a later capture says this one's never comes | every track comes in the order of capture, so the order settles it without a clock  |
 | At most `KEPT` captures wait per camera                                | the one case order cannot settle: a track that stopped, or never sends                |
+| A track that sent nothing for `KEPT` captures is silent: none waits    | a track that stopped or never sends holds no capture, until it sends again            |
+| What nothing upstream counts is counted by track                       | a silent track's or a `KEPT` wait's loss shows, named, where it is made               |
 | Nothing is recorded before a completing track's first sample           | a track that has not started yet does not fill every capture with an empty picture    |
 | A pose set names its images, with nobody in it too                     | an empty set is the capture's as any other, and one never made is not written as one  |
 | Each camera is joined in its own order                                 | the order between cameras is not kept live either                                     |
@@ -182,7 +184,11 @@ The rules the recorder keeps, each with its reason:
 What a capture went without was lost upstream, where it is counted; the join writes the capture without it, a
 completing picture that never came as an empty picture of its format from the camera's last, so a chunk's frame `n`
 stays one capture; a completing item whose capture never came is not written. The captures the recorder drops, for its
-bound or for an encode that fails, are the stage `Recorder captures`. The join's inbox shows as `join_queued`, and is
+bound or for an encode that fails, are the stage `Recorder captures`. A capture that went without a silent track, or
+past `KEPT`, or was let go before a silent completing track's first sample, counts there too, by track (`Recorder
+captures without depth`); the log says once when a track goes silent and once when it sends again, naming camera and
+track, and the panel's `silent_tracks` names each camera's silent tracks. A declared depth that never sends so records
+no capture, counted and named: the recorder fills a picture from the track's last, and it has none. The join's inbox shows as `join_queued`, and is
 warned of once a recording past three items of `KEPT` captures per camera: the join's thread is then a whole `KEPT`
 window behind, where captures leave without their items anyway **(deduction)**. An encoder that dies ends its writer
 and the recording; a recording that cannot start says why once and is given up. What a crash left unmerged is merged
