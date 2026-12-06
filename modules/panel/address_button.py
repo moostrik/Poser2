@@ -50,8 +50,8 @@ def qr_png(text: str) -> str:
 
 
 def address_button(state: PanelState, port: int) -> ui.button:
-    """The address button, in the current slot: its menu lists the local addresses, the chosen one on top with its QR
-    code and its link; a pick on another makes it the chosen one, kept in *state*. The first choice is the default
+    """The address button, in the current slot: its menu shows the chosen address's QR code, then lists every local
+    address, the chosen one first, checked, as a link; a pick on another makes it the chosen one, kept in *state*. The first choice is the default
     route's address, else the first listed. The addresses are looked up when the menu opens: the lookup can take a
     moment."""
     with ui.button(icon="o_qr_code", color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
@@ -67,15 +67,18 @@ def address_button(state: PanelState, port: int) -> ui.button:
             if chosen is None:
                 ui.label("No local network").classes("poser-muted")
                 return
-            url = f"http://{chosen}:{port}"
-            ui.image(qr_png(url)).classes("poser-qr")
-            ui.link(url, url, new_tab=True).classes("text-sm")
-            others = [ip for ip in ips if ip != chosen]
-            if others:
-                ui.separator()
-            for ip in others:
-                ui.menu_item(f"http://{ip}:{port}", on_click=lambda _, ip=ip: choose(ip),
-                             auto_close=False).props("dense").classes("poser-muted text-sm")
+            ui.image(qr_png(f"http://{chosen}:{port}")).classes("poser-qr")
+        with menu:
+            for ip in [chosen, *(ip for ip in ips if ip != chosen)]:
+                url = f"http://{ip}:{port}"
+                with ui.menu_item(on_click=None if ip == chosen else lambda _, ip=ip: choose(ip),
+                                  auto_close=False).props("dense"):
+                    with ui.row().classes("items-center no-wrap gap-2"):
+                        ui.icon("check").classes("poser-file-check" + ("" if ip == chosen else " invisible"))
+                        if ip == chosen:
+                            ui.link(url, url, new_tab=True).classes("text-sm")
+                        else:
+                            ui.label(url).classes("poser-muted text-sm")
 
     def choose(ip: str) -> None:
         state.set_address(ip)
