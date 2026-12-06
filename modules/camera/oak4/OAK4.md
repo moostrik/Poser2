@@ -852,15 +852,15 @@ it no filters. low_flow and deep_flow do so in -sim with `replay` off.
   `ImgFrame` takes no exposure and no ISO. A frame without a reading gets the rotation alone, a recording straightened
   when delivered no reprojection. With models the correction follows the reading before the frame is sent, with its warp
   beside it, and the frame back carries that reprojection; a straight recording gets no warp.
-- Given a depth group too (deep_flow), the recorded depth goes out beside the color, not through the device. The player
-  hands a frame's color and then its depth, so the depth waits under the number of the color sent last (`ClipInput`), not
+- Given a depth group too (deep_flow), the recorded depth goes out beside the color, not through the device. A capture
+  decodes to its color and then its depth (`CameraTrackCodec`), so the depth waits under the number of the color sent last (`ClipInput`), not
   under its source frame, which comes again at a loop. When the color is back the depth goes out after it, with its stamp,
-  its reprojection and its mirror, the recording's alignment (`ClipInfo`) and its confidence; one that comes later goes
+  its reprojection and its mirror, the recording's alignment (`CameraTrackInfo`) and its confidence; one that comes later goes
   out at once. A color that never comes back takes its depth along (a drop of its clips); one back without a depth
   is a drop of its depth where the recording holds depth. `DepthFrames` and `DepthMatch` are the live depth's. Fed
   `20261130-170746_DeepMeasurement` and played on the PC from the same frame, the aligned depth is the same to the bit, 7
   frames compared; 712 of 712 frames on the board have their depth, 2026-12-01.
-- The first open waits for the recording's `ClipInfo`. A frame of another size than it names is not sent, counts as a clip
+- The first open waits for the recording's camera info (`CameraTrackInfo`, from the first capture's headers). A frame of another size than it names is not sent, counts as a clip
   drop, and is warned of once. A paused or stopped player leaves the camera open, as only a lost device opens it again
   ([The cameras' health](../CAMERA.md#the-cameras-health)). The clip input waits for the newest `CLIP_WINDOW` (30)
   frames sent and their depths only, so a device that stays connected but stops answering holds no more.
@@ -996,7 +996,7 @@ The picture's height fills the frame's, so every row has picture: the wide end i
 
 ## Recording and replay
 
-How recording and playback work is in [RECORDING.md](../../recording/RECORDING.md); this section holds what is the OAK4's. The format is in [chunk.py](../../recording/chunk.py) and [depth_frame.py](../../video/stream/depth_frame.py). Each chunk is one self-contained `.mkv`: stream 0 color, stream 1 depth, stream 2 the depth's confidence, fixed info in the tags and per-frame readings attached. Recording starts at the first depth frame, and each depth frame is written with the color frame captured with it ([Capture time](#capture-time)), so all streams have equal frame counts. A color frame whose depth never comes is left out. Recordings made before capture times paired each color frame with the newest depth, which was captured one or two frames earlier **(deduction)**. Replay plays a recorded frame's color and depth with one time.
+How recording and playback work is in [RECORDING.md](../../recording/RECORDING.md); this section holds what is the OAK4's. The camera's tracks are in [CAMERA.md](../CAMERA.md#depth-in-a-recording). Each chunk is one self-contained `.mkv`: the streams `color`, `depth` and `confidence` by title, the headers in the tags, and the readings and the pipeline's tracks attached. Recording starts at the first depth frame, and each depth frame is written with the color frame captured with it ([Capture time](#capture-time)), so all streams have equal frame counts. A color frame whose depth never comes gets an empty depth, recorded as never come. Recordings made before capture times paired each color frame with the newest depth, which was captured one or two frames earlier **(deduction)**. Replay plays a recorded frame's color and depth with one time.
 
 Encoding runs on the iGPU because it does nothing else in the installation **(site fact)**, so recording stays out of the way of the show. Its file sizes and load are in [RECORDING.md](../../recording/RECORDING.md#file-size).
 

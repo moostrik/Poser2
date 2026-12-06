@@ -15,7 +15,8 @@ copy, the suppression and the tracker; the pose crop of up to `max_players` play
 and each frame's player masks. It runs by `perception.camera`'s `person_detector` and `pose_crop` groups, with the archives
 from the repository's `data/models`. `CameraPerception` makes each camera's pipeline, which the camera takes at its
 construction, so `main.py` makes the perception route before the cameras and gives it the cameras after. The tracklets go out through the camera; the poses and the masks through the pipeline's
-`add_poses_callback` and `add_masks_callback`, as a replay's poses through `replay.Camera`. At `PC` the camera runs no
+`add_poses_callback` and `add_masks_callback`; a replay's poses come from their own `TrackReplay`, which `main.py` wires to
+`CameraPerception.submit_poses`. At `PC` the camera runs no
 pipeline and hands on its frames only.
 
 ## The perception routes

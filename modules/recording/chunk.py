@@ -9,7 +9,8 @@ the chunk ends: each picture track a stream titled by its track's name, each lin
 A line track's file holds its header on the first line, then one line per sample: its capture time, its latency and
 its value; a sample that never came is absent. The recorder's own line track, `captures`, holds the chunk's info (the
 layout's version, the fps and the picture tracks' headers) on its first line, then one line per capture: its frame
-number in the pictures and its capture time. A sample's capture time is its capture's, so the lines and the pictures
+number in the pictures, its capture time and the latency of each picture track that came (absent: never came; null:
+none recorded). A sample's capture time is its capture's, so the lines and the pictures
 match by time.
 
 `VERSION` is the layout's number, in the info line, the headers' lines and the tags. A clip without metadata is

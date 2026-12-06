@@ -297,6 +297,18 @@ Depth comes from a stereo camera a few centimeters beside the video camera, so a
 shifted by an amount that depends on its distance. The GPU moves each depth pixel there and keeps the nearest where
 two land on one pixel; the background a near object uncovers stays empty, because the depth camera never saw it.
 
+## Depth in a recording
+
+The camera records its tracks itself (`track_codec.py`, `CameraTrackCodec` and `TrackletTrackCodec`): what a track
+holds is in [RECORDING.md](../recording/RECORDING.md#the-tracks). Depth is a 12-bit gray picture, lossy at `-q:v` 10
+(`DEPTH_QUALITY`), on the iGPU, the only hardware path past 8 bits, so recording depth costs the installation
+nothing. Millimeters go into 12-bit codes in 3 mm steps (`DEPTH_STEP_MM`, `depth_codes`), 12 m full scale; the step is
+the depth header's `step`, so a reader turns a code into millimeters as code × step (`codes_depth`). A code under
+100 mm (`NO_DEPTH_MM`) reads as no depth: the codec leaves up to 12 mm where there was none, and nothing real is that
+close. Lossy but close: on a synthetic hard-edged frame the largest error was 24 mm, and frame-to-frame noise grew
+from 8.6 to 9.0 mm **(measured)**. Its confidence is an 8-bit gray picture of its own, and the alignment rides in the
+depth header.
+
 ## The clip camera
 
 An OAK fed a recording is a clip camera, on either backend; the OAK4's is in
@@ -306,10 +318,11 @@ An OAK fed a recording is a clip camera, on either backend; the OAK4's is in
 detector and tracker run on them as on the rig. Its `ClipInput` takes the open device's clip queue in place of the
 IMU and the sensor controls, as the IMU would report the camera on its bench and there is no sensor; the camera registers its one clip callback and its info callback with the player at its
 start, and hands each of its own video frames to the open clip input, none while the device is closed. The player
-hands each camera's `ClipInfo` once, before the first frame: whether the recording was straightened by its camera,
-its first frame's readings, its frames' size and lens, and whether they are still to be mirrored. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
+hands each camera's first `Capture` to its info callback, before it goes out: from its headers, whether the recording
+was straightened by its camera, its frames' size and lens, and whether they are still to be mirrored, and its first
+readings. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
 message (planar BGR, or gray) and sends it into the non-blocking queue: that send is the hand-over, as a thread of its
-own would add a hop and a copy to every frame. A fed frame is stamped with its recorded capture (`ClipFrame.timestamp`,
+own would add a hop and a copy to every frame. A fed frame is stamped with its recorded capture (`Capture.timestamp`,
 on the play's clock), so the device's tracklets come back stamped with it through `capture_time` **(deduction: the
 tracker keeps its input frame's stamp, and depthai 2's clock reads the same counter as `perf_counter`)**; a frame
 without one is stamped at its send. Each fed frame is numbered from 0 at each open; a gap in the numbers of the video
@@ -478,7 +491,7 @@ OAK-D warps one whose `straightened` is False and logs it, and takes None as str
 device. A raw clip (equidistant, before the warp reprojected) is the sensor through the rotation and the mirror it was
 shot with, so its mesh is the live one read through those
 (`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at the tilt and roll its first frame
-recorded (`ClipInfo.readings`, the roll less the rotation), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter turn is not built, as the
+recorded (the first capture's readings, the roll less the rotation), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter turn is not built, as the
 clip has the sensor's size. The geometry a clip was shot with is not stored with it.
 
 **The lens's reach.** `fov` is a cylindrical frame's span, and the lens must reach half of it on each side of its own center,
@@ -547,13 +560,15 @@ keep them equal ([PERCEPTION.md](../perception/PERCEPTION.md#its-models-and-sett
 
 | Part                 | Holds                                                                                               |
 |----------------------|-----------------------------------------------------------------------------------------------------|
-| `source.py`          | `CameraSource`, `ClipSource`, `ClipFrame`, `ClipInfo` and their callbacks                           |
-| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `SourceFrame`, `DepthAlignment`,                       |
+| `source.py`          | `CameraSource`, `ClipSource` and their callbacks                                                    |
+| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `DepthAlignment`,                                      |
 |                      | `straight_image`, `straight_corners`, `bgr_frame`                                                   |
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,          |
 |                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)                     |
 | `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists, and          |
 |                      | `named_tracklets`, the tracklets named by their crop list's slots                                   |
+| `track_codec.py`     | `CameraTrackCodec`, `TrackletTrackCodec`, `CameraTrackInfo`: the camera's tracks in a recording     |
+| `replay/`            | `Camera`, `ReplayCameraSettings`: the camera of a recording                                         |
 | `settings.py`        | `SourceSettings`, `CameraSettings`, `StreamSettings`, `ImuSettings`,                                |
 |                      | `ImuReadoutSettings`, `Rotation`, `Projection`                                                      |
 | `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`, `update_readout`                                                    |
@@ -588,7 +603,8 @@ depthai.
 `oak_device` holds only code that reads the same on depthai 2 and depthai 3. The OAK-D is white_space's and
 hd_trio's camera, on depthai 2; new work is for the OAK4. Code that would read differently on the two stays in its
 backend, so shared code never binds the OAK4 to depthai 2.
-Recording and playback, the replay camera among them, are `modules/recording`, which uses a camera; the cameras'
+Recording and playback are `modules/recording`, which the camera uses: its tracks and the replay camera are
+here; the cameras'
 sync (`CameraSync`) is `modules/perception`'s, beside `PerceptionFrameJoin`.
 
 ## What no settings file runs

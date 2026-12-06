@@ -3,7 +3,7 @@
 The video package writes and reads clips through ffmpeg. Its root holds ffmpeg itself, a file per subject: the
 process and its pipes (`process.py`), the chips (`hardware.py`), the encoders (`encoder.py`), what ffprobe says
 (`probe.py`), an `.mkv`'s attachment, read without it (`matroska.py`), the clip writer (`clip_writer.py`), the clip decode (`clip_decode.py`) and audio (`audio.py`).
-`stream/` holds the camera recordings' streams (`stream_writer.py`, `stream_reader.py`, `depth_frame.py`); `screen/`
+`stream/` holds the recordings' picture streams (`stream_writer.py`, `stream_reader.py`, `picture_format.py`); `screen/`
 the screen recorder (`screen_recorder.py`, `screen_format.py`, `screen_frame.py`, `screen_frame_store.py`,
 `screen_size.py`). This document holds the streams' and the screen recorder's design; the screen capture, which
 hands the recorder its frames, is render's ([SCREEN_RECORDING.md](../render/general/screen_recording/SCREEN_RECORDING.md)).
@@ -39,10 +39,9 @@ list alone does not prove the driver works. Audio is transcoded or read by one `
 
 Every video file is written by `ClipWriter`: raw frames of one pixel format (`ClipInput`) through the 8 MB pipe into one
 ffmpeg process, its error lines read while it writes, with the output options of one encode: `h264_encode` (smile's
-clips), `master_encode` (the screen recorder's HEVC master, below) or `stream_encode` (a camera recording's stream,
-live: the codec on its chip, its constant quality, an exact keyframe interval, no B-frames where
-[Depth](#depth) says).
-`StreamWriter` feeds one from a queue on its own thread: color as BGR, NV12 or gray, depth as P012 ([Depth](#depth)).
+clips), `master_encode` (the screen recorder's HEVC master, below) or `picture_encode` (a recording's picture track,
+live: [Streams](#streams)).
+`StreamWriter` feeds one from a queue on its own thread, in its track's pixel format.
 It writes every frame it is given, in order: a stream of a recording must hold every frame its other streams and its
 metadata hold, so whatever is dropped is dropped whole, by the recorder, before any part of it is written; the bytes
 it holds are the recorder's bound. The chip each
@@ -73,17 +72,29 @@ It waits for each frame's moment on a `modules.utils.Waker`, which
 | `Event.wait` alone       | 19.99     | 31.8     | 33.5     | 267        |
 | `Event.wait`, then sleep | 20.00     | 22.5     | 26.6     | 0          |
 
-## Depth
+## Streams
 
-Depth is a 12-bit HEVC stream on the iGPU (`depth_frame.py`), the only hardware path past 8 bits, so recording depth
-costs the installation nothing. Millimeters go into the Y plane in 3 mm steps (`DEPTH_STEP_MM`), 12 m full scale, over
-a neutral chroma plane. It is lossy but close: on a synthetic hard-edged frame the largest error was 24 mm, and
-frame-to-frame noise grew from 8.6 to 9.0 mm **(measured)**.
+A recording's picture track is one stream, written by a `StreamWriter` and read by a `StreamReader` in the pixel
+format its track's header names (`PixelFormat`), at the fidelity its producer asks (`Fidelity`); `picture_encode`
+picks the encode that holds them on the recorder's chip, and raises where the chip has none:
 
-- Depth is encoded at constant quality (`-q:v`), not `global_quality`: at low values that breaks down to errors in
-  meters.
-- Depth is written without B-frames, and so is a stream that seeks with it (the depth's confidence): with them its
-  frames came out in the wrong order **(site fact)**.
+| Pixel format | Taken as                       | Exact                     | Lossy                         | At the recorder's    |
+|--------------|--------------------------------|---------------------------|-------------------------------|----------------------|
+| `COLOR`      | BGR, NV12 or gray              | lossless HEVC, GPU or CPU | HEVC at the producer's `-q:v` | the recorder's codec |
+| `GRAY`       | (H, W) uint8                   | lossless HEVC, GPU or CPU | HEVC at the producer's `-q:v` | the recorder's codec |
+| `GRAY12`     | (H, W) uint16 codes, 0 to 4095 | lossless HEVC, CPU        | HEVC, iGPU or CPU             | HEVC, iGPU or CPU    |
+
+- A gray picture rides in the luma over a neutral chroma plane, so no range is converted on the way.
+- 12 bits are HEVC on the iGPU (`hevc_qsv`) or the CPU: the GPU's NVENC has no 12-bit encode, and the iGPU no
+  lossless one.
+- A lossy picture is encoded at constant quality (`-q:v`), not `global_quality`: at low values that breaks down to
+  errors in meters, for depth.
+- Only the recorder's pictures have B-frames: a stream that seeks with another is written without them, as with them
+  depth's frames came out in the wrong order **(site fact)**.
+- Every stream of a recording shares its keyframe interval, set exactly (`-g` and `-keyint_min`), so they seek
+  together.
+
+How the camera packs its depth into a picture is the camera's ([CAMERA.md](../camera/CAMERA.md#depth-in-a-recording)).
 
 ## Screen recorder
 

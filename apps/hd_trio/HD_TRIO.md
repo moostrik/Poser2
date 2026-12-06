@@ -36,7 +36,7 @@ unsynced, so at a cut one pose of an entry can belong to the video chunk on the 
 buttons; a video recorder that fails to start records no poses.
 
 The OAK-D finds the players, its YOLOv8n and its tracker (`PERSONS`, chosen in code). A recording holds the poses and
-the device's tracklets (`Recorder.expect_tracks`); a replay plays the tracklets. The recordings of [version
+the device's tracklets; a replay plays the tracklets. The recordings of [version
 1](../../modules/recording/RECORDING.md#the-versions) hold neither, so a replay of one plays no players: such a
 recording plays through the OAK-D (`-sim`, `camera.replay` off). The replay hands the frames on as stored.
 
