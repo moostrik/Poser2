@@ -1278,15 +1278,16 @@ class GroupBox:
 class LayerRow:
     """A layer's row of a layer list, built in the current slot: its fold arrow, its name, then what `header` builds
     (its remove and its drag handle); `body` under the row, where the layer's fields and groups go when it is open.
-    A row that is not foldable keeps the arrow's place but shows no arrow and does not open. `on_fold` is told each
-    open and fold; `on_all`, when given, gets an icon in the open row that opens or folds every group inside."""
+    A row that is not foldable keeps the arrow's place but shows no arrow and does not open; it is the row alone
+    (`poser-layer-alone`), shown though it holds no field. `on_fold` is told each open and fold; `on_all`, when given,
+    gets an icon in the open row that opens or folds every group inside."""
 
     def __init__(self, label: str, header: Callable[[], None], *, open: bool = False, description: str = "",
                  foldable: bool = True, on_fold: Callable[[bool], None] | None = None,
                  on_all: Callable[[], None] | None = None) -> None:
         self.on_fold: Callable[[bool], None] | None = on_fold
         self.foldable: bool = foldable
-        self.element: ui.element = ui.element("div").classes("poser-layer")
+        self.element: ui.element = ui.element("div").classes("poser-layer" + ("" if foldable else " poser-layer-alone"))
         with self.element:
             with ui.row().classes("poser-list-row poser-layer-row no-wrap") as row:
                 ui.icon("arrow_right").classes("poser-icon poser-fold-arrow"

@@ -78,9 +78,10 @@ body { color: var(--poser-text); }
 .nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
 
-/* A tab's init toggle hides its init fields. A block, a group or a layer's card hides when it shows no field. */
+/* A tab's init toggle hides its init fields. A block, a group or a layer's card hides when it shows no field; a
+   layer's row alone, which has no fields, stays. */
 .hide-init .poser-init { display: none !important; }
-:is(.poser-block, fieldset.poser-group, .poser-layer):not(:has(.poser-field:not(.hide-init .poser-init))) {
+:is(.poser-block, fieldset.poser-group, .poser-layer:not(.poser-layer-alone)):not(:has(.poser-field:not(.hide-init .poser-init))) {
     display: none !important; }
 
 /* Type and spacing, one system for every field: 14 a group's title, 13 a label and a value, 11 a caption; a step
