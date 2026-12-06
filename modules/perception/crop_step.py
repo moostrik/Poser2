@@ -9,7 +9,7 @@ import torch.nn.functional as F
 
 from modules.pose import BBox, FrameDict, Points2D, pose_box, replace
 from modules.settings import Field
-from .crop import Image, CropImageDict, ImageCallback, SetCallback
+from .crop import Image, CropImageDict, SetCallback
 from .upload import ImageSnapshot
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Point2f
 
@@ -38,11 +38,10 @@ class CropStep:
 
     `process` takes the poses with the uploader's `ImageSnapshot` they are for (from the perception stage) and cuts
     each pose's box from exactly its images, at every crop's size, from the one image and box.
-    Each crop's consumers get the poses with their crops (`add_image_callback`): the pose leaves with its crop as its box and the image's capture time as its stamp,
-    so its keypoints, box and time all belong to the one image. A crop is cut for the sets of its model's turn, by its
-    caller's count, and its image callbacks hear only those. Its set callbacks (`add_set_callback`) hear every set, with
-    the capture time of each camera in it: the poses cut, none for an image with nobody in it, or None off its model's
-    turn, so a model answers every image. The crops are queued on the crop stream, not waited
+    Each crop's consumers get every set (`add_set_callback`), with the capture time of each camera in it: the poses with
+    their crops, none for an image with nobody in it, or None off its model's turn, so a model answers every image. A
+    pose leaves with its crop as its box and the image's capture time as its stamp, so its keypoints, box and time all
+    belong to the one image. A crop is cut for the sets of its model's turn, by its caller's count. The crops are queued on the crop stream, not waited
     for: each carries the event recorded after them all, and the models wait on that on their own streams. Readers
     outside the package get every set with its crops finished (`add_finished_set_callback`): after the other callbacks
     the crop stream is waited for, only when a crop that is cut has such a callback.
@@ -64,8 +63,6 @@ class CropStep:
         self._crops: tuple[Crop, ...] = crops
         self._cut_warning: DropWarning = DropWarning('CropStep', 'players past max_players')
         # each crop's callbacks, by its settings' id
-        self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
-            id(settings): Broadcast(name="crop") for settings, _, _, _ in crops}
         self._set_callbacks: dict[int, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
             id(settings): Broadcast(name="crop set") for settings, _, _, _ in crops}
         self._finished_callbacks: dict[int, Broadcast[[FrameDict | None, CropImageDict, dict[int, float]]]] = {
@@ -75,15 +72,9 @@ class CropStep:
         self._stream: torch.cuda.Stream = torch.cuda.Stream()
         self._finish_timer: PerformanceTimer = PerformanceTimer(name="Wait crops finished")
 
-    def add_image_callback(self, callback: ImageCallback, settings: CropSettings | None = None) -> None:
-        """The poses with the crops of `settings` (one of those this was made with; the first by default), as soon as
-        they are cut."""
-        key: int = self._key(settings)
-        self._callbacks[key].add_callback(callback)
-
     def add_set_callback(self, callback: SetCallback, settings: CropSettings | None = None) -> None:
-        """Every set: the poses with the crops of `settings` (the first by default), None off its model's turn, and the
-        capture time of each camera of the set, as soon as they are cut."""
+        """Every set: the poses with the crops of `settings` (one of those this was made with; the first by default),
+        None off its model's turn, and the capture time of each camera of the set, as soon as they are cut."""
         key: int = self._key(settings)
         self._set_callbacks[key].add_callback(callback)
 
@@ -95,7 +86,7 @@ class CropStep:
 
     def _key(self, settings: CropSettings | None) -> int:
         key: int = id(settings if settings is not None else self.settings)
-        if key not in self._callbacks:
+        if key not in self._set_callbacks:
             raise ValueError("CropStep: no crops by these settings; it cuts the ones it was made with")
         return key
 
@@ -138,8 +129,6 @@ class CropStep:
                     cut[id(settings)] = self._cut(settings, width, height, chosen, boxes, births or {}, current, timestamps, crops_ready)
                 crops_ready.record(self._stream)
 
-        for settings, _, _, _ in due:
-            self._callbacks[id(settings)](*cut[id(settings)])
         for settings, _, _, _ in self._crops:
             key = id(settings)
             cropped, crops = cut.get(key, (None, {}))

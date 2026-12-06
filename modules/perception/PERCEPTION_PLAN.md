@@ -36,10 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A2. The crop step's image callbacks go.** Today every model and app takes the crop step's set callbacks; only the
-  tests still register `add_image_callback`, a second channel that hears a subset of what the set callbacks hear
-  **(seen)**. Remove `add_image_callback`, its `_callbacks` and `crop.ImageCallback`; the tests read the set
-  callbacks. Check: the crop tests, `test_schedule` and the parity guards in `tests/`.
 - **A3. A crop is a dataclass.** `Crop` is a positional tuple (settings, width, height, model), read as `c[0]` and
   `for settings, _, _, _ in`, and each crop's callbacks are keyed by `id(settings)` **(seen)**; a reader cannot see
   what a crop holds. Make `Crop` a frozen dataclass with named fields in `crop.py`, with `CropSettings` and
