@@ -8,9 +8,9 @@ from typing import Any
 import depthai as dai
 
 from modules.camera import CameraSettings, ImuSettings
-from modules.camera.oak4 import CameraLink, Oak4DeviceReadout, Oak4DeviceSettings, \
-    Oak4ReprojectionSettings, Oak4SensorSettings
+from modules.camera.oak4 import CameraLink, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak4.camera import Camera
+from modules.camera.oak4.device_readout import Oak4DeviceReadout
 from modules.camera.oak4.device import link_name
 from modules.utils import Verdict
 

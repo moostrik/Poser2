@@ -7,7 +7,7 @@ from .calibration import  read_lens_calibration, lens_report, imu_rotation_to_ca
 from .sensors import      log_connected_sensors
 from .sequence_gaps import SequenceGaps
 from .system_logger import add_system_logger, system_readings
-from .tracklets import    TRACKING_STATUS, camera_tracklet
+from .tracklets import    camera_tracklet
 from .accelerometer import IMU_RATE_HZ, accelerometer_samples
 from .straighten import   device_warp_orientation, calibrate
 from .detector import     CameraPersonDetectorSettings, TRACKER_PERSON_LABEL
