@@ -145,12 +145,14 @@ class SettingsFile:
             self.store.set_startup(self.part, self.name)
             self.on_change()
 
-    def delete(self) -> None:
-        """Delete the loaded file; no file is loaded then."""
-        if self.name is None:
-            return
-        self.store.delete(self.part, self.name)
-        self._loaded(None)
+    def delete(self, name: str) -> None:
+        """Delete file *name*; no file is loaded then when it was the loaded one. Raises ``ValueError`` for the startup
+        file, so a part always has its startup file."""
+        if name == self.startup():
+            raise ValueError(f"{self.part} '{name}' is the startup file")
+        self.store.delete(self.part, name)
+        if name == self.name:
+            self._loaded(None)
 
     def _loaded(self, name: str | None) -> None:
         self.name = name

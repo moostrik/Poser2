@@ -1,5 +1,5 @@
-"""A part's settings file in the panel: the menu's actions, the dot (values changed, saved, reverted) and the discard
-question. The app is a link that loads and saves on the same tree, as the app's values reach the mirror."""
+"""A part's settings file in the panel: the menu's actions, the comparison (values changed, saved, reverted) and the
+discard question. The app is a link that loads and saves on the same tree, as the app's values reach the mirror."""
 
 import json
 import tempfile
@@ -60,29 +60,29 @@ class TestSettingsFile(unittest.TestCase):
         self.file.touch()
         self.file.check()
 
-    # -- the dot ---------------------------------------------------------------
+    # -- the comparison --------------------------------------------------------
 
     def test_the_startup_file_is_loaded_and_unchanged(self) -> None:
         self.assertEqual(self.file.name, "studio")
         self.assertFalse(self.file.changed)
 
-    def test_a_changed_value_shows_the_dot_and_tells_it(self) -> None:
+    def test_a_changed_value_is_a_change_and_is_told(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
         self.assertTrue(self.file.changed)
         self.assertEqual(self.told, [("studio", True)])
 
-    def test_the_value_set_back_clears_the_dot(self) -> None:
+    def test_the_value_set_back_is_no_change(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
         self.write(self.root.setup, "speed", 1.0)
         self.assertFalse(self.file.changed)
 
-    def test_saved_clears_the_dot(self) -> None:
+    def test_saved_is_no_change(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
         self.assertTrue(self.file.save())
         self.assertFalse(self.file.changed)
         self.assertEqual(self.told[-1], ("studio", False))
 
-    def test_reverted_clears_the_dot_and_loads_the_file(self) -> None:
+    def test_reverted_is_no_change_and_loads_the_file(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
         asked, done = self.revert()
         asked[0]()
@@ -133,14 +133,26 @@ class TestSettingsFile(unittest.TestCase):
         self.file.set_startup()
         self.assertEqual(self.file.startup(), "show")
 
-    def test_delete_leaves_no_file_loaded(self) -> None:
+    def test_deleting_the_loaded_file_leaves_none_loaded(self) -> None:
         self.file.save_as("show")
-        self.file.delete()
+        self.file.delete("show")
         self.assertIsNone(self.file.name)
         self.assertTrue(self.file.changed)
         self.assertEqual(self.file.names(), ["studio"])
         self.assertEqual(self.revert(), ([], [False]))
         self.assertFalse(self.file.save())
+
+    def test_deleting_another_file_keeps_the_loaded_one(self) -> None:
+        self.file.save_as("show")
+        self.file.save_as("other")
+        self.file.delete("show")
+        self.assertEqual(self.file.name, "other")
+        self.assertEqual(self.file.names(), ["other", "studio"])
+
+    def test_the_startup_file_is_not_deleted(self) -> None:
+        with self.assertRaises(ValueError):
+            self.file.delete("studio")
+        self.assertIn("studio", self.file.names())
 
     def test_no_startup_file_is_no_file_loaded(self) -> None:
         self.store.set_startup("setup", "missing")

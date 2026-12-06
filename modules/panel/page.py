@@ -1,4 +1,4 @@
-"""The page: the panel's header, file buttons, pinned fields, tabs and cards, built from a settings tree.
+"""The page: the panel's header, file button, pinned fields, tabs and cards, built from a settings tree.
 
 Every function builds its part inside the current NiceGUI page context, for one client; what the
 panel remembers between page loads lives in the `PanelState` they are given. The page's stylesheet
@@ -16,12 +16,13 @@ from typing import Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import SETUP, BaseSettings, Field, Access, Group, Widget
+from modules.settings import BaseSettings, Field, Access, Group, Widget
 
 from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupBox, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label
 from .address_button import address_button
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
-from .file_button import ROLE_CLASSES, ActionRole, confirm, file_button
+from .dialog import ROLE_CLASSES, ActionRole, confirm
+from .file_button import file_button
 from .settings_file import SettingsFile
 from .state import PanelState
 
@@ -201,10 +202,10 @@ def _js(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def header(setup: SettingsFile | None, state: PanelState, *, name: str, port: int,
+def header(files: list[SettingsFile], state: PanelState, *, name: str, port: int,
            on_exit: Callable[[], None] | None, toggle_log: list[Callable[[], None]]) -> None:
-    """One row at the row height: the setup's file button at the left, where an app's File menu sits; the app's name
-    in the center; at the right the log and the address, then a divider and the off button, which asks first on a
+    """One row at the row height: the file button of every part at the left, where an app's File menu sits; the app's
+    name in the center; at the right the log and the address, then a divider and the off button, which asks first on a
     touch screen.
 
     *toggle_log* is filled by the caller once the log drawer exists, since the drawer is built
@@ -213,8 +214,8 @@ def header(setup: SettingsFile | None, state: PanelState, *, name: str, port: in
     # Both sides grow alike, so the name sits in the row's center
     with ui.row().classes("poser-header-row w-full items-center no-wrap gap-1"):
         with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap gap-1"):
-            if setup is not None:
-                file_button(setup)
+            if files:
+                file_button(files, state)
 
         ui.label(name).classes("poser-header-title truncate")
 
@@ -313,18 +314,15 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 
 class TabBar:
     """The tabs of one client and, at the right of their row, their toolbar: the init toggle and expand/collapse-all
-    act on the active tab, and before them sits the file button of the active tab when it has files of its own. The
-    state remembers the active tab and each tab's toggles."""
+    act on the active tab. The state remembers the active tab and each tab's toggles."""
 
-    def __init__(self, entries: list[TabEntry], state: PanelState, files: dict[str, SettingsFile]) -> None:
-        """*files* is the file of each tab with files of its own, by the tab's path."""
+    def __init__(self, entries: list[TabEntry], state: PanelState) -> None:
         self.state = state
         self.active = state.active_tab([entry.path for entry in entries])
         self.panels: dict[str, ui.tab_panel] = {}
         self.expansions: dict[str, list[Foldable]] = {}
         self.tab_of: dict[str, ui.tab] = {}
         self.buttons: dict[HideToggle, ui.button] = {}
-        self.file_buttons: dict[str, ui.button] = {}
 
         with ui.row().classes("w-full items-center no-wrap gap-1"):
             with ui.tabs().classes("flex-1 min-w-0 poser-page rounded").props(
@@ -333,8 +331,6 @@ class TabBar:
                     tab = ui.tab(entry.path, label=generate_label(entry.path.rsplit(".", 1)[-1]))
                     tab.on("click", partial(self.select, entry.path))
                     self.tab_of[entry.path] = tab
-            for path, file in files.items():
-                self.file_buttons[path] = file_button(file, compact=True)
             for toggle in TOGGLES:
                 self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle),
                                                  color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
@@ -365,9 +361,7 @@ class TabBar:
         self.show_toggles()
 
     def show_toggles(self) -> None:
-        """The toggle buttons as the active tab has them: grey when hiding; the active tab's file button alone."""
-        for path, button in self.file_buttons.items():
-            button.set_visibility(path == self.active)
+        """The toggle buttons as the active tab has them: grey when hiding."""
         for toggle, button in self.buttons.items():
             # the brand color is Quasar's !important class, so a hiding toggle drops it for the faint text
             if self.state.hidden(self.active, toggle.key, toggle.default):
@@ -419,10 +413,10 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
     toggle_log: list[Callable[[], None]] = []
 
     with ui.column().classes("poser-header w-full sticky top-0 z-50 poser-page gap-2 px-3 pb-2"):
-        header(files.get(SETUP), state, name=name, port=port, on_exit=on_exit, toggle_log=toggle_log)
+        header(list(files.values()), state, name=name, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
-            tab_bar = TabBar(entries, state, {f"{SETUP}.{part}": file for part, file in files.items() if part != SETUP})
+            tab_bar = TabBar(entries, state)
         else:
             ui.label("No settings registered.")
 

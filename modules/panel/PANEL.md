@@ -53,7 +53,7 @@ at most that much, ten times a second **(deduction)**.
 
 ## The header
 
-One row at the row height (`page.header`): the setup's file button at the left, where an app's File menu sits; the
+One row at the row height (`page.header`): the file button at the left, where an app's File menu sits; the
 app's name in the center, at the row's text size, as the app hands it to `PanelServer`, written out as the panel
 writes every name ("Deep Flow", "HD Trio"; no text in the panel is in capitals); at the right the log and the address, then a wider gap with a thin
 divider and the off button, red, at the far right, kept apart from the others. Its icons are one set, Material Icons
@@ -69,14 +69,22 @@ itself listens on every network (NiceGUI's `0.0.0.0`).
 
 ## Settings files
 
-Each part with files ([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)) has one file button
-(`file_button.file_button`), the textbook file menu: the setup's in the header, a tab's in the tab bar while that
-tab is selected. It is a folder icon, amber while the values differ from the file; its tooltip
-names the part and the loaded file, and its dialogs and notices name the part. Its menu names the loaded file first,
-then lists the files, a check on the loaded one and a star on the startup one; picking another loads it,
-after "Discard changes?" when the values differ. Below them: Save, Save as…, Revert, which asks as a pick does, Set as
-startup and Delete…, which asks first. Save overwrites the loaded file without a question; with no file loaded it is
-Save as. A dialog leaves the page where it is: the body's own scrollbar, which Quasar gives it, is hidden.
+One file button (`file_button.file_button`) in the header holds every part with files
+([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)), as an app's File menu does, with one level of submenu
+at most; the parts stay independent files. It is a folder icon, amber while any part's values differ from its file;
+its tooltip names each part's loaded file, and its dialogs and notices name the part. Its menu has a row per part,
+the setup first, naming the part and its loaded file ("Setup · studio"), amber while unsaved; each opens the part's
+menu. With the setup alone the menu is the setup's; with more parts it opens with the menu of the part used last
+already open, kept in the panel's state file.
+
+A part's menu keeps files and commands apart, opening before saving. First a grey "Files" heading over the part's
+files, the loaded one checked: a pick loads it, after "Discard changes?" when the values differ, and a small red
+delete icon at a row's right deletes that file after "Delete …?", where it is listed, without loading it first; the
+startup file's row has none, so a part always has its startup file. Then Save, Save as… and Revert, which asks as a
+pick does, each with its icon; then Set as startup, the panel's own command. The startup file's name, in a part's row
+and in its files, carries a small outlined star at its upper right, in the name's color. Save overwrites the loaded
+file without a question; with no file loaded, after its file was deleted, it is Save as. A dialog leaves the page
+where it is: the body's own scrollbar, which Quasar gives it, is hidden.
 
 The loaded file and its comparison are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
 panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
@@ -127,7 +135,7 @@ role (`.poser-box`, `.poser-light-ok`, …). A box is a step lighter than what i
 `--poser-tab`, a group box and a layer list `--poser-group`; an inner box, a list or a menu, is `--poser-box`. The greys and borders follow the Render tab mockup; every blue and every color that carries
 meaning is GitHub's dark theme, Primer (`@primer/primitives` 11.10.0, `dark.css`), used the way Primer uses them: a
 status light is a lamp in its color, a log level keeps its text in its color. An action's role
-(`file_button.ActionRole`) colors a dialog button's edge and word, or an icon button's icon: Primer's green
+(`dialog.ActionRole`) colors a dialog button's edge and word, or an icon button's icon: Primer's green
 (`--poser-action-main`) for a dialog's main action (Save), its red (`--poser-action-destructive`) for one that stops
 or loses something (Stop, Delete, Discard, the off icon), white for the rest (Cancel). An action is no setting, so the
 header's actions and the dialogs differ from the settings' controls there.

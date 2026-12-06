@@ -229,7 +229,7 @@ body { color: var(--poser-text); }
 .poser-icon-button.q-btn:active { color: var(--q-primary); }
 .poser-icon-button .q-focus-helper { display: none; }
 
-/* An action (`file_button.ActionRole`): a button's edge and word, an icon button's icon, in its role's color; the rest
+/* An action (`dialog.ActionRole`): a button's edge and word, an icon button's icon, in its role's color; the rest
    white. */
 .q-btn.poser-action-main { color: var(--poser-action-main); border-color: var(--poser-action-main); }
 .q-btn.poser-action-destructive { color: var(--poser-action-destructive); border-color: var(--poser-action-destructive); }
@@ -271,12 +271,20 @@ body { color: var(--poser-text); }
 .poser-header-divider { width: 1px; height: 20px; margin: 0 6px 0 12px; background: var(--poser-border); flex: none; }
 .poser-qr { width: 160px; height: 160px; image-rendering: pixelated; }
 
-/* A file button (`file_button`): a folder icon, amber while the values differ from the file; its menu names the loaded
-   file first. */
+/* The file button (`file_button`): a folder icon, amber while a part's values differ from its file. Its menus: a file's
+   or a part's name grey, amber while unsaved, the startup file's with a small outlined star at its upper right in the
+   name's color; a grey heading over the files; a small red delete icon at a file's right; an icon before a command. */
 .poser-file-button { color: var(--poser-text); }
-.q-btn.poser-file-changed { color: var(--poser-attention); }
+.poser-file-changed, .q-btn.poser-file-changed { color: var(--poser-attention); }
 .poser-file-menu { min-width: 200px; }
-.poser-file-menu-name { padding: 8px 16px; color: var(--poser-text-muted); }
+.poser-file-menu-heading { padding: 8px 16px 4px; font-size: 11px; color: var(--poser-text-muted); }
+.poser-file-name { position: relative; display: inline-block; max-width: 100%; padding-right: 12px;
+    color: var(--poser-text-muted); }
+.poser-file-name.poser-file-changed { color: var(--poser-attention); }
+.poser-file-name > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poser-startup-star { position: absolute; top: -3px; right: 0; font-size: 10px; color: inherit; }
+.poser-file-check, .poser-file-command-icon { font-size: 18px; color: var(--poser-text); }
+.poser-file-delete { font-size: 16px; color: var(--poser-action-destructive); cursor: pointer; flex: none; }
 
 /* The layer lists, two by two (a span of 6); the lists on one line are as high as the highest. A layer's row folds
    open its fields and groups under it; its expand/collapse-all shows only while it is open. */
