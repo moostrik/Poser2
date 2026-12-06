@@ -45,9 +45,14 @@ in portrait and the longer in landscape, and each stage divides by its own size:
 fluid by the output's (`fluid_2d.py`'s `_field_aspect`), the 3D fluid by its grid's (`fluid_3d.py`'s `_aspect` and
 box). A settings file means something else when the box turns. Both apps run portrait, so no value in their settings files changes. hd_trio's own copies stay as they are.
 
-- **A1.** Every length in L, the characteristic length (the textbook's L, as in Re = U·L/ν): the shorter of x and
-  y, never z. Problem: each stage divides a length by its own image's x side. Fixed there: each stage divides by its
-  own image's shorter side, L = min(w, h) of that stage's size, never z. The places that divide: the motion (2D and
+- **A1.** Every length in L, the characteristic length (the textbook's L, as in Re = U·L/ν): the shorter of the
+  domain's x and y, never z. Problem: each stage divides a length by its own image's x side, and its own pixel size
+  stands for the shape; on the 32-step the sizes cannot all share one shape, so the stages disagree. The textbook
+  keeps the domain apart from its grids: the domain is defined once, each grid divides it (dx = Lx / nx, dy = Ly / ny).
+  The app owns the domain, the area the flow simulates: it sets its shape once (9:16 in both apps) and hands it to
+  every stage by constructor when it builds the flow. The view cuts its window to it; every stage measures its axes in
+  L from the domain, and its pixel size is resolution only, a cell a hair off square where the sizes are. The places
+  that change: the motion (2D and
   3D, the depth velocity's z), `view_span` (metres per view width, then per L), the bridge's lowpass step (`lowpass_step.comp`, `lowpass_step_2d.comp`), the 2D fluid at
   `fluid_2d.py`'s field and cell lines, which every 2D pass takes (`uRdx` in `advect.frag`, `maccormack_2d.frag`;
   `uHalfRdxInv` in `divergence.frag`, `gradient.frag`); the 3D fluid's box, `z_extent`, `spread`, `opacity` and `fog`,
@@ -61,8 +66,8 @@ box). A settings file means something else when the box turns. Both apps run por
   units, which a scan cannot judge. Each reads L, L/s, L/s² or L²/s, in the 2D's and the 3D's settings alike, the
   motion's "image widths per second" included; the render's flow layers (`modules/render/modules/flow`'s
   `bridge_layer.py`, `motion_layer.py`); `DRAG_FLOOR`'s and `SPEED_DEFAULT`'s comments;
-  `test_fluid_2d_settings.py`'s `UNIT` pattern. FLOW.md defines it: "L, the characteristic length: the shorter of a
-  stage's x and y; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link there.
+  `test_fluid_2d_settings.py`'s `UNIT` pattern. FLOW.md defines it: "L, the characteristic length: the shorter of the
+  domain's x and y; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link there.
   `.claude/rules/flow.md`'s line "Prefer the flow's textbook units: widths, widths/s, widths/s², seconds" becomes
   "Prefer the flow's textbook units: L, L/s, L/s², seconds".
 
@@ -117,7 +122,7 @@ it if it stays.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; landscape against portrait, the same push the same speed in L: the 3D on `scripts/isotropy_check.py`, the motion on a new harness, a synthetic image moved a known distance a frame; the 2D fluid on a new harness; deep_flow and low_flow in -sim unchanged |
+| A1       | the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; a landscape domain against a portrait one, the same push the same speed in L, and stages at different sizes agreeing: the 3D on `scripts/isotropy_check.py`, the motion on a new harness, a synthetic image moved a known distance a frame; the 2D fluid on a new harness; deep_flow and low_flow in -sim unchanged |
 | A2       | a test that every flow length description is in L                                                   |
 | B1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
 
