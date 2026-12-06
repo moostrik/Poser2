@@ -9,7 +9,7 @@ from modules.utils import Color
 from ..port import ColorSpace
 from ..density_blend import DensityBlend
 from ..advection import Advection, Limiter
-from ..pressure_solver import PressureSolver
+from ..pressure_solver import JacobiSettings, MultigridSettings, PressureSolver, SorSettings
 from ..wall_mode import WallMode
 from ..time_step import TimeStepMode
 
@@ -179,10 +179,10 @@ class PressureSettings(BaseSettings):
     """Pressure field parameters."""
     enabled: Field[bool]            = Field(True,                                                   description="Solve the pressure; off: none, the water carried where it is pushed")
     solver: Field[PressureSolver]   = Field(PressureSolver.JACOBI,                                  description="Jacobi, red-black SOR (Gauss–Seidel over-relaxed) or multigrid V-cycles")
-    iterations: Field[int]          = Field(40,     min=1,      max=60,     description="Pressure solver iterations per step; for SOR its red-black sweeps")
-    relaxation: Field[float]        = Field(1.8,    min=1.0,    max=1.85,   description="SOR's over-relaxation factor omega; 1 = Gauss–Seidel; 1.95 diverged")
-    cycles: Field[int]              = Field(1,      min=1,      max=8,      description="Multigrid V-cycles per step")
     reach: Field[float]             = Field(1.0,    min=0.001,  max=1.0,    widget=Widget.log_slider, description="How far a push's pressure reaches: low near, 0.5 the field's longest side, 1 everywhere")
+    jacobi: Group[JacobiSettings]   = Group(JacobiSettings, description="The Jacobi solver")
+    sor: Group[SorSettings]         = Group(SorSettings, description="The SOR solver: red-black Gauss–Seidel, over-relaxed")
+    multigrid: Group[MultigridSettings] = Group(MultigridSettings, description="The multigrid solver")
 
 
 class LightSettings(BaseSettings):

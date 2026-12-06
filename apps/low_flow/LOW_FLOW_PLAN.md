@@ -38,20 +38,17 @@ color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 ## A. low_flow's loose ends
 
-- **A1.** The replay shows no players: low_flow's -sim plays `20261201-210819_LowMeasure`, which has no players track.
-  deep_flow's `20261203-114356_DeepMeasurement` holds all six tracks, one player in 2605 of 3098 frames (read from its
-  metadata); low_flow plays four of them. It is copied into low_flow's recordings, as each app owns its data, and
-  becomes the simulator's folder in low_flow's settings files.
-- **A2.** The pressure's solver settings sit side by side, and which is whose is unclear. Each solver gets its group,
-  in the 2D and the 3D alike: `pressure` holds `enabled`, `solver`, `reach`, then `jacobi` (`iterations`), `sor`
-  (`iterations`, `relaxation`), `multigrid` (`cycles`) and the 2D's `wave`; the groups of the solvers not picked
-  greyed, live. Every app's flow settings files follow.
+- **A1.** The groups of the solvers not picked look as live as the picked one's. Inactive is set by an app at startup
+  only (`BaseSettings.set_inactive`), and the panel reads it once, as it builds a group, greying and locking it; the
+  mirror carries it only in its startup description. `BaseSettings` tells its listeners when its inactive changes,
+  the mirror carries the change, and the panel greys or ungreys and locks or unlocks the group in place. The 2D and
+  3D fluids set the groups of the solvers not picked inactive at startup and on each change of `solver`.
 
 ## B. The pressure wave in the 3D
 
 The 2D has the pressure wave (FLUID_2D.md); the 3D has not, so the two flows differ in a setting and a look.
 
-- **B1.** `Fluid3D` gets the 2D's `pressure.wave` (`enabled`, `speed`, `fade_time`), in A2's layout, and its method: the
+- **B1.** `Fluid3D` gets the 2D's `pressure.wave` (`enabled`, `speed`, `fade_time`), in the 2D's layout, and its method: the
   Crank–Nicolson screened solve of the step's mean pressure, the wave's term on the diagonal beside
   `pressure_reach.screening` in every solver and multigrid level, the carried pressure 2m − q_old, the old divergence
   measured after the projection, the absorbing open wall. The 3D has the solve, the screening, the three solvers and
@@ -87,17 +84,17 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | low_flow -sim on the copy: green tracklets, no players' health warning                              |
-| A2       | the settings tests and every app's settings files loading; the panel greying the other solvers' groups |
+| A1       | the settings and panel tests (an inactive change reaching a listener and the mirror); then in the panel: the solver switched, the other groups greyed and locked, the picked one live |
 | B1       | a 3D GPU harness, the 2D's wave cases on the 3D: the front at c × t (1 and 10 L/s), carried with a flow, closed walls reflecting, open walls letting it out straight on and about 17% at 45°, a ripple's energy kept, the fade, a changing dt, c very large the same as today's solve; then in deep_flow |
 | C1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
 
 ## Rules it touches
 
-- Keep settings files in sync with code changes: A1, A2, B1.
+- Keep settings files in sync with code changes: B1.
 - Shaders get checked in a GPU harness: B1, C1.
-- Similar things share the noun and differ by a qualifier: A2, B1.
-- Fix a problem where it is made, not where it shows: C1 (the bridge, not the fluid or the wave).
+- Similar things share the noun and differ by a qualifier: B1.
+- Fix a problem where it is made, not where it shows: A1 (inactive told where it changes), C1 (the bridge, not the fluid or the wave).
+- Components that `bind()` must `unbind()` the same callbacks on teardown: A1.
 - Prefer the design with the lower latency, measured in the context of the app: C1 (predicted, not interpolated).
 - A stage that only needs the latest value, like the render, reads it at its own tick: C1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.

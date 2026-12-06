@@ -371,7 +371,7 @@ def convergence(domain: Domain, c: float, overrides: list[str]) -> float:
     pressures: list[np.ndarray] = []
     for cycles in (1, 8):
         wave = [*WAVE, f'pressure.wave.speed={c}'] if c > 0.0 else ['pressure.solver=MULTIGRID', 'pressure.reach=1']
-        fluid = fluid_at(domain, [*wave, 'wall=OPEN', f'pressure.cycles={cycles}', *overrides])
+        fluid = fluid_at(domain, [*wave, 'wall=OPEN', f'pressure.multigrid.cycles={cycles}', *overrides])
         x, y = positions(domain, fluid.sim_width, fluid.sim_height)
         velocity = np.zeros((fluid.sim_height, fluid.sim_width, 2), np.float32)
         velocity[..., 0] = np.where(x * x + y * y < 0.1 ** 2, 0.3, 0.0)

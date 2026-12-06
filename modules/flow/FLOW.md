@@ -346,7 +346,7 @@ frame; the motion's `avg_fps` shows it. How a frame gets there, thread by thread
   `step_fps` field: runtime data stays off the settings.
 - A slow frame never gives the fluid more work. Its step is at most 1/20 s (`MAX_STEP`), so a
   slower frame runs the fluid slower than real time and nothing moves further in one step; the
-  pressure solve takes its `iterations` at any step, since the grid sets what it needs; the
+  pressure solve takes its iterations or cycles at any step, since the grid sets what it needs; the
   viscosity takes its `viscosity.iterations` at a 60 fps step and fewer at a shorter one, never more
   (`viscosity_iterations`). Iterations growing with the step would keep a dropped frame rate down:
   at 4 fps, 15 times the work per frame **(deduction)**.

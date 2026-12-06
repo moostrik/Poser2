@@ -243,13 +243,14 @@ stays at the body's speed or under, the confinement adding a few percent, MacCor
 ### The pressure
 
 `pressure.solver` picks how the Poisson equation is solved each step, each warm from the last step's
-pressure, each on the walls as [The walls](#the-walls) states:
+pressure, each on the walls as [The walls](#the-walls) states; each solver's settings are its own group in
+`pressure` (`jacobi`, `sor`, `multigrid`):
 
 | `solver`    | How                                                                                                                                                                                                                                                                                                                      | Its count                |
 |-------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------|
-| `JACOBI`    | every cell from its neighbors' last values, five iterations a dispatch in shared memory (`jacobi_pressure_3d`)                                                                                                                                                                                                           | `iterations`, 40         |
-| `SOR`       | red-black Gauss–Seidel over-relaxed by `relaxation`: each color from the other's newest values (`sor_pressure_3d`); 1.95 diverged, so its range stops at 1.85                                                                                                                                                            | `iterations`, its sweeps |
-| `MULTIGRID` | V-cycles (`multigrid_pressure.py`): on each level two red-black Gauss–Seidel sweeps, the residual restricted to the level halved, its correction solved from 0 and added back trilinearly, two sweeps again; down to 8 × 14 × 4 at the default grid, 16 sweeps there in one dispatch; obstacles on the finest level only | `cycles`, 1              |
+| `JACOBI`    | every cell from its neighbors' last values, five iterations a dispatch in shared memory (`jacobi_pressure_3d`)                                                                                                                                                                                                           | `jacobi.iterations`, 40  |
+| `SOR`       | red-black Gauss–Seidel over-relaxed by `sor.relaxation`: each color from the other's newest values (`sor_pressure_3d`); 1.95 diverged, so its range stops at 1.85                                                                                                                                                        | `sor.iterations`, sweeps |
+| `MULTIGRID` | V-cycles (`multigrid_pressure.py`): on each level two red-black Gauss–Seidel sweeps, the residual restricted to the level halved, its correction solved from 0 and added back trilinearly, two sweeps again; down to 8 × 14 × 4 at the default grid, 16 sweeps there in one dispatch; obstacles on the finest level only | `multigrid.cycles`, 1    |
 
 Measured at reach 1 (everywhere) through the harness on stillslowfast (gone), the step's time with `glFinish` around it, the solve's
 residual |div − L p| over |div| (the mean and the p99, at four quarters of the loop), and the projected
@@ -499,7 +500,7 @@ as a tuning:
 
 The fields' physics take the textbook's water, with no artificial decay or thickness, as defaults: the
 fields' `fade_time` and `evaporation_time` 0 (off: the water keeps its momentum, the density and the warmth
-stay until the water carries them away), `viscosity` off and 0 (water at this scale), `expansion` off and 0, `pressure.iterations` 40
+stay until the water carries them away), `viscosity` off and 0 (water at this scale), `expansion` off and 0, `pressure.jacobi.iterations` 40
 (GPU Gems' 40 to 80 for a Jacobi solve), `temperature.enabled` off, `density.sink` and
 `temperature.buoyancy` 0 (the density as heavy as the water, no lift, the buoyancy pass skipped), gravity
 (0, −1, 0), down the screen in the grid's frame, y up as OpenGL's textures (Bridson

@@ -12,7 +12,7 @@ negative). One buoyancy pass, then one projection. It prints:
   force held at half precision there): their largest difference;
 - the water's velocity at the sphere's middle (its cells within half the radius) along gravity, after the
   projection, over the force × dt it was given: a sphere in still water takes 2/3 of it, the rest pushing the
-  water around it (its added mass, half its own) **(deduction)**; once at the settings file's `pressure.cycles` and once
+  water around it (its added mass, half its own) **(deduction)**; once at the settings file's `pressure.multigrid.cycles` and once
   at `--cycles`.
 
 It runs on the GPU like the apps: run it only while no app is running.
@@ -129,9 +129,9 @@ def warm(args, overrides: list[str]) -> None:
               f'over {force.shape[0] * force.shape[1] * force.shape[2]} cells', flush=True)
         print(f'warm    faces  one pass against two  largest difference {faces_error:.2e} L/s', flush=True)
         middle = r < 0.5 * args.radius
-        cycles = fluid.settings.pressure.cycles
+        cycles = fluid.settings.pressure.multigrid.cycles
         for c in (cycles, args.cycles):
-            fluid.settings.pressure.cycles = c
+            fluid.settings.pressure.multigrid.cycles = c
             upload(fluid._temperature, warmth)
             print(f'warm    first step, cycles {c}: velocity / (force × dt) {first_step(fluid, middle, expected):.4f}', flush=True)
     finally:
@@ -168,9 +168,9 @@ def dense(args, color_space: str, overrides: list[str]) -> None:
         print(f'dense   {color_space:<5}  faces  one pass against two  largest difference {faces_error:.2e} L/s',
               flush=True)
         middle = r < 0.5 * args.radius
-        cycles = fluid.settings.pressure.cycles
+        cycles = fluid.settings.pressure.multigrid.cycles
         for c in (cycles, args.cycles):
-            fluid.settings.pressure.cycles = c
+            fluid.settings.pressure.multigrid.cycles = c
             print(f'dense   {color_space:<5}  first step, cycles {c}: velocity / (force × dt) '
                   f'{first_step(fluid, middle, expected):.4f}', flush=True)
     finally:

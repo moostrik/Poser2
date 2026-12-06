@@ -667,13 +667,13 @@ class Fluid3D:
 
         # b. Solve Poisson equation for pressure, by the solver picked
         pressure: PressureSettings = self.settings.pressure
-        iterations = pressure.iterations     # the grid sets what it needs, not the step
+        iterations = pressure.jacobi.iterations     # the grid sets what it needs, not the step
         if pressure.solver == PressureSolver.MULTIGRID:
-            self._multigrid.solve(self._pressure, self._divergence_vol, self._obstacle, self._cell, pressure.cycles,
+            self._multigrid.solve(self._pressure, self._divergence_vol, self._obstacle, self._cell, pressure.multigrid.cycles,
                                   has_obstacles=self._has_obstacles, closed=closed, screening=screening)
         elif pressure.solver == PressureSolver.SOR:
             self._sor_pressure_shader.solve(self._pressure, self._divergence_vol, self._obstacle, self._cell,
-                                            iterations, pressure.relaxation,
+                                            pressure.sor.iterations, pressure.sor.relaxation,
                                             has_obstacles=self._has_obstacles, closed=closed, screening=screening)
         else:
             result = self._jacobi_pressure_shader.solve(

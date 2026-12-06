@@ -170,10 +170,17 @@
     "pressure": {
       "enabled": true,
       "solver": "MULTIGRID",
-      "iterations": 40,
-      "relaxation": 1.85,
-      "cycles": 1,
       "reach": 1.0,
+      "jacobi": {
+        "iterations": 40
+      },
+      "sor": {
+        "iterations": 40,
+        "relaxation": 1.85
+      },
+      "multigrid": {
+        "cycles": 1
+      },
       "wave": {
         "enabled": true,
         "speed": 0.372,

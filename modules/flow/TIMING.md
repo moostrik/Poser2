@@ -119,7 +119,7 @@ the semi-Lagrangian step makes one. The semi-Lagrangian run's frame has CPU stal
 
 ### The grid
 
-MacCormack, the density on the grid, `pressure.iterations` 40:
+MacCormack, the density on the grid, `pressure.jacobi.iterations` 40:
 
 | Grid            | Depth, L      | Cells | pressure      | composite   | the step      | the frame             |
 |-----------------|---------------|-------|---------------|-------------|---------------|-----------------------|

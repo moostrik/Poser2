@@ -41,7 +41,7 @@ its default, the sizes apart (`modules/flow/tests/test_fluid_2d_settings.py`). W
 | `vorticity`   | `enabled`, `strength_1` to `_3`, `radius_1` to `_3` (L)                                        | the force ε h (N × ω) dt, h the cell's width (Fedkiw 2001)                                       |
 | `temperature` | `enabled`, `buoyancy`, `fade_time`, `evaporation_time`, `evaporation_knee`                     | [the buoyancy](FLUID_3D.md#the-buoyancy)                                                         |
 | `expansion`   | `enabled`, `rate`                                                                              | [the expansion](FLUID_3D.md#the-expansion)                                                       |
-| `pressure`    | `enabled`, `solver`, `iterations`, `relaxation`, `cycles`, `reach`                             | [the pressure](FLUID_3D.md#the-pressure)                                                         |
+| `pressure`    | `enabled`, `solver`, `reach`; `jacobi`, `sor`, `multigrid`: each solver's own group            | [the pressure](FLUID_3D.md#the-pressure)                                                         |
 | `wave`        | in `pressure`: `enabled`, `speed` (L/s), `fade_time` (s)                                       | the 2D's own: the pressure wave (below)                                                          |
 | `density`     | `color_space`, `sink`, `advection`, `limiter`, `advection_scale`, `fade_time`, the evaporation | [the density's blend](FLUID_3D.md#the-densitys-blend), the buoyancy                              |
 
