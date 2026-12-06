@@ -111,15 +111,6 @@ pressure") limits how far. The pressure becomes a wave too, so a push travels in
   settings, the `wave` group, and FLUID_2D.md's "The settings" says so. The 3D follows later, in a step of its own, if
   the look is liked.
 
-## C. The 2D fluid
-
-The 3D fluid's features that have a meaning on a plane, each as the 2D's own kernels, each checked in the GPU
-harness and seen in low_flow; the march's light, shadows and fog need a depth and stay 3D only:
-
-- **C1.** The one-pass buoyancy in -sim: the GPU fluid time (built and checked on the GPU 2026-11-19, as the 3D's:
-  one draw against the two it replaced within one step of the velocity's half precision, skipped at gravity 0).
-  low_flow's settings file has gravity down the screen at deep_flow's length, (0, −0.02).
-
 Each step updates the documents it makes stale (FLOW.md, MOTION.md, TIMING.md).
 
 After this plan, hd_trio is rebuilt onto the shared 2D flow, in a plan of its own, and gets the pressure wave with
@@ -132,7 +123,6 @@ it if it stays.
 | A1       | the flow's unit tests, `test_fluid_2d_settings.py` and the guard tests; landscape against portrait, the same push the same speed in L: the 3D on `scripts/isotropy_check.py`, the motion and the 2D fluid on new harnesses; deep_flow in -sim unchanged, low_flow in -sim but for the 0.4% |
 | A2       | a test that every flow length description is in L                                                   |
 | B1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 L/s, no sub-steps), carried with a flow; its energy kept with `wave.fade_time` 0, a ripple of 0.1 L at 10 L/s surviving; a closed wall reflecting it, an open one letting it out; `wave.fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
-| C1       | -sim, the GPU fluid time                                                                            |
 
 ## Rules it touches
 
@@ -143,5 +133,5 @@ it if it stays.
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit: A2.
 - Similar things share the noun and differ by a qualifier: B1 (`wave.fade_time`).
 - Name a concept by its textbook word, and use that one word everywhere the concept appears: A1 (L), B1 (`wave.speed`).
-- Prefer the design with the lower latency, measured in the context of the app: B1, C1.
+- Prefer the design with the lower latency, measured in the context of the app: B1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
