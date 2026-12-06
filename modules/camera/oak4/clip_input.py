@@ -57,10 +57,11 @@ class ClipInput:
     frame that never comes back. Both wait for the newest `CLIP_WINDOW` frames only."""
 
     def __init__(self, queue: ClipQueue, size: tuple[int, int], intrinsics: list[list[float]] | None, cam_id: int,
-                 clock_offset: float) -> None:
+                 clock_offset: float, clip_drops: DropWarning) -> None:
         self.queue: ClipQueue = queue
         self.size: tuple[int, int] = size       # (width, height) the recording's frames have
         self.cam_id: int = cam_id
+        self.clip_drops: DropWarning = clip_drops   # the camera's: a frame not sent counts into it
         self._clock_offset: float = clock_offset
         self._transformation: dai.ImgTransformation = (dai.ImgTransformation(size[0], size[1], intrinsics)
                                                        if intrinsics is not None else dai.ImgTransformation(*size))
@@ -76,13 +77,15 @@ class ClipInput:
         self.returned: SequenceGaps = SequenceGaps(f'cam {cam_id} clips', first=0)   # the device's output thread's
 
     def send(self, clip: ClipFrame, warp: Warp | None = None) -> None:
-        """The clip frame into the device, with the `warp` the camera straightens it by; one of another size is warned
-        of once and not sent."""
+        """The clip frame into the device, with the `warp` the camera straightens it by; one of another size is not
+        sent, counts as a clip dropped, and is warned of once."""
         image: np.ndarray = clip.image
         width, height = self.size
         if image.shape != (height * 3 // 2, width):
             with self._lock:
                 self._last_sent = None
+            self.clip_drops.add()
+            self.clip_drops.warn(time.perf_counter())
             if not self._warned_size:
                 self._warned_size = True
                 logger.warning(f'cam {self.cam_id}: a clip frame of {image.shape} is not packed NV12 of {width}x{height}, '
@@ -183,7 +186,7 @@ class ClipFeed:
     """A recording fed through one OAK4 camera, for as long as the camera lives: it takes the player's clip frames and
     clip info of its camera, holds the recording's info, and owns the open device's `ClipInput` (`open`, `close`). A
     recorded depth goes on with the color frame it was recorded with, where the camera hands on depth. A gap in the
-    numbers of the frames back counts into `clip_drops`, a color frame that went out without its recorded depth into
+    numbers of the frames back and a frame not sent count into `clip_drops`, a color frame that went out without its recorded depth into
     `depth_drops`."""
 
     def __init__(self, clips: ClipSource, camera: FedCamera, cam_id: int, depth: bool, clip_drops: DropWarning,
@@ -211,7 +214,8 @@ class ClipFeed:
     def open(self, queue: ClipQueue, size: tuple[int, int], clock_offset: float) -> None:
         """The open device's clip queue, for frames of `size`, stamped through the open's `clock_offset`."""
         info: ClipInfo | None = self.info
-        self.input = ClipInput(queue, size, info.intrinsics if info is not None else None, self.cam_id, clock_offset)
+        self.input = ClipInput(queue, size, info.intrinsics if info is not None else None, self.cam_id, clock_offset,
+                               self.clip_drops)
 
     def close(self) -> None:
         self.input = None

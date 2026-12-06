@@ -860,8 +860,8 @@ it no filters. low_flow and deep_flow do so in -sim with `replay` off.
   is a drop of its depth where the recording holds depth. `DepthFrames` and `DepthMatch` are the live depth's. Fed
   `20261130-170746_DeepMeasurement` and played on the PC from the same frame, the aligned depth is the same to the bit, 7
   frames compared; 712 of 712 frames on the board have their depth, 2026-12-01.
-- The first open waits for the recording's `ClipInfo`. A frame of another size than it names is warned of once and not
-  sent. A paused or stopped player leaves the camera open, as only a lost device opens it again
+- The first open waits for the recording's `ClipInfo`. A frame of another size than it names is not sent, counts as a clip
+  drop, and is warned of once. A paused or stopped player leaves the camera open, as only a lost device opens it again
   ([The cameras' health](../CAMERA.md#the-cameras-health)). The clip input waits for the newest `CLIP_WINDOW` (30)
   frames sent and their depths only, so a device that stays connected but stops answering holds no more.
 - A loop or a seek carries the numbers and the stamps on. The device's tracker sees the video jump, and an id may

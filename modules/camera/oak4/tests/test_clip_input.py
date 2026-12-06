@@ -18,6 +18,7 @@ from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4Reproject
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import CLIP_WINDOW, ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
+from modules.utils import DropWarning
 
 CAMERA: str = 'modules.camera.oak4.camera'
 SIZE: tuple[int, int] = (16, 8)
@@ -54,7 +55,8 @@ def info(straightened: bool | None = False, mirror: bool = False, cam_id: int = 
 class ClipInputTest(unittest.TestCase):
     def setUp(self) -> None:
         self.queue = FakeQueue()
-        self.input = ClipInput(self.queue, SIZE, LENS, 0, OFFSET)
+        self.clip_drops = DropWarning('Camera 0', 'clips')
+        self.input = ClipInput(self.queue, SIZE, LENS, 0, OFFSET, self.clip_drops)
 
     def test_a_frame_goes_in_as_it_comes_back_unpadded(self) -> None:
         self.input.send(clip(image=nv12(3)))
@@ -119,6 +121,7 @@ class ClipInputTest(unittest.TestCase):
             self.input.send(clip(image=np.zeros((8, 16, 3), np.uint8)))
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(self.queue.sent, [])
+        self.assertEqual(self.clip_drops.total, 2)
         self.input.send(clip())
         self.assertEqual(self.queue.sent[0].getSequenceNum(), 0)
 
@@ -138,7 +141,7 @@ class ClipCameraTest(unittest.TestCase):
         camera._set_resolution(sensor.resolution)
         camera._read_frame_lens()
         queue = FakeQueue()
-        camera.feed.input = ClipInput(queue, camera.frame_size, LENS, 0, camera._clock_offset)
+        camera.feed.input = ClipInput(queue, camera.frame_size, LENS, 0, camera._clock_offset, camera.clip_drops)
         camera.running = True
         frames: list[CameraFrame] = []
         camera.add_frame_callback(frames.append)
