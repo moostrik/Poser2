@@ -10,10 +10,21 @@ A1. With no field left on it, `Access.READWRITE` goes: `Field.READWRITE`, the wa
 the panel's handling (`page.py` inputs, `controls.py` class) and their tests (`test_access`, `test_controls`), and its
 paragraph in SETTINGS.md. It comes after hd_trio's topic C.
 
+## B. A linked field
+
+B1. Both ends of a share show a link icon. Today `controls._wiring_css_class` gives a field shared from another
+`poser-synced`, an amber left edge, and the field that owns a share `poser-source`, a blue one (panel.css), so amber
+says something other than a status or an action. Both ends of a share show a small white `link` icon after the
+field's name, from the header's set (Material Icons Outlined, `o_link`); both classes and their CSS go; the tooltip
+keeps naming the owner or the targets (`wiring_label`).
+
+## Checks
+
+| Step | Check |
+|------|-------|
+| B1   | the panel's tests, pyright; Matthias opens the panel |
+
 ## The rules it touches
 
-- Remove obsolete pathways instead of leaving parallel legacy ones: A1
-- panel-look.md, "A small icon is a bare white Material icon" and "Status colors mark only a status": the action
-  colors built in the panel want "An action's edge and text are green for a dialog's main action, red for one that
-  stops or loses something, else white; an icon that stops or loses something is red, the file icon amber while
-  unsaved" (on his word)
+- Remove obsolete pathways instead of leaving parallel legacy ones: A1, B1
+- panel-look.md, "Green, amber and red mark a status or an action, nothing else": B1
