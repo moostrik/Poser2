@@ -3,7 +3,7 @@
 import time
 from collections.abc import Callable, Sequence
 
-from modules.camera import CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
+from modules.camera import CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback, update_readout
 from modules.camera.oak4 import Camera, picker_gates
 from modules.recording import replay
 from modules.tracker import PlayerGates
@@ -70,8 +70,8 @@ class CameraPerception:
 
     def update(self, now: float) -> None:
         """The readout: each output's rate, latency and verdict at `now`, on the app's tick."""
-        _update_readout(self._player_meters, now, self.requested_fps)
-        _update_readout(self._pose_meters, now, self.requested_fps)
+        update_readout(self._player_meters, now, self.requested_fps)
+        update_readout(self._pose_meters, now, self.requested_fps)
 
     def start(self) -> None:
         self.pose_producer.start()
@@ -95,13 +95,3 @@ class CameraPerception:
 
     def _on_depth(self, depth: GpuDepth) -> None:
         self._result_callbacks(Depth.of(depth))
-
-
-def _update_readout(meters: Sequence[StreamMeter], now: float, requested_fps: float) -> None:
-    """The cameras' meters of one output at `now`, against `requested_fps`; the worst camera's, by verdict then rate,
-    shown, written last into the group they share."""
-    for meter in meters:
-        meter.update(now, requested_fps)
-    worst: StreamMeter = max(meters, key=lambda meter: (meter.health, -meter.fps))
-    if len(meters) > 1:
-        worst.update(now, requested_fps)

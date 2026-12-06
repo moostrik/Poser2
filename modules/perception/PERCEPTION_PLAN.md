@@ -23,28 +23,11 @@ from one of them:
 - **P4. One settings class per component**, one panel group, in pipeline order; the runner is a component of its own,
   by composition.
 
-## A. One readout helper
-
-Agreed 2026-12-06, after the flow apps' perception routes and readout were built.
-
-1. **One readout helper.** Problem **(seen)**: the function that updates one output's per-camera `StreamMeter`s and
-   shows the worst camera is written twice: `apps/low_flow/perception_readout.py` `update_readout` and a copy in
-   `apps/deep_flow/camera_perception.py`. It is about stream meters, not an app: it goes once beside `StreamMeter` in
-   `modules/camera` and both apps call it; `apps/low_flow/perception_readout.py` goes.
-
-Checks: camera tests for the helper; low_flow `-sim` on PC (replay) and on CAMERA (fed), deep_flow `-sim` fed, 5 s
-between OAK4 runs, a minute each after 10 s: the readout as in TIMING.md "The flow apps' perception wiring", green with
-a player and with an empty stretch.
-
-Changes with it: LOW_FLOW.md "The perception routes", CAMERA.md (the helper).
-
 LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed it
 to the camera.
 
 ## Owed
 
-- low_flow's view keeps the last RVM mask while RVM is off, as for an image off RVM's turn (a `None` answer keeps
-  the last mask); whether off clears it instead (Matthias).
 - low_flow's two masks compared in the fluid by eye (Matthias): `-sim` with `replay` off, `device` `CAMERA` (the
   camera's mask, 13 to 17 ms later than RVM's) against `PC` (RVM), TIMING.md "low_flow's mask from the camera: the build".
 - The mask's edges at ratio 0.8 and the artifacts with the reset off, judged by eye in low_flow (Matthias).

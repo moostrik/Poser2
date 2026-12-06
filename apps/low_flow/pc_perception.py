@@ -3,14 +3,13 @@ RVM's masks."""
 
 import time
 
-from modules.camera import CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
+from modules.camera import update_readout, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
 from modules.tracker import PerCamTracker, OcSortTracker, PlayerGates, player_gates
 from modules.pose import FrameDict, FrameDictCallback
 from modules.perception import pose, person, segmentation, CropExtractor, Masks, Perception, \
     PerceptionResult, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
 
-from .perception_readout import update_readout
 from .perception_route import ResultCallback
 from .settings import PerceptionGroup
 

@@ -1,4 +1,7 @@
-"""StreamMeter: one stream of a camera, its rate, latency and verdict into its group."""
+"""StreamMeter: one stream of a camera, its rate, latency and verdict into its group; and the readout of one stream of
+several cameras, the worst camera's, into the group they share."""
+
+from collections.abc import Sequence
 
 from modules.utils import FPS, Latency, Verdict
 
@@ -50,3 +53,15 @@ class StreamMeter:
         self._rate.reset()
         self._latency.reset()
         self.update(0.0)
+
+
+def update_readout(meters: Sequence[StreamMeter], now: float, requested_fps: float) -> None:
+    """The cameras' meters of one stream at `now`, against `requested_fps`; the worst camera's, by verdict then rate,
+    shown, written last into the group they share. Without meters the group keeps its gray."""
+    if not meters:
+        return
+    for meter in meters:
+        meter.update(now, requested_fps)
+    worst: StreamMeter = max(meters, key=lambda meter: (meter.health, -meter.fps))
+    if len(meters) > 1:
+        worst.update(now, requested_fps)

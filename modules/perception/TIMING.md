@@ -857,12 +857,17 @@ verdicts. The rates match the counts above: players and the camera's outputs abo
 the PC's masks once a frame with the images without a player answered at their ask; every sample green, frames without
 a player included (1 in 7 to 1 in 10 of LowMeasure's, 1 in 6 of DeepMeasurement's) **(seen)**:
 
-| Run             | Players fps / latency ms | Poses fps / latency ms | Masks fps / latency ms | Verdicts  |
-|-----------------|--------------------------|------------------------|------------------------|-----------|
-| deep_flow       | 50.0 / 27.7              | 49.9 / 21.7            |                        | green 120 |
-| low_flow CAMERA | 49.9 / 29.9              | 49.9 / 18.7            | 49.9 / 31.8            | green 120 |
-| low_flow PC     | 50.0 / 30.5              | 25.0 / 22.8            | 50.0 / 22.7            | green 120 |
+| Run                         | Players fps / latency ms | Poses fps / latency ms | Masks fps / latency ms | Verdicts  |
+|-----------------------------|--------------------------|------------------------|------------------------|-----------|
+| deep_flow                   | 50.0 / 27.7              | 49.9 / 21.7            |                        | green 120 |
+| low_flow CAMERA             | 49.9 / 29.9              | 49.9 / 18.7            | 49.9 / 31.8            | green 120 |
+| low_flow PC                 | 50.0 / 30.5              | 25.0 / 22.8            | 50.0 / 22.7            | green 120 |
+| deep_flow, one helper       | 49.9 / 29.2              | 50.0 / 24.3            |                        | green 120 |
+| low_flow CAMERA, one helper | 49.9 / 28.2              | 49.9 / 20.1            | 49.9 / 29.7            | green 120 |
+| low_flow PC, one helper     | 49.9 / 30.2              | 25.0 / 22.7            | 50.0 / 22.6            | green 120 |
 
+- One helper is the readout written once (`update_readout` in `modules/camera`), after one answer per image: the PC's
+  masks now count only the images RVM ran on, an empty one included, as before green **(seen)**
 - The players' latency is the tracklets' arrival after the uploader straightened them, on the camera route, and the
   tracker's output at the newest capture among its players, on the PC
 

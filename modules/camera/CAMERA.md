@@ -100,7 +100,9 @@ One job: hand an app a camera. That is three things.
   (`oak_device.add_system_logger`, once a second) gives the OAK-D's two Leon CPUs' average, the OAK4's CPU, and the DDR
   memory and temperature both read alike (`system_readings`); the OAK4's figures are in
   [OAK4.md](oak4/OAK4.md#camera-load). `link_used` is the OAK4's USB or Ethernet, the OAK-D's USB speed
-  (`getUsbSpeed`), and all four go back to 0 and empty when the camera closes. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
+  (`getUsbSpeed`), and all four go back to 0 and empty when the camera closes. One stream of several cameras that
+  share a group shows the worst camera's, by verdict then rate (`update_readout`), so a camera that falls behind is
+  not averaged away. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
   played recording's values through the same writers into the app's camera's groups, smile's into its own
   `ReplayCameraSettings`. An angle is NaN until it is measured. The camera asks its streams for `requested_fps`, so
   each stream's measured rate is `fps` in its own group.
@@ -540,7 +542,7 @@ OAK-D in white_space's setup, opened first and its pipeline started on it, 30 s,
 |                      | `named_tracklets`, the tracklets named by their crop list's slots                                   |
 | `settings.py`        | `SourceSettings`, `CameraSettings`, `StreamSettings`, `ImuSettings`,                                |
 |                      | `ImuReadoutSettings`, `Rotation`, `Projection`                                                      |
-| `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`                                                                      |
+| `stream_meter.py`    | `StreamMeter`, `FPS_TOLERANCE`, `update_readout`                                                    |
 | `imu_readout.py`     | `ImuReadout`                                                                                        |
 | `camera_status.py`   | `CameraStatus`, `CameraParts`, `HasCameraStatus`                                                    |
 | `camera_health.py`   | `CameraHealth`, `CameraHealthSettings`                                                              |

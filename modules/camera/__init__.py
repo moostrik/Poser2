@@ -6,7 +6,7 @@ from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, Cam
                             TrackerAnnotation, Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
 from .camera_players import CameraPlayers, named_tracklets
 from .settings import       SourceSettings, CameraSettings, StreamSettings, ImuReadoutSettings, ImuSettings, Rotation, Projection
-from .stream_meter import   StreamMeter
+from .stream_meter import   StreamMeter, update_readout
 from .imu_readout import    ImuReadout
 from .camera_status import  CameraStatus, CameraPart, CameraParts, HasCameraStatus
 from .camera_health import  CameraHealth, CameraHealthSettings

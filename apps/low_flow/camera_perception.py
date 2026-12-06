@@ -3,7 +3,7 @@
 import time
 from collections.abc import Sequence
 
-from modules.camera import CameraMasks, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
+from modules.camera import update_readout, CameraMasks, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
 from modules.camera.oak4 import Camera, picker_gates
 from modules.recording import replay
 from modules.tracker import PlayerGates
@@ -12,7 +12,6 @@ from modules.perception import CameraPoseProducer, FrameMasks, PerceptionResult,
 from modules.utils import Broadcast
 
 from .camera_pipeline import LowFlowCameraPipeline
-from .perception_readout import update_readout
 from .perception_route import ResultCallback
 from .settings import PerceptionGroup
 

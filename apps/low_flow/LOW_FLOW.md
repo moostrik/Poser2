@@ -28,7 +28,7 @@ pose pipeline, the board and the recorder to the one it built.
 
 Each route reads out its outputs in the perception tab, a `StreamSettings` group each (`players`, `poses`, `masks`): one
 `StreamMeter` per camera, the worst camera's shown, updated on the render tick
-([perception_readout.py](perception_readout.py)). A meter counts every frame its output answered, an empty answer
+(`update_readout` in [stream_meter.py](../../modules/camera/stream_meter.py)). A meter counts every frame its output answered, an empty answer
 included, so an empty room is green; it is judged against `input_fps`, divided by the model's `interval` on the PC (the
 poses at 2). On the PC the players are the tracker's, metered at the newest capture among them; the masks are gray
 while RVM is off. A replay meters no masks.
