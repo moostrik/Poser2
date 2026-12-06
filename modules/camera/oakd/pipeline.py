@@ -162,7 +162,7 @@ def add_detector(pipeline: dai.Pipeline, frames: dai.Node.Output, square: bool, 
 
 
 def add_imu(pipeline: dai.Pipeline) -> None:
-    """The raw accelerometer at `IMU_RATE_HZ`, for the mount readout; a board without an IMU never sends."""
+    """The raw accelerometer at `IMU_RATE_HZ`, for the IMU's readings (CAMERA.md, The OAK-D, The IMU's turn); a board without an IMU never sends."""
     imu: dai.node.IMU = pipeline.create(dai.node.IMU)
     imu.enableIMUSensor(dai.IMUSensor.ACCELEROMETER_RAW, IMU_RATE_HZ)
     imu.setBatchReportThreshold(1)

@@ -454,8 +454,8 @@ sensor variants apart (129° against about 97°).
 **The IMU.** Both OAKs' pipelines read `ACCELEROMETER_RAW` and not `GRAVITY`: gravity is a fused output that needs the
 IMU's own DSP, which the BNO086 boards have and the BMI270 ones do not; a camera on a tripod is still, so the
 averaged raw accelerometer is the gravity vector, on every board. A few hertz is enough for a tripod. The node is
-always created; a board without an IMU never sends, and the camera subscribes only when `getConnectedIMU` names a
-sensor.
+created on the sensor's frames, not with clips; a board without an IMU never sends. The OAK-D subscribes only when
+`getConnectedIMU` names a sensor, the OAK4 always.
 
 **Straighten.** A device warp's mesh is fixed per open in both depthai versions **(seen in Luxonis's docs)**, and a
 tilt change on a cylinder is no homography, so ImageManip's live homography cannot follow it **(deduction)**. So the

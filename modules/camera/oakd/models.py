@@ -1,6 +1,6 @@
 """The OAK-D's model pipelines, its detector and tracker: the blobs and their input size."""
 
-# https://blobconverter.luxonis.com/
+# Built on https://tools.luxonis.com/ (CAMERA.md, The OAK-D, The detector)
 
 from enum import IntEnum
 from pathlib import Path

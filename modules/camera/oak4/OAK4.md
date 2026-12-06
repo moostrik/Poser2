@@ -605,14 +605,14 @@ all 1500 frames back and no drop, and where the pose runs a pose for each of 100
 |-----------------------------------------|-------------|-------------|-------------|---------------------|
 | `PC`, none, off                         | 29.6 (36.3) | 9.1 (10.2)  |             | 19 (24) %           |
 | `PC`, none, on                          | 38.6 (44.9) | 9.1 (10.8)  |             | 32 (34) %           |
-| `PC`, pose stages   , off              | 28.4 (43.7) | 10.3 (12.2) | 16.2 (19.3) | 46 (48) %           |
-| `PC`, pose stages   , on               | 32.2 (44.8) | 10.4 (13.5) | 17.2 (24.0) | 52 (60) %           |
+| `PC`, pose stages, off                 | 28.4 (43.7) | 10.3 (12.2) | 16.2 (19.3) | 46 (48) %           |
+| `PC`, pose stages, on                  | 32.2 (44.8) | 10.4 (13.5) | 17.2 (24.0) | 52 (60) %           |
 | `CAMERA`, none, off                     | 31.7 (33.3) | 16.4 (18.2) |             | 32 (34) %           |
 | `CAMERA`, none, on                      | 29.3 (35.6) | 17.3 (19.3) |             | 36 (38) %           |
-| `CAMERA`, pose stages   , off          | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
-| `CAMERA`, pose stages   , off, again   | 29.9 (36.0) | 16.5 (20.8) | 24.4 (26.2) | 44 (48) %           |
-| `CAMERA`, pose stages   , on           | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
-| `CAMERA`, pose stages   , on, again    | 33.3 (43.3) | 19.3 (28.4) | 25.3 (33.0) | 54 (58) %           |
+| `CAMERA`, pose stages, off             | 30.6 (33.1) | 15.5 (18.2) | 19.7 (23.9) | 42 (47) %           |
+| `CAMERA`, pose stages, off, again      | 29.9 (36.0) | 16.5 (20.8) | 24.4 (26.2) | 44 (48) %           |
+| `CAMERA`, pose stages, on              | 32.7 (41.3) | 17.8 (27.6) | 24.6 (29.0) | 53 (56) %           |
+| `CAMERA`, pose stages, on, again       | 33.3 (43.3) | 19.3 (28.4) | 25.3 (33.0) | 54 (58) %           |
 
 The depth free-runs beside the feed, so its phase to the uploads differs from open to open: two 75 s runs at `PC` with
 the camera pipeline, the sensor off, have 33.3 (36.8) and 29.1 (31.9) ms **(the cause a deduction)**.
@@ -621,7 +621,7 @@ As built, the image sent unstraightened and the models' copy in BGR, the same ru
 2026-12-01, beside the run of 2026-11-30 they were set against (75 s after 10 s, straightened at `PC`, the color sensor
 and the IMU off, the rest alike):
 
-| pose stages   , median (p95), longest     | 2026-11-30, `PC`, off | `CAMERA`, on      | `CAMERA`, on, again |
+| pose stages, median (p95), longest         | 2026-11-30, `PC`, off | `CAMERA`, on      | `CAMERA`, on, again |
 |--------------------------------------------|-----------------------|-------------------|---------------------|
 | Depth's arrival, ms                        | 28.1 (42.2), 50.1     | 29.0 (38.4), 57.5 | 33.0 (38.1), 49.3   |
 | Depth's frames missing by stamp            | 0 of 3750             | 0 of 1000         | 0 of 1000           |
@@ -965,7 +965,7 @@ Depth pixels move by the reprojection, and their values change too. Depth is mea
 
 `H` is rebuilt only when the tilt or the roll moves by 0.25° or more (`TILT_STEP`), since a picture that followed the noisy IMU would shimmer. The color frame that goes to the PC is corrected there, with models or without. A camera with models gives them a copy corrected on the camera, as deep_flow and low_flow with the camera's poses, so they see the straight, mirrored frame the PC's do. Both sides correct by one `TiltCorrection`. The camera's `projection`, its app's to hand, picks the map: `PERSPECTIVE`, the default (deep_flow, low_flow), or `CYLINDRICAL`, on the PC. A camera with models refuses `CYLINDRICAL` at open (`check_projection`), which is no homography. It takes depth: the depth is aligned to the frame as the sensor took it, which goes out with models or without.
 
-After a tilt step of 0.25° one depth **(seen; live only)** and a few frames' camera points can use another reprojection than their image; accepted, not worth the code. A possible fix: a short history of reprojections per camera, looked up by each output's stamp, or frames tagged with a warp id.
+After a tilt step of 0.25° one depth **(seen; live only)** and a few frames' camera points can use another reprojection than their image; accepted, not worth the code.
 
 ### The color warp
 
@@ -980,7 +980,7 @@ With models the color frame goes to the video output as the sensor took it, NV12
 
 Measured of a version since changed, the warp's output in NV12 and sent to the PC. Fed at 60 fps over USB, `20261112-130105_show_v2` (992x800) from frame 600, a player in view, 10 s after 3 s, every second frame's tilt 5° further, 2026-11-29, depthai 3.12.2:
 
-| Measure                                | `PERSONS` , `PC` | `PERSONS` , `CAMERA` | pose stages   , `CAMERA` |
+| Measure                                | `PERSONS` , `PC` | `PERSONS` , `CAMERA` | pose stages, `CAMERA`     |
 |----------------------------------------|------------------|----------------------|---------------------------|
 | Pose model                             | none             | none                 | Lite-HRNet                |
 | Frames sent / back                     | 780 / 780        | 780 / 780            | 780 / 780                 |
