@@ -149,22 +149,13 @@ class Camera:
         return self.parts.status
 
     def add_frame_callback(self, callback: CameraFrameCallback) -> None:
-        if self.running:
-            logger.warning('cannot add callback while camera is running')
-            return
         self._frame_callbacks.add_callback(callback)
 
     def add_tracklet_callback(self, callback: CameraTrackletCallback) -> None:
-        if self.running:
-            logger.warning('cannot add callback while camera is running')
-            return
         self._tracklet_callbacks.add_callback(callback)
 
     def add_poses_callback(self, callback: CameraPosesCallback) -> None:
         """Each frame's recorded poses, empty with nobody in it."""
-        if self.running:
-            logger.warning('cannot add callback while camera is running')
-            return
         self._poses_callbacks.add_callback(callback)
 
     # ── Hand-over ──────────────────────────────────────────────────────
