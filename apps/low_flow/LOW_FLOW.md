@@ -24,7 +24,15 @@ takes the camera's results onto the PC, `PcPerception` ([pc_perception.py](pc_pe
 PC. Both are a `PerceptionRoute` ([perception_route.py](perception_route.py)): the players, the pose sets (the pose
 pipeline's frame source) and the results the perception frame join waits for, `FrameMasks` on the camera (none in a
 replay), RVM's `Masks` on the PC, one for every image ([PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-perception-frame-join)). The two share no code; `main.py` wires the join, the
-pose pipeline, the board and the recorder to the one it built.
+pose pipeline, the board and the recorder to the one it built. On `PC` it is the detector, OC-SORT, the tracker, the
+crop step, the pose model and RVM; on `CAMERA` the camera pipeline's players, poses and masks, and no tracker on the PC.
+Each pipeline has its own groups in `perception`, the camera's (`camera_person_detector`, `camera_pose_crop`) before the
+PC's, and the other pipeline's are greyed. The camera is given no group of the PC's.
+
+| `device` | Live or fed ([OAK4.md](../../modules/camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                                 |
+|----------|----------------------------------------------------------------------------|---------------------------------------------------------|
+| `PC`     | no camera pipeline, the PC detector and the PC's model, RVM                | the same on the replayed video                          |
+| `CAMERA` | `LowFlowCameraPipeline`, the camera's players, poses and masks             | the recorded players and poses as the camera's, no mask |
 
 Each route reads out its outputs in the perception tab, a `StreamSettings` group each (`players`, `poses`, `masks`): one
 `StreamMeter` per camera, the worst camera's shown, updated on the render tick

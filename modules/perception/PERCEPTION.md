@@ -40,8 +40,8 @@ frame and its join sit at the root.
 `Perception` (`perception.py`) is the data pipeline's perception stage, and the pose pipeline's frame source: the poses
 come out of it, whoever makes them, and with their set's capture times by camera (`add_pose_set_callback`), so
 an empty set names its images too. What makes the poses with points is a producer
-(`PoseProducer`): the pose model, of the crop step's poses, or the camera's. The app makes the one it runs with ([the camera's poses](#the-cameras-poses)), and
-adds its `submit` to the crop step's set callbacks; white_space and hd_trio have the pose model only. The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
+(`PoseProducer`), which every app makes the pose model, of the crop step's poses, and whose `submit` it adds to the crop
+step's set callbacks; the camera's poses need no perception stage ([the camera's poses](#the-cameras-poses)). The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
 the oldest is dropped, counted, and goes on in its place with every image None, so the models hand on
@@ -51,7 +51,7 @@ their results (NaN points, masks and crops None) in capture order.
   logged. The per-camera tracker's apps hold `max_players` = its players per camera × `num_cams`.
 - Only the tracker ends a player: a slot goes on as long as the tracker hands it on. A player the detector dropped keeps
   being cropped at their last box, so a missed detection neither interrupts their pose nor resets the filters
-  downstream. Without settings (deep_flow, low_flow) that lasts until the tracker ends them, its `stay.timeout`
+  downstream. Without settings (low_flow) that lasts until the tracker ends them, its `stay.timeout`
   the one timeout, as on the camera. `PerceptionSettings` (white_space, hd_trio) judges freshness here too:
   past `detection_timeout` their box is NaN, so they are cut from
   nothing and go on with NaN points until then. It is not set below a few frames: a fresh
@@ -59,8 +59,7 @@ their results (NaN points, masks and crops None) in capture order.
 - A player the tracker has lost keeps being posed: the pose crop is cut around all the points of their last pose
   (`pose_box`), or at the tracker's frozen box where there is none, plus the padding, as on the camera
   ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)). The stage tells the crop step who is lost and since when they are a
-  player; the producer hands its poses back to it (`set_last_poses`). In low_flow and deep_flow; the segmentation's crop
-  stays at the tracker's box.
+  player; the producer hands its poses back to it (`set_last_poses`). In low_flow; the segmentation's crop stays at the tracker's box.
 - The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. An app whose
   detector falls behind its images takes `PerceptionSettings` (hd_trio, white_space). With its
   `box_prediction`, each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
@@ -114,17 +113,8 @@ matches nothing. A box is at the pose model's aspect, as the camera cuts it; the
 - deep_flow takes its poses no other way, against "Prefer a PC stage for every stage a camera runs on its device" on
   purpose; it has no model on the PC. low_flow takes them with `device` `CAMERA`, to compare with the PC's model.
 
-low_flow's `device` is the one choice of where its perception runs, and its main builds one of two route classes from
-it, each read top to bottom ([LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md#the-perception-routes)): on `PC`
-`PcPerception`, the detector, OC-SORT, the tracker, the crop step, the pose model and RVM; on `CAMERA`
-`CameraPerception`, the camera pipeline's players, poses and masks, and no tracker on the PC. Each pipeline has its own
-groups in `perception`, the camera's (`camera_person_detector`, `camera_pose_crop`) before the PC's, and the other
-pipeline's are greyed. The camera is given no group of the PC's.
-
-| `device` | Live or fed ([OAK4.md](../camera/oak4/OAK4.md#fed-a-recording)) | -sim on `replay.Camera`                                 |
-|----------|-----------------------------------------------------------------|---------------------------------------------------------|
-| `PC`     | no camera pipeline, the PC detector and the PC's model, RVM     | the same on the replayed video                          |
-| `CAMERA` | `LowFlowCameraPipeline`, the camera's players, poses and masks  | the recorded players and poses as the camera's, no mask |
+low_flow's `device` chooses where its perception runs, the camera's poses or the PC's model: its two routes are in
+[LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md#the-perception-routes).
 
 ## The camera's masks
 
@@ -163,8 +153,8 @@ in any order unless they are synchronized so
   camera's image, their capture times, the event (`upload/source.py`). Then, for the readers outside the
   package, it waits for its stream and hands the images and the depth on written (`add_finished_gpu_image_callback`,
   `add_finished_gpu_depth_callback`), only when such a callback is registered. The readers in the package are queued
-  before that wait, so none of them waits for it. A wait that fails is logged, and the finished callbacks get the item
-  as dropped, as the crop step's do.
+  before that wait, so none of them waits for it. A wait that fails is logged: the finished image callbacks get nothing
+  of it, the finished depth callbacks the depth as dropped (`GpuDepth` without its depth).
 - The crop step takes the frames with the snapshot they are for, from the perception stage, and cuts from exactly
   those images at each size it was made with (the pose model's, and where a segmentation runs, its own), from one box
   per player. The segmentation's size is the cameras' delivered rows at 3:4 (`segmentation.crop_size`), which the app
@@ -355,5 +345,5 @@ camera (the oldest dropped, and a dropped result matched with NaN or None).
   crop and the lost player's crop box. `tests/test_parity.py` runs the same players and boxes through both, the
   camera's from its crop Script's source, and holds their default values equal. `scripts/perception_parity.py` feeds a
   recording to the OAK4 and through the PC's stages and reports how far apart the device-only stages are: the
-  detector, the tracker, the pose model and the masks ([TIMING.md](TIMING.md#the-cameras-model-pipeline-against-the-pcs));
+  detector, the tracker, the pose model and the masks ([TIMING.md](TIMING.md#the-camera-pipeline-against-the-pcs));
   run it when either side's model or values change.

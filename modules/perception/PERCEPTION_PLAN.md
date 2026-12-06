@@ -36,14 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A6. PERCEPTION.md matches the code.** Stale today **(seen)**: "Without settings (deep_flow, low_flow)": deep_flow
-  builds no `Perception`; the lost player's pose box "in low_flow and deep_flow": only low_flow's PC route calls
-  `set_last_poses`; "The app makes the one it runs with (the camera's poses)": `Perception` is only ever given the
-  pose model, as `PoseProducer`'s docstring should say too; "the finished callbacks get the item as dropped": both
-  uploaders hand a finished image nothing when the wait fails (only the depth goes on as dropped); the link
-  `TIMING.md#the-cameras-model-pipeline-against-the-pcs` points at no heading ("The camera pipeline against the
-  PC's"). low_flow's two routes and their `device` table are LOW_FLOW.md's *The perception routes*: link there.
-  Check: pyright.
 - **A7. Every field shown has its line.** `PersonSegmenterSettings.enabled` and `RunnerSettings.verbose` have no
   description, `FaceDetectorSettings` no docstring **(seen)**; the panel shows them bare. Check: pyright.
 - **A8. The runner's tree and small form.** `runner/` names its settings file `runner_settings.py` where every other
