@@ -16,7 +16,7 @@ document holds the design and its reasons; how each part works is in its module'
 | a producer's items replayed  | `player/track_replay.py`                                             |
 | the camera of a recording    | `modules/camera/replay/camera.py`                                    |
 
-The producers' tracks are in their own packages: the camera's and its tracklets' in `modules/camera/track_codec.py`,
+The producers' tracks are in their own packages: the camera's, its tracklets' and its pipeline's masks in `modules/camera/track_codec.py`,
 the poses' in `modules/perception/pose/pose_track_codec.py`. The threads a frame goes through after it are deep_flow's
 ([INPUT_THREADS.md](../flow/INPUT_THREADS.md)). What is next is in [RECORDING_PLAN.md](RECORDING_PLAN.md).
 
@@ -66,7 +66,7 @@ An `MP4` chunk holds one picture track, the first header's, and warns once when 
 A track is a timed sequence of one kind of data, named by its producer (`TrackHeader`): a picture track is a stream of
 the chunk, titled by its name; a line track is a jsonl of its own, attached to an `.mkv` as `<track>.jsonl`. Each
 header says how a capture takes its track: it completes the capture (color, depth, confidence, readings) or follows
-it, a later one ending the wait (tracklets, players, poses). One item may fill several tracks (a depth frame its
+it, a later one ending the wait (tracklets, players, poses, masks). One item may fill several tracks (a depth frame its
 depth and its confidence). The apps' producers make these:
 
 | Track        | Kind    | Producer            | Holds                                                                            |
@@ -78,6 +78,8 @@ depth and its confidence). The apps' producers make these:
 | `tracklets`  | line    | the camera pipeline | the tracklets: `id`, `status`, `roi`, `age`, `track_id` (the slot, or null)      |
 | `players`    | line    | the camera pipeline | per slot, the players a camera that picks its players held                       |
 | `poses`      | line    | the pose stage      | per `track_id`, the crop's box (x, y, width, height) and 17 × (x, y, score)      |
+| `masks`      | picture | the camera pipeline | each pixel's player slot as a gray level, lossy                                  |
+| `mask_slots` | line    | the camera pipeline | the slots of a frame's masks, and whether its mask came                          |
 
 A picture's fidelity is its producer's: exact (lossless, for data that must come back bit for bit), lossy at the
 quality its data needs, or lossy at the recorder's codec and quality, for a picture that is only looked at. Its
@@ -113,6 +115,9 @@ number in the pictures, its capture time and the latency of each picture track t
 - The poses are the producer's, as it hands them on: each pose's crop as its box and the pose model's points in it.
   The box goes with the points, so a replay does not depend on the box smoother and predictor reproducing live's
   box: the predictor reads time, and a replay's stamps are not live's arrivals.
+- The masks are low_flow's, on its camera route only. Slot k of n is gray level round((k + 1) × 255 / n) and
+  no player 0, so a level comes back as the nearest slot through the codec's error; n, `max_players`, is the masks'
+  header's `slots`.
 - The recorded frame in `readings` matches the frames of two recordings made of one, each fed to the camera.
 - Not recorded: the reprojection, the rotation and `view_tilt` (a playback makes its own, from the recorded tilt, the
   app's rotation and its `view_tilt`), the camera pipeline, the camera's settings.
@@ -288,7 +293,7 @@ makes no data of its own: an app with the PC detector hands its tracker the OC-S
 place ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage),
 [TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)), another model, timing and GPU load than live.
 
-### The recorded poses
+### The recorded poses and masks
 
 The poses' replay hands each capture's entry on as the camera pipeline's poses message (`CameraPoses`,
 [PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)), marked straight, stamped with its capture, the points
@@ -300,6 +305,9 @@ tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (lo
 - A capture recorded without an entry, not posed or its poses lost with its image, sends none; an empty entry is an
   empty message, which ends the player as live; a pose recorded as missing goes on without box and points.
 - A recording without the poses track has none, so nobody has a pose, and the player's health names it.
+- The masks' replay hands each capture's entry on as the camera pipeline's masks message (`CameraMasks`), marked
+  straight, stamped with its capture; low_flow takes them on `device` `CAMERA` for the perception frame join, as
+  live. An entry recorded without a mask plays none.
 - The poses are by the recorded `track_id`, as are the recorded players. A host tracker's players, on the recorded
   tracklets, have the same ones, as it is the same tracker on the same messages as live **(deduction)**.
 

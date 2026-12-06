@@ -15,7 +15,7 @@ from .geometry import       CameraResolution, frame_size, mode_size, full_frame_
                             Reprojection, PerspectiveReprojection, FlatLens, rotation_reprojection, cylindrical_view, straight_field, \
                             corrected_roi, corrected_keypoints, mirror_roi, mirror_keypoints
 from .depthai_backend import require_backend
-from .track_codec import   CameraTrackCodec, TrackletTrackCodec, CameraTrackInfo, recorded_readings, line_readings, depth_codes, codes_depth, \
-                            DEPTH_STEP_MM, NO_DEPTH_MM, COLOR_TRACK, READINGS_TRACK, DEPTH_TRACK, CONFIDENCE_TRACK, TRACKLETS_TRACK, \
-                            PLAYERS_TRACK
+from .track_codec import   CameraTrackCodec, TrackletTrackCodec, MasksTrackCodec, CameraTrackInfo, recorded_readings, line_readings, \
+                            depth_codes, codes_depth, slot_levels, level_slots, DEPTH_STEP_MM, NO_DEPTH_MM, COLOR_TRACK, READINGS_TRACK, \
+                            DEPTH_TRACK, CONFIDENCE_TRACK, TRACKLETS_TRACK, PLAYERS_TRACK, MASKS_TRACK, MASK_SLOTS_TRACK
 from . import replay

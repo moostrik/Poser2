@@ -22,16 +22,15 @@ class CameraPerception:
     takes them as they come, with no tracker of its own: the players from the tracklets the uploader straightened, the
     poses through `CameraPoseProducer`, the masks (`FrameMasks`) for the perception frame join. It makes each camera's
     pipeline (`pipelines`), which the camera takes at its construction, and takes the cameras after (`add_cameras`). In
-    a replay it makes no pipelines: the recording's players come as the camera's, its poses as the app hands them
-    (`submit_poses`), and the recording holds no masks. Its readout: each camera's players, pose sets and masks, every frame's, against `requested_fps`; no masks in
-    a replay."""
+    a replay it makes no pipelines: the recording's players come as the camera's, its poses and masks as the app hands
+    them (`submit_poses`, `submit_masks`), the way the pipelines hand theirs. Its readout: each camera's players, pose
+    sets and masks, every frame's, against `requested_fps`."""
 
     def __init__(self, settings: CameraPerceptionSettings, uploader: SerialUploader, num_cams: int, max_players: int,
                  replaying: bool, requested_fps: float) -> None:
         self.settings: CameraPerceptionSettings = settings
         self.requested_fps: float = requested_fps
         self._uploader: SerialUploader = uploader
-        self._replaying: bool = replaying
         width, height = input_size(dai.NNArchive(LowFlowCameraPipeline.pose_archive))
         self.aspect_ratio: float = width / height       # the pose archive's input: the box of the poses' points, a replay's too
         self._players: dict[int, TrackletDict[None]] = {}      # each camera's newest of its own, on the uploader's thread
@@ -39,7 +38,7 @@ class CameraPerception:
         self._result_callbacks: Broadcast[[PerceptionResult]] = Broadcast(name='camera results')
         self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players') for _ in range(num_cams)]
         self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
-        self._mask_meters: list[StreamMeter] = [] if replaying else [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
+        self._mask_meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
         self.pose_producer = CameraPoseProducer(max_players)
         self.pose_producer.add_pose_set_callback(self._on_pose_set)
         uploader.add_tracklet_callback(self._on_tracklets)
@@ -47,7 +46,7 @@ class CameraPerception:
             LowFlowCameraPipeline(i, settings.person_detector, settings.pose_crop, max_players) for i in range(num_cams)]
         for camera_pipeline in self.pipelines:
             camera_pipeline.add_poses_callback(self.pose_producer.submit)
-            camera_pipeline.add_masks_callback(self._on_masks)
+            camera_pipeline.add_masks_callback(self.submit_masks)
 
     def add_cameras(self, cameras: Sequence[Camera | replay.Camera]) -> None:
         """The cameras: their tracklets with their players to the uploader."""
@@ -58,9 +57,15 @@ class CameraPerception:
         """A camera's poses that come from elsewhere than its pipeline: a replay's."""
         self.pose_producer.submit(poses)
 
+    def submit_masks(self, masks: CameraMasks) -> None:
+        """A camera's masks of one frame, its pipeline's or a replay's, on the thread they come on: to the perception
+        frame join."""
+        self._mask_meters[masks.cam_id].add(time.perf_counter(), masks.timestamp)
+        self._result_callbacks(FrameMasks.of(masks))
+
     @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:
-        return () if self._replaying else (FrameMasks,)
+        return (FrameMasks,)
 
     @property
     def track_ids(self) -> list[int]:
@@ -107,7 +112,3 @@ class CameraPerception:
         now: float = time.perf_counter()
         for cam_id, timestamp in timestamps.items():
             self._pose_meters[cam_id].add(now, timestamp)
-
-    def _on_masks(self, masks: CameraMasks) -> None:
-        self._mask_meters[masks.cam_id].add(time.perf_counter(), masks.timestamp)
-        self._result_callbacks(FrameMasks.of(masks))

@@ -53,7 +53,7 @@
         }
       },
       "simulator": {
-        "folder": "20261206-201530_LowMes",
+        "folder": "20261207-002218_LowMes",
         "video_path": "recordings",
         "video_decoder": "iGPU"
       },

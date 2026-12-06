@@ -299,7 +299,7 @@ two land on one pixel; the background a near object uncovers stays empty, becaus
 
 ## Depth in a recording
 
-The camera records its tracks itself (`track_codec.py`, `CameraTrackCodec` and `TrackletTrackCodec`): what a track
+The camera records its tracks itself (`track_codec.py`, `CameraTrackCodec`, `TrackletTrackCodec` and `MasksTrackCodec`): what a track
 holds is in [RECORDING.md](../recording/RECORDING.md#the-tracks). Depth is a 12-bit gray picture, lossy at `-q:v` 10
 (`DEPTH_QUALITY`), on the iGPU, the only hardware path past 8 bits, so recording depth costs the installation
 nothing. Millimeters go into 12-bit codes in 3 mm steps (`DEPTH_STEP_MM`, `depth_codes`), 12 m full scale; the step is
@@ -567,7 +567,8 @@ keep them equal ([PERCEPTION.md](../perception/PERCEPTION.md#its-models-and-sett
 |                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)                     |
 | `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists, and          |
 |                      | `named_tracklets`, the tracklets named by their crop list's slots                                   |
-| `track_codec.py`     | `CameraTrackCodec`, `TrackletTrackCodec`, `CameraTrackInfo`: the camera's tracks in a recording     |
+| `track_codec.py`     | `CameraTrackCodec`, `TrackletTrackCodec`, `MasksTrackCodec`, `CameraTrackInfo`: the camera's        |
+|                      | tracks in a recording                                                                               |
 | `replay/`            | `Camera`, `ReplayCameraSettings`: the camera of a recording                                         |
 | `settings.py`        | `SourceSettings`, `CameraSettings`, `StreamSettings`, `ImuSettings`,                                |
 |                      | `ImuReadoutSettings`, `Rotation`, `Projection`                                                      |

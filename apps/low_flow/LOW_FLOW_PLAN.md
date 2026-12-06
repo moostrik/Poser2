@@ -38,23 +38,6 @@ color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 ## A. low_flow's loose ends
 
-- **A1.** The show stays empty in -sim on the camera route: a replay makes no camera pipeline, so no masks come
-  (`CameraPerception.join_results` is empty while replaying), the view's mask is cleared, and the motion and the
-  bridge, gated by it, put nothing into the fluid (the code). A recording holds no masks: its tracks are the ones
-  their producers declare (`TrackHeader`, RECORDING.md), and low_flow's camera pipeline declares none for its masks.
-  It declares its masks (`CameraMasks`: a frame's slot image and its slots) with a `TrackHeader`
-  each, both following the capture: a picture, gray, lossy, its slot levels spread over the gray range so they come
-  back from lossy coding (rounded to the nearest on reading); and a line of each frame's slots. They are declared only where the pipeline sends them, on the camera route, not the
-  PC route, where they would only be counted and warned of as silent tracks; lossy because low_flow's recorder is on
-  the iGPU, where exact fidelity is refused. Its `TrackCodec` turns a `CameraMasks` into the two and back, on the
-  writer's and the reader's threads. In a replay low_flow makes a `TrackReplay` with that codec per camera, as it does
-  for the poses, and wires its callback to the same handler as the live pipeline's masks callback, so the masks reach
-  the perception frame join as `FrameMasks` by the live path, and `join_results` is `FrameMasks` on both.
-  The new recording: low_flow's live `20261206-201530_LowMes` (26 s, one player; version 3, low_flow's -sim folder
-  today) fed to the OAK4 (`replay` off), low_flow recording what the camera makes from it (masks,
-  tracklets, poses, players), so no player is needed live; it becomes the simulator's folder in low_flow's settings
-  files in its place, and the copy of deep_flow's `20261203-114356_DeepMeasurement` leaves low_flow's recordings if
-  it is still there.
 - **A2.** The groups of the solvers not picked look as live as the picked one's. Inactive is set only by the mirror,
   from its startup description (`BaseSettings.set_inactive`, `mirror.py`'s `_mark_inactive`), and the panel reads it
   once, as it builds a group: `page.py` adds `poser-inactive` and the controls set `locked` (the code); nothing carries
@@ -114,20 +97,19 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | the masks' `TrackCodec` round trip in the camera pipeline's unit tests (each slot back after lossy coding, the slots line exact); ffprobe shows the masks stream by its title and the slots jsonl; low_flow -sim on the new recording, camera route: the show not empty, green tracklets |
 | A2       | the settings and panel tests (the hint carried by the mirror, a change of the named field greying and ungreying the group, the unbind on teardown); then in the panel: the solver switched, the other groups greyed and locked, the picked one live |
 | B1       | `scripts/fluid_3d_check.py`, the 2D's wave cases on the 3D: the front at c × t (1 and 10 L/s), carried with a flow, closed walls reflecting, open walls letting it out straight on and about 17% at 45°, a ripple's energy kept, the fade, a changing dt, c very large the same as today's solve; then in deep_flow |
 | C1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
-| D1       | low_flow -sim on A1's recording, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
+| D1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
 
 ## Rules it touches
 
-- Keep settings files in sync with code changes: A1, B1.
+- Keep settings files in sync with code changes: B1.
 - Shaders get checked in a GPU harness: B1, C1.
 - Similar things share the noun and differ by a qualifier: B1.
-- Fix a problem where it is made, not where it shows: A1 (the masks' producer declares them, not the view), A2 (the settings declare which group is live), C1 (the bridge, not the fluid or the wave), D1.
+- Fix a problem where it is made, not where it shows: A2 (the settings declare which group is live), C1 (the bridge, not the fluid or the wave), D1.
 - Settings connect the user and a component, not two components: A2 (no fluid code drives the panel).
 - Components that `bind()` must `unbind()` the same callbacks on teardown: A2 (the group box's bind).
-- Remove obsolete pathways instead of leaving parallel legacy ones: A1 (no replay-only branch without masks).- Prefer the design with the lower latency, measured in the context of the app: C1 (predicted, not interpolated).
+- Prefer the design with the lower latency, measured in the context of the app: C1 (predicted, not interpolated).
 - A stage that only needs the latest value, like the render, reads it at its own tick: C1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.

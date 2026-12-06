@@ -1,7 +1,9 @@
 """The camera's tracks in a recording: its color, its readings and, where it delivers depth, its depth and the depth's
-confidence (`CameraTrackCodec`), and its tracklets with the players it holds (`TrackletTrackCodec`); each the producer's
-round trip of its items (`recording.TrackCodec`). The depth rides as 12-bit codes, millimeters in `DEPTH_STEP_MM`
-steps (`depth_codes`, `codes_depth`). A recording's fixed info of the camera is `CameraTrackInfo`."""
+confidence (`CameraTrackCodec`), its tracklets with the players it holds (`TrackletTrackCodec`), and the player masks
+a camera pipeline makes (`MasksTrackCodec`); each the producer's round trip of its items (`recording.TrackCodec`). The
+depth rides as 12-bit codes, millimeters in `DEPTH_STEP_MM` steps (`depth_codes`, `codes_depth`); a mask's slots as
+gray levels spread over the range (`slot_levels`, `level_slots`). A recording's fixed info of the camera is
+`CameraTrackInfo`."""
 
 import math
 import time
@@ -16,7 +18,7 @@ from modules.utils import Rect
 from modules.video import Fidelity, PixelFormat
 
 from .frame import CameraFrame, DepthAlignment, FrameReadings, FrameType
-from .tracklet import CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict
+from .tracklet import NO_SLOT, CameraMasks, CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict
 
 COLOR_TRACK: str = 'color'
 READINGS_TRACK: str = 'readings'
@@ -24,6 +26,8 @@ DEPTH_TRACK: str = 'depth'
 CONFIDENCE_TRACK: str = 'confidence'
 TRACKLETS_TRACK: str = 'tracklets'
 PLAYERS_TRACK: str = 'players'
+MASKS_TRACK: str = 'masks'
+MASK_SLOTS_TRACK: str = 'mask_slots'
 
 DEPTH_STEP_MM: int = 3          # a depth code's millimeters
 DEPTH_QUALITY: int = 10         # the depth's constant quality, `-q:v`
@@ -41,6 +45,22 @@ def codes_depth(codes: np.ndarray, step_mm: int = DEPTH_STEP_MM) -> np.ndarray:
     depth: np.ndarray = codes.astype(np.uint16) * np.uint16(step_mm)
     depth[depth < NO_DEPTH_MM] = 0
     return depth
+
+
+def slot_levels(image: np.ndarray, slots: int) -> np.ndarray:
+    """A mask of slots (uint8, `NO_SLOT` none) as gray levels: none 0, slot s at (s + 1) × 255 / `slots`, so the
+    `slots` players are as far apart as the range allows and come back from lossy coding (`level_slots`). A slot
+    beyond `slots` is none."""
+    table: np.ndarray = np.zeros(256, dtype=np.uint8)
+    table[:slots] = np.round(np.arange(1, slots + 1) * 255.0 / slots).astype(np.uint8)
+    return table[image]
+
+
+def level_slots(levels: np.ndarray, slots: int) -> np.ndarray:
+    """Gray levels as `slot_levels` makes them, after lossy coding, back to a mask of slots: each to its nearest level."""
+    nearest: np.ndarray = np.round(np.arange(256) * slots / 255.0).astype(np.int16)
+    table: np.ndarray = np.where(nearest > 0, nearest - 1, NO_SLOT).astype(np.uint8)
+    return table[levels]
 
 
 @dataclass(frozen=True)
@@ -224,3 +244,53 @@ class TrackletTrackCodec:
                                            status=TrackingStatus[p['status']], roi=_rect(p['roi']), device_id=p['device_id'],
                                            device_age=p['device_age']) for slot, p in recorded.value.items()}
         return [CameraTracklets(cam_id, timestamp, tracklets, straightened=True, players=players)]
+
+
+class MasksTrackCodec:
+    """A camera pipeline's player masks in the straight image as two tracks that follow the capture, both from one
+    masks message: the mask, a gray picture kept lossy, its slots as levels for `slots` players (`slot_levels`, the
+    count in its info); and a line of the slots found and whether the frame had a mask. A message without a mask fills
+    no picture: the recorder's empty one stands in, and the line says there is none. Masks not straightened are an
+    error."""
+
+    def __init__(self, slots: int) -> None:
+        self.slots: int = slots
+        self._headers: list[TrackHeader] = [picture_header(MASKS_TRACK, CaptureRole.FOLLOWS, PixelFormat.GRAY, Fidelity.LOSSY),
+                                            line_header(MASK_SLOTS_TRACK, CaptureRole.FOLLOWS)]
+
+    @property
+    def headers(self) -> list[TrackHeader]:
+        return self._headers
+
+    @property
+    def item_tracks(self) -> list[tuple[str, ...]]:
+        return [(MASKS_TRACK, MASK_SLOTS_TRACK)]
+
+    def samples(self, item: CameraMasks) -> list[Sample]:
+        if not item.straightened:
+            raise ValueError(f'camera {item.cam_id}: a recording takes straightened masks only')
+        nbytes: int = item.image.nbytes if item.image is not None else 0
+        return [Sample(item.cam_id, item.timestamp, time.perf_counter(), (MASKS_TRACK, MASK_SLOTS_TRACK), item, nbytes)]
+
+    def encode(self, sample: Sample) -> dict[str, Picture | Any]:
+        masks: CameraMasks = sample.item
+        values: dict[str, Picture | Any] = {MASK_SLOTS_TRACK: {'slots': sorted(masks.slots), 'mask': masks.image is not None}}
+        if masks.image is not None:
+            values[MASKS_TRACK] = Picture(slot_levels(masks.image, self.slots))
+        return values
+
+    def info(self, sample: Sample) -> dict[str, dict[str, Any]]:
+        return {MASKS_TRACK: {'slots': self.slots}}
+
+    def decode(self, capture: Capture) -> list[CameraMasks]:
+        """The capture's masks, stamped with the capture, the levels back to slots by the count recorded; none where
+        none came."""
+        sample: LineSample | None = capture.lines.get(MASK_SLOTS_TRACK)
+        if sample is None:
+            return []
+        levels: np.ndarray | None = capture.pictures.get(MASKS_TRACK) if sample.value['mask'] else None
+        header: TrackHeader | None = capture.headers.get(MASKS_TRACK)
+        slots: int = int(header.info.get('slots', self.slots)) if header is not None else self.slots
+        image: np.ndarray | None = level_slots(levels, slots) if levels is not None else None
+        return [CameraMasks(capture.cam_id, capture.timestamp, image, frozenset(int(s) for s in sample.value['slots']),
+                            straightened=True)]

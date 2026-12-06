@@ -1,5 +1,5 @@
-"""The camera's track codecs: a camera's frames and its tracklets through their encode and back through their decode,
-as a recording keeps them (the lines as JSON), and the depth's codes."""
+"""The camera's track codecs: a camera's frames, its tracklets and a pipeline's masks through their encode and back
+through their decode, as a recording keeps them (the lines as JSON), the depth's codes and the masks' levels."""
 
 import json
 import unittest
@@ -7,10 +7,11 @@ from typing import Any
 
 import numpy as np
 
-from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, PLAYERS_TRACK, READINGS_TRACK, TRACKLETS_TRACK,
-                            CameraFrame, CameraTrackCodec, CameraTracklet, CameraTracklets, CameraTrackInfo, DepthAlignment,
-                            FrameReadings, FrameType, TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes)
-from modules.recording import Capture, LineSample, Picture, SourceFrame, TrackHeader, TrackKind
+from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, MASK_SLOTS_TRACK, MASKS_TRACK, NO_SLOT, PLAYERS_TRACK,
+                            READINGS_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec, CameraTracklet,
+                            CameraTracklets, CameraTrackInfo, DepthAlignment, FrameReadings, FrameType, MasksTrackCodec,
+                            TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, level_slots, slot_levels)
+from modules.recording import Capture, CaptureRole, LineSample, Picture, SourceFrame, TrackHeader, TrackKind
 from modules.utils import Rect
 
 LENS: list[list[float]] = [[538.0, 0.0, 450.0], [0.0, 538.0, 360.0], [0.0, 0.0, 1.0]]
@@ -158,6 +159,62 @@ class TrackletTrackCodecTest(unittest.TestCase):
     def test_tracklets_not_straightened_are_refused(self) -> None:
         with self.assertRaises(ValueError):
             TrackletTrackCodec(False).samples(tracklets(2.0, players=False, straightened=False))
+
+
+def slot_mask(slots: int) -> np.ndarray:
+    """A mask of `slots` players side by side, each a band, the rest none."""
+    mask: np.ndarray = np.full((48, 64), NO_SLOT, np.uint8)
+    for slot in range(slots):
+        mask[8:40, slot * 8:slot * 8 + 6] = slot
+    return mask
+
+
+def masks(timestamp: float, slots: int, image: bool = True, straightened: bool = True) -> CameraMasks:
+    return CameraMasks(0, timestamp, slot_mask(slots) if image else None, frozenset(range(slots)), straightened=straightened)
+
+
+class MasksTrackCodecTest(unittest.TestCase):
+    def test_the_headers_follow_the_capture(self) -> None:
+        headers = MasksTrackCodec(3).headers
+        self.assertEqual([(h.name, h.kind, h.role) for h in headers],
+                         [(MASKS_TRACK, TrackKind.PICTURE, CaptureRole.FOLLOWS), (MASK_SLOTS_TRACK, TrackKind.LINE, CaptureRole.FOLLOWS)])
+
+    def test_every_slot_comes_back_from_coding_that_moves_each_level_by_less_than_half_the_gap(self) -> None:
+        for count in (1, 3, 8):
+            levels = slot_levels(slot_mask(count), count)
+            half_gap: int = int(255 / count / 2) - 1
+            noise = np.random.default_rng(count).integers(-half_gap, half_gap + 1, levels.shape)
+            coded = np.clip(levels.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+            self.assertTrue(np.array_equal(level_slots(coded, count), slot_mask(count)), count)
+
+    def test_a_mask_comes_back_stamped_with_the_capture_with_its_slots(self) -> None:
+        codec = MasksTrackCodec(3)
+        [back] = codec.decode(played(codec, [masks(2.0, 3)], 2.0, 3.0))
+        self.assertEqual((back.timestamp, back.slots, back.straightened), (3.0, frozenset({0, 1, 2}), True))
+        self.assertTrue(np.array_equal(back.image, slot_mask(3)))
+
+    def test_the_levels_are_read_by_the_count_recorded(self) -> None:
+        capture = played(MasksTrackCodec(2), [masks(2.0, 2)], 2.0, 3.0)
+        [back] = MasksTrackCodec(5).decode(capture)
+        self.assertTrue(np.array_equal(back.image, slot_mask(2)))
+
+    def test_a_frame_without_a_mask_fills_no_picture_and_plays_none(self) -> None:
+        codec = MasksTrackCodec(2)
+        [sample] = codec.samples(masks(2.0, 0, image=False))
+        self.assertNotIn(MASKS_TRACK, codec.encode(sample))
+        capture = played(codec, [masks(2.0, 0, image=False)], 2.0, 3.0)
+        recorder_fill = Capture(0, 3.0, SourceFrame(0, 7), {MASKS_TRACK: np.zeros((48, 64), np.uint8)}, {}, capture.lines,
+                                capture.headers)
+        [back] = codec.decode(recorder_fill)
+        self.assertIsNone(back.image)
+        self.assertEqual(back.slots, frozenset())
+
+    def test_a_capture_without_masks_plays_none(self) -> None:
+        self.assertEqual(MasksTrackCodec(1).decode(Capture(0, 1.0, SourceFrame(0, 0), {}, {}, {}, {})), [])
+
+    def test_masks_not_straightened_are_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            MasksTrackCodec(1).samples(masks(2.0, 1, straightened=False))
 
 
 if __name__ == '__main__':

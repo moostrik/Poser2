@@ -115,7 +115,7 @@ matches nothing. A box is at the pose model's aspect, as the camera cuts it; the
 - The camera hands on a frame whose poses were lost itself, ahead of the next poses, at that frame's capture: the last players, without
   box and points ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)). Only the tracker ends a player, so it is not empty.
 - In a replay the poses' replay hands over the recording's poses as the same message
-  ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)), and the rest is the same code.
+  ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses-and-masks)), and the rest is the same code.
 - After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
   `stay.timeout`, as it holds the player on the lost id and takes no new one until then.
 - The poses need neither the image nor the perception stage: neither flow app builds one with the camera's poses, the
