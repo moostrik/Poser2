@@ -169,6 +169,8 @@ files changes. hd_trio's own copies stay as they are. Built before low_flow's pr
   motion's "image widths per second" and the monitor's `scale` included; `DRAG_FLOOR`'s and `SPEED_DEFAULT`'s comments;
   `test_fluid_2d_settings.py`'s `UNIT` pattern. FLOW.md defines it: "L, the characteristic length: the shorter of the
   view's x and y; z is a length in L, never L itself"; FLUID_2D.md, FLUID_3D.md, MOTION.md and BRIDGE_3D.md link there.
+  `.claude/rules/flow.md`'s line "Prefer the flow's textbook units: widths, widths/s, widths/s², seconds" becomes
+  "Prefer the flow's textbook units: L, L/s, L/s², seconds".
   Checked: a test that every flow length description is in L.
 
 ## I. The 2D flow follows the 3D
@@ -240,7 +242,7 @@ The cameras:
 ## Rules it touches
 
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit: H2.
-- Prefer the flow's textbook units: widths, widths/s, widths/s², seconds: H1, H2.
+- Prefer the flow's textbook units: widths, widths/s, widths/s², seconds: H1, H2 (it becomes L, L/s, L/s², seconds).
 - Shaders get checked in a GPU harness: H1.
 - Keep settings files in sync with code changes: H1, H2.
 - A built step leaves the plan; plans and commits: one commit per checked step, on the user's literal "go".
