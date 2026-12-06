@@ -8,7 +8,7 @@ from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
+from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings, StreamSettings
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, \
     Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.recording import PlayerSettings, RecorderSettings
@@ -102,6 +102,8 @@ class PerceptionGroup(BaseSettings):
     """The perception pipeline, from the image to the raw pose, in its order."""
     camera_person_detector: Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
     camera_pose_crop      : Group[CameraPoseCropSettings]       = Group(CameraPoseCropSettings, description="The camera's pose crop")
+    players               : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")
+    poses                 : Group[StreamSettings]               = Group(StreamSettings, description="The pose sets' rate and latency")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
 

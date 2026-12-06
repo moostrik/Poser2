@@ -26,38 +26,6 @@ from one of them:
 LowMeasure holds PC poses, unstraightened, and is to be re-recorded through the OAK4; until then the CAMERA runs feed it
 to the camera.
 
-## A. How the flow apps wire perception, and its readout
-
-Agreed 2026-12-05. Each app's camera pipeline class (`camera_pipeline.py`) builds the chain on the camera; its route
-classes (`camera_perception.py`, low_flow's `pc_perception.py`) take perception onto the PC; `main.py` wires the joins.
-
-1. **The after numbers.** The before numbers are in TIMING.md "The flow apps' perception wiring". After step 2 the
-   same three runs (`F:\_scratch\perception_a\run.py`), with players, poses and masks as before, in the same table.
-2. **Perception readout.** Problem **(seen)**: the tracker and pose rates left the cameras' readings
-   (CAMERA_PLAN), and nothing shows the rate of perception's outputs or judges a camera that delivers no players or
-   poses (`PerceptionFrameJoinSettings` and `PosePipelineSettings` have rates and latencies only). Fix, from the
-   camera contract's existing parts (`StreamMeter`, `StreamSettings`: rate, capture-to-arrival latency, and
-   `StreamMeter`'s own `health` verdict against `requested_fps`), no new meter:
-   - Each route class gives each of its outputs (players, poses, masks) one `StreamSettings` group, fed by one
-     `StreamMeter` per camera, the worst camera's shown; updated on the render tick. The groups sit in the perception
-     tab after the stages whose outputs they measure.
-   - The verdict is `StreamMeter`'s: an output that stops measures 0 fps and shows amber; red stays the camera's
-     (not running).
-   - Requested rate: the camera's `requested_fps`, divided by the runner's `interval` for an output that runs every
-     n-th frame (the PC's poses at interval 2).
-   - A meter counts every frame the output answered, an empty answer included, so an empty room is not a fault. The
-     camera sends a pose message for every frame (seen, parity run: 1734 of 1734); whether the PC's pose sets and
-     masks answer a frame without a player (RVM's masks are asked only with a player, `_on_masks_asked`) is confirmed
-     at the build, and the PC route meters what it was asked.
-   - Where the time series already samples a value (pose latency at RAW, segmentation time on the PC), it stays; the
-     readout adds the players' rate and latency, the pose rate and the mask rate on both routes.
-
-Checks (besides step 1's runs): the readout's rates against the run's frame counts (players about once a frame,
-poses at fps / interval), green with a player and with an empty room.
-
-Changes with it: LOW_FLOW.md, deep_flow's document, PERCEPTION.md, and both apps' setup files for the new groups
-(settings schema and preset files in sync).
-
 ## Owed
 
 - low_flow's two masks compared in the fluid by eye (Matthias): `-sim` with `replay` off, `device` `CAMERA` (the

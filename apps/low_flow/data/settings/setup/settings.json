@@ -127,6 +127,9 @@
         "interval": 1,
         "offset": 0
       },
+      "players": {},
+      "poses": {},
+      "masks": {},
       "perception_frame_join": {}
     },
     "pose": {

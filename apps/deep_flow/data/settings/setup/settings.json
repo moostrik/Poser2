@@ -97,6 +97,8 @@
           "timeout": 2.0
         }
       },
+      "players": {},
+      "poses": {},
       "perception_frame_join": {}
     },
     "pose": {

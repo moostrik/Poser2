@@ -1,13 +1,16 @@
 """PcPerception: low_flow's perception on the PC (`device` PC), from the uploader's images to the players, the poses and
 RVM's masks."""
 
-from modules.camera import CameraTracklets, TrackletDict, TrackletDictCallback
+import time
+
+from modules.camera import CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
 from modules.tracker import PerCamTracker, OcSortTracker, PlayerGates, player_gates
 from modules.pose import FrameDict, FrameDictCallback
 from modules.perception import pose, person, segmentation, CropExtractor, Masks, Perception, \
     PerceptionResult, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
 
+from .perception_readout import update_readout
 from .perception_route import AskedCallback, ResultCallback
 from .settings import PerceptionGroup
 
@@ -16,16 +19,22 @@ class PcPerception:
     """The camera's YOLO26n finds the people in each image, OC-SORT tracks them per camera, the tracker picks the
     players, the crop step cuts each player's crops, RTMPose finds the poses and RVM the masks, at `rows`, the
     cameras' delivered rows: the largest a player can be. Takes the uploader's tracklets and image sets; hands out the
-    players, the pose sets and RVM's masks (`Masks`), and per image whether its masks come."""
+    players, the pose sets and RVM's masks (`Masks`), and per image whether its masks come. Its readout: the tracker's
+    players, each camera's pose sets on the pose model's turns and each camera's masks on RVM's, an image without a
+    player answered at once, against `requested_fps`, each output's divided by its model's `interval`."""
 
     def __init__(self, settings: PerceptionGroup, uploader: SerialUploader, num_cams: int, max_players: int,
-                 rows: int) -> None:
+                 rows: int, requested_fps: float) -> None:
         self.settings: PerceptionGroup = settings
+        self.requested_fps: float = requested_fps
         settings.camera_person_detector.set_inactive()
         settings.camera_pose_crop.set_inactive()
         self._players_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='PC players')
         self._result_callbacks: Broadcast[[PerceptionResult]] = Broadcast(name='PC results')
         self._asked_callbacks: Broadcast[[int, float, bool]] = Broadcast(name='PC asked')
+        self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players')]     # the tracker's, of every camera
+        self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
+        self._mask_meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
 
         self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, settings.person_detector, settings.person_detector_runner)     # the OAK4's
         for i in range(num_cams):
@@ -49,6 +58,7 @@ class PcPerception:
         self.crops.add_asked_callback(self._on_masks_asked, settings.person_segmenter)
         self.segmenter.add_segmentation_callback(self._on_masks)
         self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector)
+        self.perception.add_pose_set_callback(self._on_pose_set)
         uploader.add_snapshot_callback(self.perception.submit)
 
     @property
@@ -81,6 +91,12 @@ class PcPerception:
     def gates(self) -> PlayerGates:
         return player_gates(self.settings.tracker)
 
+    def update(self, now: float) -> None:
+        settings: PerceptionGroup = self.settings
+        update_readout(self._player_meters, now, self.requested_fps)
+        update_readout(self._pose_meters, now, self.requested_fps / settings.pose_detector_runner.interval)
+        update_readout(self._mask_meters, now, self.requested_fps / settings.person_segmenter_runner.interval)
+
     def start(self) -> None:
         """The models before perception, the tracker last: each stage's inputs come once it runs."""
         self.person_detector.start()
@@ -102,12 +118,25 @@ class PcPerception:
         self.tracker.update(cam_tracklets.timestamp)
 
     def _on_players(self, players: TrackletDict[None]) -> None:
+        """The tracker's players: to perception and on; metered at the newest capture among them, none without one."""
+        self._player_meters[0].add(time.perf_counter(), max((p.timestamp for p in players.values()), default=None))
         self.perception.set_tracklets(players)
         self._players_callbacks(players)
 
+    def _on_pose_set(self, poses: FrameDict, timestamps: dict[int, float]) -> None:
+        now: float = time.perf_counter()
+        for cam_id, timestamp in timestamps.items():
+            self._pose_meters[cam_id].add(now, timestamp)
+
     def _on_masks_asked(self, timestamp: float, cam_id: int, asked: FrameDict | None) -> None:
-        self._asked_callbacks(cam_id, timestamp, bool(asked) and self.segmenter.settings.enabled)
+        """An image's ask, None off RVM's turn: a turn whose masks do not come is answered now, without latency."""
+        coming: bool = bool(asked) and self.segmenter.settings.enabled
+        if asked is not None and not coming:
+            self._mask_meters[cam_id].add(time.perf_counter())
+        self._asked_callbacks(cam_id, timestamp, coming)
 
     def _on_masks(self, poses: FrameDict, masks: segmentation.ImageDict) -> None:
+        now: float = time.perf_counter()
         for result in Masks.by_camera(poses, masks):
+            self._mask_meters[result.cam_id].add(now, result.timestamp)
             self._result_callbacks(result)

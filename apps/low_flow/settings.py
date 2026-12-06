@@ -8,7 +8,7 @@ from enum import IntEnum, auto
 
 from modules.settings import Pinned, BaseSettings, Field, Group, Widget
 from modules.panel import PanelSettings
-from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
+from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings, StreamSettings
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
@@ -123,6 +123,9 @@ class PerceptionGroup(BaseSettings):
     pose_detector_runner   : Group[ScheduledRunnerSettings]      = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
     person_segmenter       : Group[PersonSegmenterSettings]      = Group(PersonSegmenterSettings, description="The PC's mask")
     person_segmenter_runner: Group[ScheduledRunnerSettings]      = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's mask's run")
+    players                : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")
+    poses                  : Group[StreamSettings]               = Group(StreamSettings, description="The pose sets' rate and latency")
+    masks                  : Group[StreamSettings]               = Group(StreamSettings, description="The masks' rate and latency")
     perception_frame_join  : Group[PerceptionFrameJoinSettings]  = Group(PerceptionFrameJoinSettings)
 
 

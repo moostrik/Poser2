@@ -819,7 +819,7 @@ each **(seen)**:
 
 ## The flow apps' perception wiring
 
-Topic A of [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md) through the apps, 2026-12-06: each app `-sim` as the launcher runs it,
+The perception routes of the flow apps (LOW_FLOW.md, "The perception routes"), 2026-12-06: each app `-sim` as the launcher runs it,
 its settings file's values but the recorder and the browser off, 60 s after 10 s from the first frame, by a probe
 outside the repository (`F:\_scratch\perception_a\run.py`, not committed). deep_flow and low_flow (`device` CAMERA) with
 `replay` off, their default recordings fed to the OAK4 at 50 fps (deep_flow `20261203-114356_DeepMeasurement`, its depth
@@ -833,7 +833,29 @@ perception frame join. One run each **(seen)**:
 | deep_flow, before       | 13.1 / 12.6 / 17.1                   | 23.1 / 22.2 / 31.6                      | 3000   | 2515               | 2514                  | Depth 3000      | board perception frames 4                             |
 | low_flow CAMERA, before | 12.5 / 12.6 / 14.2                   | 24.2 / 25.4 / 26.8                      | 3000   | 2580               | 2575                  | FrameMasks 3000 | none                                                  |
 | low_flow PC, before     | 12.1 / 12.0 / 13.6                   | 23.9 / 23.5 / 28.2                      | 3000   | 2686               | 1344 of 1500          | Masks 2689      | SerialUploader 2, PersonSegmenter 2, PersonDetector 1 |
+| deep_flow, after        | 13.6 / 13.1 / 17.0                   | 23.1 / 22.3 / 28.5                      | 3000   | 2516               | 2513                  | Depth 3000      | none                                                  |
+| low_flow CAMERA, after  | 11.7 / 11.6 / 13.5                   | 19.8 / 19.3 / 25.9                      | 3000   | 2578               | 2573                  | FrameMasks 3000 | none                                                  |
+| low_flow PC, after      | 12.1 / 12.0 / 13.7                   | 23.5 / 23.3 / 27.8                      | 3000   | 2686               | 1345 of 1500          | Masks 2687      | none                                                  |
 
+- Before is the apps as they wired perception in `main.py`; after, with the route classes and the readout
+  (LOW_FLOW.md, "The perception routes"). The players, poses and masks are as before, within 3 of 3000 **(seen)**
 - On PC the poses run every other frame (`interval` 2): 1500 pose sets in 3000 frames **(seen)**
+- low_flow CAMERA's pose latency is 4 to 6 ms lower after; the route no longer passes the camera's poses through
+  `Perception`, a synchronous call, which cannot account for it, and the same setup has varied from 19 to 26 ms at the
+  median between runs ("low_flow's mask from the camera: the build"), so it is not claimed **(deduction)**
 - On PC the replay hands each frame on at the latency it was recorded with (`replay.Camera`), so its image arrival is
   the recording's, not a camera's; it is given for the comparison only
+
+The readout of the after runs, sampled every 0.5 s in the window (120 samples), its median rate and latency and its
+verdicts. The rates match the counts above: players and the camera's outputs about once a frame, the PC's poses at 50 / 2,
+the PC's masks once a frame with the images without a player answered at their ask; every sample green, frames without
+a player included (1 in 7 to 1 in 10 of LowMeasure's, 1 in 6 of DeepMeasurement's) **(seen)**:
+
+| Run             | Players fps / latency ms | Poses fps / latency ms | Masks fps / latency ms | Verdicts  |
+|-----------------|--------------------------|------------------------|------------------------|-----------|
+| deep_flow       | 50.0 / 27.7              | 49.9 / 21.7            |                        | green 120 |
+| low_flow CAMERA | 49.9 / 29.9              | 49.9 / 18.7            | 49.9 / 31.8            | green 120 |
+| low_flow PC     | 50.0 / 30.5              | 25.0 / 22.8            | 50.0 / 22.7            | green 120 |
+
+- The players' latency is the tracklets' arrival after the uploader straightened them, on the camera route, and the
+  tracker's output at the newest capture among its players, on the PC

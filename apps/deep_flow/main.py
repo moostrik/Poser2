@@ -93,7 +93,8 @@ class DeepFlowMain:
 
         # PERCEPTION — the camera's, its results taken onto the PC: the players, to the board for the perception
         # monitor, the poses and each uploaded depth. The camera's tracking is the only one: no tracker here.
-        self.perception = CameraPerception(perception, self.uploader, self.cameras, camera_pipelines, max_players)
+        self.perception = CameraPerception(perception, self.uploader, self.cameras, camera_pipelines, max_players,
+                                           self.settings.setup.input_fps)
         self.perception.add_players_callback(self.board.set_tracklets)
         # What each camera's frames wait for from the first: tracklets with the players held, of a replay where the
         # recording plays them (`_expect_played_tracks`), and the poses, of a replay so too
@@ -140,6 +141,7 @@ class DeepFlowMain:
             self.render.add_update_callback(source.update)
         self.render.add_update_callback(self.camera_health.update)
 
+        self.render.add_update_callback(self.perception.update)
         self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self._update_poses)
 

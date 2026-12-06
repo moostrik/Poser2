@@ -106,18 +106,18 @@ matches nothing. A box is at the pose model's aspect, as the camera cuts it; the
   ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses)), and the rest is the same code.
 - After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
   `stay.timeout`, as it holds the player on the lost id and takes no new one until then.
-- The poses need neither the image nor the perception stage: deep_flow has none, its producer is the pose pipeline's frame
-  source (`track_ids`, `add_frames_callback`). In low_flow the poses come out of `Perception` as the model's do, and the
-  segmentation's crops are its, at the tracker's box.
+- The poses need neither the image nor the perception stage: neither flow app builds one with the camera's poses, the
+  producer is the pose pipeline's frame source (`track_ids`, `add_frames_callback`).
 - A set is one camera's. The pose pipeline resets a player not in a set (`FilterTracker`), so several cameras that pose
   their players need their messages brought together as one set first, as `CameraSync` does the frames. No app has them.
 - When the poses stop while the frames go on, nothing is handed on, and the last pose stays.
 - deep_flow takes its poses no other way, against "Prefer a PC stage for every stage a camera runs on its device" on
   purpose; it has no model on the PC. low_flow takes them with `device` `CAMERA`, to compare with the PC's model.
 
-low_flow's `device` is the one choice of where its perception runs, and its main builds one of two pipelines from
-it, each read top to bottom: on `PC` the detector, OC-SORT, the tracker, the crop step, the pose model and RVM; on
-`CAMERA` the camera pipeline with its players, poses and masks, and no tracker on the PC. Each pipeline has its own
+low_flow's `device` is the one choice of where its perception runs, and its main builds one of two route classes from
+it, each read top to bottom ([LOW_FLOW.md](../../apps/low_flow/LOW_FLOW.md#the-perception-routes)): on `PC`
+`PcPerception`, the detector, OC-SORT, the tracker, the crop step, the pose model and RVM; on `CAMERA`
+`CameraPerception`, the camera pipeline's players, poses and masks, and no tracker on the PC. Each pipeline has its own
 groups in `perception`, the camera's (`camera_person_detector`, `camera_pose_crop`) before the PC's, and the other
 pipeline's are greyed. The camera is given no group of the PC's.
 

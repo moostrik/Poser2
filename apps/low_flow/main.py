@@ -99,7 +99,7 @@ class LowFlowMain:
         self.perception: PerceptionRoute
         if on_camera:
             self.perception = CameraPerception(perception, self.uploader, self.cameras, self.camera_pipelines, max_players,
-                                               replaying)
+                                               replaying, self.settings.setup.input_fps)
             # What each camera's frames wait for from the first: its tracklets with the players held and the poses; of
             # a replay those the recording plays (`_expect_played_tracks`)
             for source in self.cameras:
@@ -108,7 +108,8 @@ class LowFlowMain:
                 self.player.add_jump_callback(partial(self._expect_played_tracks, self.player))
         else:
             rows: int = max(direct_size(cam.sensor.resolution)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-            self.perception = PcPerception(perception, self.uploader, num_cams, max_players, rows)
+            self.perception = PcPerception(perception, self.uploader, num_cams, max_players, rows,
+                                           self.settings.setup.input_fps)
             for i in range(num_cams):
                 self.recorder.expect_tracks(i, tracklets=True, poses=True)
         self.perception.add_players_callback(self.board.set_tracklets)
@@ -151,6 +152,7 @@ class LowFlowMain:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
 
+        self.render.add_update_callback(self.perception.update)
         self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self._update_poses)
 

@@ -1,5 +1,5 @@
 """low_flow's perception settings: where it runs before the groups, the camera's groups, then the PC's, in the pipeline's
-order; the camera is given no field of the PC's."""
+order, then the readout of its outputs; the camera is given no field of the PC's."""
 
 import unittest
 
@@ -17,7 +17,7 @@ class PerceptionSettingsTest(unittest.TestCase):
         self.assertEqual(list(Settings().setup.perception.children),
                          ['camera_person_detector', 'camera_pose_crop', 'person_detector', 'person_detector_runner', 'tracker',
                           'pose_detector', 'pose_detector_runner', 'person_segmenter', 'person_segmenter_runner',
-                          'perception_frame_join'])
+                          'players', 'poses', 'masks', 'perception_frame_join'])
 
     def test_the_camera_s_groups_hold_no_field_of_the_pc_s(self) -> None:
         perception = Settings().setup.perception
