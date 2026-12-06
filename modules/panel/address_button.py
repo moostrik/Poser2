@@ -51,8 +51,8 @@ def qr_png(text: str) -> str:
 
 def address_button(state: PanelState, port: int) -> ui.button:
     """The address button, in the current slot: its menu shows the chosen address's QR code, then lists every local
-    address, the chosen one first, checked, as a link; a pick on another makes it the chosen one, kept in *state*. The first choice is the default
-    route's address, else the first listed. The addresses are looked up when the menu opens: the lookup can take a
+    address, the chosen one first, checked, as a link, and last localhost's link; a pick on another address makes it
+    the chosen one, kept in *state*. The first choice is the default route's address, else the first listed. The addresses are looked up when the menu opens: the lookup can take a
     moment."""
     with ui.button(icon="o_qr_code", color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
             "Panel address") as button:
@@ -79,6 +79,11 @@ def address_button(state: PanelState, port: int) -> ui.button:
                             ui.link(url, url, new_tab=True).classes("text-sm")
                         else:
                             ui.label(url).classes("poser-muted text-sm")
+            local = f"http://localhost:{port}"
+            with ui.menu_item(auto_close=False).props("dense"):
+                with ui.row().classes("items-center no-wrap gap-2"):
+                    ui.icon("check").classes("poser-file-check invisible")
+                    ui.link(local, local, new_tab=True).classes("text-sm")
 
     def choose(ip: str) -> None:
         state.set_address(ip)

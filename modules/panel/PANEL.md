@@ -62,7 +62,7 @@ the app?" first; with a mouse it stops the app at once.
 
 The address button (`address_button.py`) lists the PC's private addresses, the chosen one on top with its QR code
 (`utils.qr_image`, as a PNG), so a phone opens the panel by its camera; a browser's share needs https, which the panel
-has not. A pick on another address makes it the chosen one, kept in the panel's state file; a kept address the PC no
+has not. Last comes localhost's link, for a browser on the PC; it is never chosen. A pick on another address makes it the chosen one, kept in the panel's state file; a kept address the PC no
 longer has gives way to the first choice: the address of the PC's default route, read from a UDP socket connected
 to an outside address, which sends nothing, else the first listed. A public address is never listed; the panel
 itself listens on every network (NiceGUI's `0.0.0.0`).
