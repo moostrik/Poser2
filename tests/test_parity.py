@@ -28,7 +28,7 @@ if DEPTHAI_3:
     from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings
     from modules.camera.oak4.stages.pose_crop import CROP_FORMAT, CROPS, FRAMES, LAST_POSES, LOST_TIME, SETTINGS, TRACKLETS, \
         crop_script, pack_settings
-    from modules.perception import CropExtractor, PersonDetectorSettings, PoseDetectorSettings
+    from modules.perception import CropStep, PersonDetectorSettings, PoseDetectorSettings
     from modules.pose import pose_box
     from modules.tracker import PerCamTracker, PerCamTrackerSettings
     from modules.tracker.oc_sort_tracker import LOST_TIME as OC_SORT_LOST_TIME
@@ -272,7 +272,7 @@ def random_box(rng: random.Random) -> Rect:
 
 def pc_crop(box: Rect, frame: tuple[int, int], crop: tuple[int, int], padding: float) -> tuple[float, float, float, float]:
     """The PC crop step's rectangle of a box, px: (x, y, width, height)."""
-    roi: Rect = CropExtractor._roi(crop[0], crop[1], box.zoom(1.0 + padding), *frame)
+    roi: Rect = CropStep._roi(crop[0], crop[1], box.zoom(1.0 + padding), *frame)
     return roi.x, roi.y, roi.width, roi.height
 
 

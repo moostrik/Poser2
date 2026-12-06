@@ -5,7 +5,7 @@ from . import crop, face, person, pose, segmentation, upload
 from .upload import (source, GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback, ImageUpload, SerialUploader,
                      BatchUploader, DepthAligner, depth_meters, CameraSync, CameraSyncSettings,
                      SyncMessage, SyncSetCallback)
-from .crop_extractor import Crop, CropExtractor, CropSettings
+from .crop_step import Crop, CropStep, CropSettings
 from .pose import CameraPoseProducer, PoseDetectorSettings, PoseSetCallback
 from .person import PersonDetectorSettings
 from .segmentation import PersonSegmenterSettings

@@ -1,7 +1,7 @@
 """What the GPU spends per frame on the color upload and the pose crops, step by step, with the GPU otherwise idle.
 
 Takes a recording's color frame (and an NV12 frame of the same size, as the live camera delivers), runs each step of
-`SerialUploader._upload` and of the crop path (`CropExtractor._gpu_crop_resize`, then the pose runner's batch, resize and
+`SerialUploader._upload` and of the crop path (`CropStep._crop`, then the pose runner's batch, resize and
 normalization) on one stream, and times each with CUDA events over many runs. Also counts the kernels each step
 launches (torch's profiler).
 
@@ -167,7 +167,7 @@ def main() -> int:
         return (batch - mean) / std
 
     print(f'pose crops, one player, cut {x2 - x1} x {y2 - y1} to {crop_w} x {crop_h}, the model at {MODEL_SIZE[0]} x {MODEL_SIZE[1]}')
-    crop_ms = timed('crop and resize (CropExtractor)', crop, args.runs)
+    crop_ms = timed('crop and resize (CropStep)', crop, args.runs)
     crop_ms += timed('batch, resize, normalize (pose runner)', model_input, args.runs)
     print(f'  {"one player, all":44} {crop_ms:6.3f} ms')
     return 0

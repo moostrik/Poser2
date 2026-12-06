@@ -138,7 +138,7 @@ def runner_settings(app_group: BaseSettings, runtime: Runtime) -> BaseSettings:
 
 
 def make_batch(batch: int, width: int, height: int, image: Path | None, seed: int) -> tuple[FrameDict, crop.CropImageDict]:
-    """The batch's poses and their crops: (3, H, W) float16 RGB [0, 1] on the GPU, as the crop extractor gives."""
+    """The batch's poses and their crops: (3, H, W) float16 RGB [0, 1] on the GPU, as the crop step gives."""
     if image is not None:
         import cv2
         bgr = cv2.imread(str(image))

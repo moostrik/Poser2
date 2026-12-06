@@ -60,8 +60,8 @@ class PoseProducer(Protocol):
     def add_pose_set_callback(self, callback: PoseSetCallback) -> None: ...
 
 
-class CropStep(Protocol):
-    """The crop step that hands the frames to the models (`CropExtractor`)."""
+class CropProducer(Protocol):
+    """The crop step that hands the frames to the models (`CropStep`)."""
     def process(self, frames: FrameDict, snapshot: ImageSnapshot, lost: Mapping[int, float], index: int,
                 births: Mapping[int, float]) -> None: ...
 
@@ -75,7 +75,7 @@ class Detector(Protocol):
 class Perception:
     """The data pipeline's perception stage; see the module docstring."""
 
-    def __init__(self, max_players: int, crops: CropStep, poses: PoseProducer, detector: Detector | None = None,
+    def __init__(self, max_players: int, crops: CropProducer, poses: PoseProducer, detector: Detector | None = None,
                  settings: PerceptionSettings | None = None) -> None:
         """`detector` is the host person detector, None where the cameras detect; `settings` the freshness and the box
         prediction, None for neither."""
@@ -83,7 +83,7 @@ class Perception:
             raise ValueError(f"Perception needs at least one player slot, got {max_players}")
         self.settings: PerceptionSettings | None = settings
         self._max_players: int = max_players
-        self._crops: CropStep = crops
+        self._crops: CropProducer = crops
         self._detector: Detector | None = detector
         self._lock: Lock = Lock()
         self._tracklets: dict[int, Tracklet[TrackerAnnotation | None]] = {}

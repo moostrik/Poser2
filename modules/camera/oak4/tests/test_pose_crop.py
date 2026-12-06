@@ -36,7 +36,7 @@ class CropRectangleTest(unittest.TestCase):
         for box in BOXES:
             with self.subTest(box=box):
                 padded = box.zoom(1.0 + PADDING).denormalized(Rect(0.0, 0.0, *map(float, FRAME)))
-                on_pc = Rect(0, 0, *CROP).aspect_fill(padded)       # as `CropExtractor` cuts it
+                on_pc = Rect(0, 0, *CROP).aspect_fill(padded)       # as `CropStep` cuts it
                 x, y, width, height = rectangle(box)
                 np.testing.assert_allclose((x - width / 2.0, y - height / 2.0, width, height),
                                            (on_pc.x, on_pc.y, on_pc.width, on_pc.height), atol=1e-6)

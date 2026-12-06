@@ -146,6 +146,6 @@ only the newest capture per tick:
 | all on, `pose_wait` 0              | 1769 of 1987 (89%)           | 82/s         | 13 ms      |
 
 Checked without the app: the uploader's queue and its depth (`test_uploader`), the perception frame join (`test_perception_frame_join`),
-the crops cut without `synchronize` (`test_crop_extractor`), the alignment's two paths on known geometry
+the crops cut without `synchronize` (`test_crop_step`), the alignment's two paths on known geometry
 (`test_depth_align`), the view's geometry and the depth's read (`test_view_window`), the board's captures
 (`test_perception_frames`); in GL, by the scripts above.

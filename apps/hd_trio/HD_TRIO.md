@@ -11,7 +11,7 @@ hd_trio's input is white_space's: the cameras' frames of one moment travel as on
 ([INPUT_THREADS.md](../../modules/flow/INPUT_THREADS.md)). The tracker is `PerCamTracker`: one player per
 camera. The camera's thread only hands its frames and tracklets over; every receiver works on its own thread.
 
-The crops are two, cut by the crop step (`CropExtractor`) in one pass from the same images and boxes: the pose model's (padding in `pc.pose_detector`) at its input
+The crops are two, cut by the crop step (`CropStep`) in one pass from the same images and boxes: the pose model's (padding in `pc.pose_detector`) at its input
 size (288 × 384), one antialiased resample from the camera frame rather than a larger crop the runner scales down
 again, and the segmentation's (padding in `pc.person_segmenter`) at RVM's (768 × 1024), for the segmentation and the board. Both are 3:4, so they
 cover one region, and the mask lines up with the pose's box (`SourceSpace.CROP`). Its motion is the 2D flow on the

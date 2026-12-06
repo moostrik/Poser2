@@ -29,7 +29,7 @@ class CropModel(Protocol):
 Crop: TypeAlias = tuple[CropSettings, int, int, CropModel | None]      # a crop's settings, width and height, and its model; None, of every set
 
 
-class CropExtractor:
+class CropStep:
     """The crop step: every pose's box cut out of the images it is for, as each crop it is given, in one pass.
 
     A crop is its settings (its model's, which hold its padding), the width and height of the model it is for, and that
@@ -62,7 +62,7 @@ class CropExtractor:
         self.max_players: int = max_players
         self.settings: CropSettings | None = crops[0][0] if crops else None
         self._crops: tuple[Crop, ...] = crops
-        self._cut_warning: DropWarning = DropWarning('CropExtractor', 'players past max_players')
+        self._cut_warning: DropWarning = DropWarning('CropStep', 'players past max_players')
         # each crop's callbacks, by its settings' id
         self._callbacks: dict[int, Broadcast[[FrameDict, CropImageDict]]] = {
             id(settings): Broadcast(name="crop") for settings, _, _, _ in crops}
@@ -96,7 +96,7 @@ class CropExtractor:
     def _key(self, settings: CropSettings | None) -> int:
         key: int = id(settings if settings is not None else self.settings)
         if key not in self._callbacks:
-            raise ValueError("CropExtractor: no crops by these settings; it cuts the ones it was made with")
+            raise ValueError("CropStep: no crops by these settings; it cuts the ones it was made with")
         return key
 
     def set_last_poses(self, poses: FrameDict | None, _timestamps: dict[int, float]) -> None:
@@ -160,7 +160,7 @@ class CropExtractor:
         try:
             self._stream.synchronize()
         except Exception:
-            logger.exception("CropExtractor: the wait for its stream failed")
+            logger.exception("CropStep: the wait for its stream failed")
             return False
         self._finish_timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
         return True

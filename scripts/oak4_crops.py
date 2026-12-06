@@ -19,7 +19,7 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from modules.perception import crop, CropExtractor, PoseDetectorSettings  # noqa: E402
+from modules.perception import crop, CropStep, PoseDetectorSettings  # noqa: E402
 from modules.pose import BBox, Frame, FrameDict  # noqa: E402
 from modules.utils import Rect  # noqa: E402
 from scripts.oak4_compile import ORIGINALS  # noqa: E402
@@ -46,7 +46,7 @@ def player_boxes(detector: onnxruntime.InferenceSession, image: np.ndarray) -> l
             for i in np.asarray(kept, int).reshape(-1)]
 
 
-def write_crops(detector: onnxruntime.InferenceSession, extractor: CropExtractor, clip: Path, frames: range, first: int) -> int:
+def write_crops(detector: onnxruntime.InferenceSession, crops: CropStep, clip: Path, frames: range, first: int) -> int:
     """Writes the crops of a clip's frames, numbered from `first`, and returns the next number."""
     capture = cv2.VideoCapture(str(clip))
     number: int = first
@@ -62,17 +62,17 @@ def write_crops(detector: onnxruntime.InferenceSession, extractor: CropExtractor
                             for i, box in enumerate(player_boxes(detector, image))}
         ready = torch.cuda.Event()
         ready.record()
-        extractor.process(poses, ({0: rgb}, {0: 0.0}, ready))
+        crops.process(poses, ({0: rgb}, {0: 0.0}, ready))
         number += len(poses)
     logger.info(f'{clip}: {number - first} crops')
     return number
 
 
-def crop_step(output: Path) -> CropExtractor:
+def crop_step(output: Path) -> CropStep:
     """The crop step at each model's size, whose crops are written to the size's folder under their player's id."""
     settings: dict[str, PoseDetectorSettings] = {
         size: PoseDetectorSettings(padding=PADDING) for size in ORIGINALS}
-    extractor = CropExtractor(*((settings[size], original.width, original.height, None) for size, original in ORIGINALS.items()), max_players=MAX_PLAYERS)
+    crops = CropStep(*((settings[size], original.width, original.height, None) for size, original in ORIGINALS.items()), max_players=MAX_PLAYERS)
 
     def writer(folder: Path) -> crop.SetCallback:
         def write(_: FrameDict | None, images: crop.CropImageDict, _timestamps: dict[int, float]) -> None:
@@ -83,8 +83,8 @@ def crop_step(output: Path) -> CropExtractor:
         return write
 
     for size in ORIGINALS:
-        extractor.add_finished_set_callback(writer(output / size), settings[size])
-    return extractor
+        crops.add_finished_set_callback(writer(output / size), settings[size])
+    return crops
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -98,10 +98,10 @@ def main(argv: list[str] | None = None) -> int:
     for size in ORIGINALS:
         (output / size).mkdir(parents=True, exist_ok=True)
     detector = onnxruntime.InferenceSession(str(Path(args.models) / DETECTOR), providers=['CPUExecutionProvider'])
-    extractor = crop_step(output)
+    crops = crop_step(output)
     number: int = 0
     for file, first, end, step in args.clip:
-        number = write_crops(detector, extractor, Path(file), range(int(first), int(end), int(step)), number)
+        number = write_crops(detector, crops, Path(file), range(int(first), int(end), int(step)), number)
     logger.info(f'{number} crops at each size in {output}')
     return 0 if number else 1
 

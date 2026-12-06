@@ -15,7 +15,7 @@ from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker
 from modules.pose import FrameDict, features, pipeline
-from modules.perception import pose, crop, BatchUploader, CameraSync, CropExtractor, Perception, PoseDetectorModel
+from modules.perception import pose, crop, BatchUploader, CameraSync, CropStep, Perception, PoseDetectorModel
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -103,7 +103,7 @@ class WhiteSpaceMain:
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
         self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.settings.setup.pc.pose_detector, self.settings.setup.pc.pose_detector_runner,
                                                max_players)
-        self.crops = CropExtractor((self.settings.setup.pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
+        self.crops = CropStep((self.settings.setup.pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.perception = Perception(max_players, self.crops, self.pose_detector, settings=ps.perception)
 

@@ -24,7 +24,7 @@ frame and its join sit at the root.
 | `ImageUpload`                        | `upload/image_upload.py`                            | the uploader's | the GPU work both uploaders share                                  |
 | `DepthAligner`                       | `upload/depth_align.py`, `cuda_kernels.py`          | the uploader's | the depth moved onto the color's view                              |
 | `Perception`                         | `perception.py`                                     | its own        | each image set and the players: a frame each, their boxes, the crops |
-| `CropExtractor`                      | `crop_extractor.py`, `crop.py`                      | perception's   | every player's box cut at every size, in one pass                  |
+| `CropStep`                           | `crop_step.py`, `crop.py`                           | perception's   | every player's box cut at every size, in one pass                  |
 | `PoseDetector`                       | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
 | `PersonSegmenter`                    | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |

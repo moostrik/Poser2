@@ -41,7 +41,7 @@ from modules.camera import CameraFrame, CameraMasks, CameraPoses, CameraResoluti
     TrackingStatus, TrackletDict, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, \
     RTMPOSE_L_ARCHIVE, get_device_list  # noqa: E402
-from modules.perception import CropExtractor, GpuImage, PersonDetectorModel, PersonDetectorSettings, PoseDetectorModel, \
+from modules.perception import CropStep, GpuImage, PersonDetectorModel, PersonDetectorSettings, PoseDetectorModel, \
     PoseDetectorSettings, Runtime, ScheduledRunnerSettings, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import decode_simcc  # noqa: E402
@@ -178,7 +178,7 @@ class PcPipeline:
                          {-1 - slot: p for slot, p in points.items() if slot < 0}, mask)
 
     def _roi(self, box: Rect, width: int, height: int) -> Rect:
-        return CropExtractor._roi(*self.size, box, width, height)
+        return CropStep._roi(*self.size, box, width, height)
 
     def _points(self, rgb: torch.Tensor, rois: dict[int, Rect], width: int, height: int) -> dict[int, np.ndarray]:
         """The points of each crop (px, in `rgb`), normalized to the frame, with their scores."""
@@ -187,7 +187,7 @@ class PcPipeline:
         model_width, model_height = self.size
         result: dict[int, np.ndarray] = {}
         for key, roi in rois.items():           # one at a time: the engine's batch is the app's max_players
-            crop: torch.Tensor = CropExtractor._crop(*self.size, rgb, roi)
+            crop: torch.Tensor = CropStep._crop(*self.size, rgb, roi)
             torch.cuda.current_stream().synchronize()
             found, scores = decode_simcc(*self.poses._infer([crop], None))
             x = (roi.x + found[0, :, 0] / model_width * roi.width) / width

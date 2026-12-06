@@ -12,7 +12,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import PerCamTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
-from modules.perception import pose, segmentation, crop, BatchUploader, CameraSync, CropExtractor, Crops, Perception, PerceptionFrameJoin, Masks, PersonSegmenterModel, PoseDetectorModel, Poses
+from modules.perception import pose, segmentation, crop, BatchUploader, CameraSync, CropStep, Crops, Perception, PerceptionFrameJoin, Masks, PersonSegmenterModel, PoseDetectorModel, Poses
 from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
 
@@ -121,7 +121,7 @@ class HDTrioMain:
         rows: int = max(frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, pc.person_segmenter_runner, max_players,
                                                      segmentation.crop_size(rows))
-        self.crops = CropExtractor((pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
+        self.crops = CropStep((pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
                                    (pc.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.perception = Perception(max_players, self.crops, self.pose_detector, settings=ps.perception)

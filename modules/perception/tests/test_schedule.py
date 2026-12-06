@@ -9,7 +9,7 @@ import unittest
 
 import torch
 
-from modules.perception import CropExtractor, Perception, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Runtime, ScheduledRunnerSettings
+from modules.perception import CropStep, Perception, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Runtime, ScheduledRunnerSettings
 from modules.perception.person import PersonDetector, PersonDetectorSettings
 from modules.perception.pose import PoseDetector, PoseDetectorSettings
 from modules.perception.segmentation import PersonSegmenter, PersonSegmenterSettings
@@ -46,7 +46,7 @@ class ScheduleTest(unittest.TestCase):
         self.pose_settings = ScheduledRunnerSettings()
         self.pose_settings.initialize()
         pose_model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.crop_settings, self.pose_settings, 1)     # built, not loaded: it only says its turns
-        crops = CropExtractor((self.crop_settings, 192, 256, pose_model), max_players=4)
+        crops = CropStep((self.crop_settings, 192, 256, pose_model), max_players=4)
         self.cut: list[float] = []
         crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]) if frames is not None else None)
         self.perception = Perception(1, crops, FakePoses(), self.detector)

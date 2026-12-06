@@ -36,16 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A1. The crop step has one name.** The class is `CropExtractor` (`crop_extractor.py`,
-  `tests/test_crop_extractor.py`), while the documents, the `CropStep` protocol and `tests/test_crop_step.py` call it
-  the crop step **(seen)**. Rename the class to `CropStep` in `crop_step.py` and merge the two test files into
-  `tests/test_crop_step.py`. The protocol in `perception.py` that `Perception` takes stays, named after what
-  `Perception` needs from it, as `PoseProducer` is: `CropProducer`; `FakeCrops` keeps filling it. Call sites and
-  documents in the same change: the three apps (`hd_trio/main.py`, `low_flow/pc_perception.py`,
-  `white_space/main.py`); the scripts `oak4_crops.py`, `oak4_probe.py`, `perception_parity.py`,
-  `gpu_input_timing.py`; `tests/test_parity.py`; the comment in `modules/camera/oak4/tests/test_pose_crop.py`;
-  HD_TRIO.md, `modules/flow/INPUT_THREADS.md` and PERCEPTION.md. Check: the crop tests, `test_schedule` and the
-  parity guards in `tests/`.
 - **A2. The crop step's image callbacks go.** Today every model and app takes the crop step's set callbacks; only the
   tests still register `add_image_callback`, a second channel that hears a subset of what the set callbacks hear
   **(seen)**. Remove `add_image_callback`, its `_callbacks` and `crop.ImageCallback`; the tests read the set
