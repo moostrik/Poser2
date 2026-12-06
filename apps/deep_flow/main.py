@@ -20,7 +20,6 @@ from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
 from .camera_perception import CameraPerception
-from .camera_pipeline import DeepFlowCameraPipeline
 from .series import Series, TIMER_SERIES
 from .pose.pipeline import pipeline_spec
 from .settings import Settings, Stage
@@ -59,9 +58,12 @@ class DeepFlowMain:
 
         # CAMERA
         configure_features(max_players)
+        self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
+        # The perception is made before the cameras: a camera takes its pipeline at construction
+        self.perception = CameraPerception(perception, self.uploader, num_cams, max_players, replaying,
+                                           self.settings.setup.input_fps)
 
         self.cameras: list[Camera | replay.Camera] = []
-        camera_pipelines: list[DeepFlowCameraPipeline] = []
         self.player: Player | None = None
         # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
@@ -78,12 +80,8 @@ class DeepFlowMain:
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings, their depth beside
                 cam = self.settings.setup.camera.cameras[i]
-                camera_pipeline = DeepFlowCameraPipeline(i, perception.camera_person_detector,
-                                                         perception.camera_pose_crop, max_players)
                 self.cameras.append(Camera(cam, cam_id=i, device=cam.device, imu=cam.imu, sensor=cam.sensor, reprojection=cam.reprojection, depth=cam.depth, ir_lights=cam.ir_lights, clips=self.player,
-                                           pipeline=camera_pipeline))
-                camera_pipelines.append(camera_pipeline)
-        self.uploader = SerialUploader()    # the camera's hand-off: each frame onto the GPU as it comes, on its own thread
+                                           pipeline=self.perception.pipelines[i]))
         # The camera's thread only hands its frames and tracklets over: the frames to the uploader and to the recorder
         # as they came, the tracklets to the uploader, which straightens them with their frame and hands them, with the
         # players the camera holds, to perception, the board and the recorder.
@@ -93,8 +91,7 @@ class DeepFlowMain:
 
         # PERCEPTION — the camera's, its results taken onto the PC: the players, to the board for the perception
         # monitor, the poses and each uploaded depth. The camera's tracking is the only one: no tracker here.
-        self.perception = CameraPerception(perception, self.uploader, self.cameras, camera_pipelines, max_players,
-                                           self.settings.setup.input_fps)
+        self.perception.add_cameras(self.cameras)
         self.perception.add_players_callback(self.board.set_tracklets)
         # What each camera's frames wait for from the first: tracklets with the players held, of a replay where the
         # recording plays them (`_expect_played_tracks`), and the poses, of a replay so too

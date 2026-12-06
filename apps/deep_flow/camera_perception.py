@@ -18,29 +18,37 @@ from .settings import PerceptionGroup
 class CameraPerception:
     """Each camera's pipeline finds the people, tracks them, picks the players and finds their poses; the PC takes them
     as they come, with no tracker of its own: the players from the tracklets the uploader straightened, the poses
-    through `CameraPoseProducer`, and each uploaded depth (`Depth`) for the perception frame join. In a replay the
-    recording's players and poses come as the camera's. Its readout: each camera's players and pose sets, every
-    frame's, against `requested_fps`."""
+    through `CameraPoseProducer`, and each uploaded depth (`Depth`) for the perception frame join. It makes each
+    camera's pipeline (`pipelines`), which the camera takes at its construction, and takes the cameras after
+    (`add_cameras`). In a replay it makes no pipelines: the recording's players and poses come as the camera's. Its
+    readout: each camera's players and pose sets, every frame's, against `requested_fps`."""
 
-    def __init__(self, settings: PerceptionGroup, uploader: SerialUploader, cameras: Sequence[Camera | replay.Camera],
-                 camera_pipelines: Sequence[DeepFlowCameraPipeline], max_players: int, requested_fps: float) -> None:
+    def __init__(self, settings: PerceptionGroup, uploader: SerialUploader, num_cams: int, max_players: int,
+                 replaying: bool, requested_fps: float) -> None:
         self.settings: PerceptionGroup = settings
         self.requested_fps: float = requested_fps
+        self._uploader: SerialUploader = uploader
         self._players: dict[int, TrackletDict[None]] = {}      # each camera's newest, on the uploader's thread
         self._players_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='camera players')
         self._result_callbacks: Broadcast[[PerceptionResult]] = Broadcast(name='camera results')
-        self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players') for _ in cameras]
-        self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in cameras]
+        self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players') for _ in range(num_cams)]
+        self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
         self.pose_producer = CameraPoseProducer(max_players)
         self.pose_producer.add_pose_set_callback(self._on_pose_set)
-        for source in cameras:                                      # tracklets with its players
-            source.add_tracklet_callback(uploader.submit_tracklets)
         uploader.add_tracklet_callback(self._on_tracklets)
-        pose_sources: list[DeepFlowCameraPipeline | replay.Camera] = [*camera_pipelines,
-                                                                      *(c for c in cameras if isinstance(c, replay.Camera))]
-        for pose_source in pose_sources:
-            pose_source.add_poses_callback(self.pose_producer.submit)
+        self.pipelines: list[DeepFlowCameraPipeline] = [] if replaying else [
+            DeepFlowCameraPipeline(i, settings.camera_person_detector, settings.camera_pose_crop, max_players)
+            for i in range(num_cams)]
+        for camera_pipeline in self.pipelines:
+            camera_pipeline.add_poses_callback(self.pose_producer.submit)
         uploader.add_finished_gpu_depth_callback(self._on_depth)
+
+    def add_cameras(self, cameras: Sequence[Camera | replay.Camera]) -> None:
+        """The cameras: their tracklets with their players to the uploader, and a replay's poses as the camera's."""
+        for source in cameras:
+            source.add_tracklet_callback(self._uploader.submit_tracklets)
+            if isinstance(source, replay.Camera):
+                source.add_poses_callback(self.pose_producer.submit)
 
     @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:
