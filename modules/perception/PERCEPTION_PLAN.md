@@ -31,15 +31,8 @@ to the camera.
 Agreed 2026-12-05. Each app's camera pipeline class (`camera_pipeline.py`) builds the chain on the camera and ends
 at its receivers; everything after it sits in the apps' `main.py`.
 
-1. **Baseline through the apps.** Problem **(seen)**: the camera's pipeline was rebuilt per app (camera thread,
-   2026-12-05) and its latency was last measured with the probe (fed, pose model l: image arrival 14.5 to 17.5 ms,
-   pose arrival 29.4 ms, w8a16), not through the apps, whose wiring this topic changes. Do: deep_flow and low_flow
-   (`device` CAMERA) fed from their `-sim` default recordings, and low_flow on PC replaying LowMeasure (no camera),
-   about a minute each, 5 s between OAK4 runs, timing after the first 10 s. Read: the image's arrival on the PC, the
-   camera's video `StreamMeter` latency (ms, capture to arrival); the pose's arrival, the RAW pose latency series
-   (ms); drops (0 expected). These are the before numbers; the same runs after step 4 are the after numbers, with
-   players, poses and masks as before. Both go in TIMING.md (OAK4.md where they are the camera's). The runs use the
-   camera: only on his go, with his word that it is free.
+1. **The after numbers.** The before numbers are in TIMING.md "The flow apps' perception wiring". After step 4 the
+   same three runs (`F:\_scratch\perception_a\run.py`), with players, poses and masks as before, in the same table.
 2. **One class per route, in the app.** Problem **(seen)**: low_flow's `main.py` builds the PC chain in
    `_pc_perception` and takes the camera's results in `_camera_perception`; both flow apps make the pose producer and
    keep each camera's players in `main.py` (`_on_tracklets`; low_flow also `_on_players`, deep_flow inline in `__init__`). On CAMERA low_flow

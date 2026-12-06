@@ -816,3 +816,24 @@ each **(seen)**:
 - The keypoints differ by a third of a percent of the crop's height at the mean, and the masks agree at 0.92 IoU, as the
   PC's own mask probe found ("YOLO26n-seg on the PC"); the camera's w8a16 against the PC's FP16 is the likely cause
   **(deduction)**
+
+## The flow apps' perception wiring
+
+Topic A of [PERCEPTION_PLAN.md](PERCEPTION_PLAN.md) through the apps, 2026-12-06: each app `-sim` as the launcher runs it,
+its settings file's values but the recorder and the browser off, 60 s after 10 s from the first frame, by a probe
+outside the repository (`F:\_scratch\perception_a\run.py`, not committed). deep_flow and low_flow (`device` CAMERA) with
+`replay` off, their default recordings fed to the OAK4 at 50 fps (deep_flow `20261203-114356_DeepMeasurement`, its depth
+beside; low_flow `20261201-210819_LowMeasure`); low_flow on PC replaying LowMeasure, no camera. The image's arrival is
+the camera's video `StreamMeter` latency, item by item (capture to arrival); the pose's arrival the RAW pose latency
+series; the players are the board's sets, the poses RAW's sets, the join's results what perception submits to the
+perception frame join. One run each **(seen)**:
+
+| Run                     | Image arrival mean / median / p95 ms | RAW pose latency mean / median / p95 ms | Frames | Sets with a player | Pose sets with points | Join results    | Dropped                                               |
+|-------------------------|--------------------------------------|-----------------------------------------|--------|--------------------|-----------------------|-----------------|-------------------------------------------------------|
+| deep_flow, before       | 13.1 / 12.6 / 17.1                   | 23.1 / 22.2 / 31.6                      | 3000   | 2515               | 2514                  | Depth 3000      | board perception frames 4                             |
+| low_flow CAMERA, before | 12.5 / 12.6 / 14.2                   | 24.2 / 25.4 / 26.8                      | 3000   | 2580               | 2575                  | FrameMasks 3000 | none                                                  |
+| low_flow PC, before     | 12.1 / 12.0 / 13.6                   | 23.9 / 23.5 / 28.2                      | 3000   | 2686               | 1344 of 1500          | Masks 2689      | SerialUploader 2, PersonSegmenter 2, PersonDetector 1 |
+
+- On PC the poses run every other frame (`interval` 2): 1500 pose sets in 3000 frames **(seen)**
+- On PC the replay hands each frame on at the latency it was recorded with (`replay.Camera`), so its image arrival is
+  the recording's, not a camera's; it is given for the comparison only
