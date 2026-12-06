@@ -1,5 +1,5 @@
 /* The panel's stylesheet: the palette, the type and spacing of every field, the groups and their grid, the show/hide
-   toggles, the wiring marks, the widgets' boxes, the lists, the pinned bar, the phone and the log drawer. The class names
+   toggles, the link mark, the widgets' boxes, the lists, the pinned bar, the phone and the log drawer. The class names
    are those the page and the controls set. */
 
 /* The palette, the one place the panel's colors are written (PANEL.md, Colors): the greys and borders of the Render
@@ -260,9 +260,8 @@ body { color: var(--poser-text); }
 .poser-row-held, .poser-row-held .poser-item, .poser-row-held .poser-icon { color: var(--q-primary) !important; }
 .poser-row-held { background: var(--poser-group); opacity: 1 !important; }
 
-/* A field that is the source of a share, or shared from another. */
-.poser-source { border-left: 2px solid var(--poser-accent); padding-left: 6px; }
-.poser-synced { border-left: 2px solid var(--poser-attention); padding-left: 6px; }
+/* A field that is one end of a share: a small white link icon after its name. */
+.poser-link-icon { font-size: 14px; margin-left: 4px; color: var(--poser-text); vertical-align: -2px; }
 
 
 /* The header (`page.header`): one row at the row height, the app's name at the row's text size in its center, a

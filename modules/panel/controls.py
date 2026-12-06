@@ -89,15 +89,6 @@ def format_readout(value: Any) -> str:
     return str(value)
 
 
-def _wiring_css_class(settings: BaseSettings, name: str) -> str:
-    """Return a CSS class for the field's wiring state, or empty string."""
-    if settings.is_shared(name):
-        return "poser-synced"
-    if settings.is_share_source(name):
-        return "poser-source"
-    return ""
-
-
 def _lock_prop(locked: bool, *, readonly: bool = True) -> str:
     """Return the Quasar prop suffix that locks a read-only control.
 
@@ -245,10 +236,13 @@ class Control:
         return label
 
     def title(self, *, classes: str = "") -> ui.label:
-        """A title label with the description as its hover tooltip."""
+        """A title label with the description as its hover tooltip; a link icon after it when the field is one end of
+        a share (`BaseSettings.wiring_label`), whose owner or targets the tooltip names."""
         title = ui.label(self.label).classes(f"poser-field-name {classes}")
-        if self.description:
-            with title:
+        with title:
+            if self.settings.wiring_label(self.name) is not None:
+                ui.icon("o_link").classes("poser-link-icon")
+            if self.description:
                 ui.tooltip(self.description).props('delay=500')
         return title
 
@@ -1621,10 +1615,10 @@ def column_span(field: Field) -> int:
 def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None,
                 fold: ListFold | None = None) -> Control:
     """Build one visible field of a group: the control in a div carrying the field marker (`poser-field`), the classes
-    the toggles hide it by, its wiring classes, its span in the grid (`column_span`), the mark of a control that grows
+    the toggles hide it by, its span in the grid (`column_span`), the mark of a control that grows
     to its natural width (`Control.natural`) and its description, which a tap on its name shows on a phone
     (`panel.showDescriptions` in static/panel.js)."""
-    css = " ".join(c for c in ("poser-field", hide_css_class(field), _wiring_css_class(settings, name)) if c)
+    css = " ".join(c for c in ("poser-field", hide_css_class(field)) if c)
     widget: Widget = Widget.resolve(field)
     with ui.element("div").classes(css).style(f"--span: {column_span(field)}") as entry:
         if field.widget == Widget.button:

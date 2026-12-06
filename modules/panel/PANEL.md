@@ -224,6 +224,11 @@ home bar (`viewport-fit=cover` and the safe-area insets).
 - Prefer CSS (parent-class toggling, cascading selectors) over client-side JavaScript for show/hide and styling;
   `ui.run_javascript` only when no CSS or NiceGUI API does it.
 
+A field that is one end of a share ([SETTINGS.md, Groups and sharing](../settings/SETTINGS.md#groups-and-sharing))
+shows a small white link icon after its name, the owner and every target alike, as Figma and Blender mark a linked
+property; its tooltip names the owner or the targets (`wiring_label`). Both ends stay editable, as the share runs
+both ways.
+
 ### The number
 
 A number (`Widget.number`, and a slider's value) is a `DragNumber` (`drag_number.py`, `drag_number.js`): a vertical
