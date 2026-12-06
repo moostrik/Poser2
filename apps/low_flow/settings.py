@@ -12,7 +12,7 @@ from modules.camera import CameraHealthSettings, CameraResolution, CameraSetting
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
-from modules.inout import OscSoundSettings, OscReceiverSettings
+from modules.inout import OscSoundSettings
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline
 from modules.pose.window import WindowNodeSettings
@@ -64,7 +64,7 @@ class Oak4Group(BaseSettings):
 
 
 # ---------------------------------------------------------------------------
-#  InOut group (OSC sound + OSC control)
+#  InOut group (OSC sound)
 # ---------------------------------------------------------------------------
 
 class _OscSoundSettings(OscSoundSettings):
@@ -73,7 +73,6 @@ class _OscSoundSettings(OscSoundSettings):
 
 class InOutGroup(BaseSettings):
     osc_sound  : Group[_OscSoundSettings]   = Group(_OscSoundSettings)
-    osc_control: Group[OscReceiverSettings] = Group(OscReceiverSettings)
 
 
 # ---------------------------------------------------------------------------

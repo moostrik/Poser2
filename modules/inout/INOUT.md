@@ -22,7 +22,6 @@ them, and Art-Net out to the lights.
 | white_space | `OscSound` with `SoundExtras`                      | `OscReceiver` (sound levels) |
 | smile       | `OscSender` (sound, walls); `ArtNetSender` (lights) | –                            |
 
-deep_flow and low_flow hold an `osc_control` receiver group that no receiver is built from **(seen)**.
 white_space's light output (`OscLightSender`, `UdpLightReceiver`) is its own: the fixture firmware's wire contract
 does not fit a bundle sender.
 

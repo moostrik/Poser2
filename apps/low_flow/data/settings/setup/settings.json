@@ -510,13 +510,6 @@
         "ip": "127.0.0.1",
         "port": 9000,
         "stage": "LERP"
-      },
-      "osc_control": {
-        "port_in": 9000,
-        "return_messages": true,
-        "port_out": 9001,
-        "ip_out": "127.0.0.1",
-        "verbose": false
       }
     },
     "panel": {
