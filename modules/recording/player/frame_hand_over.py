@@ -1,63 +1,67 @@
-"""The hand-over of a play's frames: each camera's frame out once all its own tracks are in (color and, where its
-chunk has them, depth and its confidence), with one stamp, its capture on the play's clock, and what the chunk keeps
-of it. The chunk's image tracks become the camera's frames here: the color a VIDEO frame, the depth a DEPTH frame with its
-confidence, None where the chunk has none.
+"""The hand-over of a play's captures: each camera's capture out once all its picture tracks are in, as one `Capture`
+with its capture on the play's clock, its pictures by track with their recorded latencies (a picture recorded as never
+come is left out), the samples of the line tracks the app needs at its recorded time, and its chunk's headers. Before a camera's first capture of the player goes out, the info callbacks get
+it: what a source sets up from (the headers' info, the first readings).
 
 The tracks' readers call `submit_frame` on their own threads. Each camera is handed over apart, under its own lock,
-as live: one camera's frames never wait for another's. A camera's frames leave in their order, the chunk's and then
-the frame's, and the chunk after the one playing plays beside it (`follow`) while the first ends; a frame older
-than one gone out is dropped, as are frames left without their other track, both counted (`take_dropped`). How
+as live: one camera's captures never wait for another's. A camera's captures leave in their order, the chunk's and
+then the frame's, and the chunk after the one playing plays beside it (`follow`) while the first ends; a capture older
+than one gone out is dropped, as are pictures left without their other tracks, both counted (`take_dropped`). How
 far the cameras are apart in recorded time is `drift`."""
 
 import logging
 from collections import defaultdict
 from threading import Lock
+from time import perf_counter
 from typing import Protocol
 
 from numpy import ndarray
 
-from modules.camera import ClipFrame, ClipFrameCallback, FrameType, SourceFrame
 from modules.utils import Broadcast
 
-from ..chunk import ChunkInfo, Track, FrameMetadata
+from ..capture import Capture, CaptureCallback, SourceFrame
+from ..chunk import CaptureLine, LineTrack
+from ..track import LineSample, TrackHeader
 from .play_clock import PlayClock
 
 logger = logging.getLogger(__name__)
 
-FRAME_TYPES: dict[Track, FrameType] = {Track.VIDEO: FrameType.VIDEO, Track.DEPTH: FrameType.DEPTH}
-
 
 class HandOverReaders(Protocol):
-    """A chunk's readers as the hand-over sees them: the chunk's number, each camera's tracks, a frame's metadata,
-    the chunk's info and its clock (`ChunkReaders`)."""
+    """A chunk's readers as the hand-over sees them: the chunk's number, each camera's picture tracks, a capture's
+    line, the line tracks, the headers held and the clock (`ChunkReaders`)."""
     @property
     def chunk(self) -> int: ...
     @property
-    def tracks(self) -> dict[int, set[Track]]: ...
+    def tracks(self) -> dict[int, set[str]]: ...
     @property
     def clock(self) -> PlayClock: ...
-    def frame(self, cam_id: int, frame_id: int) -> FrameMetadata | None: ...
-    def info(self, cam_id: int) -> ChunkInfo | None: ...
+    def capture_line(self, cam_id: int, frame_id: int) -> CaptureLine | None: ...
+    def lines(self, cam_id: int) -> dict[str, LineTrack]: ...
+    def held(self, cam_id: int) -> dict[str, TrackHeader]: ...
 
 
 class FrameHandOver:
-    def __init__(self, tracks: list[Track]) -> None:
-        """`tracks`: in the order a frame's tracks go out, VIDEO first."""
-        self.tracks: list[Track] = tracks
-        self._frame_callbacks: Broadcast[[ClipFrame]] = Broadcast(name='Player frame')
+    def __init__(self) -> None:
+        self._capture_callbacks: Broadcast[[Capture]] = Broadcast(name='Player capture')
+        self._info_callbacks: Broadcast[[Capture]] = Broadcast(name='Player info')
         self._lock: Lock = Lock()                   # the chunks handed over and the counts
-        self._camera_locks: dict[int, Lock] = defaultdict(Lock)     # one camera's frames out at a time, in order
-        self._readers: dict[int, HandOverReaders] = {}      # the chunks whose frames go out, by number
-        self._waiting: dict[int, dict[tuple[int, int], dict[Track, ndarray]]] = defaultdict(dict)
-        self._handed_over: dict[int, tuple[int, int]] = {}  # each camera's last frame gone out: (chunk, frame)
+        self._camera_locks: dict[int, Lock] = defaultdict(Lock)     # one camera's captures out at a time, in order
+        self._readers: dict[int, HandOverReaders] = {}      # the chunks whose captures go out, by number
+        self._waiting: dict[int, dict[tuple[int, int], dict[str, ndarray]]] = defaultdict(dict)
+        self._handed_over: dict[int, tuple[int, int]] = {}  # each camera's last capture gone out: (chunk, frame)
         self._recorded: dict[int, float] = {}               # and its recorded capture time
-        self._dropped: int = 0                      # frames dropped, unpaired or out of order, since taken
+        self._informed: set[int] = set()                    # the cameras whose info went out
+        self._dropped: int = 0                      # pictures dropped, unpaired or out of order, since taken
 
-    def add_frame_callback(self, callback: ClipFrameCallback) -> None:
-        self._frame_callbacks.add_callback(callback)
+    def add_capture_callback(self, callback: CaptureCallback) -> None:
+        self._capture_callbacks.add_callback(callback)
+
+    def add_info_callback(self, callback: CaptureCallback) -> None:
+        self._info_callbacks.add_callback(callback)
 
     def start(self, readers: HandOverReaders | None) -> None:
-        """Hand over the frames of `readers`' chunk from here, and of no other; None hands over none."""
+        """Hand over the captures of `readers`' chunk from here, and of no other; None hands over none."""
         with self._lock:
             self._readers = {readers.chunk: readers} if readers is not None else {}
             self._waiting.clear()
@@ -65,45 +69,36 @@ class FrameHandOver:
             self._recorded.clear()
 
     def follow(self, readers: HandOverReaders) -> None:
-        """Hand over `readers`' chunk too, the one after the chunk playing: its frames go out after that chunk's."""
+        """Hand over `readers`' chunk too, the one after the chunk playing: its captures go out after that chunk's."""
         with self._lock:
             self._readers[readers.chunk] = readers
 
     def retire(self, readers: HandOverReaders) -> None:
-        """The chunk of `readers` ended: none of its frames go out any more."""
+        """The chunk of `readers` ended: none of its captures go out any more."""
         with self._lock:
             if self._readers.get(readers.chunk) is readers:
                 del self._readers[readers.chunk]
 
-    def info(self, cam_id: int) -> ChunkInfo | None:
-        """The fixed info of the chunk a camera's last frame came from; of the first chunk before any did."""
-        with self._lock:
-            handed: tuple[int, int] | None = self._handed_over.get(cam_id)
-            readers: HandOverReaders | None = self._readers.get(handed[0]) if handed is not None else None
-            if readers is None and self._readers:
-                readers = self._readers[min(self._readers)]
-        return readers.info(cam_id) if readers is not None else None
-
     def handed_over(self, cam_id: int) -> tuple[int, int] | None:
-        """A camera's last frame gone out since the start, as (chunk, frame); None before one did."""
+        """A camera's last capture gone out since the start, as (chunk, frame); None before one did."""
         with self._lock:
             return self._handed_over.get(cam_id)
 
     @property
     def drift(self) -> float:
-        """How far apart the cameras' last frames gone out were captured, in ms."""
+        """How far apart the cameras' last captures gone out were captured, in ms."""
         with self._lock:
             times: list[float] = list(self._recorded.values())
         return (max(times) - min(times)) * 1000.0 if len(times) > 1 else 0.0
 
     def take_dropped(self) -> int:
-        """The frames dropped since the last call: left without their other track, or older than one gone out."""
+        """The pictures dropped since the last call: left without their other tracks, or older than one gone out."""
         with self._lock:
             dropped, self._dropped = self._dropped, 0
         return dropped
 
-    def submit_frame(self, cam_id: int, track: Track, frame: ndarray, chunk_id: int, frame_id: int) -> None:
-        """A track's frame, on its reader's thread (`StreamFrameCallback`)."""
+    def submit_frame(self, cam_id: int, track: str, picture: ndarray, chunk_id: int, frame_id: int) -> None:
+        """A track's picture, on its reader's thread (`StreamFrameCallback`)."""
         with self._lock:
             readers: HandOverReaders | None = self._readers.get(chunk_id)
         if readers is None:
@@ -112,29 +107,37 @@ class FrameHandOver:
 
         with self._camera_locks[cam_id]:
             with self._lock:
-                cam_frames: dict[tuple[int, int], dict[Track, ndarray]] = self._waiting[cam_id]
-                cam_frames.setdefault(key, {})[track] = frame
-                if any(s not in cam_frames[key] for s in readers.tracks.get(cam_id, ())):
+                cam_pictures: dict[tuple[int, int], dict[str, ndarray]] = self._waiting[cam_id]
+                cam_pictures.setdefault(key, {})[track] = picture
+                if any(t not in cam_pictures[key] for t in readers.tracks.get(cam_id, ())):
                     return
-                stale: list[tuple[int, int]] = [k for k in cam_frames if k < key]
+                stale: list[tuple[int, int]] = [k for k in cam_pictures if k < key]
                 for k in stale:
-                    del cam_frames[k]
+                    del cam_pictures[k]
                 self._dropped += len(stale)
-                frames: dict[Track, ndarray] = cam_frames.pop(key)
+                pictures: dict[str, ndarray] = cam_pictures.pop(key)
                 if key <= self._handed_over.get(cam_id, (-1, -1)):
                     self._dropped += 1
-                    return          # a frame older than one gone out: the order holds
+                    return          # a capture older than one gone out: the order holds
                 self._handed_over[cam_id] = key
+                informs: bool = cam_id not in self._informed
+                self._informed.add(cam_id)
 
-            metadata: FrameMetadata | None = readers.frame(cam_id, frame_id)
+            line: CaptureLine | None = readers.capture_line(cam_id, frame_id)
             timestamp: float | None = readers.clock.capture(cam_id, frame_id)
-            if metadata is not None:
+            lines: dict[str, LineSample] = {}
+            latencies: dict[str, float | None] = {name: None for name in pictures}
+            if line is not None:
+                pictures = {name: picture for name, picture in pictures.items() if name in line.latencies}
+                latencies = {name: line.latencies[name] for name in pictures}
                 with self._lock:
-                    self._recorded[cam_id] = metadata.timestamp
-            confidence: ndarray | None = frames.get(Track.CONFIDENCE)
-            for track in self.tracks:
-                kind: FrameType | None = FRAME_TYPES.get(track)
-                if kind is not None and track in frames:
-                    self._frame_callbacks(ClipFrame(cam_id, kind, frames[track], confidence if kind == FrameType.DEPTH else None,
-                                                   metadata, timestamp, metadata.readings if metadata is not None else None,
-                                                   SourceFrame(chunk_id, frame_id)))
+                    self._recorded[cam_id] = line.timestamp
+                for name, line_track in readers.lines(cam_id).items():
+                    sample: LineSample | None = line_track.at(line.timestamp)
+                    if sample is not None:
+                        lines[name] = sample
+            capture: Capture = Capture(cam_id, timestamp if timestamp is not None else perf_counter(),
+                                       SourceFrame(chunk_id, frame_id), pictures, latencies, lines, readers.held(cam_id))
+            if informs:
+                self._info_callbacks(capture)
+            self._capture_callbacks(capture)

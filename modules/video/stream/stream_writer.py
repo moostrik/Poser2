@@ -1,8 +1,9 @@
-"""A ClipWriter fed raw frames from a queue on its own thread: the writer of one camera recording stream.
+"""A ClipWriter fed raw frames from a queue on its own thread: the writer of one picture track of a recording.
 
-It writes every frame it is given, in order, and says how many bytes it holds (`queued_bytes`). An encoder that dies
-(an error, a full disk) ends the writer: it says so once (`failed`), drops what is queued, and `stop` and `split`
-return instead of waiting. Design: VIDEO.md."""
+It writes every frame it is given, in order, as its pixel format says, in the encode that holds that format at its
+fidelity (`picture_encode`), and says how many bytes it holds (`queued_bytes`). An encoder that dies (an error, a full
+disk) ends the writer: it says so once (`failed`), drops what is queued, and `stop` and `split` return instead of
+waiting. Design: VIDEO.md."""
 
 import logging
 from threading import Event, Lock, Thread
@@ -10,29 +11,27 @@ from queue import Queue
 
 import numpy as np
 
-from ..clip_writer import ClipInput, ClipWriter, stream_encode
+from ..clip_writer import ClipInput, ClipWriter
 from ..hardware import ClipCodec, Hardware
-from .depth_frame import DEPTH_PIX_FMT, DEPTH_QUALITY, depth_to_p012
+from .picture_format import Fidelity, PixelFormat, gray12_to_p012, gray_to_nv12, picture_encode
 
 logger = logging.getLogger(__name__)
 
 
 class StreamWriter:
-    def __init__(self, codec: ClipCodec, hardware: Hardware, keyframe_interval: int = 0, quality: int = 0,
-                 b_frames: bool = True) -> None:
-        """``codec`` on ``hardware``; ``quality``: the encoder's constant quality, lower is better; 0 is its default;
-        ``b_frames`` off for a stream that seeks with the depth. Depth takes its own quality and no B-frames."""
+    def __init__(self, pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, keyframe_interval: int = 0,
+                 quality: int = 0, codec: ClipCodec = ClipCodec.HEVC) -> None:
+        """A picture of ``pixel_format`` at ``fidelity`` on ``hardware``: ``quality`` the producer's for a lossy
+        picture, and with ``codec`` the recorder's for one at the recorder's. Raises ValueError where ``hardware`` has no
+        encoder that holds the picture."""
         self.output_file: str = ''
         self.fps: float = 30.0
         self.is_recording: Event = Event()
         self.is_receiving: Event = Event()
         self.frames: Queue[tuple[np.ndarray, bool] | None] = Queue()     # None: the end of the file
         self.thread: Thread | None = None
-        self.codec: ClipCodec = codec
-        self.hardware: Hardware = hardware
-        self.keyframe_interval: int = keyframe_interval
-        self.quality: int = quality
-        self.b_frames: bool = b_frames
+        self.pixel_format: PixelFormat = pixel_format
+        self.encode: list[str] = picture_encode(pixel_format, fidelity, hardware, quality, codec, keyframe_interval)
         self._lock: Lock = Lock()
         self._queued_bytes: int = 0
         self._failed: Event = Event()
@@ -83,8 +82,8 @@ class StreamWriter:
             self.thread.join()
 
     def submit_frame(self, frame: np.ndarray, nv12: bool = False) -> None:
-        """Queue one frame: BGR (H, W, 3), gray (H, W), uint16 depth in millimeters (H, W), or with
-        `nv12` packed NV12 (H * 3 / 2, W), which needs saying because it is 2-D too."""
+        """Queue one frame of the writer's pixel format: a color one BGR (H, W, 3), gray (H, W), or with `nv12` packed
+        NV12 (H * 3 / 2, W), which needs saying because it is 2-D too."""
         if not self.is_receiving.is_set():
             return
         with self._lock:
@@ -102,12 +101,12 @@ class StreamWriter:
                     frame, nv12 = item
                     with self._lock:
                         self._queued_bytes -= frame.nbytes
-
-                    depth: bool = frame.dtype == np.uint16
                     if writer is None:
-                        writer = self._open(frame, nv12, depth)
-                    if depth:
-                        writer.add(depth_to_p012(frame))
+                        writer = self._open(frame, nv12)
+                    if self.pixel_format == PixelFormat.GRAY12:
+                        writer.add(gray12_to_p012(frame))
+                    elif self.pixel_format == PixelFormat.GRAY:
+                        writer.add(gray_to_nv12(frame))
                     else:
                         writer.add(np.ascontiguousarray(frame, dtype=np.uint8))
                     if writer.failed:
@@ -124,13 +123,11 @@ class StreamWriter:
         if self._failed.is_set():
             self._clear()
 
-    def _open(self, frame: np.ndarray, nv12: bool, depth: bool) -> ClipWriter:
-        clip_input: ClipInput = (ClipInput.P012 if depth else ClipInput.NV12 if nv12
+    def _open(self, frame: np.ndarray, nv12: bool) -> ClipWriter:
+        clip_input: ClipInput = (ClipInput.P012 if self.pixel_format == PixelFormat.GRAY12
+                                 else ClipInput.NV12 if nv12 or self.pixel_format == PixelFormat.GRAY
                                  else ClipInput.GRAY if frame.ndim == 2 else ClipInput.BGR24)
-        encode: list[str] = stream_encode(self.codec, self.hardware, DEPTH_PIX_FMT if depth else 'yuv420p',
-                                          DEPTH_QUALITY if depth else self.quality, self.keyframe_interval,
-                                          b_frames=self.b_frames and not depth)
-        return ClipWriter(self.output_file, self.fps, encode, clip_input)
+        return ClipWriter(self.output_file, self.fps, self.encode, clip_input)
 
     def _clear(self) -> None:
         """Drop what is queued up to the end marker, each marked done, so `stop` and `split` do not wait on a dead

@@ -30,25 +30,26 @@ import torch  # noqa: E402
 from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_FLOAT, GL_NEAREST, GL_PACK_ALIGNMENT, GL_RED, GL_RGBA, GL_TEXTURE_2D, glBindTexture, glFinish, glGetTexImage, glPixelStorei  # noqa: E402
 
 from scripts import monitor_harness as mh  # noqa: E402
-from modules.camera import CameraFrame, FrameType  # noqa: E402
-from modules.recording import Track, read_metadata  # noqa: E402
+from modules.camera import COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, CameraFrame, CameraTrackInfo, FrameType, codes_depth  # noqa: E402
+from modules.recording import Captures, TrackHeader, read_captures  # noqa: E402
 from modules.gl import BlendState, Tensor, Texture  # noqa: E402
 from modules.perception import GpuDepth, GpuImage, SerialUploader  # noqa: E402
 from apps.deep_flow.render import DOMAIN  # noqa: E402
 from apps.deep_flow.render.layers import EDGE, ViewInput, ViewLayer  # noqa: E402
 from apps.deep_flow.settings import ViewLayerSettings  # noqa: E402
 from modules.render import ColorInput, ColorLayer, ColorLayerSettings  # noqa: E402
-from modules.video import StreamReader  # noqa: E402
+from modules.video import PixelFormat, StreamReader  # noqa: E402
 
 RECORDINGS = Path('apps/deep_flow/data/recordings')
 SETTINGS_FILE = Path('apps/deep_flow/data/settings/flow/settings.json')
 
 
-def frames(chunk: Path, count: int, stream: Track) -> list[np.ndarray]:
-    """The chunk's first `count` frames of `stream`: color as BGR, depth as millimeters, the confidence grey."""
+def frames(chunk: Path, count: int, header: TrackHeader) -> list[np.ndarray]:
+    """The chunk's first `count` pictures of the track `header`: color as BGR, depth as codes, the confidence grey."""
     found: list[np.ndarray] = []
-    reader = StreamReader(0, stream, lambda _c, _t, frame, _chunk, _i: found.append(frame.copy()) if len(found) < count else None,
-                          stream == Track.VIDEO, fps=1000.0, stream=int(stream), depth=stream == Track.DEPTH)
+    pixel_format: PixelFormat = header.pixel_format if header.pixel_format is not None else PixelFormat.COLOR
+    reader = StreamReader(0, header.name, lambda _c, _t, frame, _chunk, _i: found.append(frame.copy()) if len(found) < count else None,
+                          pixel_format == PixelFormat.COLOR, fps=1000.0, stream=header.name, pixel_format=pixel_format)
     reader.load(str(chunk), 0, 0, count)
     while not reader.is_loaded():
         time.sleep(0.01)
@@ -109,14 +110,16 @@ def main() -> int:
     parser.add_argument('--compare', default='', help="a .npy of the color to compare the last capture's with (largest difference)")
     args = parser.parse_args()
     chunk = RECORDINGS / args.recording / '0_000.mkv'
-    info = read_metadata(chunk).info
-    assert info is not None, 'the recording has no metadata'
-    colors = frames(chunk, args.frames, Track.VIDEO)
-    depths = frames(chunk, args.frames, Track.DEPTH)
-    assert info.confidence, 'the recording has no confidence'
-    confidences = frames(chunk, args.frames, Track.CONFIDENCE)
+    captures: Captures = read_captures(chunk)
+    assert captures.info is not None, 'the recording has no captures'
+    headers: dict[str, TrackHeader] = {header.name: header for header in captures.info.pictures}
+    assert DEPTH_TRACK in headers and CONFIDENCE_TRACK in headers, 'the recording has no depth with its confidence'
+    info = CameraTrackInfo.of(headers)
+    colors = frames(chunk, args.frames, headers[COLOR_TRACK])
+    depths = [codes_depth(codes, info.step_mm) for codes in frames(chunk, args.frames, headers[DEPTH_TRACK])]
+    confidences = frames(chunk, args.frames, headers[CONFIDENCE_TRACK])
     count = min(len(colors), len(depths), len(confidences))
-    alignment = info.depth_alignment
+    alignment = info.alignment
 
     settings_file = json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
     mh.context()

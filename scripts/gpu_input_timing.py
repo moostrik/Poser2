@@ -17,8 +17,8 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
-from modules.camera import CameraFrame, FrameType, TiltCorrection  # noqa: E402
-from modules.recording import read_metadata  # noqa: E402
+from modules.camera import COLOR_TRACK, READINGS_TRACK, CameraFrame, CameraTrackInfo, FrameType, TiltCorrection, line_readings  # noqa: E402
+from modules.recording import Captures, LineTrack, read_captures, read_line_track  # noqa: E402
 from modules.perception import ImageUpload  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.perception.upload.map_mesh import mesh_at, source_mesh  # noqa: E402
@@ -32,7 +32,7 @@ MODEL_SIZE = (192, 256)         # the pose model's input, STANDARD
 def color_frame(chunk: Path) -> np.ndarray:
     found: list[np.ndarray] = []
     reader = StreamReader(0, FrameType.VIDEO, lambda _c, _t, frame, _chunk, _i: found.append(frame.copy()) if not found else None,
-                          True, fps=1000.0, stream=0)
+                          True, fps=1000.0, stream=COLOR_TRACK)
     reader.load(str(chunk), 0, 0, 1)
     while not reader.is_loaded():
         time.sleep(0.01)
@@ -73,13 +73,14 @@ def main() -> int:
     parser.add_argument('--runs', type=int, default=200)
     args = parser.parse_args()
     chunk = RECORDINGS / args.recording / '0_000.mkv'
-    metadata = read_metadata(chunk)
-    info = metadata.info
-    assert info is not None
+    captures: Captures = read_captures(chunk)
+    assert captures.info is not None, 'the recording has no captures'
+    info = CameraTrackInfo.of({header.name: header for header in captures.info.pictures})
+    recorded: LineTrack | None = read_line_track(chunk, READINGS_TRACK)
     bgr = color_frame(chunk)
     height, width = bgr.shape[:2]
     correction = TiltCorrection(True)
-    readings = metadata.frames[0].readings if metadata.frames else None
+    readings = line_readings(recorded.samples[0]) if recorded is not None and recorded.samples else None
     correction.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
                       info.intrinsics, (width, height))
     reprojection = correction.reprojection

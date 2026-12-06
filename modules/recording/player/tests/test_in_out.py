@@ -9,12 +9,12 @@ from pathlib import Path
 import numpy as np
 
 from modules import video
-from modules.camera import ClipFrame, FrameType
-from modules.recording import Track, Player, PlayerSettings
+from modules.camera import FrameType
+from modules.recording import Capture, Player, PlayerSettings, Recorder, RecorderSettings
 from modules.recording.chunk import make_chunk_name
 from modules.recording.player.recording_folder import IN_OUT_FILE, read_in_out, write_in_out
 from modules.recording.recorder import RecState
-from modules.recording.tests.recordings import depth_frame, recorder, stream_packets, video_frame
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, depth_frame, stream_packets, video_frame
 
 
 class MarkerFileTest(unittest.TestCase):
@@ -37,15 +37,21 @@ class MarkerFileTest(unittest.TestCase):
 def record(root: Path, count: int) -> Path:
     """A recording of `count` frames, one chunk, with keyframes apart as the settings files record them. Both
     streams tell the frame: the color by its gray, the depth as 1000 + 30 per frame."""
-    rec = recorder([Track.VIDEO, Track.DEPTH], str(root / 'temp'), 'recordings', str(root), keyframe_interval=30)
+    settings = RecorderSettings()
+    settings.video_encoder = video.Hardware.iGPU
+    settings.temp_path = str(root / 'temp')
+    settings.output_path = 'recordings'
+    settings.fps = 60.0
+    settings.keyframe_interval = 30
+    rec = Recorder(settings, 1, [DEPTH_CAMERA], str(root))
     rec.start()
     rec.settings.start = True
     deadline: float = time.perf_counter() + 10.0
     while rec._get_state() != RecState.REC and time.perf_counter() < deadline:
         time.sleep(0.01)
     for i in range(count):
-        rec.submit_frame(video_frame(i, i / 30.0))     # captured at 30 fps: it plays at that rate
-        rec.submit_frame(depth_frame(1000 + i * 30, i / 30.0))
+        rec.submit(DEPTH_CAMERA, video_frame(i, i / 30.0))     # captured at 30 fps: it plays at that rate
+        rec.submit(DEPTH_CAMERA, depth_frame(1000 + i * 30, i / 30.0))
         time.sleep(0.002)
     rec.settings.stop = True
     while rec._get_state() != RecState.IDLE and time.perf_counter() < deadline + 10.0:
@@ -60,7 +66,7 @@ def make_player(root: Path, recording: Path) -> Player:
     settings.video_path = 'recordings'
     settings.fps = 30.0
     settings.folder = recording.name
-    return Player(settings, 1, list(Track), str(root))
+    return Player(settings, 1, DEPTH_CAMERA.headers, str(root))
 
 
 def wait_for(condition, seconds: float = 10.0) -> bool:
@@ -93,12 +99,13 @@ class PlaybackTest(unittest.TestCase):
         self.colors: list[int] = []
         self.player: Player = make_player(self.root, self.recording)
 
-        def on_frame(clip: ClipFrame) -> None:
-            if clip.kind == FrameType.DEPTH:
-                self.depths.append(round((int(np.median(clip.image)) - 1000) / 30))
-            else:
-                self.colors.append(int(np.median(clip.image)))
-        self.player.add_frame_callback(on_frame)
+        def on_capture(capture: Capture) -> None:
+            for frame in DEPTH_CAMERA.decode(capture):
+                if frame.kind == FrameType.DEPTH:
+                    self.depths.append(round((int(np.median(frame.image)) - 1000) / 30))
+                else:
+                    self.colors.append(int(np.median(frame.image)))
+        self.player.add_capture_callback(on_capture)
 
     def tearDown(self) -> None:
         if self.player.is_alive():
@@ -113,7 +120,7 @@ class PlaybackTest(unittest.TestCase):
         """A seek goes to a color keyframe, so depth needs one there too, and its frames stored in
         display order: the encoder calls its forward-only frames B as well, so the type says nothing."""
         chunk = self.recording / make_chunk_name(0, 0)
-        color, depth = stream_packets(chunk, 0), stream_packets(chunk, 1)
+        color, depth = stream_packets(chunk, 'color'), stream_packets(chunk, 'depth')
         self.assertEqual(len(color), self.COUNT)
         stamps: list[int] = [pts for pts, _key in depth]
         self.assertEqual(stamps, sorted(stamps))
@@ -191,13 +198,11 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(read_in_out(self.recording), [1 / 9, 8 / 9])
 
     def test_a_track_the_app_does_not_name_does_not_play(self) -> None:
-        self.player.tracks = [Track.VIDEO, Track.TRACKLETS, Track.POSES]      # as low_flow names them
+        self.player.needs = list(CAMERA.headers)      # as low_flow names them: no depth
         self.player.start()
         self.assertTrue(wait_for(lambda: len(self.colors) > 10))
         self.assertEqual(self.depths, [])
-        self.assertFalse(self.player.plays(0, Track.DEPTH))
-        self.assertTrue(self.player.plays(0, Track.VIDEO))
-        self.assertIn(Track.DEPTH, self.player.held)
+        self.assertIn('depth', self.player.held)
 
     def test_pressing_the_bar_is_no_loop_but_the_wrap_after_it_is(self) -> None:
         loops: list[int] = []

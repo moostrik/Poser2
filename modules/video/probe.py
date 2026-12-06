@@ -28,11 +28,16 @@ def _ffprobe(args: list[str], path: str) -> dict:
     return json.loads(out)
 
 
-def probe(path: str, stream: int = 0) -> StreamInfo:
-    """Video stream `stream` of the clip at `path`. Its frames are the count the container stores (mp4), else its
-    packets counted (mkv, raw streams), which reads the file without decoding it. Raises when ffprobe fails or the
-    clip has no such stream."""
-    select = ['-select_streams', f'v:{stream}']
+def stream_specifier(stream: str | None) -> str:
+    """ffmpeg's name of a file's video stream: the one titled `stream`, the first for None."""
+    return 'v:0' if stream is None else f'v:m:title:{stream}'
+
+
+def probe(path: str, stream: str | None = None) -> StreamInfo:
+    """The clip's video stream titled `stream`, its first for None. Its frames are the count the container stores
+    (mp4), else its packets counted (mkv, raw streams), which reads the file without decoding it. Raises when ffprobe
+    fails or the clip has no such stream."""
+    select = ['-select_streams', stream_specifier(stream)]
     info = _ffprobe([*select, '-show_entries', 'stream=nb_frames,r_frame_rate,width,height:format_tags'], path)
     streams = info.get('streams', [])
     if not streams:

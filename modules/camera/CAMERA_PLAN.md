@@ -48,7 +48,7 @@ which chip. Recording only moves named pictures and lines.
   (`parse_name`, `metadata_beside` and `finish_unmerged`, the crash's merge, follow): its header on the first line, then
   one line per sample with its capture time and latency, a sample that never came absent. The recorder writes one line
   track of its own, `captures`: the chunk's info (the fps and the picture tracks' headers) on its first line, then one
-  line per capture, its frame number in the pictures and its capture time; the headers go into the `.mkv`'s tags too,
+  line per capture, its frame number in the pictures, its capture time and the latency of each picture track that came (absent: it never came, and the hand-over leaves its filled picture out; null: none was recorded, as for a converted chunk's depth); the headers go into the `.mkv`'s tags too,
   where `RecordingFolder.probe` reads a folder's tracks without a scan. A sample's capture time is its capture's,
   so data and pictures match by time without our player. A sample is written with its capture, so it lands in its
   capture's chunk at a cut. `ChunkInfo` loses the bools and the camera's fields; `FrameMetadata`'s field per kind and
@@ -78,13 +78,19 @@ which chip. Recording only moves named pictures and lines.
   every track, a recording made live has the app's tracks only, and low_flow -sim on a folder without players shows
   that reason in the player's health.
 - **A2. Replay goes back by producer.** Problem: `replay.Camera` plays the pipeline's poses, and `CameraPerception`
-  takes them by `isinstance` and joins no masks while replaying. `replay.Camera` plays only the camera's tracks, what
-  `CameraSource` delivers. The other line tracks go to `TrackReplay` in `modules/recording`: each sample decoded
-  through its producer's `TrackCodec` and handed out its recorded latency after its capture, to a callback per track
-  the app wires (`poses` to the pose producer, as the live pipeline's `add_poses_callback`); the hold by latency then
-  lives once. It waits on a `utils.Waker` on a thread of its own per camera, so the camera's tracklets and the
-  pipeline's poses go out on two threads and their order across the two is no longer fixed. The color still feeds a live camera (`ClipSource`) where the app asks. Check: deep_flow and low_flow
-  -sim show the same readouts as before A2.
+  takes them by `isinstance` and joins no masks while replaying; the hold by latency treats poses apart and picks the
+  camera's latency by position. `TrackReplay`, in `modules/recording`, is the one replay: it plays one producer's
+  tracks of one camera, pictures and lines alike, each item decoded through that producer's `TrackCodec` and handed out
+  at its recorded latency after its capture, and no sooner than the item before it, on a thread of its own that waits on
+  a `utils.Waker`. A track without a recorded latency plays at its capture, held only by that order. Which tracks
+  come as one item the codec says. `replay.Camera` becomes a thin wrapper that presents the camera's tracks (its
+  frames and its tracklets, each through its own `TrackReplay`) as a `CameraSource`: its readouts, tilt and
+  reprojection, with no playback of its own. A pipeline's tracks (poses, later low_flow's masks picture and slots line)
+  go to callbacks the app wires, the poses to the pose producer as the live pipeline's `add_poses_callback`, and the
+  `isinstance` goes. Each producer's items go out on their own thread, as live, so their order across producers is not
+  fixed. The color still feeds a live camera (`ClipSource`) at its capture where the app asks. A1 and A2 are built as
+  one commit, checked by one round of runs. Checks: `TrackReplay`'s unit tests, a following gray picture track among
+  them; deep_flow and low_flow -sim show the same readouts as before.
 - **A3. Every user and document.** Problem: the call sites hold `Track` and fixed stream numbers. The five apps' `main.py`
   (`TRACKS`, `Recorder(depth=...)`, `expect_tracks`), deep_flow's and low_flow's `camera_perception.py`, the scripts
   (`depth_align_check.py` stream 1, `gpu_input_timing.py` stream 0, `apps/deep_flow/scripts/view_check.py`

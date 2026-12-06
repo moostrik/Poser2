@@ -1,88 +1,59 @@
-"""RecordingJoin: a join, the color frame, its depth, the camera's tracklets and the host's poses of one capture,
-brought together for the recorder. Every capture waits for its items in the order of capture, and a newer capture never
-ends the wait.
+"""RecordingJoin: a join, the samples of one capture brought together for the recorder, a stream per track header.
+Every capture waits for its samples in the order of capture, and a newer capture never ends the wait.
 
-Each camera is matched apart: one camera's items never wait for another's. A capture is complete with its
-color frame and, when depth is recorded and the camera sends it, its depth, matched by capture time
-(`CaptureStream`); a camera that sent no depth while `KEPT` color frames came is a color-only camera, recorded without
-depth. Then a capture waits for its tracklets, once the camera has sent any, and for its poses, once a pose
-set of the camera has come; a set with nobody in it is the capture's as any other. No wait is timed: an item of a later frame says that this frame's item will not come. Then the capture goes
-out without it, so a recording loses nothing it got. A color frame whose depth never came (a later depth came, or it
-waited past `KEPT`) goes out with an empty depth (0, no depth; confidence 0) made from the camera's last depth, so a
-chunk's color, depth and metadata still count alike; before a camera's first depth nothing is recorded. A depth whose
-color frame never came is not written, as a capture needs its color frame. What never came is not counted: it was
-lost upstream, where it is counted. A camera's captures go out in order: one still waiting holds the newer ones behind
-it, at most `KEPT` of them, beyond which the oldest goes out without what it waits for.
+Each camera is matched apart: one camera's samples never wait for another's. A capture is made by its first
+completing track's sample (the headers' first that completes, the camera's color) and complete once every track that
+completes a capture has its sample at that capture time (`CaptureStream`). A completing track whose sample never comes
+(a later one came, or the capture waited past `KEPT`) is left out of the capture, which the recorder fills with an
+empty picture of its format, so a chunk's pictures and captures still count alike; before such a track's first sample
+nothing is recorded. A completing sample whose capture never came is not written. Then a capture waits for each track
+that follows it. No wait is timed: a sample of a later capture says that this capture's will not come. Then the capture
+goes out without it, so a recording loses nothing it got. What never came is not counted: it was lost upstream, where
+it is counted. A camera's captures go out in order: one still waiting holds the newer ones behind it, at most `KEPT` of
+them, beyond which the oldest goes out without what it waits for.
 
 The submits only queue what they take, on the threads they come on, in one inbox that is not bounded. The join's own
-thread (`utils.Stage`) matches the items in the order they came and hands the captures on. An item before `start` is an
-error; one after `stop` is let go."""
+thread (`utils.Stage`) matches the samples in the order they came and hands the captures on. A sample before `start` is
+an error; one after `stop` is let go."""
 
 import logging
+import math
 from collections import deque
-from dataclasses import dataclass, field, replace
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from enum import IntEnum, auto
 from threading import Event, Lock
 from typing import Any, Callable, TypeAlias
 
-import numpy as np
+from modules.utils import Broadcast, CaptureStream, Stage
 
-from modules.camera import CameraFrame, CameraTracklets, FrameType
-from modules.pose import BBox, FrameDict, Points2D
-from modules.utils import Broadcast, CaptureStream, Rect, Stage
-
-from .chunk import PoseArrays
+from .track import CaptureRole, Sample, TrackHeader
 
 logger = logging.getLogger(__name__)
 
-KEPT: int = 16      # frames of each item kept, and captures waiting, per camera
-
-
-@dataclass(frozen=True)
-class FramePoses:
-    """The host's poses of one camera's frame, as the recorder keeps them: `timestamp` the frame's capture,
-    `arrival` the moment the poses were handed to the recorder, `poses` by track_id (`chunk.PoseArrays`)."""
-    cam_id: int
-    timestamp: float
-    poses: PoseArrays
-    arrival: float
-
-
-def pose_arrays(frames: FrameDict) -> dict[int, PoseArrays]:
-    """The poses per camera, by track_id: each pose's box and points, NaN where they are missing."""
-    by_cam: dict[int, PoseArrays] = {}
-    for track_id, frame in frames.items():
-        points: Points2D = frame[Points2D]
-        rect: Rect = frame[BBox].to_rect()
-        box: np.ndarray = np.array([rect.x, rect.y, rect.width, rect.height], dtype=np.float32)
-        arrays: np.ndarray = np.column_stack((points.values, points.scores)).astype(np.float32)
-        by_cam.setdefault(frame.cam_id, {})[track_id] = (box, arrays)
-    return by_cam
-
-
-def frame_poses(frames: FrameDict, timestamps: dict[int, float], arrival: float) -> list[FramePoses]:
-    """An image set's poses as the recorder keeps them, one per camera of its capture times, with nobody in it too,
-    handed over at `arrival`."""
-    by_cam: dict[int, PoseArrays] = pose_arrays(frames)
-    return [FramePoses(cam_id, timestamp, by_cam.get(cam_id, {}), arrival) for cam_id, timestamp in timestamps.items()]
+KEPT: int = 16      # samples of each track kept, and captures waiting, per camera
 
 
 @dataclass(frozen=True)
 class RecordedCapture:
-    """One capture as the recorder writes it: the color frame, its depth (None without depth recorded or sent), the
-    camera's tracklets of it and the host's poses of it (None when no set of it came, empty with nobody in it)."""
-    video: CameraFrame
-    depth: CameraFrame | None
-    tracklets: CameraTracklets | None
-    poses: FramePoses | None = None
+    """One capture as the recorder writes it: its camera, its capture time and its samples by track; a track whose
+    sample never came is absent. One sample may fill several tracks."""
+    cam_id: int
+    timestamp: float
+    samples: dict[str, Sample]
+
+    @property
+    def unique(self) -> list[Sample]:
+        """Its samples, each once."""
+        found: dict[int, Sample] = {}
+        for sample in self.samples.values():
+            found.setdefault(id(sample), sample)
+        return list(found.values())
 
     @property
     def nbytes(self) -> int:
-        """The bytes of its images: what it holds in a queue."""
-        depth: int = 0
-        if self.depth is not None:
-            depth = self.depth.image.nbytes + (self.depth.confidence.nbytes if self.depth.confidence is not None else 0)
-        return self.video.image.nbytes + depth
+        """The bytes it holds in a queue."""
+        return sum(sample.nbytes for sample in self.unique)
 
 
 RecordedCaptureCallback: TypeAlias = Callable[[RecordedCapture], None]
@@ -90,9 +61,7 @@ RecordedCaptureCallback: TypeAlias = Callable[[RecordedCapture], None]
 
 class _ItemKind(IntEnum):
     """What an item in the join's inbox is."""
-    FRAME = 0
-    TRACKLETS = auto()
-    POSES = auto()      # (an image set's poses, its capture times by camera, arrival), packed on the join's thread
+    SAMPLE = 0
     FLUSH = auto()      # an Event, set once every capture waiting has gone out
     RESET = auto()      # an Event, set once nothing is kept
     SETTLE = auto()     # an Event, set once every item queued before it is matched
@@ -100,51 +69,41 @@ class _ItemKind(IntEnum):
 
 @dataclass
 class _Waiting:
-    """A complete capture and the items it got as they came, kept with it so newer items cannot push them out."""
-    video: CameraFrame
-    depth: CameraFrame | None
-    tracklets: CameraTracklets | None = None
-    poses: FramePoses | None = None
+    """A complete capture and the samples it got as they came, kept with it so newer ones cannot push them out."""
+    timestamp: float
+    samples: dict[str, Sample]
 
 
 @dataclass
 class _Camera:
-    """One camera's items, waiting captures and what it has shown it sends; its lock guards what `waiting` reads."""
+    """One camera's streams, waiting captures and the capture time of each track's first sample; its lock guards what `waiting`
+    reads."""
+    streams: dict[str, CaptureStream[Sample]]
     lock: Lock = field(default_factory=Lock)
-    videos: CaptureStream[CameraFrame] = field(default_factory=lambda: CaptureStream(KEPT))
-    depths: CaptureStream[CameraFrame] = field(default_factory=lambda: CaptureStream(KEPT))
-    tracklets: CaptureStream[CameraTracklets] = field(default_factory=lambda: CaptureStream(KEPT))
-    poses: CaptureStream[FramePoses] = field(default_factory=lambda: CaptureStream(KEPT))
     last: float = float('-inf')                         # the capture time of its last complete capture
-    last_depth: CameraFrame | None = None               # its last depth, the pattern of an empty one
-    sends_depth: bool = False
-    color_only: bool = False                            # it sent no depth while `KEPT` color frames came
-    sends_tracklets: bool = False
-    sends_poses: bool = False                           # the app hands on its image sets' poses
+    first: dict[str, float] = field(default_factory=dict)     # each track's first sample's capture time
     waiting: deque[_Waiting] = field(default_factory=deque)
 
 
-def _empty_depth(depth: CameraFrame, timestamp: float) -> CameraFrame:
-    """A depth with nothing in it (0, no depth; confidence 0) on `depth`'s view, captured at `timestamp`."""
-    return replace(depth, image=np.zeros_like(depth.image), timestamp=timestamp, arrival=None,
-                   confidence=np.zeros(depth.image.shape, np.uint8))
-
-
 def _later(stream: CaptureStream, timestamp: float) -> bool:
-    """An item of a frame captured after `timestamp` has come: the stream is past it."""
+    """A sample of a capture after `timestamp` has come: the stream is past it."""
     newest: float | None = stream.newest()
     return newest is not None and newest > timestamp
 
 
 class RecordingJoin:
-    """See the module docstring. Its own thread is a `utils.Stage` with an unbounded inbox: a recording loses no item
+    """See the module docstring. Its own thread is a `utils.Stage` with an unbounded inbox: a recording loses no sample
     it got."""
 
-    def __init__(self, with_depth: bool) -> None:
-        self.with_depth: bool = with_depth
+    def __init__(self, headers: Sequence[TrackHeader]) -> None:
+        """`headers`: every camera's tracks; the first that completes a capture makes it."""
+        self.completes: list[str] = [header.name for header in headers if header.role == CaptureRole.COMPLETES]
+        self.follows: list[str] = [header.name for header in headers if header.role == CaptureRole.FOLLOWS]
+        if not self.completes:
+            raise ValueError('a recording needs a track that completes its captures')
+        self._anchor: str = self.completes[0]
         self._cameras_lock: Lock = Lock()
         self._cameras: dict[int, _Camera] = {}
-        self._expected: dict[int, tuple[bool, bool]] = {}      # each camera's items said ahead: (tracklets, poses)
         self._callbacks: Broadcast[[RecordedCapture]] = Broadcast(name='RecordingJoin capture')
         self._stage: Stage[tuple[_ItemKind, Any]] = Stage('RecordingJoin', job=self._run, size=None)
 
@@ -165,7 +124,7 @@ class RecordingJoin:
         try:
             self._take(kind, value)
         finally:
-            if kind in (_ItemKind.FLUSH, _ItemKind.RESET, _ItemKind.SETTLE):
+            if kind != _ItemKind.SAMPLE:
                 value.set()             # nobody waits forever on an item that failed
 
     def _queue(self, kind: _ItemKind, value: Any) -> None:
@@ -188,17 +147,11 @@ class RecordingJoin:
         """Return once every item submitted before is matched."""
         self._done(_ItemKind.SETTLE)
 
-    def expect_tracks(self, cam_id: int, tracklets: bool, poses: bool) -> None:
-        """Whether a camera sends tracklets and the app poses of its images, kept across recordings: its first capture then waits for them as every later one does."""
-        with self._cameras_lock:
-            self._expected[cam_id] = (tracklets, poses)
-
     def _camera(self, cam_id: int) -> _Camera:
         with self._cameras_lock:
             camera: _Camera | None = self._cameras.get(cam_id)
             if camera is None:
-                tracklets, poses = self._expected.get(cam_id, (False, False))
-                camera = self._cameras[cam_id] = _Camera(sends_tracklets=tracklets, sends_poses=poses)
+                camera = self._cameras[cam_id] = _Camera({name: CaptureStream(KEPT) for name in (*self.completes, *self.follows)})
             return camera
 
     @property
@@ -208,8 +161,8 @@ class RecordingJoin:
 
     @property
     def waiting(self) -> int:
-        """The items queued and not matched yet, and the captures complete and waiting for their tracklets or
-        poses, over every camera."""
+        """The items queued and not matched yet, and the captures complete and waiting for the tracks that follow
+        them, over every camera."""
         total: int = self._stage.waiting
         with self._cameras_lock:
             cameras: list[_Camera] = list(self._cameras.values())
@@ -220,21 +173,11 @@ class RecordingJoin:
 
     # ── Inputs: each queues and returns ───────────────────────────────
 
-    def submit_frame(self, frame: CameraFrame) -> None:
-        if frame.kind == FrameType.DEPTH and not self.with_depth:
-            return
-        self._queue(_ItemKind.FRAME, frame)
-
-    def submit_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        self._queue(_ItemKind.TRACKLETS, cam_tracklets)
-
-    def submit_poses(self, poses: FrameDict, timestamps: dict[int, float], arrival: float) -> None:
-        """An image set's poses with its capture times by camera, handed over at `arrival`; packed into `FramePoses` on
-        the join's thread (`frame_poses`)."""
-        self._queue(_ItemKind.POSES, (poses, timestamps, arrival))
+    def submit(self, sample: Sample) -> None:
+        self._queue(_ItemKind.SAMPLE, sample)
 
     def flush(self) -> None:
-        """Send out every capture waiting, without the items that have not come: the recording ends. Returns once
+        """Send out every capture waiting, without the samples that have not come: the recording ends. Returns once
         they have gone out."""
         self._done(_ItemKind.FLUSH)
 
@@ -244,10 +187,8 @@ class RecordingJoin:
         if kind == _ItemKind.RESET:
             with self._cameras_lock:
                 self._cameras = {}
-            value.set()
             return
         if kind == _ItemKind.SETTLE:
-            value.set()
             return
         if kind == _ItemKind.FLUSH:
             with self._cameras_lock:
@@ -256,95 +197,76 @@ class RecordingJoin:
                 with flushed.lock:
                     released: list[RecordedCapture] = self._release(flushed, force=True)
                 self._emit(released)
-            value.set()
             return
-        if kind == _ItemKind.POSES:
-            for packed in frame_poses(*value):
-                self._take_item(_ItemKind.POSES, packed)
-            return
-        self._take_item(kind, value)
+        self._take_sample(value)
 
-    def _take_item(self, kind: _ItemKind, value: Any) -> None:
-        """One camera's item: a frame, its tracklets, or its packed poses."""
-        camera: _Camera = self._camera(value.cam_id)
+    def _take_sample(self, sample: Sample) -> None:
+        camera: _Camera = self._camera(sample.cam_id)
         with camera.lock:
-            if kind == _ItemKind.FRAME:
-                frame: CameraFrame = value
-                if frame.kind == FrameType.VIDEO:
-                    pushed: tuple[float, CameraFrame] | None = camera.videos.add(frame.timestamp, frame)
-                    if pushed is not None:
-                        self._without_depth(camera, pushed[1])      # waited past `KEPT` for its depth
-                else:
-                    camera.sends_depth = True
-                    camera.depths.add(frame.timestamp, frame)       # one pushed out unmatched lost its color upstream
+            completes: bool = False
+            for track in sample.tracks:
+                stream: CaptureStream[Sample] | None = camera.streams.get(track)
+                if stream is None:
+                    continue
+                camera.first.setdefault(track, sample.timestamp)
+                pushed: tuple[float, Sample] | None = stream.add(sample.timestamp, sample)
+                if track == self._anchor and pushed is not None and pushed[0] > camera.last:
+                    self._give_up(camera, *pushed)      # waited past `KEPT` for what completes it
+                completes |= track in self.completes
+            if completes:
                 self._complete(camera)
-            elif kind == _ItemKind.TRACKLETS:
-                camera.tracklets.add(value.timestamp, value)
-                camera.sends_tracklets = True
-            else:
-                camera.poses.add(value.timestamp, value)
-                camera.sends_poses = True
             captures: list[RecordedCapture] = self._release(camera, force=False)
         self._emit(captures)
 
-    def _without_depth(self, camera: _Camera, video: CameraFrame) -> None:
-        """A color frame whose depth never comes, into the camera's waiting line with an empty depth; before the
-        camera's first depth, or older than its last capture, it is let go."""
-        if camera.last_depth is None or video.timestamp <= camera.last:
-            return
-        camera.last = video.timestamp
-        camera.waiting.append(_Waiting(video, _empty_depth(camera.last_depth, video.timestamp)))
+    def _parts(self, camera: _Camera, timestamp: float) -> dict[str, Sample | None]:
+        return {name: camera.streams[name].at(timestamp) for name in self.completes}
+
+    def _give_up(self, camera: _Camera, timestamp: float, anchor: Sample) -> None:
+        """A capture whose anchor was pushed out of its stream: it goes without what has not come."""
+        self._take_capture(camera, timestamp, self._parts(camera, timestamp) | {self._anchor: anchor})
 
     def _complete(self, camera: _Camera) -> None:
-        """The camera's complete captures newer than its last, oldest first, into its waiting line."""
-        if self.with_depth and not camera.sends_depth and not camera.color_only and len(camera.videos) >= KEPT:
-            camera.color_only = True        # no depth while `KEPT` color frames came: recorded without depth
-        complete: list[tuple[float, CameraFrame, CameraFrame | None]] = []
-        if self.with_depth and not camera.color_only:
-            for depth_time, depth in camera.depths:
-                if depth_time > camera.last:
-                    video: CameraFrame | None = camera.videos.at(depth_time)
-                    if video is not None:
-                        complete.append((video.timestamp, video, depth))
-        else:
-            complete = [(video_time, video, None) for video_time, video in camera.videos if video_time > camera.last]
-        for timestamp, video, depth in complete:
-            for _, before in camera.videos.take_through(timestamp):        # color frames whose depth never comes
-                self._without_depth(camera, before)
-            if self.with_depth:
-                camera.depths.take_through(timestamp)                       # depths whose color never comes
-            camera.last = timestamp
-            if depth is not None:
-                camera.last_depth = depth
-            camera.waiting.append(_Waiting(video, depth))
+        """The camera's captures newer than its last, oldest first, into its waiting line: each once its completing
+        tracks are in, or their streams are past it."""
+        for timestamp, _ in list(camera.streams[self._anchor]):
+            if timestamp <= camera.last:
+                continue
+            parts: dict[str, Sample | None] = self._parts(camera, timestamp)
+            missing: list[str] = [name for name, sample in parts.items() if sample is None]
+            if missing and not all(_later(camera.streams[name], timestamp) for name in missing):
+                break
+            self._take_capture(camera, timestamp, parts)
 
-    def _attach(self, camera: _Camera) -> None:
-        """The items come in the waiting captures' streams kept with them, before newer ones can push them out."""
-        for waiting in camera.waiting:
-            timestamp: float = waiting.video.timestamp
-            if waiting.tracklets is None:
-                waiting.tracklets = camera.tracklets.at(timestamp)
-            if waiting.poses is None:
-                waiting.poses = camera.poses.at(timestamp)
+    def _take_capture(self, camera: _Camera, timestamp: float, parts: dict[str, Sample | None]) -> None:
+        """A capture into the waiting line, what it has of its completing tracks; before a missing track's first sample
+        it is let go."""
+        for name in self.completes:
+            camera.streams[name].take_through(timestamp)     # a sample before it lost its capture upstream
+        camera.last = timestamp
+        if any(sample is None and camera.first.get(name, math.inf) > timestamp for name, sample in parts.items()):
+            return
+        camera.waiting.append(_Waiting(timestamp, {name: sample for name, sample in parts.items() if sample is not None}))
 
     def _release(self, camera: _Camera, force: bool) -> list[RecordedCapture]:
-        """The captures at the head of the camera's line whose items are in, or whose streams are past them."""
-        self._attach(camera)
+        """The captures at the head of the camera's line whose following samples are in, or whose streams are past
+        them."""
+        for waiting in camera.waiting:      # the samples come in the waiting captures' streams kept with them
+            for name in self.follows:
+                if name not in waiting.samples:
+                    found: Sample | None = camera.streams[name].at(waiting.timestamp)
+                    if found is not None:
+                        waiting.samples[name] = found
         captures: list[RecordedCapture] = []
-        waiting: deque[_Waiting] = camera.waiting
-        while waiting:
-            head: _Waiting = waiting[0]
-            timestamp: float = head.video.timestamp
-            found_tracklets: CameraTracklets | None = head.tracklets
-            tracklets_due: bool = found_tracklets is None and camera.sends_tracklets and not _later(camera.tracklets, timestamp)
-            found_poses: FramePoses | None = head.poses
-            poses_due: bool = found_poses is None and camera.sends_poses and not _later(camera.poses, timestamp)
-            if not force and len(waiting) <= KEPT and (tracklets_due or poses_due):
+        while camera.waiting:
+            head: _Waiting = camera.waiting[0]
+            due: bool = any(name not in head.samples and not _later(camera.streams[name], head.timestamp) for name in self.follows)
+            if not force and len(camera.waiting) <= KEPT and due:
                 break
-            waiting.popleft()
-            camera.tracklets.take_through(timestamp)
-            camera.poses.take_through(timestamp)
-            captures.append(RecordedCapture(head.video, head.depth, found_tracklets, found_poses))
+            camera.waiting.popleft()
+            for name in self.follows:
+                camera.streams[name].take_through(head.timestamp)
+            anchor: Sample = head.samples[self._anchor]
+            captures.append(RecordedCapture(anchor.cam_id, head.timestamp, head.samples))
         return captures
 
     def _emit(self, captures: list[RecordedCapture]) -> None:

@@ -1,152 +1,140 @@
-"""The converter (`scripts/convert_recording.py`) on one small chunk of each layout it reads, made from a chunk recorded
-here: an `.mkv` without the flags `rotate90` and `flip_v`, one with them, and an `.mp4` with its metadata beside."""
+"""The converter (`scripts/convert_recording.py`) on the kept version 2 chunk, an `.mkv` of color, depth and confidence
+with its tracklets and poses, and on an `.mp4` of version 2 made from it, its metadata beside: the source kept as it
+was, the converted chunk's streams titled, its line tracks attached or beside, the captures with the color's latency
+and none of the depth's, and played by the player through the camera's codec."""
 
 import json
+import shutil
 import tempfile
 import time
 import unittest
-from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
-
 from modules import video
-from modules.camera import CameraFrame, CameraTracklet, FrameType, Projection, Reprojection, TiltCorrection, corrected_roi, mirror_roi
-from modules.recording import Container, Track, read_metadata
-from modules.recording.chunk import VersionError, metadata_text, tags_info
-from modules.recording.tests.recordings import FPS, cam_frame, cam_tracklets, poses, record
-from modules.utils import Rect
+from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, READINGS_TRACK, TRACKLETS_TRACK, CameraTrackInfo,
+                            FrameType, line_readings)
+from modules.perception import POSES_TRACK
+from modules.recording import Capture, Container, read_captures, read_line_track
+from modules.recording.chunk import CAPTURES, LINE_SUFFIX, make_chunk_name, make_track_name, tags_headers
+from modules.recording.tests.recordings import DEPTH_CAMERA, POSES, TRACKLETS, headers, player
 
 from scripts.convert_recording import convert
 
-COUNT: int = 12
-OLD_FIELDS: tuple[str, ...] = ('version', 'straightened', 'tracklets', 'poses', 'depth_step_mm')     # not in the old layouts
+KEPT: Path = Path(__file__).parent / 'version_2' / '0_000.mkv'       # made by the version 2 recorder
+COUNT: int = 10
+LINES: tuple[str, ...] = (READINGS_TRACK, TRACKLETS_TRACK, POSES_TRACK)
 
 
-def settings_file(root: Path, camera: dict) -> Path:
-    path = root / 'settings.json'
-    path.write_text(json.dumps({'setup': {'camera': camera}}), encoding='utf-8')
-    return path
+def metadata(chunk: Path) -> str:
+    """A version 2 `.mkv`'s one attachment, as ffmpeg dumps it."""
+    with tempfile.TemporaryDirectory() as folder:
+        dumped = Path(folder) / 'metadata.jsonl'
+        video.run(['-y', '-dump_attachment:t:0', str(dumped), '-i', str(chunk), '-t', '0', '-f', 'null', '-'])
+        return dumped.read_text(encoding='utf-8').replace('\r\n', '\n')
 
 
-FLOW: dict = {'cam_0': {'reprojection': {'rotation': 'DEG_0', 'view_tilt': 5.0, 'tilt_correction': True}}}
-SMILE: dict = {'rotation': 'DEG_90'}
+def mp4_of(chunk: Path, folder: Path) -> None:
+    """A version 2 `.mp4` chunk made of `chunk`: its color as `0_C_000.mp4`, its metadata beside as `0_M_000.jsonl`,
+    without depth."""
+    video.run(['-y', '-i', str(chunk), '-map', '0:v:0', '-c', 'copy', '-map_metadata', '-1', str(folder / '0_C_000.mp4')])
+    first, *rest = metadata(chunk).splitlines()
+    info: dict = json.loads(first) | {'depth': False, 'confidence': False}
+    (folder / '0_M_000.jsonl').write_text('\n'.join([json.dumps(info), *rest]) + '\n', encoding='utf-8')
 
 
-def feed(rec) -> None:
-    for i in range(COUNT):
-        t: float = 100.0 + i / FPS
-        frame = cam_frame(0, i * 20, t)
-        assert frame.readings is not None
-        rec.submit_frame(replace(frame, readings=replace(frame.readings, tilt=-20.0 + i)))
-        if rec.with_depth:
-            rec.submit_frame(CameraFrame(0, FrameType.DEPTH, np.full((120, 160), 3000, np.uint16), t,
-                                         confidence=np.full((120, 160), 200, np.uint8), straightened=False))
-        rec.submit_tracklets(cam_tracklets(0, t))
-        rec.submit_poses(poses(t), {0: t}, t + 0.05)
-        time.sleep(0.003)
-
-
-def old_line(line: str, flags: dict) -> str:
-    """A version 2 info line as an old layout's: the mirror as `flags`, without the fields it did not have."""
-    values: dict = json.loads(line)
-    for name in (*OLD_FIELDS, 'mirror'):
-        values.pop(name, None)
-    return json.dumps({**values, **flags})
-
-
-def age(recording: Path, flags: dict) -> Path:
-    """The recording's one chunk rewritten as an old layout's; its file."""
-    chunk = next(p for p in recording.iterdir() if p.suffix in ('.mkv', '.mp4'))
-    text = metadata_text(chunk)
-    assert text is not None
-    first, _, rest = text.partition('\n')
-    line: str = old_line(first, flags)
-    beside = recording / '0_M_000.jsonl'
-    beside.write_text(line + '\n' + rest, encoding='utf-8')
-    if chunk.suffix == '.mp4':
-        return chunk
-    old = recording / 'old.mkv'
-    tags: list[str] = [arg for key, value in json.loads(line).items()
-                       for arg in ('-metadata', f'{key}={json.dumps(value) if value is None or isinstance(value, (list, dict)) else value}')]
-    video.run(['-i', str(chunk), '-map', '0:v', '-c', 'copy', '-map_metadata', '-1', '-attach', str(beside),
-               '-metadata:s:t:0', 'mimetype=application/x-ndjson', *tags, str(old)])
-    beside.unlink()
-    chunk.unlink()
-    old.rename(chunk)
-    return chunk
-
-
-def straight(reprojection: Reprojection | None, roi: Rect, mirror: bool) -> Rect:
-    if reprojection is not None:
-        roi = corrected_roi(roi, reprojection)
-    return mirror_roi(roi) if mirror else roi
+def played(root: Path, folder: str) -> list[Capture]:
+    """The first captures of `root`'s recording `folder` the player hands over, the camera's, tracklets' and poses'."""
+    play = player(root, 1, headers([DEPTH_CAMERA, TRACKLETS, POSES]))
+    play.settings.folder = folder
+    captures: list[Capture] = []
+    play.add_capture_callback(captures.append)
+    play.start()
+    try:
+        deadline = time.perf_counter() + 10.0
+        while len(captures) < COUNT and time.perf_counter() < deadline:
+            time.sleep(0.01)
+    finally:
+        play.settings.stop = True
+        play.stop()
+    return captures[:COUNT]
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
 class ConvertTest(unittest.TestCase):
-    def converted(self, flags: dict, camera: dict, container: Container = Container.MKV,
-                  correction: TiltCorrection | None = None, mirror: bool = False) -> None:
-        """A recording made old with `flags` and converted with `camera`'s settings: compared with its source, its
-        tracklets straightened as `correction` straightens its frames, then mirrored as `mirror`."""
-        tracks = [Track.VIDEO, Track.DEPTH] if container == Container.MKV else [Track.VIDEO]
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            root = Path(folder)
-            recording = record(root, tracks, 1, feed, container=container, expect=(True, True))
-            old: Path = age(recording, flags)
-            (recording / 'in_out.json').write_text('{"in": 0.25, "out": 0.5}', encoding='utf-8')
-            with self.assertRaises(VersionError):
-                read_metadata(old)
-            before = {p.name: p.read_bytes() for p in recording.iterdir()}
-            text = metadata_text(old)
-            assert text is not None
-            source = [json.loads(line) for line in text.splitlines()[1:]]
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.root: Path = Path(folder.name)
+        self.recording: Path = self.root / 'recordings' / 'take'
+        self.recording.mkdir(parents=True)
+        (self.recording / 'in_out.json').write_text('{"in": 0.25, "out": 0.5}', encoding='utf-8')
 
-            results = convert(recording, settings_file(root, camera))
-            output = recording.with_name(recording.name + '_v2')
-            self.assertEqual({p.name: p.read_bytes() for p in recording.iterdir()}, before)       # the source as it was
-            self.assertEqual(sorted(p.name for p in output.iterdir()), sorted(before))
-            self.assertEqual((output / 'in_out.json').read_bytes(), before['in_out.json'])
-            metadata = read_metadata(output / old.name)
-            frames = list(metadata.frames)
-            tags = tags_info(video.probe(str(output / old.name)).tags)
-            with self.assertRaises(FileExistsError):         # never over a folder that is there
-                convert(recording, settings_file(root, camera))
+    def convert(self) -> Path:
+        """The recording converted, its source kept as it was and never converted over a folder that is there; the
+        converted folder, under the source's name in another root's recordings for the player."""
+        before = {p.name: p.read_bytes() for p in self.recording.iterdir()}
+        results = convert(self.recording)
+        self.assertEqual({p.name: p.read_bytes() for p in self.recording.iterdir()}, before)
+        self.assertTrue(results and all(result.same for result in results), results)
+        with self.assertRaises(FileExistsError):
+            convert(self.recording)
+        output = self.recording.with_name('take_v3')
+        self.assertEqual((output / 'in_out.json').read_bytes(), before['in_out.json'])
+        return output
 
-        self.assertEqual([result.same for result in results], [True])
-        self.assertEqual((results[0].lines, results[0].frames[0]), ((COUNT, COUNT), [COUNT] * (3 if container == Container.MKV else 1)))
-        assert metadata.info is not None
-        self.assertEqual((metadata.info.mirror, metadata.info.tracklets, metadata.info.poses, metadata.info.straightened,
-                          metadata.info.depth_step_mm), (mirror, True, False, False, 3))
-        self.assertEqual(tags, metadata.info if container == Container.MKV else None)
-        for values, frame in zip(source, frames, strict=True):
-            self.assertEqual((frame.timestamp, frame.video_latency, frame.tracklet_latency),
-                             (values['timestamp'], values['video_latency'], values['tracklet_latency']))
-            self.assertIsNotNone(values['poses'])
-            self.assertIsNone(frame.poses)
-            reprojection: Reprojection | None = None
-            if correction is not None:
-                correction.update(values['readings']['tilt'], values['readings']['roll'], metadata.info.intrinsics, (320, 240))
-                reprojection = correction.reprojection
-            assert frame.tracklets is not None
-            tracklet: CameraTracklet = frame.tracklets[0]
-            expected = straight(reprojection, Rect(*values['tracklets'][0]['roi']), mirror)
-            self.assertNotEqual(tracklet.roi, Rect(*values['tracklets'][0]['roi']))
-            for got, wanted in zip((tracklet.roi.x, tracklet.roi.y, tracklet.roi.width, tracklet.roi.height),
-                                   (expected.x, expected.y, expected.width, expected.height)):
-                self.assertAlmostEqual(got, wanted, places=12)
+    def test_an_mkv_chunk(self) -> None:
+        shutil.copy2(KEPT, self.recording / KEPT.name)
+        source = [json.loads(line) for line in metadata(KEPT).splitlines()[1:]]
+        output = self.convert()
+        chunk = output / make_chunk_name(0, 0)
+        self.assertEqual(sorted(p.name for p in output.iterdir()), sorted([chunk.name, 'in_out.json']))
+        held = tags_headers(video.probe(str(chunk), COLOR_TRACK).tags)
+        assert held is not None
+        self.assertEqual([h.name for h in held], [COLOR_TRACK, DEPTH_TRACK, CONFIDENCE_TRACK, *LINES])
+        for track in (COLOR_TRACK, DEPTH_TRACK, CONFIDENCE_TRACK):
+            self.assertEqual(video.probe(str(chunk), track).frames, COUNT)
+        for name in (CAPTURES, *LINES):
+            self.assertIsNotNone(video.read_attachment(chunk, f'{name}{LINE_SUFFIX}'), name)
+        captures = read_captures(chunk)
+        self.assertEqual(len(captures.lines), COUNT)
+        for values, line in zip(source, captures.lines, strict=True):
+            self.assertEqual((line.frame, line.timestamp), (values['frame'], values['timestamp']))
+            self.assertEqual(line.latencies, {COLOR_TRACK: values['video_latency'], DEPTH_TRACK: None, CONFIDENCE_TRACK: None})
+        readings = read_line_track(chunk, READINGS_TRACK)
+        tracklets = read_line_track(chunk, TRACKLETS_TRACK)
+        assert readings is not None and tracklets is not None
+        self.assertEqual([s.timestamp for s in readings.samples], [v['timestamp'] for v in source])
+        self.assertEqual([line_readings(s) is not None for s in readings.samples], [v.get('readings') is not None for v in source])
+        self.assertEqual(len(tracklets.samples), len([v for v in source if v.get('tracklets') is not None]))
 
-    def test_a_chunk_with_flip_h(self) -> None:
-        self.converted({'flip_h': True}, FLOW, correction=TiltCorrection(True, 5.0, 0, Projection.PERSPECTIVE), mirror=True)
+        captures_played = played(output.parent.parent, output.name)
+        self.assertEqual(len(captures_played), COUNT)
+        for capture in captures_played:
+            kinds = [frame.kind for frame in DEPTH_CAMERA.decode(capture)]
+            self.assertEqual(kinds, [FrameType.VIDEO, FrameType.DEPTH])
+            self.assertIsNone(capture.latencies[DEPTH_TRACK])
+            self.assertIsNotNone(capture.latencies[COLOR_TRACK])
+        info = CameraTrackInfo.of(captures_played[0].headers)
+        self.assertEqual((info.size, info.depth, info.step_mm), ((320, 240), True, 3))
 
-    def test_a_chunk_with_flip_h_rotate90_and_flip_v(self) -> None:
-        self.converted({'flip_h': True, 'rotate90': False, 'flip_v': False}, FLOW,
-                       correction=TiltCorrection(True, 5.0, 0, Projection.PERSPECTIVE), mirror=True)
+    def test_an_mp4_chunk_with_its_metadata_beside(self) -> None:
+        mp4_of(KEPT, self.recording)
+        output = self.convert()
+        clip = output / make_track_name(0, COLOR_TRACK, 0, Container.MP4.value)
+        names = sorted(p.name for p in output.iterdir())
+        self.assertEqual(names, sorted([clip.name, 'in_out.json',
+                                        *(make_track_name(0, track, 0, LINE_SUFFIX) for track in (CAPTURES, *LINES))]))
+        captures = read_captures(clip)
+        assert captures.info is not None
+        self.assertEqual([h.name for h in captures.info.pictures], [COLOR_TRACK])
+        self.assertEqual(len(captures.lines), COUNT)
+        self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK})
 
-    def test_an_mp4_chunk_of_smile_s_transpose(self) -> None:
-        """`rotate90` toggles the mirror, and the tracklets turn with the rotation alone."""
-        self.converted({'flip_h': False, 'rotate90': True, 'flip_v': False}, SMILE, Container.MP4,
-                       TiltCorrection(False, rotation=90), mirror=True)
+        captures_played = played(output.parent.parent, output.name)
+        self.assertEqual(len(captures_played), COUNT)
+        for capture in captures_played:
+            self.assertEqual([frame.kind for frame in DEPTH_CAMERA.decode(capture)], [FrameType.VIDEO])
+            self.assertIn(READINGS_TRACK, capture.lines)
 
 
 if __name__ == '__main__':

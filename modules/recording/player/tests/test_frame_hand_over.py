@@ -1,126 +1,163 @@
-"""`FrameHandOver`: a camera's frame streams handed over together, in order, each camera with its own
-streams, two chunks beside each other."""
+"""`FrameHandOver`: a camera's picture tracks handed over together as one `Capture`, in order, each camera with its own
+tracks, two chunks beside each other; a capture's line samples at its time, its pictures' recorded latencies, a picture
+recorded as never come left out, and the info before a camera's first capture."""
 
 import unittest
 
 import numpy as np
 
-from modules.camera import ClipFrame, FrameType
-from modules.recording import Track, FrameMetadata
+from modules.recording import Capture, CaptureLine, CaptureRole, LineSample, LineTrack, TrackHeader, line_header
 from modules.recording.player.frame_hand_over import FrameHandOver
 from modules.recording.player.play_clock import PlayClock
 
+COLOR, DEPTH, CONFIDENCE, READINGS = 'color', 'depth', 'confidence', 'readings'
 
-def frames(times: list[float], latency: float = 0.03) -> list[FrameMetadata]:
-    return [FrameMetadata(t, video_latency=latency) for t in times]
+
+def frames(times: list[float], latencies: dict[str, float | None] | None = None) -> list[CaptureLine]:
+    return [CaptureLine(i, t, latencies if latencies is not None else {COLOR: 0.03, DEPTH: 0.05, CONFIDENCE: 0.05})
+            for i, t in enumerate(times)]
 
 
 class FakeReaders:
-    """A chunk's readers as the hand-over sees them: its number, each camera's streams, metadata and clock."""
-    def __init__(self, chunk: int = 0, times: dict[int, list[float]] | None = None, confidence: bool = False) -> None:
+    """A chunk's readers as the hand-over sees them: its number, each camera's picture tracks, captures, line tracks,
+    headers and clock."""
+    def __init__(self, chunk: int = 0, times: dict[int, list[float]] | None = None, confidence: bool = False,
+                 latencies: dict[str, float | None] | None = None) -> None:
         self.chunk = chunk
-        self.tracks = {0: {Track.VIDEO, Track.DEPTH} | ({Track.CONFIDENCE} if confidence else set()),
-                        1: {Track.VIDEO}}
-        self.frames = {c: frames(t) for c, t in (times or {}).items()}
+        self.tracks = {0: {COLOR, DEPTH} | ({CONFIDENCE} if confidence else set()), 1: {COLOR}}
+        self.frames = {c: frames(t, latencies) for c, t in (times or {}).items()}
         self.clock = PlayClock(self.frames, {c: 0 for c in self.frames})
+        header: TrackHeader = line_header(READINGS, CaptureRole.COMPLETES)
+        self.readings = {c: LineTrack(header, [LineSample(line.timestamp, 0.02, {'n': line.frame}) for line in cam if line.frame != 1])
+                         for c, cam in self.frames.items()}
 
-    def frame(self, cam_id: int, frame_id: int) -> FrameMetadata | None:
+    def capture_line(self, cam_id: int, frame_id: int) -> CaptureLine | None:
         cam = self.frames.get(cam_id)
         return cam[frame_id] if cam is not None and 0 <= frame_id < len(cam) else None
 
-    def info(self, cam_id: int) -> None:
-        return None
+    def lines(self, cam_id: int) -> dict[str, LineTrack]:
+        return {READINGS: self.readings[cam_id]} if cam_id in self.readings else {}
+
+    def held(self, cam_id: int) -> dict[str, TrackHeader]:
+        return {}
 
 
 class FrameHandOverTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.hand_over = FrameHandOver([Track.VIDEO, Track.DEPTH, Track.CONFIDENCE])
+        self.hand_over = FrameHandOver()
         self.hand_over.start(FakeReaders(0, {0: [10.0, 10.02, 10.04, 10.06, 10.08, 10.10], 1: [10.0, 10.05, 10.1]}))
-        self.out: list[tuple[int, FrameType]] = []
-        self.out_cams: list[tuple[int, int, int]] = []
-        self.confidences: list[tuple[FrameType, int | None]] = []
-        self.hand_over.add_frame_callback(self.on_frame)
+        self.captures: list[Capture] = []
+        self.infos: list[int] = []
+        self.hand_over.add_capture_callback(self.captures.append)
+        self.hand_over.add_info_callback(lambda capture: self.infos.append(capture.cam_id))
 
-    def on_frame(self, clip: ClipFrame) -> None:
-        self.confidences.append((clip.kind, None if clip.confidence is None else int(clip.confidence[0])))
-        if clip.cam_id == 0:
-            self.out.append((int(clip.image[0]), clip.kind))
-        self.out_cams.append((clip.cam_id, int(clip.image[1]), int(clip.image[0])))
+    @property
+    def out(self) -> list[tuple[int, int, int]]:
+        """Each capture gone out: its camera, its chunk and its frame, from its color."""
+        return [(c.cam_id, int(c.pictures[COLOR][1]), int(c.pictures[COLOR][0])) for c in self.captures]
 
-    def push(self, frame_id: int, kind: Track, chunk: int = 0, cam: int = 0) -> None:
-        self.hand_over.submit_frame(cam, kind, np.array([frame_id, chunk]), chunk, frame_id)
+    def push(self, frame_id: int, track: str, chunk: int = 0, cam: int = 0) -> None:
+        self.hand_over.submit_frame(cam, track, np.array([frame_id, chunk]), chunk, frame_id)
 
-    def test_a_frame_goes_out_with_both_its_streams(self) -> None:
-        self.push(4, Track.VIDEO)
+    def test_a_capture_goes_out_with_all_its_pictures(self) -> None:
+        self.push(4, COLOR)
         self.assertEqual(self.out, [])
-        self.push(4, Track.DEPTH)
-        self.assertEqual(self.out, [(4, FrameType.VIDEO), (4, FrameType.DEPTH)])
+        self.push(4, DEPTH)
+        self.assertEqual(self.out, [(0, 0, 4)])
+        self.assertEqual(sorted(self.captures[0].pictures), [COLOR, DEPTH])
+        self.assertEqual(self.captures[0].source_frame.number, 4)
 
-    def test_a_frame_left_without_its_other_stream_is_dropped_and_counted(self) -> None:
-        self.push(4, Track.VIDEO)
-        self.push(5, Track.VIDEO)
-        self.push(5, Track.DEPTH)       # 4 never gets its depth
-        self.push(4, Track.DEPTH)       # too late: 5 went out
-        self.assertEqual(self.out, [(5, FrameType.VIDEO), (5, FrameType.DEPTH)])
+    def test_a_capture_carries_its_pictures_latencies_and_its_line_samples_at_its_time(self) -> None:
+        self.push(4, COLOR)
+        self.push(4, DEPTH)
+        capture = self.captures[0]
+        self.assertEqual(capture.latencies, {COLOR: 0.03, DEPTH: 0.05})
+        self.assertEqual(capture.lines, {READINGS: LineSample(10.08, 0.02, {'n': 4})})
+
+    def test_a_line_sample_that_never_came_is_absent(self) -> None:
+        self.push(1, COLOR)
+        self.push(1, DEPTH)
+        self.assertEqual(self.captures[0].lines, {})
+
+    def test_a_picture_recorded_as_never_come_is_left_out(self) -> None:
+        self.hand_over.start(FakeReaders(0, {0: [10.0, 10.02]}, latencies={COLOR: 0.03}))
+        self.push(1, COLOR)
+        self.push(1, DEPTH)
+        self.assertEqual((list(self.captures[0].pictures), self.captures[0].latencies), ([COLOR], {COLOR: 0.03}))
+
+    def test_a_picture_without_a_recorded_latency_comes_with_none(self) -> None:
+        self.hand_over.start(FakeReaders(0, {0: [10.0, 10.02]}, latencies={COLOR: 0.03, DEPTH: None}))
+        self.push(1, COLOR)
+        self.push(1, DEPTH)
+        self.assertEqual(self.captures[0].latencies, {COLOR: 0.03, DEPTH: None})
+
+    def test_the_info_goes_once_per_camera_before_its_first_capture(self) -> None:
+        self.push(1, COLOR)
+        self.push(1, DEPTH)
+        self.push(2, COLOR)
+        self.push(2, DEPTH)
+        self.push(0, COLOR, cam=1)
+        self.assertEqual(self.infos, [0, 1])
+
+    def test_a_capture_left_without_its_other_picture_is_dropped_and_counted(self) -> None:
+        self.push(4, COLOR)
+        self.push(5, COLOR)
+        self.push(5, DEPTH)       # 4 never gets its depth
+        self.push(4, DEPTH)       # too late: 5 went out
+        self.assertEqual(self.out, [(0, 0, 5)])
         self.assertEqual(self.hand_over.take_dropped(), 1)
         self.assertEqual(self.hand_over.take_dropped(), 0)
 
-    def test_a_frame_older_than_one_gone_out_is_dropped_and_counted(self) -> None:
-        self.push(5, Track.VIDEO)
-        self.push(5, Track.DEPTH)
-        self.push(4, Track.VIDEO)
-        self.push(4, Track.DEPTH)       # whole, but 5 went out
-        self.assertEqual(self.out, [(5, FrameType.VIDEO), (5, FrameType.DEPTH)])
+    def test_a_capture_older_than_one_gone_out_is_dropped_and_counted(self) -> None:
+        self.push(5, COLOR)
+        self.push(5, DEPTH)
+        self.push(4, COLOR)
+        self.push(4, DEPTH)       # whole, but 5 went out
+        self.assertEqual(self.out, [(0, 0, 5)])
         self.assertEqual(self.hand_over.take_dropped(), 1)
 
-    def test_a_depth_goes_out_with_its_confidence_once_all_three_are_in(self) -> None:
+    def test_a_capture_goes_out_once_all_three_pictures_are_in(self) -> None:
         self.hand_over.start(FakeReaders(0, {0: [10.0, 10.02, 10.04]}, confidence=True))
-        self.push(1, Track.VIDEO)
-        self.push(1, Track.DEPTH)
+        self.push(1, COLOR)
+        self.push(1, DEPTH)
         self.assertEqual(self.out, [])
-        self.push(1, Track.CONFIDENCE)
-        self.assertEqual(self.out, [(1, FrameType.VIDEO), (1, FrameType.DEPTH)])       # the confidence is no frame
-        self.assertEqual(self.confidences, [(FrameType.VIDEO, None), (FrameType.DEPTH, 1)])
+        self.push(1, CONFIDENCE)
+        self.assertEqual(sorted(self.captures[0].pictures), [COLOR, CONFIDENCE, DEPTH])
 
-    def test_a_chunk_without_confidence_hands_its_depth_with_none(self) -> None:
-        self.push(4, Track.VIDEO)
-        self.push(4, Track.DEPTH)
-        self.assertEqual(self.confidences, [(FrameType.VIDEO, None), (FrameType.DEPTH, None)])
-
-    def test_another_chunk_s_frames_are_not_handed_over(self) -> None:
-        self.push(4, Track.VIDEO, chunk=1)
-        self.push(4, Track.DEPTH, chunk=1)
+    def test_another_chunk_s_pictures_are_not_handed_over(self) -> None:
+        self.push(4, COLOR, chunk=1)
+        self.push(4, DEPTH, chunk=1)
         self.assertEqual(self.out, [])
 
-    def test_a_camera_without_depth_goes_out_with_its_color(self) -> None:
-        self.push(1, Track.VIDEO, cam=1)
-        self.assertEqual(self.out_cams, [(1, 0, 1)])
+    def test_a_camera_with_one_picture_track_goes_out_with_it(self) -> None:
+        self.push(1, COLOR, cam=1)
+        self.assertEqual(self.out, [(1, 0, 1)])
 
     def test_the_next_chunk_plays_beside_the_one_ending_each_camera_in_order(self) -> None:
         self.hand_over.follow(FakeReaders(1, {0: [10.12], 1: [10.15]}))
-        self.push(0, Track.VIDEO, chunk=1, cam=1)       # camera 1's chunk ended first: its next goes out
-        self.push(5, Track.VIDEO, chunk=0)              # camera 0 still plays the first
-        self.push(5, Track.DEPTH, chunk=0)
-        self.push(2, Track.VIDEO, chunk=0, cam=1)       # older than camera 1's frame gone out: dropped
-        self.assertEqual(self.out_cams, [(1, 1, 0), (0, 0, 5), (0, 0, 5)])
+        self.push(0, COLOR, chunk=1, cam=1)       # camera 1's chunk ended first: its next goes out
+        self.push(5, COLOR, chunk=0)              # camera 0 still plays the first
+        self.push(5, DEPTH, chunk=0)
+        self.push(2, COLOR, chunk=0, cam=1)       # older than camera 1's capture gone out: dropped
+        self.assertEqual(self.out, [(1, 1, 0), (0, 0, 5)])
 
-    def test_a_retired_chunk_s_frames_are_not_handed_over(self) -> None:
+    def test_a_retired_chunk_s_pictures_are_not_handed_over(self) -> None:
         readers = FakeReaders(1, {0: [10.12]})
         self.hand_over.follow(readers)
         self.hand_over.retire(readers)
-        self.push(0, Track.VIDEO, chunk=1, cam=1)
-        self.assertEqual(self.out_cams, [])
+        self.push(0, COLOR, chunk=1, cam=1)
+        self.assertEqual(self.out, [])
 
     def test_drift_is_the_recorded_time_between_the_cameras_in_ms(self) -> None:
-        self.push(2, Track.VIDEO)
-        self.push(2, Track.DEPTH)       # camera 0 at 10.04
-        self.push(1, Track.VIDEO, cam=1)    # camera 1 at 10.05
+        self.push(2, COLOR)
+        self.push(2, DEPTH)       # camera 0 at 10.04
+        self.push(1, COLOR, cam=1)    # camera 1 at 10.05
         self.assertAlmostEqual(self.hand_over.drift, 10.0)
 
     def test_stopped_nothing_is_handed_over(self) -> None:
         self.hand_over.start(None)
-        self.push(4, Track.VIDEO)
-        self.push(4, Track.DEPTH)
+        self.push(4, COLOR)
+        self.push(4, DEPTH)
         self.assertEqual(self.out, [])
 
 

@@ -9,9 +9,9 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, FrameType
+from modules.camera import CameraFrame, CameraTrackCodec, FrameType
 from modules.pose import BBox, Frame, PoseRecorder, PoseRecorderSettings, configure_features, read_chunk
-from modules.recording import ChunkSettings, Recorder, read_metadata
+from modules.recording import ChunkSettings, Recorder, read_captures
 from modules.utils import Rect
 
 from apps.hd_trio.main import connect_recorders
@@ -35,11 +35,10 @@ class SessionRecordersTest(unittest.TestCase):
         self.session.video.container = type(self.session.video.container).MP4
         self.session.video.temp_path = str(self.root / 'temp')
         self.session.pose.stage = Stage.RAW
-        self.video_recorder = Recorder(self.session.video, CAMS, data_path=str(self.root), chunks=self.session.video.chunks)
+        self.camera_codec = CameraTrackCodec(depth=False)
+        self.video_recorder = Recorder(self.session.video, CAMS, [self.camera_codec], data_path=str(self.root), chunks=self.session.video.chunks)
         self.pose_recorder = PoseRecorder(self.session.pose, data_path=str(self.root), called=lambda: self.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)
-        for c in range(CAMS):
-            self.video_recorder.expect_tracks(c, tracklets=False, poses=False)
         self.video_recorder.start()
         self.addCleanup(self.close)
 
@@ -60,7 +59,7 @@ class SessionRecordersTest(unittest.TestCase):
 
     def video_set(self, t: float) -> None:
         for c in range(CAMS):
-            self.video_recorder.submit_frame(CameraFrame(c, FrameType.VIDEO, np.full((240, 320, 3), 80, np.uint8), t, arrival=t + 0.01,
+            self.video_recorder.submit(self.camera_codec, CameraFrame(c, FrameType.VIDEO, np.full((240, 320, 3), 80, np.uint8), t, arrival=t + 0.01,
                                                           straightened=True))
         time.sleep(0.005)
 
@@ -93,9 +92,10 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertEqual(len(folders), 1, folders)
         names = sorted(p.name for p in folders[0].iterdir())
         self.assertEqual(names, sorted([f'{c}_{label}_{chunk:03d}.{suffix}' for c in range(CAMS) for chunk in (0, 1)
-                                        for label, suffix in (('C', 'mp4'), ('M', 'jsonl'))] + ['pose_000.h5', 'pose_001.h5']))
+                                        for label, suffix in (('color', 'mp4'), ('captures', 'jsonl'), ('readings', 'jsonl'))]
+                                       + ['pose_000.h5', 'pose_001.h5']))
         for chunk, expected in ((0, times[:15]), (1, times[15:])):
-            np.testing.assert_allclose([f.timestamp for f in read_metadata(folders[0] / f'0_C_{chunk:03d}.mp4').frames], expected)
+            np.testing.assert_allclose([line.timestamp for line in read_captures(folders[0] / f'0_color_{chunk:03d}.mp4').lines], expected)
             np.testing.assert_allclose(self.pose_captures(folders[0], chunk), expected)
 
     def test_with_the_video_off_the_poses_record_alone(self) -> None:

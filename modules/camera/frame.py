@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 
+from modules.recording import SourceFrame
 from modules.utils import Point2f, Quad
 
 if TYPE_CHECKING:
@@ -26,13 +27,6 @@ class FrameReadings:
     roll: float
     exposure: int
     iso: int
-
-
-@dataclass(frozen=True)
-class SourceFrame:
-    """The recorded frame a fed frame is: its chunk and its number in it."""
-    chunk: int
-    number: int
 
 
 @dataclass(frozen=True)

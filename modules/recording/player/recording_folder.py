@@ -10,7 +10,9 @@ from pathlib import Path
 
 from modules.video import StreamInfo, probe
 
-from ..chunk import Track, Container, RefusedError, chunk_tracks, info_beside, make_chunk_name, make_file_name, parse_name, tags_info
+from ..chunk import CAPTURES, LINE_SUFFIX, Container, RefusedError, line_beside, line_headers, make_chunk_name, \
+    parse_captures, parse_name, tags_headers, track_of
+from ..track import TrackHeader
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +51,10 @@ def _probe(path: Path) -> StreamInfo | None:
 @dataclass(frozen=True)
 class FolderProbe:
     """A recording's chunks as its first camera's files tell them, without decoding: each chunk's frame count, by
-    chunk number, and the tracks a chunk holds, by its info line or its tags: a folder holds a track when one of its
-    chunks does."""
+    chunk number, and the headers of the tracks its chunks hold, by name, from an `.mkv`'s tags or the lines beside an
+    `.mp4`: a folder holds a track when one of its chunks does. A clip without its lines holds no header."""
     chunk_frames: list[int]
-    tracks: set[Track]
+    headers: dict[str, TrackHeader]
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ class RecordingFolder:
 
     @staticmethod
     def find(video_path: Path) -> dict[str, 'RecordingFolder']:
-        """The recordings in `video_path`: every folder with a chunk, `0_000.mkv` or a color-only `0_C_000.mp4`."""
+        """The recordings in `video_path`: every folder with a chunk, `0_000.mkv` or an `.mp4` clip, `0_color_000.mp4`."""
         folders: dict[str, RecordingFolder] = {}
         if not video_path.is_dir():
             return folders
@@ -80,35 +82,50 @@ class RecordingFolder:
                     folders[folder.name] = RecordingFolder(folder.name, folder, max_chunk)
         return folders
 
-    def probe(self, suffix: str) -> FolderProbe:
-        """Each chunk's frame count (camera 0) and the tracks its chunks hold; 0 frames for a chunk that is missing or
-        cannot be read, or is refused (`RefusedError`). `suffix`: the color-only clips'. A clip without its metadata holds color only."""
+    def chunk_file(self, cam_id: int, chunk: int) -> Path | None:
+        """A camera's chunk: its `.mkv`, else its `.mp4` clip; None where it has neither."""
+        path: Path = self.path / make_chunk_name(cam_id, chunk)
+        if path.is_file():
+            return path
+        return next((clip for clip in sorted(self.path.glob(f'{cam_id}_*_{chunk:03d}{Container.MP4.value}'))), None)
+
+    def probe(self) -> FolderProbe:
+        """Each chunk's frame count (camera 0) and the headers of the tracks its chunks hold; 0 frames for a chunk that
+        is missing or cannot be read, or is refused (`RefusedError`)."""
         frames: list[int] = []
-        tracks: set[Track] = {Track.VIDEO}
+        headers: dict[str, TrackHeader] = {}
         for chunk in range(self.last_chunk + 1):
-            path: Path = self.path / make_chunk_name(0, chunk)
-            clip: bool = not path.is_file()
-            if clip:
-                path = self.path / make_file_name(0, Track.VIDEO, chunk, suffix)
-            found: StreamInfo | None = _probe(path) if path.is_file() else None
+            path: Path | None = self.chunk_file(0, chunk)
+            found: StreamInfo | None = _probe(path) if path is not None else None
             try:
-                if found is not None and not clip:
-                    tracks |= chunk_tracks(tags_info(found.tags))
-                elif found is not None:
-                    info = info_beside(path)
-                    if info is not None:
-                        tracks |= chunk_tracks(info)
+                if found is not None and path is not None:
+                    held: list[TrackHeader] = (tags_headers(found.tags) or [] if path.suffix == Container.MKV.value
+                                               else clip_headers(path))
+                    headers |= {header.name: header for header in held if header.name not in headers}
             except RefusedError as e:
                 logger.error('%s does not play: %s', path, e)
                 found = None
             frames.append(found.frames if found is not None else 0)
-        return FolderProbe(frames, tracks)
+        return FolderProbe(frames, headers)
 
     def read_markers(self) -> list[float]:
         return read_in_out(self.path)
 
     def write_markers(self, in_out: list[float]) -> None:
         write_in_out(self.path, in_out)
+
+
+def clip_headers(clip: Path) -> list[TrackHeader]:
+    """The headers of an `.mp4` chunk's tracks, from the lines beside it: its picture's from its captures' info, each
+    line track's from its first line. Raises a `RefusedError`."""
+    captures: Path = line_beside(clip, CAPTURES)
+    if not captures.is_file():
+        return []
+    with captures.open(encoding='utf-8') as file:
+        info = parse_captures(file.readline()).info
+    lines: list[Path] = [path for path in clip.parent.glob(f'{clip.stem.split("_")[0]}_*_{clip.stem.split("_")[-1]}{LINE_SUFFIX}')
+                         if track_of(path.stem) not in (None, CAPTURES)]
+    return [*(info.pictures if info is not None else ()), *line_headers(lines)]
 
 
 @dataclass(frozen=True)

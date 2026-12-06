@@ -1,11 +1,11 @@
-"""An OAK4 fed a recording: a clip frame goes into the clip queue as packed NV12, stamped with its capture and numbered; it
-comes back with its own readings and source frame; the first open waits for the recording, and a paused player reopens
-nothing. Runs without a device (a fake queue), on a depthai 3 install (`.venv`)."""
+"""An OAK4 fed a recording: a played capture's color goes into the clip queue as packed NV12, stamped with its capture
+and numbered; it comes back with its own readings and source frame; its recorded depth goes out with it; the first open
+waits for the recording, and a paused player reopens nothing. Runs without a device (a fake queue), on a depthai 3
+install (`.venv`)."""
 
-import math
 import time
 import unittest
-from dataclasses import replace
+from dataclasses import asdict
 from threading import Thread
 from typing import cast
 from unittest.mock import MagicMock, patch
@@ -13,11 +13,13 @@ from unittest.mock import MagicMock, patch
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraFrame, CameraSettings, CameraTracklets, ClipFrame, ClipInfo, DepthAlignment, FrameReadings, FrameType, ImuSettings, SourceFrame
+from modules.camera import COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, READINGS_TRACK, CameraFrame, CameraSettings, CameraTrackCodec, \
+    CameraTracklets, DepthAlignment, FrameReadings, FrameType, ImuSettings, depth_codes
 from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import CLIP_WINDOW, ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
+from modules.recording import Capture, LineSample, SourceFrame, TrackHeader
 from modules.utils import DropWarning
 
 CAMERA: str = 'modules.camera.oak4.camera'
@@ -43,13 +45,49 @@ def readings(tilt: float, roll: float = 0.0) -> FrameReadings:
     return FrameReadings(tilt, roll, 8000 + round(tilt), 400)
 
 
-def clip(number: int = 0, image: np.ndarray | None = None, cam_id: int = 0, kind: FrameType = FrameType.VIDEO,
-         read: FrameReadings | None = None) -> ClipFrame:
-    return ClipFrame(cam_id, kind, nv12() if image is None else image, None, None, 12.5, read, SourceFrame(2, number))
+def clip(number: int = 0, image: np.ndarray | None = None, cam_id: int = 0, read: FrameReadings | None = None,
+         timestamp: float = 12.5) -> CameraFrame:
+    """A decoded recorded color frame, as the feed hands it to its clip input."""
+    picture: np.ndarray = nv12() if image is None else image
+    return CameraFrame(cam_id, FrameType.VIDEO, picture, timestamp, nv12=picture.ndim == 2, readings=read,
+                       source_frame=SourceFrame(2, number), straightened=False)
 
 
-def info(straightened: bool | None = False, mirror: bool = False, cam_id: int = 0) -> ClipInfo:
-    return ClipInfo(cam_id, straightened, None, SIZE, LENS, mirror)
+def depth_clip(number: int) -> CameraFrame:
+    return CameraFrame(0, FrameType.DEPTH, np.full((4, 6), number, np.uint16), 12.5, straightened=False)
+
+
+def headers(straightened: bool | None = False, mirror: bool = False, depth: bool = False) -> dict[str, TrackHeader]:
+    """The camera's tracks of a recording, with their info."""
+    infos = {COLOR_TRACK: {'width': SIZE[0], 'height': SIZE[1], 'intrinsics': LENS, 'mirror': mirror, 'straightened': straightened},
+             DEPTH_TRACK: {'alignment': asdict(ALIGNMENT), 'step': 3}}
+    return {h.name: h.with_info(infos.get(h.name, {})) for h in CameraTrackCodec(depth).headers}
+
+
+def depth_mm(number: int) -> int:
+    """A recorded depth's millimeters, whole codes."""
+    return (1000 + number) * 3
+
+
+def capture(number: int = 0, image: np.ndarray | None = None, cam_id: int = 0, read: FrameReadings | None = None,
+            held: dict[str, TrackHeader] | None = None, color: bool = True, depth: bool = False) -> Capture:
+    """A played capture of a recording: its color with its readings, and its depth with its confidence."""
+    pictures: dict[str, np.ndarray] = {}
+    lines: dict[str, LineSample] = {}
+    if color:
+        pictures[COLOR_TRACK] = nv12() if image is None else image
+        value = {'tilt': read.tilt, 'roll': read.roll, 'exposure': read.exposure, 'iso': read.iso} if read is not None else None
+        lines[READINGS_TRACK] = LineSample(12.5, 0.03, {'readings': value, 'source_frame': None})
+    if depth:
+        pictures[DEPTH_TRACK] = depth_codes(np.full((4, 6), depth_mm(number), np.uint16))
+        pictures[CONFIDENCE_TRACK] = np.full((4, 6), 200, np.uint8)
+    return Capture(cam_id, 12.5, SourceFrame(2, number), pictures, {name: 0.03 for name in pictures}, lines,
+                   held if held is not None else headers())
+
+
+def info(straightened: bool | None = False, mirror: bool = False, cam_id: int = 0, depth: bool = False) -> Capture:
+    """A recording's first capture, which the feed takes its info from."""
+    return capture(cam_id=cam_id, held=headers(straightened, mirror, depth))
 
 
 class ClipInputTest(unittest.TestCase):
@@ -72,16 +110,10 @@ class ClipInputTest(unittest.TestCase):
         self.assertAlmostEqual(sent.getTimestamp().total_seconds(), 12.5 - OFFSET, places=6)
         self.assertEqual(sent.getTimestamp(), sent.getTimestampDevice())
 
-    def test_without_a_capture_its_stamp_is_its_send(self) -> None:
-        before = dai.Clock.now()  # pyright: ignore[reportCallIssue]
-        self.input.send(replace(clip(), timestamp=None))
-        after = dai.Clock.now()  # pyright: ignore[reportCallIssue]
-        self.assertTrue(before <= self.queue.sent[0].getTimestamp() <= after)
-
     def test_after_a_catch_up_the_stamps_still_rise(self) -> None:
         captures: list[float] = [10.0, 10.02, 10.54, 10.56]         # the play's clock moved half a second on
         for number, captured in enumerate(captures):
-            self.input.send(replace(clip(number), timestamp=captured))
+            self.input.send(clip(number, timestamp=captured))
         stamps: list[float] = [sent.getTimestamp().total_seconds() for sent in self.queue.sent]
         np.testing.assert_allclose(np.diff(stamps), np.diff(captures), atol=1e-6)
 
@@ -110,7 +142,7 @@ class ClipInputTest(unittest.TestCase):
         total: int = CLIP_WINDOW + 5
         for number in range(total):
             self.input.send(clip(number))
-            self.input.put_depth(clip(number, kind=FrameType.DEPTH))
+            self.input.put_depth(depth_clip(number))
         newest: list[int] = list(range(total - CLIP_WINDOW, total))
         self.assertEqual(list(self.input._out), newest)
         self.assertEqual(list(self.input._depths), newest)
@@ -132,7 +164,7 @@ class ClipInputTest(unittest.TestCase):
 
 
 class ClipCameraTest(unittest.TestCase):
-    def camera(self, recording: ClipInfo, models: bool = False,
+    def camera(self, recording: Capture, models: bool = False,
                depth: DepthSettings | None = None) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """A camera fed `recording`, with a pipeline or none, with `depth` or none, open as far as its clip input."""
         sensor = Oak4SensorSettings()
@@ -149,18 +181,18 @@ class ClipCameraTest(unittest.TestCase):
 
     def test_only_its_own_video_frames_go_to_the_open_device(self) -> None:
         camera, queue, _ = self.camera(info())
-        camera.feed._clip_callback(clip(cam_id=1))
-        camera.feed._clip_callback(clip(kind=FrameType.DEPTH))
-        camera.feed._clip_callback(clip())
+        camera.feed._capture_callback(capture(cam_id=1))
+        camera.feed._capture_callback(capture(color=False, depth=True))
+        camera.feed._capture_callback(capture())
         camera.running = False
-        camera.feed._clip_callback(clip())
+        camera.feed._capture_callback(capture())
         self.assertEqual(len(queue.sent), 1)
 
     def test_each_frame_back_goes_on_with_its_own_readings_and_source_frame(self) -> None:
         camera, queue, frames = self.camera(info(mirror=True))
-        camera.feed._clip_callback(clip(0, nv12(0), read=readings(1.0)))
-        camera.feed._clip_callback(clip(1, nv12(1), read=readings(2.0)))
-        camera.feed._clip_callback(clip(2, nv12(2)))
+        camera.feed._capture_callback(capture(0, nv12(0), read=readings(1.0)))
+        camera.feed._capture_callback(capture(1, nv12(1), read=readings(2.0)))
+        camera.feed._capture_callback(capture(2, nv12(2)))
         for sent in queue.sent:
             camera._video_callback('video', sent)
         self.assertEqual([f.readings for f in frames], [readings(1.0), readings(2.0), None])
@@ -172,7 +204,7 @@ class ClipCameraTest(unittest.TestCase):
     def test_a_frame_s_recorded_tilt_and_roll_straighten_it_and_the_rotation_alone_without(self) -> None:
         camera, queue, frames = self.camera(info())
         for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
-            camera.feed._clip_callback(clip(number, read=read))
+            camera.feed._capture_callback(capture(number, read=read))
             camera._video_callback('video', queue.sent[-1])
         self.assertEqual([f.reprojection.tilt if f.reprojection is not None else None for f in frames], [-10.0, -20.0, None])
         self.assertEqual([f.reprojection.roll if f.reprojection is not None else None for f in frames], [-2.0, -3.0, None])
@@ -182,11 +214,11 @@ class ClipCameraTest(unittest.TestCase):
     def test_a_straightened_recording_s_frames_carry_no_reprojection(self) -> None:
         for straightened in (True, None):
             camera, queue, frames = self.camera(info(straightened))
-            camera.feed._clip_callback(clip(read=readings(10.0)))
+            camera.feed._capture_callback(capture(read=readings(10.0)))
             camera._video_callback('video', queue.sent[0])
             self.assertIsNone(frames[0].reprojection)
 
-    def with_models(self, recording: ClipInfo) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
+    def with_models(self, recording: Capture) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """The same, with a pipeline: the camera straightens its models' copy itself."""
         return self.camera(recording, models=True)
 
@@ -195,7 +227,7 @@ class ClipCameraTest(unittest.TestCase):
         expected: list[np.ndarray] = []
         corrections: list = []
         for number, read in enumerate((readings(10.0, 2.0), readings(20.0, 3.0), None)):
-            camera.feed._clip_callback(clip(number, read=read))
+            camera.feed._capture_callback(capture(number, read=read))
             expected.append(camera._color_warp().matrix(SIZE))
             corrections.append(camera.tilt_correction.reprojection)
         groups = [cast(dai.MessageGroup, sent) for sent in queue.sent]
@@ -214,7 +246,7 @@ class ClipCameraTest(unittest.TestCase):
     def test_with_models_a_straight_recording_gets_no_warp(self) -> None:
         camera, queue, frames = self.with_models(info(True))
         self.assertFalse(camera.warps)
-        camera.feed._clip_callback(clip(read=readings(10.0)))
+        camera.feed._capture_callback(capture(read=readings(10.0)))
         self.assertIsInstance(queue.sent[0], dai.ImgFrame)
         camera._video_callback('video', queue.sent[0])
         self.assertEqual((frames[0].reprojection, frames[0].mirror, frames[0].straightened, frames[0].intrinsics),
@@ -230,24 +262,24 @@ class ClipCameraTest(unittest.TestCase):
 
     def test_without_models_a_raw_recording_s_frames_are_not_straight(self) -> None:
         camera, queue, frames = self.camera(info())
-        camera.feed._clip_callback(clip(read=readings(10.0)))
+        camera.feed._capture_callback(capture(read=readings(10.0)))
         camera._video_callback('video', queue.sent[0])
         self.assertFalse(frames[0].straightened)
 
     def fed_depth(self, models: bool = False, depth: bool = True,
                   group: bool = True) -> tuple[Camera, FakeQueue, list[CameraFrame]]:
         """A camera fed a recording that holds `depth` or not, with a depth group or none."""
-        return self.camera(replace(info(mirror=True), depth=depth, depth_alignment=ALIGNMENT), models,
+        return self.camera(info(mirror=True, depth=depth), models,
                            DepthSettings() if group else None)
 
     @staticmethod
     def send(camera: Camera, number: int, color: bool = True, depth: bool = True) -> None:
         """A recorded frame as the player hands it: its color, then its depth, with one source frame."""
+        held: dict[str, TrackHeader] = headers(mirror=True, depth=True)
         if color:
-            camera.feed._clip_callback(clip(number, read=readings(10.0 + number)))
+            camera.feed._capture_callback(capture(number, read=readings(10.0 + number), held=held))
         if depth:
-            camera.feed._clip_callback(replace(clip(number, np.full((4, 6), number, np.uint16), kind=FrameType.DEPTH),
-                                          confidence=np.full((4, 6), 200, np.uint8)))
+            camera.feed._capture_callback(capture(number, held=held, color=False, depth=True))
 
     @staticmethod
     def back(camera: Camera, queue: FakeQueue, sequence: int) -> None:
@@ -269,7 +301,7 @@ class ClipCameraTest(unittest.TestCase):
                 self.assertEqual(color.reprojection.tilt, -(10.0 + number))
                 self.assertIs(depth.reprojection, color.reprojection)
                 self.assertEqual((depth.timestamp, depth.mirror, depth.straightened, depth.alignment), (color.timestamp, True, False, ALIGNMENT))
-                self.assertEqual((int(depth.image[0, 0]), int(depth.confidence[0, 0])), (number, 200))
+                self.assertEqual((int(depth.image[0, 0]), int(depth.confidence[0, 0])), (depth_mm(number), 200))
             self.assertEqual((camera.depth_drops.total, camera.clip_drops.total), (0, 0))
 
     def test_a_color_dropped_takes_its_depth_with_it(self) -> None:
@@ -278,7 +310,7 @@ class ClipCameraTest(unittest.TestCase):
             self.send(camera, number)
         self.back(camera, queue, 0)
         self.back(camera, queue, 2)
-        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0, 2])
+        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [depth_mm(0), depth_mm(2)])
         self.assertEqual((camera.depth_drops.total, camera.clip_drops.total), (0, 1))
 
     def test_a_depth_that_comes_after_its_color_goes_out_at_once(self) -> None:
@@ -307,17 +339,17 @@ class ClipCameraTest(unittest.TestCase):
             self.send(camera, number)
         for sequence in range(4):
             self.back(camera, queue, sequence)
-        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0, 1, 0, 1])
+        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [depth_mm(n) for n in (0, 1, 0, 1)])
         self.assertEqual([f.timestamp for f in frames[::2]], [f.timestamp for f in frames[1::2]])
 
     def test_a_color_not_sent_has_its_depth_not_sent(self) -> None:
         camera, queue, frames = self.fed_depth()
         self.send(camera, 0)
         with self.assertLogs('modules.camera.oak4.clip_input', 'WARNING'):
-            camera.feed._clip_callback(clip(1, np.zeros((24, 32), np.uint8)))
+            camera.feed._capture_callback(capture(1, np.zeros((24, 32), np.uint8)))
         self.send(camera, 1, color=False)
         self.back(camera, queue, 0)
-        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [0])
+        self.assertEqual([int(f.image[0, 0]) for f in frames if f.kind == FrameType.DEPTH], [depth_mm(0)])
 
     def test_without_a_depth_group_no_depth_goes_out(self) -> None:
         camera, queue, frames = self.fed_depth(group=False)
@@ -339,7 +371,7 @@ class ClipCameraTest(unittest.TestCase):
     def test_the_frames_dropped_count_since_the_start(self) -> None:
         camera, queue, _ = self.camera(info())
         for _ in range(4):
-            camera.feed._clip_callback(clip())
+            camera.feed._capture_callback(capture())
         for number in (0, 2, 3):
             camera._video_callback('video', queue.sent[number])
         self.assertEqual((camera.clip_drops.total, camera.clip_drops.stage), (1, 'Camera 0'))

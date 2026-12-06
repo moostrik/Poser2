@@ -5,9 +5,8 @@ from collections.abc import Callable, Sequence
 
 import depthai as dai
 
-from modules.camera import CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback, update_readout
+from modules.camera import CameraPoses, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback, update_readout, replay
 from modules.camera.oak4 import Camera, input_size, picker_gates
-from modules.recording import replay
 from modules.tracker import PlayerGates
 from modules.pose import FrameDict, FrameDictCallback
 from modules.perception import CameraPoseProducer, Depth, GpuDepth, PerceptionResult, PoseSetCallback, SerialUploader
@@ -22,7 +21,8 @@ class CameraPerception:
     as they come, with no tracker of its own: the players from the tracklets the uploader straightened, the poses
     through `CameraPoseProducer`, and each uploaded depth (`Depth`) for the perception frame join. It makes each
     camera's pipeline (`pipelines`), which the camera takes at its construction, and takes the cameras after
-    (`add_cameras`). In a replay it makes no pipelines: the recording's players and poses come as the camera's. Its
+    (`add_cameras`). In a replay it makes no pipelines: the recording's players come as the camera's, its poses as the app
+    hands them (`submit_poses`). Its
     readout: each camera's players and pose sets, every frame's, against `requested_fps`."""
 
     def __init__(self, settings: PerceptionGroup, uploader: SerialUploader, num_cams: int, max_players: int,
@@ -48,11 +48,13 @@ class CameraPerception:
         uploader.add_finished_gpu_depth_callback(self._on_depth)
 
     def add_cameras(self, cameras: Sequence[Camera | replay.Camera]) -> None:
-        """The cameras: their tracklets with their players to the uploader, and a replay's poses as the camera's."""
+        """The cameras: their tracklets with their players to the uploader."""
         for source in cameras:
             source.add_tracklet_callback(self._uploader.submit_tracklets)
-            if isinstance(source, replay.Camera):
-                source.add_poses_callback(self.pose_producer.submit)
+
+    def submit_poses(self, poses: CameraPoses) -> None:
+        """A camera's poses that come from elsewhere than its pipeline: a replay's."""
+        self.pose_producer.submit(poses)
 
     @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:

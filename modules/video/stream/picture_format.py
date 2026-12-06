@@ -1,0 +1,109 @@
+"""What a recorded picture is, as its stream's writer takes it and its reader hands it back (`PixelFormat`), how
+closely it must come back (`Fidelity`), and the encode that holds it on a chip. Design: VIDEO.md, Streams."""
+
+from enum import IntEnum
+
+import numpy as np
+
+from ..hardware import ClipCodec, Hardware, encoder_name
+
+
+class PixelFormat(IntEnum):
+    """A picture track's samples: 8-bit color, taken as BGR (H, W, 3), gray (H, W) or NV12 (H × 3/2, W) and read back
+    as its reader is asked; 8-bit gray, (H, W) uint8; 12-bit gray, (H, W) uint16 codes 0 to 4095. A gray picture rides
+    in the luma over a neutral chroma plane, so no range is converted on the way."""
+    COLOR = 0
+    GRAY = 1
+    GRAY12 = 2
+
+
+class Fidelity(IntEnum):
+    """How closely a picture comes back: exact, bit for bit; lossy at the quality its producer gives; lossy at the
+    recorder's codec and quality, for a picture that is only looked at."""
+    EXACT = 0
+    LOSSY = 1
+    RECORDER = 2
+
+
+NEUTRAL_UV: int = 128                   # the chroma of a gray picture, 8 bits
+NEUTRAL_UV_12: int = 2048 << 4          # and of a 12-bit one, in p012's high bits
+MAX_CODE_12: int = 4095
+
+
+def gray_to_nv12(gray: np.ndarray) -> np.ndarray:
+    """An (H, W) uint8 picture as one NV12 frame, (H × 3/2, W): the luma over a neutral chroma plane."""
+    height, width = gray.shape
+    frame: np.ndarray = np.empty((height * 3 // 2, width), np.uint8)
+    frame[:height] = gray
+    frame[height:] = NEUTRAL_UV
+    return frame
+
+
+def gray12_to_p012(codes: np.ndarray) -> np.ndarray:
+    """(H, W) uint16 codes as one `p012le` frame, (H × 3/2, W) uint16: the codes in the luma's high 12 bits, over a
+    neutral chroma plane; a code past 4095 is 4095."""
+    height, width = codes.shape
+    frame: np.ndarray = np.empty((height * 3 // 2, width), np.uint16)
+    luma: np.ndarray = frame[:height]
+    np.minimum(codes, MAX_CODE_12, out=luma)
+    np.left_shift(luma, 4, out=luma)
+    frame[height:] = NEUTRAL_UV_12
+    return frame
+
+
+def p012_to_gray12(raw: bytes | bytearray, width: int, height: int) -> np.ndarray:
+    """One `p012le` frame's luma as (H, W) uint16 codes."""
+    luma: np.ndarray = np.frombuffer(raw, np.uint16, width * height).reshape(height, width)
+    return luma >> 4
+
+
+def frame_bytes(pixel_format: PixelFormat, width: int, height: int, nv12: bool, color: bool) -> int:
+    """The bytes of one decoded frame: a gray picture comes as NV12, a 12-bit one as `p012le`, color as NV12, BGR or
+    gray."""
+    if pixel_format == PixelFormat.GRAY12:
+        return width * height * 3
+    if pixel_format == PixelFormat.GRAY or nv12:
+        return width * height * 3 // 2
+    return width * height * (3 if color else 1)
+
+
+def decode_pix_fmt(pixel_format: PixelFormat, nv12: bool, color: bool) -> str:
+    """What the decoder hands a picture as: a gray one as NV12, a 12-bit one as `p012le`, color as asked (BGR matches
+    getCvFrame)."""
+    if pixel_format == PixelFormat.GRAY12:
+        return 'p012le'
+    if pixel_format == PixelFormat.GRAY or nv12:
+        return 'nv12'
+    return 'bgr24' if color else 'gray'
+
+
+def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, quality: int = 0,
+                   codec: ClipCodec = ClipCodec.HEVC, keyframe_interval: int = 0) -> list[str]:
+    """ffmpeg's output options for a picture track on `hardware` (not AUTO): exact, lossless, on the GPU or the CPU;
+    lossy at the producer's `quality` in HEVC; at the recorder's `codec` and `quality` (0: the encoder's default). A
+    12-bit picture is HEVC, on the iGPU or the CPU. Only the recorder's pictures have B-frames, so every other stream's
+    frames are stored in their order. A keyframe every `keyframe_interval` frames exactly (0: as the encoder likes).
+    Raises ValueError where `hardware` has no encoder that holds the picture."""
+    twelve: bool = pixel_format == PixelFormat.GRAY12
+    pix_fmt: str = 'p012le' if twelve else 'nv12' if pixel_format == PixelFormat.GRAY else 'yuv420p'
+    if twelve and hardware == Hardware.GPU:
+        raise ValueError(f'{hardware.value} has no 12-bit encoder: a 12-bit picture is recorded on the iGPU or the CPU')
+    if twelve and hardware == Hardware.CPU:
+        pix_fmt = 'yuv420p12le'
+    if fidelity == Fidelity.EXACT:
+        if hardware == Hardware.GPU:
+            args: list[str] = ['-c:v', encoder_name(ClipCodec.HEVC, hardware), '-tune', 'lossless']
+        elif hardware == Hardware.CPU:
+            args = ['-c:v', encoder_name(ClipCodec.HEVC, hardware), '-x265-params', 'lossless=1']
+        else:
+            raise ValueError(f'{hardware.value} has no lossless encoder: an exact picture is recorded on the GPU or the CPU')
+    elif fidelity == Fidelity.LOSSY:
+        args = ['-c:v', encoder_name(ClipCodec.HEVC, hardware)] + (['-q:v', str(quality)] if quality > 0 else [])
+    else:
+        args = ['-c:v', encoder_name(ClipCodec.HEVC if twelve else codec, hardware)] + (['-q:v', str(quality)] if quality > 0 else [])
+    args += ['-pix_fmt', pix_fmt]
+    if fidelity != Fidelity.RECORDER:
+        args += ['-bf', '0']
+    if keyframe_interval > 0:
+        args += ['-g', str(keyframe_interval), '-keyint_min', str(keyframe_interval)]     # no early keyframes
+    return args

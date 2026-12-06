@@ -1,16 +1,15 @@
-"""An OAK-D's clip input: a recorded clip frame sent into the device where the sensor's would enter, so its warp,
+"""An OAK-D's clip input: a recorded color frame sent into the device where the sensor's would enter, so its warp,
 detector and tracker run on it as on the rig (CAMERA.md, the clip camera)."""
 
 import logging
 from datetime import timedelta
-from time import perf_counter
 from typing import Protocol
 
 import depthai as dai
 import numpy as np
 from cv2 import COLOR_BGR2GRAY, cvtColor
 
-from .. import ClipFrame
+from .. import CameraFrame
 from ..oak_device import SequenceGaps
 
 logger = logging.getLogger(__name__)
@@ -35,9 +34,8 @@ class ClipInput:
         self._next_sequence: int = 0                            # the sender's thread's
         self.returned: SequenceGaps = SequenceGaps(f'cam {cam_id} clips', first=0)   # the device's output thread's
 
-    def send(self, clip: ClipFrame) -> None:
-        """The clip frame into the device, stamped with its recorded capture on the play's clock, or with its send
-        for a recording without one."""
+    def send(self, clip: CameraFrame) -> None:
+        """A recorded color frame into the device, stamped with its capture on the play's clock."""
         frame: np.ndarray = clip.image
         height, width = frame.shape[:2]
         self._check_size(width, height)
@@ -50,8 +48,7 @@ class ClipInput:
             if frame.ndim == 3:
                 frame = cvtColor(frame, COLOR_BGR2GRAY)  # clip frames arrive BGR (OpenCV convention); a gray-decoded clip skips this
             img.setData(frame.flatten())  # pyright: ignore[reportCallIssue, reportArgumentType]
-        timestamp: float = clip.timestamp if clip.timestamp is not None else perf_counter()
-        img.setTimestamp(timedelta(seconds=timestamp))
+        img.setTimestamp(timedelta(seconds=clip.timestamp))
         img.setWidth(width)
         img.setHeight(height)
         img.setSequenceNum(self._next_sequence)

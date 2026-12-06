@@ -1,31 +1,39 @@
-"""`Recorder`: the bound on what waits for the encoders, the writers, a color-only recorder."""
+"""`Recorder`: the bound on what waits for the encoders, a capture whose encode fails, the tracks it records, the writers,
+and what it writes of a capture: each picture, one that never came filled, the line tracks, and the captures line with
+each picture's latency."""
 
+import io
+import json
 import tempfile
 import threading
 import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
-
-import io
-import json
 
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, FrameType, SourceFrame, TrackingStatus
-from modules.recording import Track, RecorderSettings, ChunkSettings
-from modules.recording.chunk import finish_unmerged
-from modules.recording.recorder import RecState
-from modules.recording.recording_join import FramePoses, RecordedCapture
-from modules.recording.tests.recordings import LENS, depth_frame, video_frame, recorder
-from modules.utils import Rect
+from modules.camera import CameraTracklets
+from modules.recording import CaptureRole, ChunkSettings, Container, RecorderSettings, SourceFrame, TrackHeader, line_header
+from modules.recording.chunk import CAPTURES, finish_unmerged
+from modules.recording.recorder import RecState, Recorder
+from modules.recording.recording_join import RecordedCapture
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, POSES, TRACKLETS, depth_frame, recorder, video_frame
+
+
+def joined(rec: Recorder, *items: tuple[Any, Any]) -> RecordedCapture:
+    """One capture of the (codec, item) pairs, as the join hands it on: their samples by track."""
+    samples = {track: sample for codec, item in items for sample in codec.samples(item) for track in sample.tracks}
+    first = next(iter(samples.values()))
+    return RecordedCapture(first.cam_id, first.timestamp, samples)
 
 
 class QueueTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.recorder = recorder([Track.VIDEO])
+        self.recorder = recorder([CAMERA])
         self.recorder.state = RecState.REC
 
     def tearDown(self) -> None:
@@ -35,29 +43,17 @@ class QueueTest(unittest.TestCase):
         bound: int = 3 * video_frame(0).image.nbytes
         with patch('modules.recording.recorder.HELD', bound):
             for i in range(5):
-                self.recorder.submit_frame(video_frame(i))
+                self.recorder.submit(CAMERA, video_frame(i))
         self.assertEqual(self.recorder.frames[0].qsize(), 3)
-        self.assertEqual([self.recorder.frames[0].get_nowait().video.timestamp for _ in range(3)], [0.0, 1.0, 2.0])
+        self.assertEqual([self.recorder.frames[0].get_nowait().timestamp for _ in range(3)], [0.0, 1.0, 2.0])
         self.recorder._update_counts()
         self.assertEqual(self.recorder._drop_warning.total, 2)
-
-    def test_a_capture_whose_depth_has_no_confidence_is_dropped_whole_counted_and_logged_once(self) -> None:
-        depth = depth_frame(1000, 0.0)
-        with self.assertLogs('modules.recording.recorder', 'ERROR') as logs:
-            for _ in range(2):
-                self.recorder._on_capture(RecordedCapture(video_frame(0), replace(depth, confidence=None), None))
-        self.recorder._on_capture(RecordedCapture(video_frame(1), depth, None))
-        self.assertEqual(self.recorder.frames[0].qsize(), 1)
-        self.assertEqual(self.recorder.frames[0].get_nowait().video.timestamp, 1.0)
-        self.recorder._update_counts()
-        self.assertEqual(self.recorder._drop_warning.total, 2)
-        self.assertEqual(len(logs.output), 1)
 
     def test_a_capture_left_from_the_last_recording_is_not_in_the_next(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             self.recorder.temp_path = Path(folder) / 'temp'
             self.recorder.data_path = folder
-            self.recorder.submit_frame(video_frame(0))          # came after the last write
+            self.recorder.submit(CAMERA, video_frame(0))          # came after the last write
             self.recorder._start_recording()
             try:
                 self.assertTrue(self.recorder.frames[0].empty())
@@ -109,7 +105,7 @@ class SplitTimerTest(unittest.TestCase):
     """A recorder with chunks fires its own split every `split_seconds` of a recording, from its deadline."""
 
     def setUp(self) -> None:
-        self.recorder = recorder([Track.VIDEO], chunks=True)
+        self.recorder = recorder([CAMERA], chunks=True)
         self.recorder.state = RecState.REC
         assert self.recorder.chunk_settings is not None
         self.chunks: ChunkSettings = self.recorder.chunk_settings
@@ -139,7 +135,7 @@ class NoChunksTest(unittest.TestCase):
     """A recorder without chunks writes one chunk from start to stop: no timer splits it."""
 
     def test_a_recording_long_past_a_chunk_s_length_is_not_split(self) -> None:
-        rec = recorder([Track.VIDEO])
+        rec = recorder([CAMERA])
         rec.state = RecState.REC
         rec._chunk_start = time.perf_counter() - 1000.0
         rec._update_recording()
@@ -149,8 +145,11 @@ class NoChunksTest(unittest.TestCase):
 
 
 class WriterTest(unittest.TestCase):
+    def writer(self) -> video.StreamWriter:
+        return video.StreamWriter(video.PixelFormat.COLOR, video.Fidelity.RECORDER, video.Hardware.CPU, codec=video.ClipCodec.H264)
+
     def test_a_dead_encoder_ends_the_writer_and_stop_returns(self) -> None:
-        writer = video.StreamWriter(video.ClipCodec.H264, video.Hardware.CPU)
+        writer = self.writer()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             with self.assertLogs('modules.video.stream.stream_writer', 'ERROR'):
                 writer.start(str(Path(folder) / 'no_such_folder' / 'out.mp4'), 30.0)      # ffmpeg cannot open it
@@ -163,90 +162,153 @@ class WriterTest(unittest.TestCase):
             self.assertFalse(writer.thread is not None and writer.thread.is_alive())
 
     def test_a_stop_right_after_the_start_ends_the_writer(self) -> None:
-        writer = video.StreamWriter(video.ClipCodec.H264, video.Hardware.CPU)
+        writer = self.writer()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             writer.start(str(Path(folder) / 'out.mp4'), 30.0)
             writer.stop()
             self.assertFalse(writer.thread is not None and writer.thread.is_alive())
 
 
-class ColorOnlyTest(unittest.TestCase):
-    def test_a_color_recorder_needs_no_depth(self) -> None:
-        color = recorder([Track.VIDEO])
-        color.state = RecState.REC
-        color.submit_frame(video_frame(0))
-        self.assertIsNone(color.frames[0].get_nowait().depth)
-        self.assertFalse(color.with_depth)
+class TracksTest(unittest.TestCase):
+    """The tracks a recorder records: those of the producers it is handed."""
+
+    def tearDown(self) -> None:
+        for rec in getattr(self, 'made', []):
+            rec.settings.unbind(RecorderSettings.start, rec._on_start)
+
+    def make(self, codecs: list, container: Container = Container.MKV) -> Recorder:
+        settings = RecorderSettings()
+        settings.video_encoder = video.Hardware.iGPU
+        settings.container = container
+        settings.keyframe_interval = 1
+        rec = Recorder(settings, 1, codecs)
+        self.made: list[Recorder] = [*getattr(self, 'made', []), rec]
+        return rec
+
+    def test_a_writer_per_picture_track_and_a_file_per_line_track(self) -> None:
+        rec = self.make([DEPTH_CAMERA, TRACKLETS, POSES])
+        self.assertEqual(list(rec.writers[0]), ['color', 'depth', 'confidence'])
+        self.assertEqual([h.name for h in rec.lines], ['readings', 'tracklets', 'poses'])
+        self.assertEqual(rec.anchor, 'color')
+
+    def test_a_recorder_without_depth_records_the_color_alone(self) -> None:
+        rec = self.make([CAMERA])
+        self.assertEqual([h.name for h in rec.pictures], ['color'])
+        rec.state = RecState.REC
+        rec.recording_join._queue = rec.recording_join._take
+        rec.submit(CAMERA, video_frame(0))
+        self.assertEqual(sorted(rec.frames[0].get_nowait().samples), ['color', 'readings'])
+
+    def test_an_mp4_recorder_keeps_one_picture_track(self) -> None:
+        with self.assertLogs('modules.recording.recorder', 'WARNING') as logs:
+            rec = self.make([DEPTH_CAMERA, TRACKLETS], Container.MP4)
+        self.assertEqual([h.name for h in rec.pictures], ['color'])
+        self.assertEqual([h.name for h in rec.headers], ['color', 'readings', 'tracklets'])
+        self.assertIn('depth, confidence', logs.output[0])
+
+    def test_two_tracks_of_one_name_are_refused(self) -> None:
+        class Twice:
+            headers: list[TrackHeader] = [line_header('readings', CaptureRole.FOLLOWS)]
+        with self.assertRaises(ValueError):
+            self.make([CAMERA, Twice()])
+        with self.assertRaises(ValueError):
+            self.make([CAMERA, type('Own', (), {'headers': [line_header(CAPTURES, CaptureRole.FOLLOWS)]})()])
+
+    def test_tracklets_that_are_not_straight_are_an_error(self) -> None:
+        rec = self.make([CAMERA, TRACKLETS])
+        rec.state = RecState.REC
+        rec.recording_join._queue = rec.recording_join._take
+        rec.submit(TRACKLETS, CameraTracklets(0, 1.0, [], straightened=True))
+        with self.assertRaisesRegex(ValueError, 'straightened tracklets only'):
+            rec.submit(TRACKLETS, CameraTracklets(0, 1.0, [], straightened=False))
 
 
 class _Writer(video.StreamWriter):
     """A writer that keeps what it is handed."""
     def __init__(self) -> None:
-        super().__init__(video.ClipCodec.H264, video.Hardware.CPU)
+        super().__init__(video.PixelFormat.COLOR, video.Fidelity.RECORDER, video.Hardware.CPU, codec=video.ClipCodec.H264)
         self.images: list[np.ndarray] = []
 
     def submit_frame(self, image: np.ndarray, nv12: bool = False) -> None:
         self.images.append(image)
 
 
-def _half_lit(mirror: bool) -> RecordedCapture:
-    """A capture with its flag: its left half lit, one tracklet on the left."""
-    image: np.ndarray = np.zeros((4, 8, 3), np.uint8)
-    image[:, :4] = 255
-    frame = CameraFrame(0, FrameType.VIDEO, image, 1.0, mirror=mirror, intrinsics=LENS, straightened=False)
-    tracklet = CameraTracklet(cam_id=0, id=1, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=1, timestamp=1.0)
-    return RecordedCapture(frame, None, CameraTracklets(0, 1.0, [tracklet], straightened=True))
+class WriteTest(unittest.TestCase):
+    """What the recorder writes of a capture, into writers and files of its own."""
 
+    def setUp(self) -> None:
+        self.recorder = recorder([DEPTH_CAMERA, TRACKLETS])
+        self.addCleanup(self.recorder.settings.unbind, RecorderSettings.start, self.recorder._on_start)
+        self.writers: dict[str, _Writer] = {name: _Writer() for name in ('color', 'depth', 'confidence')}
+        self.recorder.writers[0] = dict(self.writers)
+        self.files: dict[str, io.StringIO] = {name: io.StringIO() for name in (CAPTURES, 'readings', 'tracklets')}
+        self.recorder.files[0] = dict(self.files)
+        self.recorder.captures[0] = 0
+        self.recorder.chunks[0] = 0
+        self.recorder._last[0] = {}
+        self.recorder._infos[0] = {}
 
-class StraightTrackletsTest(unittest.TestCase):
-    def test_tracklets_that_are_not_straight_are_an_error(self) -> None:
-        rec = recorder([Track.VIDEO])
-        rec.submit_tracklets(CameraTracklets(0, 1.0, [], straightened=True))
-        with self.assertRaisesRegex(ValueError, 'straightened tracklets only'):
-            rec.submit_tracklets(CameraTracklets(0, 1.0, [], straightened=False))
+    def lines(self, name: str) -> list[dict]:
+        return [json.loads(line) for line in self.files[name].getvalue().splitlines()]
 
+    def test_a_capture_s_pictures_lines_and_captures_line_with_each_picture_s_latency(self) -> None:
+        self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(1)), (DEPTH_CAMERA, depth_frame(1500, 1.0)),
+                                               (TRACKLETS, CameraTracklets(0, 1.0, [], arrival=1.05, straightened=True))))
+        info, line = self.lines(CAPTURES)
+        self.assertEqual([h['name'] for h in info['tracks']], ['color', 'depth', 'confidence'])
+        self.assertEqual(info['tracks'][0]['info']['width'], 896)
+        self.assertEqual((line['frame'], line['timestamp']), (0, 1.0))
+        self.assertEqual(line['latency'].keys(), {'color', 'depth', 'confidence'})
+        self.assertAlmostEqual(line['latency']['color'], 0.01)
+        self.assertAlmostEqual(line['latency']['depth'], 0.02)
+        self.assertEqual(int(self.writers['depth'].images[0][0, 0]), 500)       # 1500 mm in 3 mm codes
+        [readings] = self.lines('readings')
+        self.assertAlmostEqual(readings['latency'], 0.01)
+        self.assertEqual(readings['value']['readings']['exposure'], 1000)
+        [tracklets] = self.lines('tracklets')
+        self.assertAlmostEqual(tracklets['latency'], 0.05)
 
-class DeliveredTest(unittest.TestCase):
-    def test_a_frame_is_stored_as_the_camera_delivered_it_with_its_flag(self) -> None:
-        rec = recorder([Track.VIDEO])
-        writer = _Writer()
-        rec.recorders[0] = {Track.VIDEO: writer}
-        lines = io.StringIO()
-        rec.metadata[0] = lines
-        rec.metadata_frames[0] = 0
-        rec.chunks[0] = 0
-        rec.frames[0].put(_half_lit(True))
-        rec._write_queued()
-        rec.settings.unbind(RecorderSettings.start, rec._on_start)
-        self.assertTrue(np.all(writer.images[0][:, :4] == 255))
-        info, frame = json.loads(lines.getvalue().splitlines()[0]), json.loads(lines.getvalue().splitlines()[1])
-        self.assertTrue(info['mirror'])
-        self.assertAlmostEqual(frame['tracklets'][0]['roi'][0], 0.1)
+    def test_a_picture_whose_sample_never_came_is_filled_and_absent_from_the_latencies(self) -> None:
+        self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(0)), (DEPTH_CAMERA, depth_frame(1500, 0.0))))
+        self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(1))))     # its depth never came
+        _, _, line = self.lines(CAPTURES)
+        self.assertEqual(line['latency'].keys(), {'color'})
+        filled = self.writers['depth'].images[1]
+        self.assertEqual((filled.shape, int(filled.max())), (self.writers['depth'].images[0].shape, 0))
+        self.assertEqual(int(self.writers['confidence'].images[1].max()), 0)
+        self.assertEqual(self.lines('tracklets'), [])               # no sample came
 
-
-class FrameLineTest(unittest.TestCase):
-    def line(self, capture: RecordedCapture) -> dict:
-        """A capture's frame line as it is written."""
-        rec = recorder([Track.VIDEO])
-        rec.recorders[0] = {Track.VIDEO: _Writer()}
-        lines = io.StringIO()
-        rec.metadata[0] = lines
-        rec.metadata_frames[0] = 0
-        rec._write_metadata(0, capture)
-        rec.settings.unbind(RecorderSettings.start, rec._on_start)
-        return json.loads(lines.getvalue().splitlines()[1])
+    def test_a_sample_without_its_arrival_has_a_latency_of_null(self) -> None:
+        self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, replace(video_frame(0), arrival=None)),
+                                               (DEPTH_CAMERA, depth_frame(1500, 0.0))))
+        _, line = self.lines(CAPTURES)
+        self.assertIsNone(line['latency']['color'])
 
     def test_a_fed_frame_s_source_frame_is_written(self) -> None:
-        fed = replace(video_frame(0), source_frame=SourceFrame(1, 42))
-        self.assertEqual(self.line(RecordedCapture(fed, None, None))['source_frame'], {'chunk': 1, 'number': 42})
-        self.assertIsNone(self.line(RecordedCapture(video_frame(0), None, None))['source_frame'])
+        self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, replace(video_frame(0), source_frame=SourceFrame(1, 42))),
+                                               (DEPTH_CAMERA, depth_frame(1500, 0.0))))
+        self.assertEqual(self.lines('readings')[0]['value']['source_frame'], {'chunk': 1, 'number': 42})
 
-    def test_a_set_that_came_empty_is_written_as_an_empty_entry_with_its_latency(self) -> None:
-        line = self.line(RecordedCapture(video_frame(0), None, None, FramePoses(0, 0.0, {}, 0.05)))
-        self.assertEqual((line['poses'], line['pose_latency']), ({}, 0.05))
+    def test_a_capture_whose_encode_fails_is_dropped_whole_counted_and_logged_once(self) -> None:
+        broken = replace(depth_frame(1000, 0.0), confidence=None)
+        with self.assertLogs('modules.recording.recorder', 'ERROR') as logs:
+            for _ in range(2):
+                self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(0)), (DEPTH_CAMERA, broken)))
+        self.recorder._update_counts()
+        self.assertEqual(self.recorder._drop_warning.total, 2)
+        self.assertEqual(len(logs.output), 1)
+        self.assertEqual(self.files[CAPTURES].getvalue(), '')
+        self.assertEqual(self.writers['color'].images, [])
 
-    def test_a_capture_without_a_set_is_written_as_null(self) -> None:
-        self.assertIsNone(self.line(RecordedCapture(video_frame(0), None, None))['poses'])
+    def test_the_first_capture_without_a_picture_to_fill_its_missing_one_is_dropped(self) -> None:
+        with self.assertLogs('modules.recording.recorder', 'ERROR'):
+            self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(0))))
+        self.assertEqual(self.writers['color'].images, [])
+
+    def test_a_frame_is_stored_as_the_camera_delivered_it(self) -> None:
+        frame = video_frame(0)
+        self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, frame), (DEPTH_CAMERA, depth_frame(1500, 0.0))))
+        self.assertIs(self.writers['color'].images[0], frame.image)
 
 
 if __name__ == '__main__':

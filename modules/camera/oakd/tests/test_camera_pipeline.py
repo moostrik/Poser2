@@ -7,7 +7,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from modules.camera import CameraResolution, CameraSettings, ClipInfo, FrameReadings, ImuSettings, Projection, Rotation
+from modules.camera import COLOR_TRACK, READINGS_TRACK, CameraResolution, CameraSettings, CameraTrackCodec, FrameReadings, ImuSettings, Projection, Rotation
+from modules.recording import Capture, LineSample, SourceFrame
 from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.geometry import unroll_imu_frame
 from modules.camera.oakd.imu import IMU_BOARD_ROLL
@@ -16,6 +17,16 @@ from modules.camera.oakd.models import ModelPipeline
 from modules.camera.oakd import Camera, IrLightSettings, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings, WarpSettings
 from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
+
+
+def recording(cam_id: int, straightened: bool | None, readings: FrameReadings | None = None) -> Capture:
+    """A recording's first capture of a camera, as the player hands it to the info callback: its color's info and
+    its readings."""
+    held = {h.name: h.with_info({'straightened': straightened, 'mirror': False} if h.name == COLOR_TRACK else {})
+            for h in CameraTrackCodec(depth=False).headers}
+    value = {'tilt': readings.tilt, 'roll': readings.roll, 'exposure': readings.exposure, 'iso': readings.iso} if readings is not None else None
+    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {READINGS_TRACK: LineSample(1.0, None, {'readings': value, 'source_frame': None})}, held)
+
 
 DEVICE_IDS: list[str] = ['A', 'B']
 
@@ -70,7 +81,7 @@ class CameraPipelineTest(unittest.TestCase):
         cameras: list[Camera] = []
         for cam_id, mirror in enumerate((False, True)):
             camera = Camera(settings(), cam_id, clips=player, projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings(DEVICE_IDS[cam_id]), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=reprojection(mirror=mirror))
-            camera._info_callback(ClipInfo(cam_id, False, None, None, None, False))          # raw clips: through the warp
+            camera._info_callback(recording(cam_id, False))          # raw clips: through the warp
             cameras.append(camera)
         self.open_all(cameras)
         self.assertIsNot(cameras[0].pipeline, cameras[1].pipeline)
@@ -80,7 +91,7 @@ class CameraPipelineTest(unittest.TestCase):
         for straightened, meshes in ((False, 1), (True, 0), (None, 0)):
             self.meshes.clear()
             camera = Camera(settings(), clips=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=reprojection())
-            camera._info_callback(ClipInfo(0, straightened, None, None, None, False))
+            camera._info_callback(recording(0, straightened))
             self.open_all([camera])
             self.assertEqual(len(self.meshes), meshes, f'straightened {straightened}')
 
@@ -252,15 +263,15 @@ class OrientationAtOpenTest(unittest.TestCase):
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
     def test_raw_clips_are_warped_at_the_recording_s_first_reading(self) -> None:
-        camera = self.clip_camera(ClipInfo(0, False, FrameReadings(14.0, 181.0, 1000, 100), None, None, False), rotation=Rotation.DEG_180)
+        camera = self.clip_camera(recording(0, False, FrameReadings(14.0, 181.0, 1000, 100)), rotation=Rotation.DEG_180)
         self.assertEqual(camera.mount_config.tilt, 14.0)
         self.assertAlmostEqual(camera.mount_config.roll, 1.0)          # the recorded roll has the zero offset off; less the rotation
 
     def test_raw_clips_without_a_recorded_reading_are_warped_at_the_view_tilt_level(self) -> None:
-        camera = self.clip_camera(ClipInfo(0, False, None, None, None, False))
+        camera = self.clip_camera(recording(0, False))
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
-    def clip_camera(self, info: ClipInfo, rotation: Rotation = Rotation.DEG_0) -> Camera:
+    def clip_camera(self, info: Capture, rotation: Rotation = Rotation.DEG_0) -> Camera:
         camera_settings = settings()
         camera_settings_reprojection = reprojection(rotation=rotation, view_tilt=16.0)
         camera = Camera(camera_settings, clips=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=camera_settings_reprojection)

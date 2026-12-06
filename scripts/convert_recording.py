@@ -1,177 +1,172 @@
-"""Converts a recording of the layouts before the version number to version 2 (modules/recording/RECORDING.md), into a
-new folder beside it, `<folder>_v2`; the recording itself is only read.
+"""Converts a recording of version 2 to the current layout (modules/recording/RECORDING.md), into a new folder beside it,
+`<folder>_v<VERSION>`; the recording itself is only read.
 
-Nothing is encoded: an `.mkv` chunk's streams and an `.mp4` chunk's clip are copied as they are, the metadata is
-written anew. Each converted chunk is compared with its source: the same streams, packet for packet, frames and
-metadata lines.
+Nothing is encoded: an `.mkv` chunk's streams and an `.mp4` chunk's clip are copied as they are, each stream titled by
+its track (color, depth, confidence), and the metadata is split into the tracks' lines as the producers write them:
+the captures (the color's latency; the depth's was not kept), the camera's readings, its tracklets and the players it held, and the poses. Each converted chunk is
+compared with its source: the same streams, packet for packet, frames, and captures.
 
-The layouts it reads, which have metadata and no `version`:
-
-- `flip_h` is the mirror, toggled under `rotate90`: that transpose gives way to the app's rotation, which for smile's
-  (rotation 90) is the turn with the mirror toggled. `flip_v` goes, as no host-flipped chunk has it.
-- A chunk without `tracklets` holds those its lines have, as the camera delivered them. They are straightened and
-  mirrored here as their frame is in the upload: by its recorded tilt and roll on the recorded lens, through the
-  settings file's rotation, `view_tilt` and `tilt_correction`, an OAK's in its `reprojection` group (`TiltCorrection`,
-  PERSPECTIVE); by the rotation alone where a
-  camera of the settings file has no `tilt_correction`.
-- A chunk without `poses` plays none: its lines' poses are left out.
-
-A recording of the layout before these, whose `flip_h` meant "mirrored before storing", converts wrong.
-
-    python scripts/convert_recording.py FOLDER SETTINGS_FILE
+    python scripts/convert_recording.py FOLDER
 """
 import json
 import logging
-import math
 import shutil
+import subprocess
 import sys
 import tempfile
 from argparse import ArgumentParser
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from modules.camera import CameraTracklet, Rotation, TiltCorrection, corrected_roi, mirror_roi  # noqa: E402
-from modules.recording.chunk import IMAGE_TRACKS, VERSION, ChunkInfo, Container, FrameMetadata, chunk_info, frame_line, info_line, \
-    make_metadata_name, metadata_args, metadata_text, parse_metadata, parse_name, tags_info  # noqa: E402
-from modules.video import probe, run  # noqa: E402
+from modules.camera import (COLOR_TRACK, DEPTH_TRACK, PLAYERS_TRACK, READINGS_TRACK, TRACKLETS_TRACK,  # noqa: E402
+                            CameraTrackCodec, TrackletTrackCodec)
+from modules.perception import POSES_TRACK, PoseTrackCodec  # noqa: E402
+from modules.recording import LineSample, TrackHeader, TrackKind  # noqa: E402
+from modules.recording.chunk import CAPTURES, LINE_SUFFIX, VERSION, ChunkInfo, Container, capture_line, header_line, info_line, \
+    make_chunk_name, make_track_name, merge_args, parse_name, read_captures, sample_line, tags_headers  # noqa: E402
+from modules.video import FFPROBE, popen, probe, run  # noqa: E402
 
+FROM_VERSION: int = 2
 TIMEOUT: float = 600.0      # s one ffmpeg call may take
 
 
 @dataclass(frozen=True)
 class Converted:
-    """One chunk converted, against its source: the streams, each one's frames, and the metadata lines."""
+    """One chunk converted, against its source: the streams, each one's frames, and the captures."""
     name: str
     streams: tuple[int, int]            # source, copy
     frames: tuple[list[int], list[int]]
-    lines: tuple[int, int]
-    tracklets: int                      # frames with tracklets
+    captures: tuple[int, int]
     same_packets: bool
 
     @property
     def same(self) -> bool:
         return (self.same_packets and self.streams[0] == self.streams[1] and self.frames[0] == self.frames[1]
-                and self.lines[0] == self.lines[1])
+                and self.captures[0] == self.captures[1])
 
 
-def tilt_correction(settings_file: Path, cam_id: int) -> TiltCorrection:
-    """The camera's correction as the app's -sim makes it, from its settings file."""
-    camera: dict = json.loads(settings_file.read_text(encoding='utf-8'))['setup']['camera']
-    settings: dict = camera.get(f'cam_{cam_id}', camera)
-    settings = settings.get('reprojection', settings)       # an OAK's own group, else the camera's root (smile's Vimba)
-    return TiltCorrection(settings.get('tilt_correction', False), settings.get('view_tilt', 0.0), int(Rotation[settings.get('rotation', Rotation.DEG_0.name)]))
+def metadata_text(source: Path) -> str:
+    """A version 2 chunk's metadata: the `.mkv`'s one attachment, or the file beside the `.mp4`, `<cam>_M_<chunk>`."""
+    if source.suffix == Container.MP4.value:
+        name = parse_name(source.stem)
+        assert name is not None
+        return source.with_name(f'{name[0]}_M_{name[1]:03d}{LINE_SUFFIX}').read_text(encoding='utf-8')
+    with tempfile.TemporaryDirectory() as folder:
+        dumped: Path = Path(folder) / 'metadata.jsonl'
+        process: subprocess.Popen = popen(['-dump_attachment:t:0', str(dumped), '-i', str(source), '-f', 'null', '-'],
+                                          subprocess.DEVNULL, subprocess.DEVNULL)
+        process.communicate(timeout=TIMEOUT)
+        if not dumped.is_file():
+            raise ValueError(f'{source.name} has no metadata: a version 1 clip needs no conversion')
+        return dumped.read_text(encoding='utf-8').replace('\r\n', '\n')
 
 
-def old_info(values: dict) -> ChunkInfo:
-    """An old chunk's info line as today's info: no poses, and tracklets where its lines have them."""
-    values = dict(values)
-    if 'version' in values:
-        raise ValueError(f'the chunk has a version already: {values["version"]}')
-    if 'flip_h' in values:
-        values['mirror'] = values.pop('flip_h') != values.pop('rotate90', False)
-    values.pop('rotate90', None)
-    values.pop('flip_v', None)
-    if values.get('straightened') is not None:
-        raise ValueError('the chunk says what its tracklets are in: not one of the old layouts')
-    values['straightened'] = False          # the video's: it is copied as the camera delivered it
-    return chunk_info({**values, 'version': VERSION})
+def headers(info: dict) -> tuple[list[TrackHeader], list[TrackHeader]]:
+    """The picture and line tracks a version 2 chunk holds, as the producers declare them, the pictures with their info."""
+    depth: bool = bool(info.get('depth')) and bool(info.get('confidence'))
+    camera: list[TrackHeader] = CameraTrackCodec(depth).headers
+    held: list[TrackHeader] = [*camera]
+    if info.get('tracklets'):
+        held += TrackletTrackCodec(bool(info.get('players'))).headers
+    if info.get('poses'):
+        held += PoseTrackCodec().headers
+    color: dict[str, Any] = {'width': info['width'], 'height': info['height'], 'intrinsics': info['intrinsics'],
+                             'mirror': info['mirror'], 'straightened': info['straightened']}
+    infos: dict[str, dict[str, Any]] = {COLOR_TRACK: color,
+                                        DEPTH_TRACK: {'alignment': info.get('depth_alignment'), 'step': info.get('depth_step_mm', 3)}}
+    pictures: list[TrackHeader] = [h.with_info(infos.get(h.name, {})) for h in held if h.kind == TrackKind.PICTURE]
+    return pictures, [h for h in held if h.kind == TrackKind.LINE]
 
 
-def straight_tracklets(frame: FrameMetadata, info: ChunkInfo, correction: TiltCorrection) -> list[CameraTracklet] | None:
-    """The frame's tracklets in the straight image, as the upload makes it: straightened by the frame's reprojection,
-    then mirrored. `correction` follows the frames in their order, as a replay's does."""
-    tilt, roll = (frame.readings.tilt, frame.readings.roll) if frame.readings is not None else (math.nan, math.nan)
-    correction.update(tilt, roll, info.intrinsics, (info.width, info.height))
-    if frame.tracklets is None:
-        return None
-    straight: list[CameraTracklet] = []
-    for tracklet in frame.tracklets:
-        roi = tracklet.roi
-        if correction.reprojection is not None:
-            roi = corrected_roi(roi, correction.reprojection)
-        if info.mirror:
-            roi = mirror_roi(roi)
-        straight.append(replace(tracklet, roi=roi))
-    return straight
+def split_lines(text: str) -> tuple[ChunkInfo, list[TrackHeader], dict[str, str]]:
+    """A version 2 chunk's metadata as the tracks' lines: its info, its picture headers and each line track's file text,
+    `captures` among them."""
+    first, *rest = text.splitlines()
+    info: dict = json.loads(first)
+    if info.get('version') != FROM_VERSION:
+        raise ValueError(f'the chunk is version {info.get("version")}, not {FROM_VERSION}')
+    pictures, line_tracks = headers(info)
+    chunk_info: ChunkInfo = ChunkInfo(float(info['fps']), tuple(pictures))
+    texts: dict[str, list[str]] = {CAPTURES: [info_line(chunk_info)], **{h.name: [header_line(h)] for h in line_tracks}}
+    for line in rest:
+        if not line.strip():
+            continue
+        frame: dict = json.loads(line)
+        t: float = frame['timestamp']
+        latencies: dict[str, float | None] = {h.name: frame.get('video_latency') if h.name == COLOR_TRACK else None
+                                              for h in pictures}      # version 2 kept the color's latency only
+        texts[CAPTURES].append(capture_line(frame['frame'], t, latencies))
+        texts[READINGS_TRACK].append(sample_line(LineSample(t, frame.get('video_latency'),
+                                                            {'readings': frame.get('readings'), 'source_frame': frame.get('source_frame')})))
+        if TRACKLETS_TRACK in texts and frame.get('tracklets') is not None:
+            latency = frame.get('tracklet_latency')
+            texts[TRACKLETS_TRACK].append(sample_line(LineSample(t, latency, frame['tracklets'])))
+            if PLAYERS_TRACK in texts:
+                texts[PLAYERS_TRACK].append(sample_line(LineSample(t, latency, frame.get('players'))))
+        if POSES_TRACK in texts and frame.get('poses') is not None:
+            texts[POSES_TRACK].append(sample_line(LineSample(t, frame.get('pose_latency'), frame['poses'])))
+    return chunk_info, line_tracks, {name: ''.join(lines) for name, lines in texts.items()}
 
 
-def new_metadata(text: str, cam_id: int, correction: TiltCorrection) -> tuple[str, ChunkInfo, int]:
-    """An old chunk's metadata as version 2's, its info, and how many of its frames hold tracklets."""
-    first, _, rest = text.partition('\n')
-    info: ChunkInfo = old_info(json.loads(first))
-    lines: list[str] = []
-    held: int = 0
-    for number, frame in enumerate(parse_metadata(info_line(info) + rest, cam_id).frames):
-        tracklets = straight_tracklets(frame, info, correction)
-        held += bool(tracklets)
-        lines.append(frame_line(number, replace(frame, tracklets=tracklets, poses=None, pose_latency=None)))
-    info = replace(info, tracklets=held > 0, poses=False)
-    return info_line(info) + ''.join(lines), info, held
+def frames(chunk: Path) -> list[int]:
+    """Each video stream's frames, its packets counted."""
+    out: bytes = run(['-select_streams', 'v', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0',
+                      str(chunk)], timeout=TIMEOUT, command=FFPROBE)
+    return [int(line) for line in out.decode().split() if line.strip()]
 
 
-def stream_frames(chunk: Path, stream: int) -> int:
-    return probe(str(chunk), stream).frames
+def packets(chunk: Path) -> list[str]:
+    """Each video stream's packets, hashed, without the stream's index."""
+    out: bytes = run(['-i', str(chunk), '-map', '0:v', '-c', 'copy', '-f', 'streamhash', '-hash', 'md5', '-'], timeout=TIMEOUT)
+    return [line.split(',', 1)[1] for line in out.decode().splitlines() if line.strip()]
 
 
-def streams(chunk: Path) -> int:
-    """The video streams the chunk has."""
-    count: int = 0
-    for track in IMAGE_TRACKS:
-        try:
-            probe(str(chunk), int(track))
-        except RuntimeError:
-            break
-        count += 1
-    return count
-
-
-def packets(chunk: Path) -> bytes:
-    """Each video stream's packets, hashed."""
-    return run(['-i', str(chunk), '-map', '0:v', '-c', 'copy', '-f', 'streamhash', '-hash', 'md5', '-'], timeout=TIMEOUT)
-
-
-def convert_chunk(source: Path, output: Path, correction: TiltCorrection) -> Converted:
+def convert_chunk(source: Path, output: Path) -> Converted:
     """One chunk into the folder `output`, compared with its source."""
     name = parse_name(source.stem)
-    text: str | None = metadata_text(source)
-    if name is None or not text:
-        raise ValueError(f'{source.name} has no metadata: a version 1 clip needs no conversion')
+    if name is None:
+        raise ValueError(f'{source.name} is no chunk')
     cam_id, chunk = name
-    metadata, info, held = new_metadata(text, cam_id, correction)
-    target: Path = output / source.name
-    if source.suffix == Container.MKV.value:
-        with tempfile.TemporaryDirectory() as folder:
-            beside: Path = Path(folder) / make_metadata_name(cam_id, chunk)
-            beside.write_text(metadata, encoding='utf-8')
-            run(['-n', '-i', str(source), '-map', '0:v', '-c', 'copy', '-map_metadata', '-1', *metadata_args(beside, info), str(target)],
-                timeout=TIMEOUT)
-        if tags_info(probe(str(target)).tags) != info:
-            raise ValueError(f'{target} reads another info from its tags')
-    else:
-        shutil.copy2(source, target)
-        (output / make_metadata_name(cam_id, chunk)).write_text(metadata, encoding='utf-8')
-    written: str | None = metadata_text(target)
-    assert written is not None
-    read = parse_metadata(written, cam_id)
-    if read.info != info:
-        raise ValueError(f'{target} reads another info from its metadata')
-    count: tuple[int, int] = (streams(source), streams(target))
-    return Converted(source.name, count, ([stream_frames(source, i) for i in range(count[0])], [stream_frames(target, i) for i in range(count[1])]),
-                     (len(text.splitlines()) - 1, len(read.frames)), held, packets(source) == packets(target))
+    info, line_tracks, texts = split_lines(metadata_text(source))
+    source_frames: list[int] = frames(source)
+    with tempfile.TemporaryDirectory() as folder:
+        lines: list[tuple[str, Path]] = []
+        for track, text in texts.items():
+            path: Path = Path(folder) / make_track_name(cam_id, track, chunk, LINE_SUFFIX)
+            path.write_text(text, encoding='utf-8')
+            lines.append((track, path))
+        if source.suffix == Container.MKV.value:
+            target: Path = output / make_chunk_name(cam_id, chunk)
+            names: list[str] = [header.name for header in info.pictures]
+            if len(names) != len(source_frames):
+                raise ValueError(f'{source.name} has {len(source_frames)} streams, its info names {len(names)}')
+            run(['-n', '-i', str(source), '-map', '0:v', '-c', 'copy', '-map_metadata', '-1',
+                 *merge_args(names, lines, info, line_tracks), str(target)], timeout=TIMEOUT)
+            held: list[TrackHeader] | None = tags_headers(probe(str(target)).tags)
+            if held is None or [h.name for h in held] != [h.name for h in (*info.pictures, *line_tracks)]:
+                raise ValueError(f'{target} reads other headers from its tags')
+        else:
+            target = output / make_track_name(cam_id, COLOR_TRACK, chunk, Container.MP4.value)
+            shutil.copy2(source, target)
+            for _, path in lines:
+                shutil.copy2(path, output / path.name)
+    written = read_captures(target)
+    target_frames: list[int] = frames(target)
+    return Converted(target.name, (len(source_frames), len(target_frames)), (source_frames, target_frames),
+                     (len(texts[CAPTURES].splitlines()) - 1, len(written.lines)), packets(source) == packets(target))
 
 
-def convert(recording: Path, settings_file: Path) -> list[Converted]:
-    """The recording's chunks into `<folder>_v2` beside it, with the files beside them (its markers)."""
-    output: Path = recording.with_name(recording.name + '_v2')
+def convert(recording: Path) -> list[Converted]:
+    """The recording's chunks into `<folder>_v<VERSION>` beside it, with the files beside them (its markers)."""
+    output: Path = recording.with_name(f'{recording.name}_v{VERSION}')
     output.mkdir()
-    corrections: dict[int, TiltCorrection] = {}
     converted: list[Converted] = []
     for path in sorted(recording.iterdir()):
         name = parse_name(path.stem)
         if path.suffix in (Container.MKV.value, Container.MP4.value) and name is not None:
-            correction = corrections.setdefault(name[0], tilt_correction(settings_file, name[0]))
-            converted.append(convert_chunk(path, output, correction))
+            converted.append(convert_chunk(path, output))
         elif path.is_file() and name is None:
             shutil.copy2(path, output / path.name)
     return converted
@@ -180,15 +175,13 @@ def convert(recording: Path, settings_file: Path) -> list[Converted]:
 def main() -> int:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
-    parser.add_argument('settings_file', type=Path)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(message)s')
     logger = logging.getLogger(__name__)
-    converted = convert(args.folder, args.settings_file)
+    converted = convert(args.folder)
     for c in converted:
-        logger.info('%s/%s: streams %d -> %d, frames %s -> %s, metadata lines %d -> %d, %d with tracklets, packets %s: %s', args.folder.name,
-                    c.name, *c.streams, *c.frames, *c.lines, c.tracklets, 'the same' if c.same_packets else 'differ',
-                    'same' if c.same else 'DIFFERS')
+        logger.info('%s/%s: streams %d -> %d, frames %s -> %s, captures %d -> %d, packets %s: %s', args.folder.name, c.name,
+                    *c.streams, *c.frames, *c.captures, 'the same' if c.same_packets else 'differ', 'same' if c.same else 'DIFFERS')
     return 0 if converted and all(c.same for c in converted) else 1
 
 

@@ -59,8 +59,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, CameraPose, CameraPoses, CameraPosesCallback, \
-    CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, ClipFrame, ClipFrameCallback, ClipInfo, ClipInfoCallback, \
-    FrameReadings, FrameType, ImuSettings, Rotation, SourceFrame, TiltCorrection, TrackingStatus, straight_image  # noqa: E402
+    CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, CameraTrackInfo, COLOR_TRACK, READINGS_TRACK, \
+    FrameReadings, FrameType, ImuSettings, Rotation, TiltCorrection, TrackingStatus, line_readings, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
     DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4DeviceSettings, Oak4ExposureControl, Oak4ReprojectionSettings, Oak4SensorSettings, PlayerMasksReceiver, \
     PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
@@ -73,7 +73,7 @@ from modules.perception import Crop, CropStep, GpuImage, Perception, PersonDetec
     PoseDetectorModel, PoseDetectorSettings, ScheduledRunnerSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
-from modules.recording import read_metadata  # noqa: E402
+from modules.recording import Capture, CaptureCallback, Captures, LineSample, LineTrack, SourceFrame, TrackHeader, number, read_captures, read_line_track  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import Field, Group, SettingsStore  # noqa: E402
 from modules.tracker import PerCamTracker, OcSortTracker  # noqa: E402
@@ -94,25 +94,27 @@ SAME_PICTURE: float = 3.0       # levels a straightened frame may be off the PC'
 
 
 class RecordingClips:
-    """A `ClipSource`: a stretch of a recording's first chunk, in memory as NV12, its frames handed on at a rate of its
+    """A `ClipSource`: a stretch of a recording's first chunk, in memory as NV12, its captures handed on at a rate of its
     own with their readings, each with the moment before and after its hand-over; `start` the first frame, None the in
     marker's, `swing` (°) added to every second frame's tilt."""
 
     def __init__(self, folder: Path, fps: float, seconds: float, start: int | None, swing: float) -> None:
         self.fps: float = fps
         chunk: Path = folder / '0_000.mkv'
-        metadata = read_metadata(chunk)
-        assert metadata.info is not None, f'{chunk} holds no info'
-        self.info: ClipInfo = ClipInfo(0, metadata.info.straightened, metadata.frames[0].readings,
-                                       (metadata.info.width, metadata.info.height), metadata.info.intrinsics,
-                                       metadata.info.mirror)
-        first: int = round(read_in_out(folder)[0] * len(metadata.frames)) if start is None else start
-        self.readings: list[FrameReadings | None] = [
-            replace(frame.readings, tilt=frame.readings.tilt + swing * (number % 2)) if frame.readings is not None else None
-            for number, frame in enumerate(metadata.frames[first:])]
+        captures: Captures = read_captures(chunk)
+        assert captures.info is not None, f'{chunk} holds no info'
+        self.headers: dict[str, TrackHeader] = {header.name: header for header in captures.info.pictures}
+        self.info: CameraTrackInfo = CameraTrackInfo.of(self.headers)
+        recorded: LineTrack | None = read_line_track(chunk, READINGS_TRACK)
+        samples = recorded.samples if recorded is not None else []
+        first: int = round(read_in_out(folder)[0] * len(captures.lines)) if start is None else start
+        self.readings: list[FrameReadings | None] = []
+        for n, sample in enumerate(samples[first:]):
+            readings: FrameReadings | None = line_readings(sample)
+            self.readings.append(replace(readings, tilt=readings.tilt + swing * (n % 2)) if readings is not None else None)
         self.images: list[np.ndarray] = []
         reader = StreamReader(0, FrameType.VIDEO, lambda _c, _t, image, _chunk, _n: self.images.append(image), True,
-                              Hardware.iGPU, fps=1000.0, nv12=True)
+                              Hardware.iGPU, fps=1000.0, stream=COLOR_TRACK, nv12=True)
         reader.load(str(chunk), 0, first, first + round(seconds * fps))
         while not reader.is_loaded():
             time.sleep(0.01)
@@ -128,20 +130,28 @@ class RecordingClips:
             self.images, self.readings = [self.images[n] for n in picks], [self.readings[n] for n in picks]
             logger.info(f'played there and back, {wanted} frames')
         self.sent: list[tuple[float, float]] = []       # each frame's moments before and after its hand-over, by number
-        self._frame_callbacks: Broadcast[[ClipFrame]] = Broadcast(name='probe frame')
-        self._info_callbacks: Broadcast[[ClipInfo]] = Broadcast(name='probe info')
+        self._capture_callbacks: Broadcast[[Capture]] = Broadcast(name='probe capture')
+        self._info_callbacks: Broadcast[[Capture]] = Broadcast(name='probe info')
         self._waker: Waker = Waker()
         self._stopped: bool = False
         self._thread: Thread = Thread(target=self._run, daemon=True)
 
-    def add_frame_callback(self, callback: ClipFrameCallback) -> None:
-        self._frame_callbacks.add_callback(callback)
+    def add_capture_callback(self, callback: CaptureCallback) -> None:
+        self._capture_callbacks.add_callback(callback)
 
-    def add_info_callback(self, callback: ClipInfoCallback) -> None:
+    def add_info_callback(self, callback: CaptureCallback) -> None:
         self._info_callbacks.add_callback(callback)
 
     def hand_info(self) -> None:
-        self._info_callbacks(self.info)
+        self._info_callbacks(self._capture(0, time.perf_counter()))
+
+    def _capture(self, n: int, timestamp: float) -> Capture:
+        """Frame `n` as a capture at `timestamp`: its picture, its readings and the recording's headers."""
+        readings: FrameReadings | None = self.readings[n] if n < len(self.readings) else None
+        value = {'readings': {'tilt': number(readings.tilt), 'roll': number(readings.roll), 'exposure': readings.exposure,
+                              'iso': readings.iso} if readings is not None else None, 'source_frame': None}
+        return Capture(0, timestamp, SourceFrame(0, n), {COLOR_TRACK: self.images[n]}, {COLOR_TRACK: None},
+                       {READINGS_TRACK: LineSample(timestamp, None, value)}, self.headers)
 
     def start(self) -> None:
         self._thread.start()
@@ -159,12 +169,12 @@ class RecordingClips:
 
     def _run(self) -> None:
         start: float = time.perf_counter()
-        for number, image in enumerate(self.images):
-            self._waker.wait(start + number / self.fps)
+        for n in range(len(self.images)):
+            self._waker.wait(start + n / self.fps)
             if self._stopped:
                 return
             before: float = time.perf_counter()
-            self._frame_callbacks(ClipFrame(0, FrameType.VIDEO, image, None, None, None, self.readings[number], SourceFrame(0, number)))
+            self._capture_callbacks(self._capture(n, before))
             self.sent.append((before, time.perf_counter()))
 
 

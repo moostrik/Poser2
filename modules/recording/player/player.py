@@ -1,11 +1,12 @@
 """Plays a folder of camera recordings: every camera's chunks in step on one clock, the recorded time
 (`PlayClock`), each frame handed over at its recorded capture, a frame's tracks
 together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
-readouts. It feeds a source (the oak `Camera` with clips, or the replay camera). A chunk is one `.mkv` with color,
-depth and its confidence when they were recorded, and metadata (`chunk`), or a color-only clip of before. The app
-names the tracks it plays in the constructor, and the tracks a folder holds are read from its chunks when it opens
-(`held`); a chunk plays the app's tracks it holds (`plays`). A chunk's readers are
-`ChunkReaders`; the folders, their markers and the timeline are `RecordingFolder` and `Timeline`.
+readouts. It feeds a source (the oak `Camera` with clips, or the replay camera) with `Capture`s. A chunk is one
+`.mkv` of its tracks, or one picture track's `.mp4` with its lines beside it (`chunk`), or a color clip of before. The
+app names the tracks it needs in the constructor, as the headers its producers record; they are compared with the
+tracks a folder holds by name, kind and pixel format when it opens and at each chunk. A track it lacks plays as never
+arriving, and the player's health goes amber with the reason. A chunk's readers are `ChunkReaders`; the folders, their
+markers and the timeline are `RecordingFolder` and `Timeline`.
 
 Each folder keeps its own markers (`RecordingFolder`). Dragging one pauses playback and shows the frame under it, the newest one
 asked for as fast as a frame can be fetched; letting go plays from the in marker. Pressing the bar
@@ -21,12 +22,12 @@ from enum import Enum, auto
 from queue import Queue, Empty
 from time import perf_counter
 
-from modules.camera import ClipFrameCallback, ClipInfo, ClipInfoCallback
 from modules.settings import BaseSettings, Field, Widget
-from modules.utils import Broadcast, DropWarning, Waker
+from modules.utils import Broadcast, DropWarning, Verdict, Waker
 from modules.video import Hardware
 
-from ..chunk import ChunkInfo, FrameMetadata, Track, Container, chunk_tracks, image_tracks
+from ..capture import CaptureCallback
+from ..track import TrackHeader
 from .chunk_readers import ChunkReaders, Decoding
 from .recording_folder import FolderProbe, RecordingFolder, Timeline, locate
 from .frame_hand_over import FrameHandOver
@@ -50,6 +51,9 @@ class PlayerSettings(BaseSettings):
     max_chunks:         Field[int]              = Field(0, access=Field.DISPLAY, description="Total chunks")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, block=True, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
+    health:             Field[Verdict]          = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, block=True,
+                                                        description="Green when the recording holds every track the app plays, amber when not")
+    reason:             Field[str]              = Field("", access=Field.DISPLAY, description="The tracks the recording lacks")
 
 
 PASS: float = 0.01      # s the player's thread waits at most between passes: it looks whether its readers loaded or ended
@@ -86,18 +90,19 @@ class Message:
 
 
 class Player(Thread):
-    def __init__(self, settings: PlayerSettings, num_cams: int, tracks: list[Track], data_path: str = "", gray: bool = False,
-                 nv12: bool = False) -> None:
-        """``tracks``: the tracks the app plays; a frame's metadata tracks it does not name are None. ``gray``: the
-        consuming pipeline is mono, so video decodes straight to gray. ``nv12``: color decodes to packed NV12, as a
-        camera delivers it to an uploader that converts on the GPU (and half the bytes of BGR)."""
+    def __init__(self, settings: PlayerSettings, num_cams: int, needs: list[TrackHeader], data_path: str = "",
+                 gray: bool = False, nv12: bool = False) -> None:
+        """``needs``: the headers of the tracks the app plays, its producers' (`TrackCodec.headers`); a capture holds
+        only those. ``gray``: the consuming pipeline is mono, so color decodes straight to gray. ``nv12``: color
+        decodes to packed NV12, as a camera delivers it to an uploader that converts on the GPU (and half the bytes of
+        BGR)."""
         super().__init__()
         self.settings: PlayerSettings = settings
         self.data_path: str = data_path
         self.gray: bool = gray
         self.nv12: bool = nv12 and not gray
         self.num_cams: int = num_cams
-        self.tracks: list[Track] = list(tracks)     # the tracks it plays, those a chunk holds
+        self.needs: list[TrackHeader] = list(needs)
         self.fps: float = settings.fps
 
         self.running: bool = False
@@ -114,10 +119,10 @@ class Player(Thread):
         self.last_chunk: int = 0             # the last chunk's number of the folder asked to play
         self.timeline: Timeline = Timeline()
         self.load_folder: str = ''
-        self.held: list[Track] = []         # the tracks the folder probed last holds
+        self.held: dict[str, TrackHeader] = {}      # the headers of the tracks the folder probed last holds
+        self._lacking: set[str] = set()             # the tracks it was found to lack since it opened, each logged once
         self.active_folder: str = ''        # folder we currently intend to play ('' = stopped)
         self._loading_markers: bool = False   # a load writes `in_out`: not a move to save
-        self.suffix: str = Container.MP4.value       # a color-only chunk is an mp4, whatever its codec
 
         self.folders: dict[str, RecordingFolder] = RecordingFolder.find(Path(data_path) / settings.video_path)
         self.settings.available_folders = list(self.folders.keys())
@@ -129,15 +134,13 @@ class Player(Thread):
         self.ending: ChunkReaders | None = None         # of the one before it, its last frames while the next plays,
         self.closing: list[ChunkReaders] = []           # and of those stopped, until their threads end
         self._skipped: set[int] = set()                 # the chunks skipped since one last played
-        self.known: ChunkReaders | None = None          # the last chunk played: its metadata for a seek after a stop
-        self.hand_over: FrameHandOver = FrameHandOver(image_tracks(self.tracks))
+        self.known: ChunkReaders | None = None          # the last chunk played: its lines for a seek after a stop
+        self.hand_over: FrameHandOver = FrameHandOver()
         self._drop_warning: DropWarning = DropWarning("Player frames")    # the hand-over's drops, warned of as a stage's
 
         self.playback_lock: Lock = Lock()
         self._loop_callbacks: Broadcast[[]] = Broadcast(name='Player loop')
         self._jump_callbacks: Broadcast[[]] = Broadcast(name='Player jump')
-        self._info_callbacks: Broadcast[[ClipInfo]] = Broadcast(name='Player info')
-        self._info_handed: bool = False     # the clip info goes out once, before the first chunk plays
         self._gui_update_time: float = 0.0
 
         # Bind player settings callbacks
@@ -268,19 +271,22 @@ class Player(Thread):
     def _load_chunk(self, lo: int, hi: int | None) -> None:
         """The readers of the load chunk's frames `lo` up to `hi`."""
         known: ChunkReaders | None = self.playing or self.loading or self.known
-        decoding = Decoding(self.gray, self.nv12, self.decoder, self.fps, self.suffix)
-        self.loading = ChunkReaders(self.folders[self.load_folder], self._get_load_chunk(), lo, hi, self.num_cams, self.tracks,
+        decoding = Decoding(self.gray, self.nv12, self.decoder, self.fps)
+        self.loading = ChunkReaders(self.folders[self.load_folder], self._get_load_chunk(), lo, hi, self.num_cams, self.needs,
                                     self.hand_over.submit_frame, decoding, known)
+        for c in range(self.num_cams):
+            if c in self.loading.cameras:
+                self._compare(self.load_folder, self.loading.held(c))
 
     def _skip_unplayable(self, state: State) -> State:
-        """What was loaded without any color is skipped: the markers' next chunk loads, or the player stops when none
+        """What was loaded without the app's first picture track is skipped: the markers' next chunk loads, or the player stops when none
         of them can play; a scrub shows nothing of it. The state after it."""
         readers: ChunkReaders | None = self.loading
         if readers is None or not readers.loaded():
             return state
         if readers.ready or readers.make_ready():
             return state
-        logger.error('Chunk %d of %s is skipped: no color to play', readers.chunk, readers.folder.name)
+        logger.error('Chunk %d of %s is skipped: no picture to play', readers.chunk, readers.folder.name)
         readers.stop()
         self.closing.append(readers)
         self.loading = None
@@ -319,7 +325,6 @@ class Player(Thread):
             self._jump_callbacks()
 
         if readers is not None:
-            self._hand_info(readers)
             if runs_on:
                 assert before is not None
                 readers.clock.carry_on(before.clock, perf_counter())
@@ -332,22 +337,6 @@ class Player(Thread):
 
         if readers is not None and readers.chunk == self._timeline().start_chunk and loop:
             self._loop_callbacks()
-
-    def _hand_info(self, readers: ChunkReaders) -> None:
-        """Each camera's clip info, from the first chunk played, before its first frame; once a run."""
-        if self._info_handed:
-            return
-        self._info_handed = True
-        for c in range(self.num_cams):
-            info: ChunkInfo | None = readers.info(c)
-            first: FrameMetadata | None = readers.frame(c, readers.first.get(c, 0))
-            self._info_callbacks(ClipInfo(c, info.straightened if info is not None else None,
-                                          first.readings if first is not None else None,
-                                          (info.width, info.height) if info is not None else None,
-                                          info.intrinsics if info is not None else None,
-                                          info.mirror if info is not None else False,
-                                          info.depth if info is not None else False,
-                                          info.depth_alignment if info is not None else None))
 
     def _follows(self) -> bool:
         """The one loading is the next chunk in the recording after the one playing: it starts as soon as it is
@@ -532,26 +521,19 @@ class Player(Thread):
         """How far apart the cameras' last frames gone out were captured, in ms."""
         return self.hand_over.drift
 
-    def plays(self, cam_id: int, track: Track) -> bool:
-        """Whether a camera's frames play `track`: the app plays it, and the chunk they play from holds it."""
-        return track in self.tracks and track in chunk_tracks(self.hand_over.info(cam_id))
-
-    def get_chunk_info(self, cam_id: int) -> ChunkInfo | None:
-        """The fixed info of the chunk a camera's frames play from; None for a recording without it."""
-        return self.hand_over.info(cam_id)
-
-    def add_frame_callback(self, callback: ClipFrameCallback) -> None:
+    def add_capture_callback(self, callback: CaptureCallback) -> None:
         if self.running:
             logger.warning('Player: cannot add callback while it is running')
             return
-        self.hand_over.add_frame_callback(callback)
+        self.hand_over.add_capture_callback(callback)
 
-    def add_info_callback(self, callback: ClipInfoCallback) -> None:
-        """Called on the player thread with each camera's clip info, once, before the first frame goes out."""
+    def add_info_callback(self, callback: CaptureCallback) -> None:
+        """Called with each camera's first capture of the player, once, before it goes out, on its reader's thread:
+        its headers' info and its first lines."""
         if self.running:
             logger.warning('Player: cannot add callback while it is running')
             return
-        self._info_callbacks.add_callback(callback)
+        self.hand_over.add_info_callback(callback)
 
     def add_loop_callback(self, callback: LoopCallback) -> None:
         """Called on the player thread when playback starts at the in marker: keep it short."""
@@ -628,15 +610,17 @@ class Player(Thread):
         self.settings.playhead = [timeline.global_frame(chunk, frame_id) / self.fps, timeline.total / self.fps]
 
     def _prepare_folder(self, name: str) -> None:
-        """Probe every chunk's frame count and the tracks the recording holds, and take up its markers; the caller
-        starts playback."""
+        """Probe every chunk's frame count and the tracks the recording holds, compare them with the app's, and take
+        up its markers; the caller starts playback."""
         folder: RecordingFolder | None = self.folders.get(name)
-        probed: FolderProbe = folder.probe(self.suffix) if folder is not None else FolderProbe([], {Track.VIDEO})
+        probed: FolderProbe = folder.probe() if folder is not None else FolderProbe([], {})
         chunk_frames: list[int] = probed.chunk_frames
-        self.held = sorted(probed.tracks)
-        missing: list[str] = [track.name for track in self.tracks if track not in probed.tracks]
-        if missing:
-            logger.warning("%s holds no %s track", name, ', '.join(missing))
+        self.held = probed.headers
+        self._lacking = set()
+        self.settings.health = Verdict.GREEN
+        self.settings.reason = ''
+        if probed.headers or folder is None:        # a clip of before holds no headers: its chunks are compared
+            self._compare(name, probed.headers)
         with self.playback_lock:
             self.timeline = Timeline.of(chunk_frames, self.settings.in_out)
         self.settings.max_chunks = len(chunk_frames)
@@ -650,3 +634,16 @@ class Player(Thread):
             self._loading_markers = False
         with self.playback_lock:
             self.timeline = Timeline.of(chunk_frames, self.settings.in_out)
+
+    def _compare(self, folder: str, held: dict[str, TrackHeader]) -> None:
+        """The app's tracks that `held`, of `folder`, lacks, by name, kind and pixel format: each logged once since the folder
+        opened, and named in the reason with the health amber."""
+        lacking: list[str] = [need.name for need in self.needs
+                              if need.name not in self._lacking and not (need.name in held and held[need.name].matches(need))]
+        if not lacking:
+            return
+        self._lacking.update(lacking)
+        for track in lacking:
+            logger.warning('%s holds no %s track', folder, track)
+        self.settings.health = Verdict.AMBER
+        self.settings.reason = '; '.join(f'{folder} holds no {track} track' for track in sorted(self._lacking))

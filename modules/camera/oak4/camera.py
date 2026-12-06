@@ -11,7 +11,7 @@ import depthai as dai
 from numpy import ndarray
 
 from .. import TrackletDict, CameraParts, CameraSettings, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    CameraTrackletCallback, TiltCorrection, Projection, Reprojection, ClipInfo, ClipSource
+    CameraTrackletCallback, TiltCorrection, Projection, Reprojection, CameraTrackInfo, ClipSource
 from ..geometry import rectilinear_field
 from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorControl, \
     IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, add_system_logger
@@ -277,7 +277,7 @@ class Camera(Thread):
     def _set_resolution(self, resolution: CameraResolution) -> None:
         self.resolution = resolution
         self.frame_size = direct_size(resolution)
-        info: ClipInfo | None = self.feed.info if self.feed is not None else None
+        info: CameraTrackInfo | None = self.feed.info if self.feed is not None else None
         if info is not None and info.size is not None:
             self.frame_size = info.size
 
@@ -388,8 +388,8 @@ class Camera(Thread):
 
     # ── The recording's clips ──────────────────────────────────────────
 
-    def take_clip_info(self, info: ClipInfo) -> None:
-        """The recording's clip info, from its feed before its first frame: the first open waits for it."""
+    def take_clip_info(self, info: CameraTrackInfo) -> None:
+        """The recording's camera info, from its feed before its first frame: the first open waits for it."""
         self.mirror = info.mirror                   # the recording's, as its frames were delivered
         self._wake.set()
 

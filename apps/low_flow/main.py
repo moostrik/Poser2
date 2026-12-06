@@ -5,17 +5,16 @@ recordings' video on the host with the replay backend, with no camera attached, 
 OAK4.
 """
 
-import time
 from functools import partial
 
-from modules.camera import CameraHealth, TiltCorrection
+from modules.camera import CameraHealth, CameraTrackCodec, TiltCorrection, TrackletTrackCodec, replay
 from modules.camera.oak4 import Camera, direct_size
-from modules.recording import Player, Recorder, Track, replay
+from modules.recording import Player, Recorder, TrackCodec, TrackHeader, TrackReplay
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import GpuImage, PerceptionFrameJoin, SerialUploader
+from modules.perception import GpuImage, PerceptionFrameJoin, PoseTrackCodec, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -29,7 +28,6 @@ from .settings import PerceptionDevice, Settings, Stage
 from .render import LowFlowRender
 
 DATA_PATH = 'apps/low_flow/data'
-TRACKS: list[Track] = [Track.VIDEO, Track.TRACKLETS, Track.POSES, Track.PLAYERS]     # what the app plays and records
 
 
 class LowFlowMain:
@@ -78,19 +76,32 @@ class LowFlowMain:
                                            self.settings.setup.input_fps)
 
         self.cameras: list[Camera | replay.Camera] = []
+        self.pose_replays: list[TrackReplay] = []
         self.player: Player | None = None
-        # Live and in -sim: a recording played can be recorded again, with what the app found in it (its poses)
-        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS)
+        # What the app records and plays: the camera's color, its tracklets, with the players it holds where the
+        # camera picks them, and the poses. Live and in -sim: a recording played can be recorded again, with what the
+        # app found in it
+        self.camera_codec = CameraTrackCodec(depth=False)
+        self.tracklet_codec = TrackletTrackCodec(players=camera_perception is not None)
+        self.pose_codec = PoseTrackCodec()
+        codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
+        tracks: list[TrackHeader] = [header for codec in codecs for header in codec.headers]
+        self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, codecs, data_path=DATA_PATH)
         if self.settings.setup.camera.sim_enabled:
-            self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, tracks, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
         if self.player is not None and replaying:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 correction = TiltCorrection(cam.reprojection.tilt_correction, cam.reprojection.view_tilt,
                                             int(cam.reprojection.rotation))
-                self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, None, i, correction,
+                self.cameras.append(replay.Camera(self.player, self.camera_codec, self.tracklet_codec, cam, cam.sensor, cam.imu, None, i, correction,
                                                   requested_fps=cam.requested_fps))
+            if camera_perception is not None:
+                # the recorded poses, to perception as the camera pipelines hand them live
+                self.pose_replays = [TrackReplay(self.player, self.pose_codec, i, 'Poses') for i in range(num_cams)]
+                for pose_replay in self.pose_replays:
+                    pose_replay.add_callback(camera_perception.submit_poses)
         else:
             for i in range(num_cams):           # live, or in -sim fed the recordings: on CAMERA with its pipeline
                 cam = self.settings.setup.camera.cameras[i]
@@ -100,25 +111,16 @@ class LowFlowMain:
         # The camera's thread only hands its frames over: to the uploader and to the recorder as they came
         for source in self.cameras:
             source.add_frame_callback(self.uploader.submit_frame)           # the live path first, the recorder after it
-            source.add_frame_callback(self.recorder.submit_frame)
+            source.add_frame_callback(partial(self.recorder.submit, self.camera_codec))
 
         # PERCEPTION — on the PC or on the camera, each one pipeline from the image to the poses and the masks. Its
         # players go to the board for the perception monitor.
         if camera_perception is not None:
             camera_perception.add_cameras(self.cameras)
-            # What each camera's frames wait for from the first: its tracklets with the players held and the poses; of
-            # a replay those the recording plays (`_expect_played_tracks`)
-            for source in self.cameras:
-                self.recorder.expect_tracks(source.cam_id, tracklets=not replaying, poses=not replaying, players=not replaying)
-            if self.player is not None and replaying:
-                self.player.add_jump_callback(partial(self._expect_played_tracks, self.player))
-        else:
-            for i in range(num_cams):
-                self.recorder.expect_tracks(i, tracklets=True, poses=True)
         self.perception.add_players_callback(self.board.set_tracklets)
         # The tracklets in the straight image: to the board and the recorder
         self.uploader.add_tracklet_callback(self.board.set_camera_tracklets)
-        self.uploader.add_tracklet_callback(self.recorder.submit_tracklets)
+        self.uploader.add_tracklet_callback(partial(self.recorder.submit, self.tracklet_codec))
         # PERCEPTION FRAME JOIN — each uploaded image and what the perception route joins it with, as one frame on the
         # board
         self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, self.perception.join_results)
@@ -180,6 +182,8 @@ class LowFlowMain:
         self.uploader.start()
         for camera in self.cameras:
             camera.start()
+        for pose_replay in self.pose_replays:
+            pose_replay.start()
 
         self.osc_sound.start()
 
@@ -197,19 +201,9 @@ class LowFlowMain:
             self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
     def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
-        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
-        hand-over, stamped here; the recorder packs them on its own thread. A set not run has none."""
-        if poses is None:
-            return
-        self.recorder.submit_poses(poses, timestamps, time.perf_counter())
-
-    def _expect_played_tracks(self, player: Player) -> None:
-        """A recording starts to play on the camera's perception, on the player's thread: the recorder hears whether
-        tracklets, poses and players come, which they do where the camera's frames play them."""
-        for source in self.cameras:
-            c: int = source.cam_id
-            self.recorder.expect_tracks(c, tracklets=player.plays(c, Track.TRACKLETS), poses=player.plays(c, Track.POSES),
-                                        players=player.plays(c, Track.PLAYERS))
+        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are; it packs
+        them on its own thread. A set not run has none."""
+        self.recorder.submit(self.pose_codec, (poses, timestamps))
 
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
         series: Series | None = TIMER_SERIES.get(name)
@@ -234,6 +228,8 @@ class LowFlowMain:
             self.player.stop()
         for camera in self.cameras:
             camera.stop()
+        for pose_replay in self.pose_replays:
+            pose_replay.stop()
         self.uploader.stop()
         self.perception.stop()
         self.pipeline.stop()
@@ -245,5 +241,7 @@ class LowFlowMain:
 
         for camera in self.cameras:
             camera.join(timeout=10)
+        for pose_replay in self.pose_replays:
+            pose_replay.join(timeout=10)
 
         self.is_finished = True

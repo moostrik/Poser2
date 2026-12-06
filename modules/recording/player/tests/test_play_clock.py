@@ -3,12 +3,12 @@ to chunk."""
 
 import unittest
 
-from modules.recording import FrameMetadata
+from modules.recording import CaptureLine
 from modules.recording.player.play_clock import PlayClock
 
 
-def frames(times: list[float], latency: float = 0.03) -> list[FrameMetadata]:
-    return [FrameMetadata(t, video_latency=latency) for t in times]
+def frames(times: list[float]) -> list[CaptureLine]:
+    return [CaptureLine(i, t, {'color': 0.03}) for i, t in enumerate(times)]
 
 
 class PlayClockTest(unittest.TestCase):

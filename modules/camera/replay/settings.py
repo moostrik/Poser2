@@ -1,7 +1,7 @@
 """The settings of a replay camera of its own: what a played recording says of itself, where no live camera's groups
 take it (smile's -sim)."""
 
-from modules.camera import ImuReadoutSettings, SourceSettings, StreamSettings
+from ..settings import ImuReadoutSettings, SourceSettings, StreamSettings
 from modules.settings import Group
 
 

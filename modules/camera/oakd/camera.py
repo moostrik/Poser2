@@ -10,8 +10,10 @@ from threading import Thread, Event
 import depthai as dai
 from numpy import ndarray
 
+from modules.recording import Capture
+
 from .. import CameraParts, CameraSettings, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, Projection, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    CameraTrackletCallback, ClipFrame, ClipInfo, ClipSource, FrameReadings
+    CameraTrackletCallback, CameraTrackCodec, CameraTrackInfo, ClipSource, FrameReadings, recorded_readings
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
 from ..oak_device import clock_offset, capture_time, frame_readings, read_lens_calibration, lens_report, \
@@ -93,7 +95,9 @@ class Camera(Thread):
         self.warp: WarpSettings | None = warp
         self.detector: CameraPersonDetectorSettings | None = detector
         self.clips: ClipSource | None = clips
-        self.clip_info: ClipInfo | None = None      # with clips, the recording's, before the first open
+        self.clip_info: CameraTrackInfo | None = None   # with clips, the recording's, before the first open
+        self.clip_readings: FrameReadings | None = None # and its first capture's readings
+        self.clip_codec: CameraTrackCodec = CameraTrackCodec(depth=False)     # decodes a capture's color
         self._wake: Waker = Waker()                 # set by `stop()`, by the clip info and by Straighten
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
         self._missing: bool = False                 # the device was not found at the last try
@@ -160,7 +164,7 @@ class Camera(Thread):
 
     def start(self) -> None:
         if self.clips is not None:
-            self.clips.add_frame_callback(self._clip_callback)      # once: the player has no way to take it back
+            self.clips.add_capture_callback(self._capture_callback)      # once: the player has no way to take it back
             self.clips.add_info_callback(self._info_callback)
         if self.warp is not None:
             self.warp.bind(WarpSettings.straighten, self._on_straighten)
@@ -370,8 +374,7 @@ class Camera(Thread):
     def _set_clip_orientation(self) -> None:
         """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the rotation;
         without one `view_tilt` and roll 0."""
-        info: ClipInfo | None = self.clip_info
-        readings: FrameReadings | None = info.readings if info is not None else None
+        readings: FrameReadings | None = self.clip_readings
         tilt, roll = self.mount_config.view_tilt, 0.0
         if self.raw_clips and readings is not None and not math.isnan(readings.tilt):
             tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount_config.rotation)
@@ -421,19 +424,23 @@ class Camera(Thread):
 
     # ── The device's callbacks: the hand-over to the contract ──────────
 
-    def _clip_callback(self, clip: ClipFrame) -> None:
-        """The player's clip frame of this camera, to the open device's clip input; nothing while it is closed. Only
-        the video frames: another kind (depth) would be another input."""
+    def _capture_callback(self, capture: Capture) -> None:
+        """The player's capture of this camera, its color to the open device's clip input; nothing while it is closed.
+        Only the color: another kind (depth) would be another input."""
         clip_input: ClipInput | None = self.clip_input
-        if not self.running or clip_input is None or clip.cam_id != self.cam_id or clip.kind != FrameType.VIDEO:
+        if not self.running or clip_input is None or capture.cam_id != self.cam_id:
             return
-        clip_input.send(clip)
+        for frame in self.clip_codec.decode(capture):
+            if frame.kind == FrameType.VIDEO:
+                clip_input.send(frame)
 
-    def _info_callback(self, info: ClipInfo) -> None:
-        """The recording's clip info, on the player's thread, before its first frame: the first open waits for it."""
-        if info.cam_id != self.cam_id:
+    def _info_callback(self, capture: Capture) -> None:
+        """The recording's first capture of this camera, on the player's thread, before it goes out: its camera info
+        and readings; the first open waits for them."""
+        if capture.cam_id != self.cam_id:
             return
-        self.clip_info = info
+        self.clip_info = CameraTrackInfo.of(capture.headers)
+        self.clip_readings = recorded_readings(capture)
         self._wake.set()
 
     def _video_callback(self, msg: dai.ImgFrame) -> None:

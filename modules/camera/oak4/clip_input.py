@@ -1,10 +1,10 @@
-"""An OAK4 fed a recording: the feed (`ClipFeed`), which takes the player's clips for one camera for as long as the
-camera lives, and its clip input (`ClipInput`), which sends a recorded clip frame into the open device where the
-sensor's would enter, so its camera pipeline and tracker run on it as on the sensor's (OAK4.md, the backend)."""
+"""An OAK4 fed a recording: the feed (`ClipFeed`), which takes the player's captures for one camera for as long as the
+camera lives and decodes them by the camera's codec (`CameraTrackCodec`), and its clip input (`ClipInput`), which sends
+a recorded color frame into the open device where the sensor's would enter, so its camera pipeline and tracker run on it as on the sensor's (OAK4.md, the backend)."""
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from threading import Lock
 from typing import Protocol
@@ -12,16 +12,17 @@ from typing import Protocol
 import depthai as dai
 import numpy as np
 
+from modules.recording import Capture, SourceFrame
 from modules.utils import DropWarning
 
-from .. import ClipFrame, ClipInfo, ClipSource, DepthAlignment, FrameReadings, FrameType, Reprojection, SourceFrame
-from ..oak_device import SequenceGaps, clock_now
+from .. import CameraFrame, CameraTrackCodec, CameraTrackInfo, ClipSource, DepthAlignment, FrameReadings, FrameType, Reprojection
+from ..oak_device import SequenceGaps
 
 from .color_warp import Warp, warp_config
 
 logger = logging.getLogger(__name__)
 
-FRAME_STREAM: str = 'frame'             # the clip frame's name in the message it goes in with its warp
+FRAME_STREAM: str = 'frame'             # the color frame's name in the message it goes in with its warp
 WARP_STREAM: str = 'warp'               # and its warp's
 CLIP_WINDOW: int = 30                   # the frames out and the depths waiting, at most: a second at 30 fps
 
@@ -43,14 +44,14 @@ class SentClip:
 @dataclass(frozen=True)
 class ClipDepth:
     """A recorded depth that goes out with the color frame it was recorded with, which came back with `timestamp`."""
-    depth: ClipFrame
+    depth: CameraFrame
     timestamp: float
     color: SentClip
 
 
 class ClipInput:
-    """One open device's clip queue: each clip frame goes in packed NV12, stamped with its capture on depthai's clock,
-    through the open's `clock_offset`, with its send where the recording has none, numbered from 0, with the recording's lens and size as its transformation, and with its warp in one message where
+    """One open device's clip queue: each recorded color frame goes in packed NV12, stamped with its capture on
+    depthai's clock, through the open's `clock_offset`, numbered from 0, with the recording's lens and size as its transformation, and with its warp in one message where
     the camera straightens it. What the frame had of its recording waits for its number to come back (`take`), and a gap in the numbers is a clip
     frame dropped on the way. A recorded depth is not sent: it waits under the number of the color frame sent last
     (`put_depth`), which the player hands over right before it, for that frame to go out (`take_depth`), and goes with a
@@ -71,13 +72,13 @@ class ClipInput:
         self._lock: Lock = Lock()
         self._out: dict[int, SentClip] = {}     # by sequence number: sent and not back, under the lock
         self._last_sent: int | None = None      # the color frame handed over last, None where it was not sent; under the lock
-        self._depths: dict[int, ClipFrame] = {}     # by its color frame's number, until that one went out; under the lock
+        self._depths: dict[int, CameraFrame] = {}     # by its color frame's number, until that one went out; under the lock
         self._gone_out: int = -1                # the last color frame that went out, under the lock
         self._without_depth: tuple[float, SentClip] | None = None   # it, while it has no depth, under the lock
         self.returned: SequenceGaps = SequenceGaps(f'cam {cam_id} clips', first=0)   # the device's output thread's
 
-    def send(self, clip: ClipFrame, warp: Warp | None = None) -> None:
-        """The clip frame into the device, with the `warp` the camera straightens it by; one of another size is not
+    def send(self, clip: CameraFrame, warp: Warp | None = None) -> None:
+        """A recorded color frame into the device, with the `warp` the camera straightens it by; one of another size is not
         sent, counts as a clip dropped, and is warned of once."""
         image: np.ndarray = clip.image
         width, height = self.size
@@ -105,10 +106,11 @@ class ClipInput:
         img.setSequenceNum(sequence)
         with self._lock:
             self._last_sent = sequence
+            assert clip.source_frame is not None        # a decoded capture's (`ClipFeed`)
             self._out[sequence] = SentClip(clip.readings, clip.source_frame, warp.reprojection if warp is not None else None)
             if len(self._out) > CLIP_WINDOW:
                 del self._out[next(iter(self._out))]        # the oldest: numbers rise in insertion order
-        stamp: timedelta = timedelta(seconds=clip.timestamp - self._clock_offset) if clip.timestamp is not None else clock_now()
+        stamp: timedelta = timedelta(seconds=clip.timestamp - self._clock_offset)
         img.setTimestamp(stamp)
         img.setTimestampDevice(stamp)
         message: dai.ADatatype = img
@@ -133,7 +135,7 @@ class ClipInput:
                 del self._out[number]
         return taken
 
-    def put_depth(self, depth: ClipFrame) -> ClipDepth | None:
+    def put_depth(self, depth: CameraFrame) -> ClipDepth | None:
         """The depth recorded with the color frame sent last, to wait for it; returned when that one went out already,
         to go out at once."""
         with self._lock:
@@ -156,7 +158,7 @@ class ClipInput:
         one that went out before it never had its depth."""
         with self._lock:
             missed: bool = self._without_depth is not None
-            depth: ClipFrame | None = self._depths.get(sequence)
+            depth: CameraFrame | None = self._depths.get(sequence)
             for number in [n for n in self._depths if n <= sequence]:
                 del self._depths[number]
             self._gone_out = sequence
@@ -168,8 +170,8 @@ class FedCamera(Protocol):
     """What a clip feed needs of the camera it feeds."""
     running: bool
 
-    def take_clip_info(self, info: ClipInfo) -> None:
-        """The recording's clip info, once, before its first frame."""
+    def take_clip_info(self, info: CameraTrackInfo) -> None:
+        """The recording's camera info, once, before its first frame."""
         ...
 
     def clip_warp(self, readings: FrameReadings | None) -> Warp | None:
@@ -183,8 +185,8 @@ class FedCamera(Protocol):
 
 
 class ClipFeed:
-    """A recording fed through one OAK4 camera, for as long as the camera lives: it takes the player's clip frames and
-    clip info of its camera, holds the recording's info, and owns the open device's `ClipInput` (`open`, `close`). A
+    """A recording fed through one OAK4 camera, for as long as the camera lives: it takes the player's captures of its
+    camera and its first one's camera info, holds the recording's info, and owns the open device's `ClipInput` (`open`, `close`). A
     recorded depth goes on with the color frame it was recorded with, where the camera hands on depth. A gap in the
     numbers of the frames back and a frame not sent count into `clip_drops`, a color frame that went out without its recorded depth into
     `depth_drops`."""
@@ -197,23 +199,24 @@ class ClipFeed:
         self.depth: bool = depth                    # the camera hands on depth
         self.clip_drops: DropWarning = clip_drops
         self.depth_drops: DropWarning = depth_drops
-        self.info: ClipInfo | None = None           # the recording's, before the first open
+        self.info: CameraTrackInfo | None = None    # the recording's, before the first open
+        self.codec: CameraTrackCodec = CameraTrackCodec(depth)      # decodes what a capture holds
         self.input: ClipInput | None = None         # the open device's clip queue
         self._returning: ClipInput | None = None    # the input the frame back now came from; the video queue's thread's
 
     def start(self) -> None:
         """Takes the player's callbacks, once: the player has no way to take them back."""
-        self.clips.add_frame_callback(self._clip_callback)
+        self.clips.add_capture_callback(self._capture_callback)
         self.clips.add_info_callback(self._info_callback)
 
     @property
     def raw(self) -> bool:
-        """The recording's frames are not straight (`ClipInfo.straightened` False)."""
+        """The recording's frames are not straight (`CameraTrackInfo.straightened` False)."""
         return self.info is not None and self.info.straightened is False
 
     def open(self, queue: ClipQueue, size: tuple[int, int], clock_offset: float) -> None:
         """The open device's clip queue, for frames of `size`, stamped through the open's `clock_offset`."""
-        info: ClipInfo | None = self.info
+        info: CameraTrackInfo | None = self.info
         self.input = ClipInput(queue, size, info.intrinsics if info is not None else None, self.cam_id, clock_offset,
                                self.clip_drops)
 
@@ -244,17 +247,18 @@ class ClipFeed:
             self.depth_drops.add()
             self.depth_drops.warn(arrival)
 
-    def _clip_callback(self, clip: ClipFrame) -> None:
-        """The player's clip frame of this camera, to the open device's clip input; nothing while it is closed. A depth,
-        where the camera hands on depth, waits there for its color frame to come back."""
+    def _capture_callback(self, capture: Capture) -> None:
+        """The player's capture of this camera, decoded, its color to the open device's clip input; nothing while it
+        is closed. Its depth, where the camera hands on depth, waits there for its color frame to come back."""
         clip_input: ClipInput | None = self.input
-        if not self.camera.running or clip_input is None or clip.cam_id != self.cam_id:
+        if not self.camera.running or clip_input is None or capture.cam_id != self.cam_id:
             return
-        if clip.kind == FrameType.DEPTH:
-            if self.depth:
-                self._emit_depth(clip_input.put_depth(clip))
-        else:
-            clip_input.send(clip, self.camera.clip_warp(clip.readings))
+        for frame in self.codec.decode(capture):
+            if frame.kind == FrameType.DEPTH:
+                if self.depth:
+                    self._emit_depth(clip_input.put_depth(frame))
+            else:
+                clip_input.send(replace(frame, source_frame=capture.source_frame), self.camera.clip_warp(frame.readings))
 
     def _emit_depth(self, depth: ClipDepth | None) -> None:
         """A recorded depth, at its color frame's return or at once after it, with that frame's stamp."""
@@ -262,11 +266,11 @@ class ClipFeed:
             return
         arrival: float = time.perf_counter()
         self.camera.emit_clip_depth(depth.depth.image, depth.timestamp, arrival, depth.depth.confidence,
-                                    self.info.depth_alignment if self.info is not None else None, depth.color)
+                                    self.info.alignment if self.info is not None else None, depth.color)
 
-    def _info_callback(self, info: ClipInfo) -> None:
-        """The recording's clip info, on the player's thread, before its first frame."""
-        if info.cam_id != self.cam_id:
+    def _info_callback(self, capture: Capture) -> None:
+        """The recording's first capture of this camera, on the player's thread, before it goes out: its camera info."""
+        if capture.cam_id != self.cam_id:
             return
-        self.info = info
-        self.camera.take_clip_info(info)
+        self.info = CameraTrackInfo.of(capture.headers)
+        self.camera.take_clip_info(self.info)

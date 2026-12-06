@@ -20,22 +20,22 @@ import torch  # noqa: E402
 from OpenGL.GL import GL_NEAREST, GL_R32F, GL_R32UI, GL_RED, GL_FLOAT, GL_TEXTURE_2D, glBindTexture, glFinish, glGetTexImage  # noqa: E402
 
 import monitor_harness as mh  # noqa: E402
-from modules.camera import (DepthAlignment, FrameType, Reprojection, TiltCorrection, aligned_depth_size,  # noqa: E402
-                           depth_projection)
-from modules.recording import read_metadata  # noqa: E402
+from modules.camera import (DEPTH_TRACK, READINGS_TRACK, CameraTrackInfo, DepthAlignment, FrameType, Reprojection,  # noqa: E402
+                           TiltCorrection, aligned_depth_size, codes_depth, depth_projection, line_readings)
+from modules.recording import Captures, LineTrack, read_captures, read_line_track  # noqa: E402
 from modules.gl import Image, Texture  # noqa: E402
 from modules.perception import DepthAligner, depth_meters  # noqa: E402
 from modules.perception.upload.map_mesh import straight_mesh  # noqa: E402
 from modules.perception.upload.shaders import DepthAlign  # noqa: E402
-from modules.video import StreamReader  # noqa: E402
+from modules.video import PixelFormat, StreamReader  # noqa: E402
 
 RECORDINGS = Path('apps/deep_flow/data/recordings')
 
 
-def depth_frames(chunk: Path, count: int) -> list[np.ndarray]:
+def depth_frames(chunk: Path, count: int, step_mm: int) -> list[np.ndarray]:
     frames: list[np.ndarray] = []
-    reader = StreamReader(0, FrameType.DEPTH, lambda _c, _t, frame, _chunk, _i: frames.append(frame.copy()) if len(frames) < count else None,
-                          False, fps=1000.0, stream=1, depth=True)
+    reader = StreamReader(0, FrameType.DEPTH, lambda _c, _t, codes, _chunk, _i: frames.append(codes_depth(codes, step_mm)) if len(frames) < count else None,
+                          False, fps=1000.0, stream=DEPTH_TRACK, pixel_format=PixelFormat.GRAY12)
     reader.load(str(chunk), 0, 0, count)
     while not reader.is_loaded():
         time.sleep(0.01)
@@ -68,12 +68,14 @@ def main() -> int:
     parser.add_argument('--frames', type=int, default=40)
     args = parser.parse_args()
     chunk = RECORDINGS / args.recording / '0_000.mkv'
-    metadata = read_metadata(chunk)
-    info = metadata.info
-    assert info is not None and info.depth_alignment is not None, 'the recording has no depth alignment'
-    frames = depth_frames(chunk, args.frames)
+    captures: Captures = read_captures(chunk)
+    assert captures.info is not None, 'the recording has no captures'
+    info = CameraTrackInfo.of({header.name: header for header in captures.info.pictures})
+    assert info.alignment is not None and info.size is not None, 'the recording has no depth alignment'
+    recorded: LineTrack | None = read_line_track(chunk, READINGS_TRACK)
+    frames = depth_frames(chunk, args.frames, info.step_mm)
     depth_size = (frames[0].shape[1], frames[0].shape[0])
-    alignment: DepthAlignment = info.depth_alignment
+    alignment: DepthAlignment = info.alignment
     intrinsics = info.intrinsics
     to_ray, to_uv = depth_projection(alignment, depth_size)
     size = aligned_depth_size(depth_size, alignment)
@@ -108,11 +110,11 @@ def main() -> int:
             for i, frame in enumerate(frames):
                 reprojection: Reprojection | None = None
                 if extra is not None:
-                    readings = metadata.frames[i].readings if i < len(metadata.frames) else None
+                    readings = line_readings(recorded.samples[i]) if recorded is not None and i < len(recorded.samples) else None
                     tilt = readings.tilt if readings is not None else 0.0
                     roll = readings.roll if readings is not None else 0.0
                     correction = TiltCorrection(True)
-                    correction.update(tilt + extra, roll, intrinsics, (info.width, info.height))
+                    correction.update(tilt + extra, roll, intrinsics, info.size)
                     reprojection = correction.reprojection
                 meters = frame.astype(np.float32) / 1000.0
                 want = gl_align(shader, source, mesh, nearest, aligned, meters, to_ray, to_uv, reprojection)

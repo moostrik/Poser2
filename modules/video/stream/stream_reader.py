@@ -14,9 +14,9 @@ import numpy as np
 
 from modules.utils import Waker
 
-from .depth_frame import DEPTH_PIX_FMT, DEPTH_STEP_MM, depth_frame_bytes, p012_to_depth
+from .picture_format import PixelFormat, decode_pix_fmt, frame_bytes, p012_to_gray12
 from ..hardware import Hardware, hwaccel_args
-from ..probe import probe
+from ..probe import probe, stream_specifier
 from ..process import ErrorReader, big_pipe, popen, read_exactly
 
 logger = logging.getLogger(__name__)
@@ -44,23 +44,23 @@ class FrameSchedule(Protocol):
 
 class StreamReader:
     def __init__(self, cam_id: int, frame_type: object, frame_callback: StreamFrameCallback, color: bool,
-                 decoder: Hardware = Hardware.CPU, fps: float = 0.0, stream: int = 0, depth: bool = False,
-                 schedule: FrameSchedule | None = None, nv12: bool = False, depth_step_mm: int = DEPTH_STEP_MM) -> None:
-        """``color``: decode to BGR, or with ``nv12`` to packed NV12 (H * 3 / 2, W); otherwise to gray.
-        ``stream``: which video stream of the file. ``depth``: it holds depth, delivered as uint16 millimeters,
-        stored in steps of ``depth_step_mm``.
+                 decoder: Hardware = Hardware.CPU, fps: float = 0.0, stream: str | None = None,
+                 pixel_format: PixelFormat = PixelFormat.COLOR, schedule: FrameSchedule | None = None,
+                 nv12: bool = False) -> None:
+        """``stream``: the file's video stream of that title; None, its first. ``pixel_format``: the stream's
+        pictures, handed over as the writer took them; a color one decodes to BGR with ``color``, or with ``nv12`` to
+        packed NV12 (H * 3 / 2, W), otherwise to gray.
         ``schedule``: when each frame is due, in place of every 1 / ``fps`` from the reader's start, for the frames it
         knows."""
         self.frame_callback: StreamFrameCallback = frame_callback
         self.schedule: FrameSchedule | None = schedule
-        self.nv12: bool = nv12 and color and not depth
+        self.pixel_format: PixelFormat = pixel_format
+        self.nv12: bool = nv12 and color and pixel_format == PixelFormat.COLOR
+        self.color: bool = color and pixel_format == PixelFormat.COLOR
 
         self.cam_id: int = cam_id
         self.frame_type: object = frame_type
-        self.color: bool = color
-        self.stream: int = stream
-        self.depth: bool = depth
-        self.depth_step_mm: int = depth_step_mm
+        self.stream: str | None = stream
         self.channels: int = 1
         self.decoder: Hardware = decoder
 
@@ -194,13 +194,12 @@ class StreamReader:
         # Half a frame early: the seek takes the first frame at or after it, and stamps are rounded.
         seek: list[str] = ['-ss', f'{(self.start_frame - 0.5) / fps}'] if self.start_frame > 0 else []
 
-        pix_fmt: str = DEPTH_PIX_FMT if self.depth else 'nv12' if self.nv12 else 'bgr24' if self.color else 'gray'     # BGR matches getCvFrame
-        self.channels = 3 if self.color and not self.depth and not self.nv12 else 1
-        self.bytes_per_frame = (depth_frame_bytes(self.frame_width, self.frame_height) if self.depth
-                                else self.frame_width * self.frame_height * 3 // 2 if self.nv12
-                                else self.frame_width * self.frame_height * self.channels)
+        pix_fmt: str = decode_pix_fmt(self.pixel_format, self.nv12, self.color)
+        self.channels = 3 if self.color and not self.nv12 else 1
+        self.bytes_per_frame = frame_bytes(self.pixel_format, self.frame_width, self.frame_height, self.nv12, self.color)
 
-        args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder), '-i', self.video_file, '-map', f'0:v:{self.stream}',
+        args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder), '-i', self.video_file,
+                           '-map', f'0:{stream_specifier(self.stream)}',
                            # Each frame once: a constant rate repeats the first after a seek. On the file's own clock:
                            # half a frame early, the stamps collide on one of 1 / fps
                            '-fps_mode', 'passthrough', '-enc_time_base', 'demux',
@@ -241,8 +240,10 @@ class StreamReader:
         finally:
             self._reading.clear()
             self._read_progress.set()
-        if self.depth:
-            return p012_to_depth(in_bytes, self.frame_width, self.frame_height, self.depth_step_mm)
+        if self.pixel_format == PixelFormat.GRAY12:
+            return p012_to_gray12(in_bytes, self.frame_width, self.frame_height)
+        if self.pixel_format == PixelFormat.GRAY:
+            return np.frombuffer(in_bytes, np.uint8, self.frame_width * self.frame_height).reshape([self.frame_height, self.frame_width])
         if self.nv12:
             return np.frombuffer(in_bytes, np.uint8).reshape([self.frame_height * 3 // 2, self.frame_width])
         if self.channels == 3:

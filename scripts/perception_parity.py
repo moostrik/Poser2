@@ -45,7 +45,7 @@ from modules.perception import CropStep, GpuImage, PersonDetectorModel, PersonDe
     PoseDetectorSettings, Runtime, ScheduledRunnerSettings, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import decode_simcc  # noqa: E402
-from modules.recording import read_metadata  # noqa: E402
+from modules.recording import read_captures  # noqa: E402
 from modules.tracker import OcSortTracker, PerCamTracker, PerCamTrackerSettings  # noqa: E402
 from modules.utils import Rect  # noqa: E402
 from scripts.oak4_probe import PosesPipeline, ProbeCameraSettings, ProbedCameraPipeline, RecordingClips  # noqa: E402
@@ -386,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     if not devices:
         logger.error('no OAK4 found')
         return 1
-    total: int = len(read_metadata(folder / '0_000.mkv').frames) - args.start
+    total: int = len(read_captures(folder / '0_000.mkv').lines) - args.start
     frames: int = min(args.frames or total, total)
     clips = RecordingClips(folder, args.fps, frames / args.fps, args.start, 0.0)
     started: float = time.perf_counter()

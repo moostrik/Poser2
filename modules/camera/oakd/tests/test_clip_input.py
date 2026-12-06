@@ -1,15 +1,15 @@
-"""An OAK-D fed a recording: a clip frame goes into the clip queue as the sensor would send it, planar BGR on a color
+"""An OAK-D fed a recording: a played capture's color goes into the clip queue as the sensor would send it, planar BGR on a color
 camera, gray on a mono one, stamped with its recorded capture; the camera hands only its own video frames to the open
 device. Runs without a device (a fake queue), on a depthai 2 install (`.venv-oakd`)."""
 
 import unittest
-from time import perf_counter
 from unittest.mock import MagicMock
 
 import depthai as dai
 import numpy as np
 
-from modules.camera import CameraSettings, ClipFrame, FrameType, ImuSettings, Projection, SourceFrame
+from modules.camera import COLOR_TRACK, DEPTH_TRACK, CameraFrame, CameraSettings, CameraTrackCodec, FrameType, ImuSettings, Projection
+from modules.recording import Capture, SourceFrame
 from modules.camera.oakd import Camera, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
 from modules.camera.oakd.clip_input import ClipInput
 
@@ -28,8 +28,16 @@ def bgr(height: int = 4, width: int = 6) -> np.ndarray:
     return image
 
 
-def clip(image: np.ndarray, cam_id: int = 0, kind: FrameType = FrameType.VIDEO, timestamp: float | None = 12.5) -> ClipFrame:
-    return ClipFrame(cam_id, kind, image, None, None, timestamp, None, SourceFrame(0, 0))
+def clip(image: np.ndarray, cam_id: int = 0, timestamp: float = 12.5) -> CameraFrame:
+    """A decoded recorded color frame."""
+    return CameraFrame(cam_id, FrameType.VIDEO, image, timestamp, source_frame=SourceFrame(0, 0), straightened=True)
+
+
+def capture(image: np.ndarray, cam_id: int = 0, depth: bool = False) -> Capture:
+    """A played capture of a camera: its color, or a depth alone."""
+    held = {h.name: h for h in CameraTrackCodec(depth=True).headers}
+    pictures = {DEPTH_TRACK: np.zeros((4, 6), np.uint16)} if depth else {COLOR_TRACK: image}
+    return Capture(cam_id, 12.5, SourceFrame(0, 0), pictures, {name: None for name in pictures}, {}, held)
 
 
 class ClipInputTest(unittest.TestCase):
@@ -51,12 +59,6 @@ class ClipInputTest(unittest.TestCase):
         sent = queue.sent[0]
         self.assertEqual(sent.getType(), dai.ImgFrame.Type.RAW8)
         self.assertEqual(len(sent.getData()), 24)
-
-    def test_a_frame_without_a_recorded_capture_is_stamped_at_its_send(self) -> None:
-        queue = FakeQueue()
-        before: float = perf_counter()
-        ClipInput(queue, False, (6, 4), 0).send(clip(bgr(), timestamp=None))
-        self.assertGreaterEqual(queue.sent[0].getTimestamp().total_seconds(), before - 1e-6)
 
     def test_each_frame_is_numbered_from_0(self) -> None:
         queue = FakeQueue()
@@ -86,11 +88,11 @@ class CameraClipsTest(unittest.TestCase):
         player = MagicMock()
         camera = Camera(CameraSettings(), 1, clips=player, detector=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=OakDeviceSettings(), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=OakReprojectionSettings())
         clip_input = MagicMock()
-        camera._clip_callback(clip(bgr(), cam_id=1))              # closed: nothing to send it to
+        camera._capture_callback(capture(bgr(), cam_id=1))              # closed: nothing to send it to
         camera.clip_input, camera.running = clip_input, True       # as an open camera is
-        camera._clip_callback(clip(bgr(), cam_id=0))
-        camera._clip_callback(clip(bgr(), cam_id=1, kind=FrameType.DEPTH))
-        camera._clip_callback(clip(bgr(), cam_id=1))
+        camera._capture_callback(capture(bgr(), cam_id=0))
+        camera._capture_callback(capture(bgr(), cam_id=1, depth=True))
+        camera._capture_callback(capture(bgr(), cam_id=1))
         self.assertEqual(clip_input.send.call_count, 1)
 
     def test_the_camera_counts_the_clip_frames_dropped_since_the_start(self) -> None:

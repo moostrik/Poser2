@@ -1,5 +1,5 @@
 """ClipWriter: raw frames piped into one ffmpeg encoder process, written to a file, and the encodes it is given: h264
-for a clip, an HEVC master, a camera recording's stream."""
+for a clip, an HEVC master."""
 
 import logging
 import os
@@ -26,7 +26,7 @@ class ClipInput(Enum):
     NV12    = 'nv12'        # (height × 3/2, width) uint8: Y, then Cb Cr at half size
     YUV444P = 'yuv444p'     # (height × 3, width) uint8: Y, Cb and Cr planes at full size
     P010    = 'p010le'      # as NV12 in uint16, 10 bits in the high bits
-    P012    = 'p012le'      # as NV12 in uint16, 12 bits in the high bits: a camera's depth (depth_frame.py)
+    P012    = 'p012le'      # as NV12 in uint16, 12 bits in the high bits: a 12-bit gray picture (picture_format.py)
     XV30    = 'xv30le'      # (height, width) uint32: Cb, Y, Cr in bits 0-9, 10-19, 20-29; 4:4:4 at 10 bits
 
 
@@ -57,21 +57,6 @@ def master_encode(clip_input: ClipInput, quality: int) -> list[str]:
             'fullres', '-rc', 'vbr', '-cq', str(quality), '-b:v', '0', '-spatial-aq', '1', '-temporal-aq', '1',
             '-tag:v', 'hvc1', '-pix_fmt', _MASTER_PIX_FMT[clip_input],
             '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
-
-
-def stream_encode(codec: ClipCodec, hardware: Hardware, pix_fmt: str, quality: int = 0, keyframe_interval: int = 0,
-                  b_frames: bool = True) -> list[str]:
-    """A camera recording's stream, encoded live: `codec` on `hardware` (not AUTO) into `pix_fmt`, at the encoder's
-    constant quality `quality` (0: its default), a keyframe every `keyframe_interval` frames exactly (0: as the encoder
-    likes), and without B-frames when asked."""
-    args = ['-c:v', encoder_name(codec, hardware), '-pix_fmt', pix_fmt]
-    if quality > 0:
-        args += ['-q:v', str(quality)]
-    if not b_frames:
-        args += ['-bf', '0']
-    if keyframe_interval > 0:
-        args += ['-g', str(keyframe_interval), '-keyint_min', str(keyframe_interval)]     # no early keyframes
-    return args
 
 
 class ClipWriter:

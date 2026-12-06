@@ -1,0 +1,164 @@
+"""The camera's track codecs: a camera's frames and its tracklets through their encode and back through their decode,
+as a recording keeps them (the lines as JSON), and the depth's codes."""
+
+import json
+import unittest
+from typing import Any
+
+import numpy as np
+
+from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, PLAYERS_TRACK, READINGS_TRACK, TRACKLETS_TRACK,
+                            CameraFrame, CameraTrackCodec, CameraTracklet, CameraTracklets, CameraTrackInfo, DepthAlignment,
+                            FrameReadings, FrameType, TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes)
+from modules.recording import Capture, LineSample, Picture, SourceFrame, TrackHeader, TrackKind
+from modules.utils import Rect
+
+LENS: list[list[float]] = [[538.0, 0.0, 450.0], [0.0, 538.0, 360.0], [0.0, 0.0, 1.0]]
+
+
+def played(codec: Any, items: list[Any], timestamp: float, played_at: float) -> Capture:
+    """The items through the codec as a recording keeps them, played as one capture at `played_at` on the play's
+    clock."""
+    pictures: dict[str, np.ndarray] = {}
+    lines: dict[str, LineSample] = {}
+    infos: dict[str, dict[str, Any]] = {}
+    for item in items:
+        for sample in codec.samples(item):
+            infos |= codec.info(sample)
+            latency: float | None = sample.arrival - sample.timestamp if sample.arrival is not None else None
+            for name, value in codec.encode(sample).items():
+                if isinstance(value, Picture):
+                    pictures[name] = value.image
+                else:
+                    lines[name] = LineSample(timestamp, latency, json.loads(json.dumps(value)))
+    headers: dict[str, TrackHeader] = {h.name: h.with_info(json.loads(json.dumps(infos.get(h.name, {}))))
+                                       for h in codec.headers}
+    return Capture(0, played_at, SourceFrame(0, 7), pictures, {name: None for name in pictures}, lines, headers)
+
+
+def color(timestamp: float, straightened: bool = False, readings: FrameReadings | None = None) -> CameraFrame:
+    return CameraFrame(0, FrameType.VIDEO, np.full((72, 96, 3), 90, np.uint8), timestamp,
+                       readings=readings or FrameReadings(-30.5, 1.25, 1000, 100), intrinsics=LENS, arrival=timestamp + 0.02,
+                       mirror=not straightened, straightened=straightened)
+
+
+def depth(timestamp: float, confidence: bool = True) -> CameraFrame:
+    alignment = DepthAlignment(LENS, LENS, (96, 72), [[1.0, 0.0, 0.0, -0.075], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+    return CameraFrame(0, FrameType.DEPTH, np.full((30, 40), 1503, np.uint16), timestamp, arrival=timestamp + 0.03,
+                       confidence=np.full((30, 40), 200, np.uint8) if confidence else None, alignment=alignment,
+                       straightened=False)
+
+
+class DepthCodesTest(unittest.TestCase):
+    def test_millimeters_become_codes_of_the_step_and_back(self) -> None:
+        mm = np.array([[0, 99, 100, 1503, 20000]], np.uint16)
+        codes = depth_codes(mm)
+        self.assertEqual(codes.tolist(), [[0, 33, 33, 501, 4095]])
+        self.assertEqual(codes_depth(codes).tolist(), [[0, 0, 0, 1503, 12285]])
+
+    def test_what_the_codec_leaves_near_zero_is_no_depth(self) -> None:
+        self.assertEqual(codes_depth(np.array([[1, 4, 33, 34]], np.uint16)).tolist(), [[0, 0, 0, 102]])
+
+
+class CameraTrackCodecTest(unittest.TestCase):
+    def test_the_headers_with_and_without_depth(self) -> None:
+        self.assertEqual([h.name for h in CameraTrackCodec(False).headers], [COLOR_TRACK, READINGS_TRACK])
+        names = [(h.name, h.kind) for h in CameraTrackCodec(True).headers]
+        self.assertEqual(names, [(COLOR_TRACK, TrackKind.PICTURE), (READINGS_TRACK, TrackKind.LINE),
+                                 (DEPTH_TRACK, TrackKind.PICTURE), (CONFIDENCE_TRACK, TrackKind.PICTURE)])
+
+    def test_a_color_frame_comes_back_stamped_with_the_capture(self) -> None:
+        capture = played(CameraTrackCodec(False), [color(2.0)], 2.0, 50.0)
+        [frame] = CameraTrackCodec(False).decode(capture)
+        self.assertEqual((frame.kind, frame.timestamp, frame.mirror, frame.straightened, frame.nv12), (FrameType.VIDEO, 50.0, True, False, False))
+        self.assertEqual(frame.intrinsics, LENS)
+        self.assertEqual(frame.readings, FrameReadings(-30.5, 1.25, 1000, 100))
+        self.assertAlmostEqual(capture.lines[READINGS_TRACK].latency or 0.0, 0.02)
+        np.testing.assert_array_equal(frame.image, np.full((72, 96, 3), 90, np.uint8))
+
+    def test_missing_readings_come_back_missing(self) -> None:
+        frame = color(2.0)
+        frame = CameraFrame(0, FrameType.VIDEO, frame.image, 2.0, intrinsics=LENS, straightened=False)
+        [back] = CameraTrackCodec(False).decode(played(CameraTrackCodec(False), [frame], 2.0, 3.0))
+        self.assertIsNone(back.readings)
+
+    def test_a_depth_frame_comes_back_in_millimeters_of_the_step_with_its_confidence_and_alignment(self) -> None:
+        codec = CameraTrackCodec(True)
+        capture = played(codec, [color(2.0, straightened=True), depth(2.0)], 2.0, 9.0)
+        video, back = codec.decode(capture)
+        self.assertTrue(video.straightened)
+        self.assertEqual((back.kind, back.timestamp, back.straightened), (FrameType.DEPTH, 9.0, False))
+        self.assertEqual(int(back.image[0, 0]), 1503)
+        assert back.confidence is not None and back.alignment is not None
+        self.assertEqual(int(back.confidence[0, 0]), 200)
+        self.assertEqual(back.alignment, depth(2.0).alignment)
+
+    def test_a_depth_frame_without_its_confidence_fails_its_encode(self) -> None:
+        codec = CameraTrackCodec(True)
+        [sample] = codec.samples(depth(2.0, confidence=False))
+        with self.assertRaises(ValueError):
+            codec.encode(sample)
+
+    def test_without_depth_a_depth_frame_goes_nowhere(self) -> None:
+        self.assertEqual(CameraTrackCodec(False).samples(depth(2.0)), [])
+
+    def test_the_info_of_a_capture(self) -> None:
+        info = CameraTrackInfo.of(played(CameraTrackCodec(True), [color(2.0), depth(2.0)], 2.0, 3.0).headers)
+        self.assertEqual((info.straightened, info.size, info.mirror, info.depth, info.step_mm), (False, (96, 72), True, True, 3))
+        self.assertEqual(info.alignment, depth(2.0).alignment)
+
+    def test_a_clip_of_before_keeps_no_info_and_plays_straight(self) -> None:
+        info = CameraTrackInfo.of({})
+        self.assertEqual((info.straightened, info.size, info.intrinsics, info.mirror, info.depth), (None, None, None, False, False))
+        capture = Capture(0, 1.0, SourceFrame(0, 0), {COLOR_TRACK: np.zeros((72, 96, 3), np.uint8)}, {}, {}, {})
+        [frame] = CameraTrackCodec(False).decode(capture)
+        self.assertTrue(frame.straightened)
+
+
+def tracklets(timestamp: float, players: bool, straightened: bool = True) -> CameraTracklets:
+    tracklet = CameraTracklet(cam_id=0, id=4, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=6,
+                              timestamp=timestamp, track_id=1)
+    held = {0: Tracklet(0, 1, timestamp=timestamp, created_at=timestamp - 5.0, last_active=timestamp - 0.1,
+                        status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), device_id=4, device_age=6)}
+    return CameraTracklets(0, timestamp, [tracklet], arrival=timestamp + 0.033, straightened=straightened,
+                           players=held if players else None)
+
+
+class TrackletTrackCodecTest(unittest.TestCase):
+    def test_the_tracklets_come_back_stamped_with_the_capture(self) -> None:
+        codec = TrackletTrackCodec(False)
+        self.assertEqual([h.name for h in codec.headers], [TRACKLETS_TRACK])
+        capture = played(codec, [tracklets(2.0, players=True)], 2.0, 50.0)
+        [back] = codec.decode(capture)
+        [tracklet] = back.tracklets
+        self.assertEqual((back.timestamp, back.straightened, back.players), (50.0, True, None))
+        self.assertEqual((tracklet.id, tracklet.status, tracklet.roi, tracklet.age, tracklet.timestamp, tracklet.track_id),
+                         (4, TrackingStatus.TRACKED, Rect(0.1, 0.2, 0.3, 0.4), 6, 50.0, 1))
+        self.assertAlmostEqual(capture.lines[TRACKLETS_TRACK].latency or 0.0, 0.033)
+
+    def test_the_players_times_move_onto_the_play_s_clock(self) -> None:
+        codec = TrackletTrackCodec(True)
+        self.assertEqual([h.name for h in codec.headers], [TRACKLETS_TRACK, PLAYERS_TRACK])
+        [back] = codec.decode(played(codec, [tracklets(2.0, players=True)], 2.0, 50.0))
+        assert back.players is not None
+        player = back.players[0]
+        self.assertEqual((player.track_id, player.device_id, player.device_age, player.status), (1, 4, 6, TrackingStatus.TRACKED))
+        self.assertAlmostEqual(player.timestamp, 50.0)
+        self.assertAlmostEqual(player.created_at, 45.0)
+        self.assertAlmostEqual(player.last_active, 49.9)
+
+    def test_a_camera_that_held_no_players_plays_none(self) -> None:
+        codec = TrackletTrackCodec(True)
+        [back] = codec.decode(played(codec, [tracklets(2.0, players=False)], 2.0, 3.0))
+        self.assertIsNone(back.players)
+
+    def test_a_capture_without_tracklets_plays_none(self) -> None:
+        self.assertEqual(TrackletTrackCodec(True).decode(Capture(0, 1.0, SourceFrame(0, 0), {}, {}, {}, {})), [])
+
+    def test_tracklets_not_straightened_are_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            TrackletTrackCodec(False).samples(tracklets(2.0, players=False, straightened=False))
+
+
+if __name__ == '__main__':
+    unittest.main()

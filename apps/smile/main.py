@@ -4,8 +4,7 @@ and the grins of the visitors before play on the two walls of the sphere (README
 from .cam import Camera
 from .view import cover
 from modules import recording
-from modules.recording import replay
-from modules.camera import CameraFrame, CameraSource, bgr_frame, straight_image, oak4, vimba, webcam
+from modules.camera import CameraFrame, CameraSource, CameraTrackCodec, bgr_frame, replay, straight_image, oak4, vimba, webcam
 from modules.perception import FaceDetectorModel, GpuImage, SerialUploader
 from modules.perception.face import FaceDetector
 from .board import OnlineCell, RenderBoard
@@ -28,6 +27,7 @@ from modules.panel import PanelServer
 from .settings import Settings
 from argparse import ArgumentParser, Namespace
 from enum import Enum
+from functools import partial
 import logging
 import time
 import numpy as np
@@ -38,7 +38,6 @@ logger = logging.getLogger(__name__)
 # here: the generator answers by itself unless its thread is stuck, and then the flash would stay
 VISITOR_MARGIN: float = 30.0
 NO_CAMERA: str = 'no camera frames'
-TRACKS: list[recording.Track] = [recording.Track.VIDEO]     # what the app plays and records
 
 class CamType(Enum):
     VIMBA   = 2
@@ -110,11 +109,12 @@ class SmileMain():
 
         # the camera device; the panel can switch to an image from input/ at any time. -sim plays a recording in its place
         self.recording_player: recording.Player | None = None
+        self.camera_codec: CameraTrackCodec = CameraTrackCodec(depth=False)     # what the app records and plays: the device's color
         device: CameraSource
         if simulation:
-            self.recording_player = recording.Player(self.settings.setup.camera.simulator, 1, TRACKS, data_path=DATA)     # smile's one camera
+            self.recording_player = recording.Player(self.settings.setup.camera.simulator, 1, self.camera_codec.headers, data_path=DATA)     # smile's one camera
             played = self.settings.setup.camera.replay
-            device = replay.Camera(self.recording_player, played, played.sensor, played.imu,
+            device = replay.Camera(self.recording_player, self.camera_codec, None, played, played.sensor, played.imu,
                                    rotation=int(self.settings.setup.camera.rotation))
             device_name = 'replay'
         elif cam_type == CamType.VIMBA:
@@ -131,8 +131,8 @@ class SmileMain():
             device_name = 'webcam'
         self.camera: Camera = Camera(self.settings.setup.camera, device, device_name)
         # the device's frames as they came, recorded after the live path took them, in chunks the recorder splits
-        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, 1, data_path=DATA, depth=recording.Track.DEPTH in TRACKS)     # smile's one camera
-        self.camera.add_device_frame_callback(self.recorder.submit_frame)
+        self.recorder: recording.Recorder = recording.Recorder(self.settings.setup.camera.recorder, 1, [self.camera_codec], data_path=DATA)     # smile's one camera
+        self.camera.add_device_frame_callback(partial(self.recorder.submit, self.camera_codec))
 
         self.music_map: MusicMap = MusicMap(self.settings.setup.audio, f'{DATA}/audio/music_map.json')
         self.osc: OscSender = OscSender(self.settings.setup.audio.osc, events=('/test_bang',))

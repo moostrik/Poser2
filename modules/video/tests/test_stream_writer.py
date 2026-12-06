@@ -1,4 +1,5 @@
-"""`StreamWriter`: a gray stream, as a camera's depth confidence is, through HEVC on the iGPU and back."""
+"""`StreamWriter`: gray and 12-bit gray pictures through their encoders and back: lossy on the iGPU, exact bit for bit
+on the GPU and the CPU, and refused exact on the iGPU, which has no lossless mode."""
 
 import tempfile
 import time
@@ -8,45 +9,88 @@ from pathlib import Path
 import numpy as np
 
 from modules import video
-from modules.video import StreamReader, StreamWriter
+from modules.video import Fidelity, PixelFormat, StreamReader, StreamWriter
 
-WIDTH, HEIGHT, FRAMES = 480, 300, 20
+WIDTH, HEIGHT, FRAMES = 480, 304, 20
+
+
+def gray_frames() -> list[np.ndarray]:
+    frames: list[np.ndarray] = []
+    for i in range(FRAMES):
+        frame = np.random.default_rng(i).integers(0, 256, (HEIGHT, WIDTH), dtype=np.uint8)
+        frame[100:200, 50 + i:150 + i] = 80
+        frames.append(frame)
+    return frames
+
+
+def round_trip(frames: list[np.ndarray], pixel_format: PixelFormat, fidelity: Fidelity, hardware: video.Hardware,
+               quality: int = 0) -> list[np.ndarray]:
+    """The frames written by a `StreamWriter` and read back by a `StreamReader` of the same pixel format."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / 'track.mkv'
+        writer = StreamWriter(pixel_format, fidelity, hardware, keyframe_interval=10, quality=quality)
+        writer.start(str(path), 50.0)
+        time.sleep(0.05)
+        for frame in frames:
+            writer.submit_frame(frame)
+        writer.stop()
+        assert not writer.failed
+        assert video.probe(str(path)).frames == len(frames)
+        read: list[np.ndarray] = []
+        reader = StreamReader(0, 'track', lambda _c, _t, frame, _chunk, _id: read.append(frame.copy()), False, fps=1000.0,
+                              pixel_format=pixel_format)
+        reader.load(str(path), 0)
+        while not reader.is_loaded():
+            time.sleep(0.01)
+        reader.play()
+        while reader.is_playing():
+            time.sleep(0.01)
+        reader.join()
+    return read
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
-class GrayStreamTest(unittest.TestCase):
-    def test_a_gray_stream_comes_back_on_the_igpu(self) -> None:
-        frames: list[np.ndarray] = []
-        for i in range(FRAMES):
-            frame = np.full((HEIGHT, WIDTH), 230, np.uint8)
+class IgpuTest(unittest.TestCase):
+    def test_a_lossy_gray_picture_comes_back_close(self) -> None:
+        frames = [np.full((HEIGHT, WIDTH), 230, np.uint8) for _ in range(FRAMES)]
+        for i, frame in enumerate(frames):
             frame[100:200, 50 + i:150 + i] = 80
-            frames.append(frame)
-
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / 'gray.mkv'
-            writer = StreamWriter(video.ClipCodec.HEVC, video.Hardware.iGPU, keyframe_interval=1)
-            writer.start(str(path), 50.0)
-            time.sleep(0.05)
-            for frame in frames:
-                writer.submit_frame(frame)
-            writer.stop()
-            self.assertFalse(writer.failed)
-            self.assertEqual(video.probe(str(path)).frames, FRAMES)
-
-            read: list[np.ndarray] = []
-            reader = StreamReader(0, 'gray', lambda _c, _t, frame, _chunk, _id: read.append(frame.copy()), False, fps=1000.0)
-            reader.load(str(path), 0)
-            while not reader.is_loaded():
-                time.sleep(0.01)
-            reader.play()
-            while reader.is_playing():
-                time.sleep(0.01)
-            reader.join()
-
+        read = round_trip(frames, PixelFormat.GRAY, Fidelity.LOSSY, video.Hardware.iGPU)
         self.assertEqual(len(read), FRAMES)
         for frame, back in zip(frames, read):
             self.assertEqual(back.shape, (HEIGHT, WIDTH))
             self.assertLess(float(np.abs(back.astype(np.int32) - frame).mean()), 3.0)
+
+    def test_a_lossy_12_bit_picture_comes_back_close(self) -> None:
+        frames = [np.full((HEIGHT, WIDTH), 1300, np.uint16) for _ in range(FRAMES)]
+        for i, frame in enumerate(frames):
+            frame[100:200, 50 + i:150 + i] = 500
+        read = round_trip(frames, PixelFormat.GRAY12, Fidelity.LOSSY, video.Hardware.iGPU, quality=10)
+        self.assertEqual(len(read), FRAMES)
+        for frame, back in zip(frames, read):
+            self.assertEqual((back.shape, back.dtype), ((HEIGHT, WIDTH), np.uint16))
+            self.assertLess(np.percentile(np.abs(back.astype(int) - frame.astype(int)), 99), 14)
+
+    def test_an_exact_picture_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            StreamWriter(PixelFormat.GRAY, Fidelity.EXACT, video.Hardware.iGPU)
+
+
+class ExactTest(unittest.TestCase):
+    def check(self, hardware: video.Hardware) -> None:
+        frames = gray_frames()
+        read = round_trip(frames, PixelFormat.GRAY, Fidelity.EXACT, hardware)
+        self.assertEqual(len(read), FRAMES)
+        for frame, back in zip(frames, read):
+            np.testing.assert_array_equal(back, frame)
+
+    @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.GPU), 'no GPU encoder')
+    def test_an_exact_gray_picture_comes_back_bit_for_bit_on_the_gpu(self) -> None:
+        self.check(video.Hardware.GPU)
+
+    @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
+    def test_an_exact_gray_picture_comes_back_bit_for_bit_on_the_cpu(self) -> None:
+        self.check(video.Hardware.CPU)
 
 
 if __name__ == '__main__':

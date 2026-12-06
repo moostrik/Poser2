@@ -1,22 +1,36 @@
-"""What the recording tests share: frames, tracklets and poses to record, a recorder and a player
-set up for the tests, and a recording made in a folder."""
+"""What the recording tests share: frames, tracklets and poses to record with the producers' codecs, a recorder and a
+player set up for the tests, a recording made in a folder, and what a player hands over, decoded."""
 
 import subprocess
 import time
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, CameraTracklet, CameraTracklets, ClipFrame, FrameReadings, FrameType, TrackingStatus
+from modules.camera import (READINGS_TRACK, CameraFrame, CameraTracklet, CameraTracklets, CameraTrackCodec, FrameReadings,
+                            FrameType, TrackingStatus, TrackletTrackCodec)
+from modules.perception import PoseItem, PoseTrackCodec
 from modules.pose import BBox, Frame, FrameDict, Points2D
-from modules.recording import Container, FrameMetadata, Track, Player, PlayerSettings, Recorder, RecorderSettings, ChunkSettings
+from modules.recording import Capture, ChunkSettings, Container, Player, PlayerSettings, Recorder, RecorderSettings, \
+    TrackCodec, TrackHeader
 from modules.recording.recorder import RecState
 from modules.utils import Rect
 
 
 LENS: list[list[float]] = [[538.0, 0.0, 450.0], [0.0, 538.0, 360.0], [0.0, 0.0, 1.0]]
+
+# The producers: a camera without depth and with it, its tracklets, and the poses
+CAMERA: CameraTrackCodec = CameraTrackCodec(depth=False)
+DEPTH_CAMERA: CameraTrackCodec = CameraTrackCodec(depth=True)
+TRACKLETS: TrackletTrackCodec = TrackletTrackCodec(players=False)
+POSES: PoseTrackCodec = PoseTrackCodec()
+
+
+def headers(codecs: list[TrackCodec]) -> list[TrackHeader]:
+    """The tracks of the producers, as an app hands them to the player."""
+    return [header for codec in codecs for header in codec.headers]
 
 
 def video_frame(i: int, timestamp: float | None = None) -> CameraFrame:
@@ -40,6 +54,11 @@ def poses(timestamp: float, cam_id: int = 0) -> FrameDict:
     return {3: frame}
 
 
+def pose_item(timestamp: float, cam_id: int = 0) -> PoseItem:
+    """An image set's poses as the pose set callback hands them: `poses` of one camera."""
+    return poses(timestamp, cam_id), {cam_id: timestamp}
+
+
 def tracklets(timestamp: float) -> CameraTracklets:
     tracklet = CameraTracklet(cam_id=0, id=1, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=1, timestamp=timestamp)
     return CameraTracklets(0, timestamp, [tracklet], arrival=timestamp + 0.033, straightened=True)
@@ -48,22 +67,23 @@ def tracklets(timestamp: float) -> CameraTracklets:
 def depth_frame(value: int, timestamp: float, confidence: int = 255, cam_id: int = 0,
                 size: tuple[int, int] = (374, 300)) -> CameraFrame:
     """A camera's depth frame of `value` mm, with a confidence of `confidence`."""
-    return CameraFrame(cam_id, FrameType.DEPTH, np.full(size[::-1], value, np.uint16), timestamp,
+    return CameraFrame(cam_id, FrameType.DEPTH, np.full(size[::-1], value, np.uint16), timestamp, arrival=timestamp + 0.02,
                        confidence=np.full(size[::-1], confidence, np.uint8), straightened=False)
 
 
-def stream_packets(path: Path, stream: int) -> list[tuple[int, bool]]:
-    """One stream of a chunk as its packets in stored order: each one's time stamp and whether it is a keyframe."""
-    args = ['-select_streams', f'v:{stream}', '-show_entries', 'packet=pts,flags', '-of', 'csv=p=0', str(path)]
+def stream_packets(path: Path, stream: str) -> list[tuple[int, bool]]:
+    """One stream of a chunk, by its title, as its packets in stored order: each one's time stamp and whether it is a
+    keyframe."""
+    args = ['-select_streams', f'v:m:title:{stream}', '-show_entries', 'packet=pts,flags', '-of', 'csv=p=0', str(path)]
     out, _ = video.popen(args, subprocess.DEVNULL, subprocess.PIPE, command=video.FFPROBE).communicate(timeout=20)
     return [(int(line.split(',')[0]), 'K' in line) for line in out.decode().split()]
 
 
-def stream_images(path: Path, stream: int) -> list[np.ndarray]:
-    """One gray stream of a chunk, decoded by ffmpeg, as its frames."""
+def stream_images(path: Path, stream: str, pixel_format: video.PixelFormat = video.PixelFormat.GRAY) -> list[np.ndarray]:
+    """One stream of a chunk, by its title, decoded by ffmpeg, as its frames."""
     images: list[np.ndarray] = []
-    reader = video.StreamReader(0, 'gray', lambda _c, _t, image, _chunk, _i: images.append(image.copy()), False, fps=1000.0,
-                                stream=stream)
+    reader = video.StreamReader(0, stream, lambda _c, _t, image, _chunk, _i: images.append(image.copy()), False, fps=1000.0,
+                                stream=stream, pixel_format=pixel_format)
     reader.load(str(path), 0)
     while not reader.is_loaded():
         time.sleep(0.01)
@@ -74,29 +94,30 @@ def stream_images(path: Path, stream: int) -> list[np.ndarray]:
     return images
 
 
-def recorder(tracks: list[Track], temp: str = 'temp', output: str = 'out', data_path: str = '', keyframe_interval: int = 1,
-             chunks: bool = False) -> Recorder:
-    """A recorder of one camera; `chunks`, cutting its recordings into chunks."""
+def stream_frames(path: Path, stream: str | None = None) -> int:
+    """The frames actually stored in one stream of a chunk, by its title."""
+    return video.probe(str(path), stream).frames
+
+
+def recorder(codecs: list[TrackCodec], temp: str = 'temp', output: str = 'out', data_path: str = '',
+             keyframe_interval: int = 1, chunks: bool = False) -> Recorder:
+    """A recorder of one camera of `codecs`' tracks; `chunks`, cutting its recordings into chunks."""
     settings = RecorderSettings()
     settings.video_encoder = video.Hardware.iGPU
     settings.temp_path = temp
     settings.output_path = output
     settings.fps = 60.0
     settings.keyframe_interval = keyframe_interval
-    rec = Recorder(settings, 1, data_path, depth=Track.DEPTH in tracks, chunks=ChunkSettings() if chunks else None)
-    rec.recording_join._queue = rec.recording_join._take       # the tests match the items on their own thread, the join's work as it is
+    rec = Recorder(settings, 1, codecs, data_path, chunks=ChunkSettings() if chunks else None)
+    join = rec.recording_join
+    join._queue = lambda kind, value: join._run((kind, value))     # the tests match the items on their own thread, the join's work as it is
     return rec
-
-
-def stream_frames(path: Path, stream: int) -> int:
-    """The frames actually stored in one stream of a chunk."""
-    return video.probe(str(path), stream).frames
 
 
 def cam_frame(cam_id: int, value: int, timestamp: float, straightened: bool = False) -> CameraFrame:
     """A small color frame of a camera, its pixels `value`, captured at `timestamp`, `straightened` when delivered."""
     return CameraFrame(cam_id, FrameType.VIDEO, np.full((240, 320, 3), value, np.uint8), timestamp, readings=FrameReadings(0.0, 1.0, 1000, 100),
-                       intrinsics=LENS, arrival=timestamp + 0.01, straightened=straightened)
+                       intrinsics=LENS, arrival=timestamp + 0.01, mirror=not straightened, straightened=straightened)
 
 
 def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> CameraTracklets:
@@ -104,11 +125,10 @@ def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> C
     return CameraTracklets(cam_id, timestamp, [tracklet], arrival=timestamp + 0.033, straightened=straightened)
 
 
-def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
-           container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264,
-           expect: tuple[bool, bool] | tuple[bool, bool, bool] | None = None, chunks: bool = False) -> Path:
-    """A recording in `root`'s recordings, of what `feed` hands the recorder; its folder. `expect`: each camera's
-    tracklet, pose and player tracks, said before it starts (`Recorder.expect_tracks`); `chunks`, cut into chunks."""
+def record(root: Path, codecs: list[TrackCodec], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
+           container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264, chunks: bool = False) -> Path:
+    """A recording in `root`'s recordings of `codecs`' tracks, of what `feed` hands the recorder; its folder.
+    `chunks`, cut into chunks."""
     settings = RecorderSettings()
     settings.container = container
     settings.video_encoder = video.Hardware.iGPU
@@ -118,10 +138,7 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     settings.fps = 60.0
     settings.keyframe_interval = 1
     settings.name = name                # two recordings in one second have their own folders
-    rec = Recorder(settings, num_cams, str(root), depth=Track.DEPTH in tracks, chunks=ChunkSettings() if chunks else None)
-    if expect is not None:
-        for c in range(num_cams):
-            rec.expect_tracks(c, *expect)
+    rec = Recorder(settings, num_cams, codecs, str(root), chunks=ChunkSettings() if chunks else None)
     before = set((root / 'recordings').iterdir()) if (root / 'recordings').is_dir() else set()
     rec.start()
     try:
@@ -140,31 +157,33 @@ def record(root: Path, tracks: list[Track], num_cams: int, feed: Callable[[Recor
     return folders.pop()
 
 
-def player(root: Path, num_cams: int, tracks: list[Track] | None = None) -> Player:
-    """A player of `root`'s recordings that plays `tracks`, every track for None."""
+def player(root: Path, num_cams: int, needs: list[TrackHeader] | None = None, nv12: bool = False) -> Player:
+    """A player of `root`'s recordings that plays the tracks `needs`, the camera's with depth for None."""
     settings = PlayerSettings()
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 120.0
-    return Player(settings, num_cams, tracks if tracks is not None else list(Track), str(root))
+    return Player(settings, num_cams, needs if needs is not None else DEPTH_CAMERA.headers, str(root), nv12=nv12)
 
 
-# What a player hands over: (cam, kind, pixel value, recorded capture, capture on the play's clock, metadata)
-Played = tuple[int, FrameType, int, float | None, float | None, FrameMetadata | None]
+# What a player hands over, decoded by the camera's codec: (cam, kind, pixel value, recorded capture, capture on the
+# play's clock, the capture)
+Played = tuple[int, FrameType, int, float | None, float, Capture]
 
 
-def clip_metadata(clip: ClipFrame) -> FrameMetadata | None:
-    """The metadata recorded with a clip frame."""
-    return clip.metadata if isinstance(clip.metadata, FrameMetadata) else None
+def recorded_time(capture: Capture) -> float | None:
+    """A capture's recorded capture time, from its readings; None for a clip without them."""
+    sample = capture.lines.get(READINGS_TRACK)
+    return sample.timestamp if sample is not None else None
 
 
-def collect(play: Player, out: list[Played]) -> None:
-    def on_clip(clip: ClipFrame) -> None:
-        metadata: FrameMetadata | None = clip_metadata(clip)
-        image: np.ndarray = clip.image
-        out.append((clip.cam_id, clip.kind, int(np.median(image[..., 0] if image.ndim == 3 else image)),
-                    metadata.timestamp if metadata else None, clip.timestamp, metadata))
-    play.add_frame_callback(on_clip)
+def collect(play: Player, out: list[Played], codec: CameraTrackCodec = DEPTH_CAMERA) -> None:
+    def on_capture(capture: Capture) -> None:
+        for frame in codec.decode(capture):
+            image: np.ndarray = frame.image
+            value: Any = np.median(image[..., 0] if image.ndim == 3 else image)
+            out.append((capture.cam_id, frame.kind, int(value), recorded_time(capture), capture.timestamp, capture))
+    play.add_capture_callback(on_capture)
 
 
 FPS: float = 60.0

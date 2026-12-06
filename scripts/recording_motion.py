@@ -1,4 +1,4 @@
-"""Where a player moves in a recording, from its metadata alone: per second, how far the first tracklet's box center
+"""Where a player moves in a recording, from its tracklets alone: per second, how far the first tracklet's box center
 travels (in the frame's widths and heights, summed), so a probe can be run over the stretch it needs.
 
     python scripts/recording_motion.py FOLDER [--app deep_flow]
@@ -10,7 +10,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from modules.recording import read_metadata  # noqa: E402
+from modules.camera import TRACKLETS_TRACK  # noqa: E402
+from modules.recording import LineTrack, read_line_track  # noqa: E402
 
 
 def main() -> int:
@@ -19,14 +20,13 @@ def main() -> int:
     parser.add_argument('--app', default='deep_flow')
     args = parser.parse_args()
     folder: Path = Path(__file__).resolve().parent.parent / 'apps' / args.app / 'data' / 'recordings' / args.folder
-    frames = read_metadata(folder / '0_000.mkv').frames
-    t0: float = frames[0].timestamp
+    track: LineTrack | None = read_line_track(folder / '0_000.mkv', TRACKLETS_TRACK)
+    samples = track.samples if track is not None else []
     centers: list[tuple[float, float, float]] = []
-    for frame in frames:
-        if frame.tracklets:
-            roi = frame.tracklets[0].roi
-            x, y, w, h = (roi.x, roi.y, roi.width, roi.height) if hasattr(roi, 'x') else roi
-            centers.append((frame.timestamp - t0, x + w / 2.0, y + h / 2.0))
+    for sample in samples:
+        if sample.value:
+            x, y, w, h = sample.value[0]['roi']
+            centers.append((sample.timestamp - samples[0].timestamp, x + w / 2.0, y + h / 2.0))
     if len(centers) < 2:
         print('no player in the recording')
         return 1

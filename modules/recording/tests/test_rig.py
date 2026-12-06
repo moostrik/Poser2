@@ -1,5 +1,5 @@
-"""Several cameras recorded and played back through the real encoders: two with unlike data, and a
-rig of three unsynced cameras with the same data, color only and with depth."""
+"""Several cameras recorded with the producers' codecs and played back through the real encoders: two with unlike
+following tracks, and a rig of three unsynced cameras with the same data, color only and with depth."""
 
 import tempfile
 import time
@@ -10,13 +10,14 @@ from typing import Callable
 import numpy as np
 
 from modules import video
-from modules.camera import FrameType
-from modules.recording import Track, Recorder, ChunkSettings, read_metadata
+from modules.camera import COLOR_TRACK, DEPTH_TRACK, TRACKLETS_TRACK, FrameType
+from modules.perception import POSES_TRACK
+from modules.recording import Capture, Recorder, ChunkSettings, TrackCodec, read_captures, read_line_track
 from modules.recording.chunk import make_chunk_name
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
-from modules.recording.tests.recordings import poses, depth_frame, stream_frames, cam_frame, cam_tracklets, record, \
-    player, Played, collect, FPS, SPLIT, COUNT
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, POSES, TRACKLETS, depth_frame, stream_frames, cam_frame, \
+    cam_tracklets, headers, pose_item, record, player, Played, collect, FPS, SPLIT, COUNT
 
 
 def split(rec: Recorder) -> None:
@@ -26,32 +27,43 @@ def split(rec: Recorder) -> None:
 
 
 def two_cameras(rec: Recorder) -> None:
-    """Camera 0 with color, depth, tracklets and poses; camera 1 color only, 3 ms after camera 0, its every fifth
-    frame lost live. A split after frame `SPLIT - 1`."""
+    """Camera 0 with color, tracklets and poses; camera 1 color only, 3 ms after camera 0, its every fifth frame lost
+    live. A split after frame `SPLIT - 1`."""
     for i in range(COUNT):
         if i == SPLIT:
             time.sleep(0.3)
             split(rec)
             time.sleep(0.3)
         t: float = 100.0 + i / FPS
-        rec.submit_frame(cam_frame(0, i * 4 % 250, t))
-        rec.submit_frame(depth_frame(1000 + i * 30, t, size=(160, 120)))
-        rec.submit_tracklets(cam_tracklets(0, t))
-        rec.submit_poses(poses(t), {0: t}, t + 0.05)
+        rec.submit(CAMERA, cam_frame(0, i * 4 % 250, t))
+        rec.submit(TRACKLETS, cam_tracklets(0, t))
+        rec.submit(POSES, pose_item(t))
         if i % 5 != 4:
-            rec.submit_frame(cam_frame(1, i * 4 % 250, t + 0.003))
+            rec.submit(CAMERA, cam_frame(1, i * 4 % 250, t + 0.003))
         time.sleep(0.003)
+
+
+def times(path: Path) -> list[float]:
+    """A chunk's recorded capture times."""
+    return [line.timestamp for line in read_captures(path).lines]
+
+
+def line_times(path: Path, track: str) -> list[float]:
+    """The recorded capture times of a chunk's samples of a line track; none for a track it does not hold."""
+    found = read_line_track(path, track)
+    return [sample.timestamp for sample in found.samples] if found is not None else []
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
 class SeveralCamerasTest(unittest.TestCase):
-    """Two cameras with unlike data recorded and played back through the real encoders."""
+    """Two cameras with unlike following tracks recorded and played back through the real encoders."""
+    CODECS: list[TrackCodec] = [CAMERA, TRACKLETS, POSES]
 
     @classmethod
     def setUpClass(cls) -> None:
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.root = Path(cls.folder.name)
-        cls.recording = record(cls.root, [Track.VIDEO, Track.DEPTH], 2, two_cameras, chunks=True)
+        cls.recording = record(cls.root, cls.CODECS, 2, two_cameras, chunks=True)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -61,74 +73,67 @@ class SeveralCamerasTest(unittest.TestCase):
         names = sorted(p.name for p in self.recording.iterdir() if p.suffix == '.mkv')
         self.assertEqual(names, [make_chunk_name(c, k) for c in (0, 1) for k in (0, 1)])
         lost = lambda lo, hi: sum(1 for i in range(lo, hi) if i % 5 == 4)
-        for cam, chunk, count, depth in ((0, 0, SPLIT, True), (0, 1, COUNT - SPLIT, True),
-                                         (1, 0, SPLIT - lost(0, SPLIT), False), (1, 1, COUNT - SPLIT - lost(SPLIT, COUNT), False)):
+        for cam, chunk, count, follows in ((0, 0, SPLIT, True), (0, 1, COUNT - SPLIT, True),
+                                           (1, 0, SPLIT - lost(0, SPLIT), False), (1, 1, COUNT - SPLIT - lost(SPLIT, COUNT), False)):
             path = self.recording / make_chunk_name(cam, chunk)
-            metadata = read_metadata(path, cam)
-            assert metadata.info is not None
-            self.assertEqual(metadata.info.depth, depth)
-            self.assertEqual(len(metadata.frames), count, (cam, chunk))
-            self.assertEqual(stream_frames(path, 0), count)
-            if depth:
-                self.assertEqual(stream_frames(path, 1), count)
+            self.assertEqual(len(times(path)), count, (cam, chunk))
+            self.assertEqual(stream_frames(path, COLOR_TRACK), count)
+            self.assertEqual(bool(line_times(path, TRACKLETS_TRACK)), follows)
+            self.assertEqual(bool(line_times(path, POSES_TRACK)), follows)
         cut: float = 100.0 + (SPLIT - 0.5) / FPS
         for cam in (0, 1):
-            self.assertLess(read_metadata(self.recording / make_chunk_name(cam, 0), cam).frames[-1].timestamp, cut)
-            self.assertGreater(read_metadata(self.recording / make_chunk_name(cam, 1), cam).frames[0].timestamp, cut)
+            self.assertLess(times(self.recording / make_chunk_name(cam, 0))[-1], cut)
+            self.assertGreater(times(self.recording / make_chunk_name(cam, 1))[0], cut)
 
-    def test_both_play_on_the_recorded_time_with_their_own_streams(self) -> None:
-        play = player(self.root, 2)
+    def test_both_play_on_the_recorded_time_with_their_own_tracks(self) -> None:
+        play = player(self.root, 2, headers(self.CODECS))
         play.settings.folder = self.recording.name
         played: list[Played] = []
-        collect(play, played)
+        collect(play, played, CAMERA)
         play.start()
         try:
             deadline = time.perf_counter() + 10.0
-            expected: int = 2 * COUNT + COUNT - (COUNT // 5)
-            while len(played) < expected and time.perf_counter() < deadline:
+            expected: int = 2 * COUNT - (COUNT // 5)
+            while len(played) < expected + 10 and time.perf_counter() < deadline:
                 time.sleep(0.01)
         finally:
             play.settings.stop = True
             play.stop()
 
-        def first_loop(cam: int, kind: FrameType) -> list[Played]:
-            """A camera's frames of a kind up to where the loop starts again: its recorded time going back."""
-            own = [p for p in played if p[0] == cam and p[1] == kind and p[3] is not None]
+        def first_loop(cam: int) -> list[Played]:
+            """A camera's frames up to where the loop starts again: its recorded time going back."""
+            own = [p for p in played if p[0] == cam and p[1] == FrameType.VIDEO and p[3] is not None]
             return own[:next((i for i in range(1, len(own)) if (own[i][3] or 0.0) < (own[i - 1][3] or 0.0)), len(own))]
 
-        colors = {cam: first_loop(cam, FrameType.VIDEO) for cam in (0, 1)}
+        colors = {cam: first_loop(cam) for cam in (0, 1)}
         self.assertEqual(len(colors[0]), COUNT)
         self.assertEqual(len(colors[1]), COUNT - COUNT // 5)
-        self.assertFalse([p for p in played if p[0] == 1 and p[1] == FrameType.DEPTH])
-        self.assertEqual(len(first_loop(0, FrameType.DEPTH)), len(colors[0]))
-        for p in colors[0][1:]:     # the first frame went out before a tracklet said the camera sends them
-            assert p[5] is not None and p[5].tracklets is not None and p[5].poses is not None
+        for p in colors[0]:
+            self.assertIn(TRACKLETS_TRACK, p[5].lines)
+            self.assertEqual(p[5].lines[TRACKLETS_TRACK].timestamp, p[3])      # each following line at its capture
         for p in colors[1]:
-            assert p[5] is not None
-            self.assertIsNone(p[5].tracklets)
-            self.assertIsNone(p[5].poses)
+            self.assertNotIn(TRACKLETS_TRACK, p[5].lines)
+            self.assertNotIn(POSES_TRACK, p[5].lines)
         # One origin for both cameras across the split: each capture on the play's clock is its recorded one moved
         # by the same amount, a catch-up would move it; the first frames are left out, where the decoders start
-        offsets = np.array([p[4] - p[3] for cam in (0, 1) for p in colors[cam]
-                            if p[3] is not None and p[4] is not None and p[3] > 100.0 + 5.0 / FPS])
+        offsets = np.array([p[4] - p[3] for cam in (0, 1) for p in colors[cam] if p[3] is not None and p[3] > 100.0 + 5.0 / FPS])
         self.assertLess(float(offsets.max() - offsets.min()), 0.002)
         for cam in (0, 1):
-            recorded = [p[3] for p in colors[cam] if p[3] is not None]
-            self.assertEqual(len(recorded), len(colors[cam]))          # every frame has its recorded time
+            recorded = [p[3] for p in colors[cam]]
             self.assertEqual(recorded, sorted(recorded))
 
     def test_a_seek_lands_both_cameras_at_one_recorded_time(self) -> None:
         folder = RecordingFolder.find(self.root / 'recordings')[self.recording.name]
-        decoding = Decoding(False, False, video.Hardware.iGPU, FPS, '')
+        decoding = Decoding(False, False, video.Hardware.iGPU, FPS)
         for lo in (3, 4, 9):
-            readers = ChunkReaders(folder, 1, lo, None, 2, [Track.VIDEO, Track.DEPTH, Track.CONFIDENCE], lambda *_: None, decoding)
+            readers = ChunkReaders(folder, 1, lo, None, 2, headers(self.CODECS), lambda *_: None, decoding)
             try:
-                reference = readers.metadata[0].frames[lo].timestamp
+                reference = readers.cameras[0].captures.lines[lo].timestamp
                 first, _ = readers._range(1, lo, None)
-                landed = readers.metadata[1].frames[first].timestamp
+                landed = readers.cameras[1].captures.lines[first].timestamp
                 self.assertGreaterEqual(landed, reference - 0.5 / FPS)     # its frame of the same round, or the next one where that was lost
                 self.assertLess(landed - reference, 1.5 / FPS)
-                self.assertEqual(readers.tracks, {0: {Track.VIDEO, Track.DEPTH, Track.CONFIDENCE}, 1: {Track.VIDEO}})
+                self.assertEqual(readers.tracks, {0: {COLOR_TRACK}, 1: {COLOR_TRACK}})
             finally:
                 readers.stop()
                 readers.join()
@@ -139,7 +144,7 @@ OFFSETS: list[float] = [0.0, 0.007, 0.013]  # each camera's capture after camera
 LOST: list[int] = [7, 11, 13]       # each camera loses every so many frames live, unlike the others
 
 
-def rig(with_depth: bool) -> Callable[[Recorder], None]:
+def rig(camera: TrackCodec, with_depth: bool) -> Callable[[Recorder], None]:
     """Every camera of a rig with the same data: color, tracklets and poses, and depth for all or none. A split after
     frame `SPLIT - 1`."""
     def feed(rec: Recorder) -> None:
@@ -152,11 +157,11 @@ def rig(with_depth: bool) -> Callable[[Recorder], None]:
                 if i % LOST[cam] == LOST[cam] - 1:
                     continue
                 t: float = 100.0 + i / FPS + OFFSETS[cam]
-                rec.submit_frame(cam_frame(cam, (i * 4 + cam * 60) % 250, t))
+                rec.submit(camera, cam_frame(cam, (i * 4 + cam * 60) % 250, t))
                 if with_depth:
-                    rec.submit_frame(depth_frame(1000 + i * 30, t, cam_id=cam, size=(160, 120)))
-                rec.submit_tracklets(cam_tracklets(cam, t))
-                rec.submit_poses(poses(t, cam), {cam: t}, t + 0.05)
+                    rec.submit(camera, depth_frame(1000 + i * 30, t, cam_id=cam, size=(160, 120)))
+                rec.submit(TRACKLETS, cam_tracklets(cam, t))
+                rec.submit(POSES, pose_item(t, cam))
             time.sleep(0.004)
     return feed
 
@@ -168,10 +173,11 @@ class RigTest(unittest.TestCase):
 
     def check(self, with_depth: bool) -> None:
         kept = lambda cam, lo, hi: sum(1 for i in range(lo, hi) if i % LOST[cam] != LOST[cam] - 1)
+        camera = DEPTH_CAMERA if with_depth else CAMERA
+        codecs: list[TrackCodec] = [camera, TRACKLETS, POSES]
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            types = [Track.VIDEO, Track.DEPTH] if with_depth else [Track.VIDEO]
-            recording = record(root, types, RIG, rig(with_depth), chunks=True)
+            recording = record(root, codecs, RIG, rig(camera, with_depth), chunks=True)
 
             names = sorted(p.name for p in recording.iterdir() if p.suffix == '.mkv')
             self.assertEqual(names, sorted(make_chunk_name(c, k) for c in range(RIG) for k in (0, 1)))
@@ -179,28 +185,25 @@ class RigTest(unittest.TestCase):
             for cam in range(RIG):
                 for chunk, (lo, hi) in enumerate(((0, SPLIT), (SPLIT, COUNT))):
                     path = recording / make_chunk_name(cam, chunk)
-                    metadata = read_metadata(path, cam)
-                    assert metadata.info is not None
-                    self.assertEqual(metadata.info.depth, with_depth)
-                    self.assertEqual(len(metadata.frames), kept(cam, lo, hi), (cam, chunk))
-                    self.assertEqual(stream_frames(path, 0), len(metadata.frames))
+                    captured = times(path)
+                    self.assertEqual(len(captured), kept(cam, lo, hi), (cam, chunk))
+                    self.assertEqual(stream_frames(path, COLOR_TRACK), len(captured))
                     if with_depth:
-                        self.assertEqual(stream_frames(path, 1), len(metadata.frames))
-                    for frame in metadata.frames[1:]:       # the first went out before its tracklets said they come
-                        self.assertIsNotNone(frame.tracklets)
-                        self.assertIsNotNone(frame.poses)
+                        self.assertEqual(stream_frames(path, DEPTH_TRACK), len(captured))
+                    self.assertEqual(line_times(path, TRACKLETS_TRACK), captured)
+                    self.assertEqual(line_times(path, POSES_TRACK), captured)
                     # one cut for the rig: every camera's chunk 0 ends and chunk 1 starts at the same moment
                     if chunk == 0:
-                        self.assertLess(metadata.frames[-1].timestamp, cut + OFFSETS[cam])
+                        self.assertLess(captured[-1], cut + OFFSETS[cam])
                     else:
-                        self.assertGreater(metadata.frames[0].timestamp, cut)
+                        self.assertGreater(captured[0], cut)
 
-            play = player(root, RIG)
+            play = player(root, RIG, headers(codecs))
             play.settings.folder = recording.name
             played: list[Played] = []
             drifts: list[float] = []
-            collect(play, played)
-            play.add_frame_callback(lambda clip: drifts.append(play.get_drift()))
+            collect(play, played, camera)
+            play.add_capture_callback(lambda _capture: drifts.append(play.get_drift()))
             play.start()
             try:
                 deadline = time.perf_counter() + 10.0
@@ -222,9 +225,11 @@ class RigTest(unittest.TestCase):
             self.assertEqual(len(first_loop(cam, FrameType.DEPTH)), len(colors) if with_depth else 0)
             recorded = [(i * 4 + cam * 60) % 250 for i in range(COUNT) if i % LOST[cam] != LOST[cam] - 1]
             self.assertLessEqual(max(abs(p[2] - v) for p, v in zip(colors, recorded)), 2)    # its own frames, in order
-            for p in colors[1:]:
-                assert p[5] is not None and p[5].tracklets is not None and p[5].poses is not None
-            offsets += [p[4] - p[3] for p in colors if p[3] is not None and p[4] is not None and p[3] > 100.0 + 5.0 / FPS]
+            for p in colors:
+                capture: Capture = p[5]
+                self.assertIn(TRACKLETS_TRACK, capture.lines)
+                self.assertIn(POSES_TRACK, capture.lines)
+            offsets += [p[4] - p[3] for p in colors if p[3] is not None and p[3] > 100.0 + 5.0 / FPS]
         # one clock for the rig across the split: every camera's frames at their recorded times on one origin
         self.assertLess(max(offsets) - min(offsets), 0.002)
         # the cameras play side by side: never more than a frame and a camera's offset apart
@@ -243,7 +248,7 @@ def split_then_stop(after: list[int], more: int) -> Callable[[Recorder], None]:
     def feed(rec: Recorder) -> None:
         for i in range(SPLIT):
             for cam in (0, 1):
-                rec.submit_frame(cam_frame(cam, i * 4, 100.0 + i / FPS))
+                rec.submit(CAMERA, cam_frame(cam, i * 4, 100.0 + i / FPS))
             time.sleep(0.003)
         split(rec)
         deadline: float = time.perf_counter() + 5.0
@@ -251,7 +256,7 @@ def split_then_stop(after: list[int], more: int) -> Callable[[Recorder], None]:
             time.sleep(0.01)
         for i in range(SPLIT, SPLIT + 1 + more):
             for cam in (after if i == SPLIT else (0, 1)):
-                rec.submit_frame(cam_frame(cam, i * 4, 100.0 + i / FPS))
+                rec.submit(CAMERA, cam_frame(cam, i * 4, 100.0 + i / FPS))
             time.sleep(0.003)
     return feed
 
@@ -261,17 +266,17 @@ class SplitStopTest(unittest.TestCase):
     """A stop while a split waits: every camera ends at the same chunk, with every capture handed in."""
 
     def chunks(self, feed: Callable[[Recorder], None]) -> dict[int, list[list[float]]]:
-        """Each camera's chunks, as the recorded times of their frames; each chunk's streams hold as many."""
+        """Each camera's chunks, as the recorded times of their captures; each chunk's stream holds as many."""
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            recording = record(Path(folder), [Track.VIDEO], 2, feed, chunks=True)
+            recording = record(Path(folder), [CAMERA], 2, feed, chunks=True)
             out: dict[int, list[list[float]]] = {}
             for cam in (0, 1):
                 names = sorted(p.name for p in recording.glob(f'{cam}_*.mkv'))
                 self.assertEqual(names, [make_chunk_name(cam, k) for k in range(len(names))])
                 for name in names:
-                    times = [frame.timestamp for frame in read_metadata(recording / name, cam).frames]
-                    self.assertEqual(stream_frames(recording / name, 0), len(times))
-                    out.setdefault(cam, []).append(times)
+                    captured = times(recording / name)
+                    self.assertEqual(stream_frames(recording / name, COLOR_TRACK), len(captured))
+                    out.setdefault(cam, []).append(captured)
             return out
 
     def test_a_stop_before_every_camera_has_a_capture_after_the_split_drops_it(self) -> None:

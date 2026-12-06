@@ -1,6 +1,6 @@
 """`Player`'s panel readouts: the playhead and the chunk at the frame shown, two timed chunks beside each other, and
-back to 0 at a stop; the tracks the folder holds, and the warning of those it does not; a recording of two chunks
-played."""
+back to 0 at a stop; the tracks the folder holds, and the warning and the health of those it does not; a recording of
+two chunks played."""
 
 import tempfile
 import time
@@ -13,27 +13,27 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import CameraFrame, ClipFrame, FrameType
-from modules.recording import Track, Player, PlayerSettings, Recorder, ChunkSettings, read_metadata
-from modules.recording.chunk import ChunkMetadata
+from modules.camera import CameraFrame, FrameType, replay
+from modules.recording import Capture, Captures, ChunkSettings, Player, PlayerSettings, Recorder, TrackHeader, read_captures
 from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
-from modules.recording.replay import Camera as ReplayCamera, ReplayCameraSettings
-from modules.recording.tests.recordings import FPS, cam_frame, depth_frame, player, record
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, FPS, POSES, cam_frame, depth_frame, headers, player, \
+    record
+from modules.utils import Verdict
 
 
 class ReadoutsTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = PlayerSettings()
         settings.fps = 30.0
-        self.player: Player = Player(settings, 1, [Track.VIDEO, Track.DEPTH])
+        self.player: Player = Player(settings, 1, DEPTH_CAMERA.headers)
         self.player.timeline = Timeline.of([30, 30], [0.0, 1.0])
 
     def show(self, chunk: int, frame_id: int) -> None:
         """Camera 0's frame of a chunk handed over, and the readouts updated at once."""
-        for stream in (Track.VIDEO, Track.DEPTH):
-            self.player.hand_over.submit_frame(0, stream, np.zeros(2), chunk, frame_id)
+        for track in ('color', 'depth'):
+            self.player.hand_over.submit_frame(0, track, np.zeros(2), chunk, frame_id)
         self.player._gui_update_time = 0.0
         self.player._update_readouts()
 
@@ -76,7 +76,11 @@ class TracksTest(unittest.TestCase):
         settings.initialize()
         self.assertEqual(settings.folder, 'take')
         self.assertFalse({'tracks', 'expected_tracks', 'held_tracks'} & set(settings.to_dict()))
-        self.assertEqual(Player(settings, 1, [Track.VIDEO, Track.DEPTH]).tracks, [Track.VIDEO, Track.DEPTH])
+        self.assertEqual(Player(settings, 1, DEPTH_CAMERA.headers).needs, DEPTH_CAMERA.headers)
+
+
+def held(needs: list[TrackHeader]) -> dict[str, TrackHeader]:
+    return {header.name: header for header in needs}
 
 
 class HeldTracksTest(unittest.TestCase):
@@ -85,65 +89,83 @@ class HeldTracksTest(unittest.TestCase):
     def setUp(self) -> None:
         settings = PlayerSettings()
         settings.initialize()
-        self.player: Player = Player(settings, 1, [Track.VIDEO, Track.DEPTH])
+        self.player: Player = Player(settings, 1, DEPTH_CAMERA.headers)
         self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
         for name in ('_load', '_finished_loading'):
             patcher = patch.object(Player, name, return_value=False)
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def wait_held(self, held: list[Track]) -> None:
+    def wait_held(self, names: list[str]) -> None:
         deadline: float = time.perf_counter() + 2.0
-        while self.player.held != held and time.perf_counter() < deadline:
+        while sorted(self.player.held) != sorted(names) and time.perf_counter() < deadline:
             time.sleep(0.01)
-        self.assertEqual(self.player.held, held)
+        self.assertEqual(sorted(self.player.held), sorted(names))
 
     def test_none_before_a_folder_opens_its_tracks_once_it_does(self) -> None:
-        held: list[Track] = [Track.VIDEO, Track.DEPTH, Track.TRACKLETS]
-        self.assertEqual(self.player.held, [])
-        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], set(held))) as probe:
+        tracks: dict[str, TrackHeader] = held(headers([DEPTH_CAMERA, POSES]))
+        self.assertEqual(self.player.held, {})
+        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], tracks)) as probe:
             self.player.start()
             try:
                 self.player.settings.folder = 'take'
-                self.wait_held(held)
+                self.wait_held(list(tracks))
                 self.player.settings.stop = True
                 PlayerSettings.start.fire(self.player.settings)
-                self.wait_held(held)
+                self.wait_held(list(tracks))
             finally:
                 self.player.stop()
             self.assertEqual(probe.call_count, 1)       # a start after a stop does not probe
 
-    def test_video_alone_for_a_missing_folder(self) -> None:
+    def test_a_folder_whose_chunks_cannot_be_read_holds_none(self) -> None:
         self.player.start()
         try:
             self.player.settings.folder = 'take'
-            self.wait_held([Track.VIDEO])
+            deadline: float = time.perf_counter() + 2.0
+            while self.player.settings.health == Verdict.GREY and time.perf_counter() < deadline:
+                time.sleep(0.01)
         finally:
             self.player.stop()
+        self.assertEqual(self.player.held, {})
+        self.assertEqual(self.player.settings.health, Verdict.GREEN)     # its chunks are compared as they load
 
 
 class MissingTracksTest(unittest.TestCase):
-    """A folder that opens names the app's tracks it does not hold, in one warning."""
+    """A folder that opens names the app's tracks it does not hold: logged once per open, and in the health's reason."""
 
     def setUp(self) -> None:
         settings = PlayerSettings()
         settings.initialize()
-        self.player: Player = Player(settings, 1, [Track.VIDEO, Track.DEPTH, Track.POSES])
+        self.player: Player = Player(settings, 1, headers([DEPTH_CAMERA, POSES]))
         self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
+        self.player.settings.folder = 'take'        # the player's thread does not run: the folder only names it
 
-    def open(self, held: set[Track]) -> None:
-        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], held)):
+    def open(self, tracks: dict[str, TrackHeader]) -> None:
+        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], tracks)):
             self.player._prepare_folder('take')
 
-    def test_the_missing_tracks_are_named_in_one_warning_each_time_it_opens(self) -> None:
+    def test_each_missing_track_is_logged_and_named_in_the_reason_each_time_it_opens(self) -> None:
         for _ in range(2):
             with self.assertLogs('modules.recording.player.player', 'WARNING') as logs:
-                self.open({Track.VIDEO})
-            self.assertEqual([r.getMessage() for r in logs.records], ['take holds no DEPTH, POSES track'])
+                self.open(held(CAMERA.headers))
+            self.assertEqual([r.getMessage() for r in logs.records],
+                             ['take holds no depth track', 'take holds no confidence track', 'take holds no poses track'])
+            self.assertEqual(self.player.settings.health, Verdict.AMBER)
+            self.assertEqual(self.player.settings.reason,
+                             'take holds no confidence track; take holds no depth track; take holds no poses track')
 
-    def test_a_folder_with_every_track_of_the_app_warns_of_none(self) -> None:
+    def test_a_track_of_another_pixel_format_is_missing(self) -> None:
+        tracks: dict[str, TrackHeader] = held(headers([DEPTH_CAMERA, POSES]))
+        gray = tracks['depth']
+        tracks['depth'] = TrackHeader(gray.name, gray.kind, gray.role, video.PixelFormat.GRAY, gray.fidelity)
+        with self.assertLogs('modules.recording.player.player', 'WARNING') as logs:
+            self.open(tracks)
+        self.assertEqual([r.getMessage() for r in logs.records], ['take holds no depth track'])
+
+    def test_a_folder_with_every_track_of_the_app_is_green(self) -> None:
         with self.assertNoLogs('modules.recording.player.player', 'WARNING'):
-            self.open({Track.VIDEO, Track.DEPTH, Track.POSES, Track.TRACKLETS})
+            self.open(held(headers([DEPTH_CAMERA, POSES])))
+        self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.GREEN, ''))
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
@@ -157,7 +179,7 @@ class TwoChunksTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)      # a stopped decoder holds its file for a moment
-        cls.recording = record(Path(cls.folder.name), [Track.VIDEO], 1, cls.feed, chunks=True)
+        cls.recording = record(Path(cls.folder.name), [CAMERA], 1, cls.feed, chunks=True)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -173,18 +195,17 @@ class TwoChunksTest(unittest.TestCase):
                 wait_for(lambda: not rec.split_requested.is_set())
                 time.sleep(0.2)
             frame = cam_frame(0, 40, 100.0 + i / FPS)
-            rec.submit_frame(replace(frame, arrival=frame.timestamp + cls.LATENCY))
+            rec.submit(CAMERA, replace(frame, arrival=frame.timestamp + cls.LATENCY))
             time.sleep(0.003)
 
     def make_player(self) -> None:
-        self.player: Player = player(Path(self.folder.name), 1)
+        self.player: Player = player(Path(self.folder.name), 1, CAMERA.headers)
         self.player.settings.folder = self.recording.name
-        self.out: list[tuple[int, int]] = []            # each frame gone out: (chunk, frame)
-        self.player.add_frame_callback(self.on_frame)
+        self.out: list[tuple[int, int]] = []            # each capture gone out: (chunk, frame)
+        self.player.add_capture_callback(self.on_capture)
 
-    def on_frame(self, clip: ClipFrame) -> None:
-        assert clip.source_frame is not None
-        self.out.append((clip.source_frame.chunk, clip.source_frame.number))
+    def on_capture(self, capture: Capture) -> None:
+        self.out.append((capture.source_frame.chunk, capture.source_frame.number))
 
     def play(self, body: Callable[[], None]) -> None:
         """`body` while the player plays."""
@@ -216,9 +237,9 @@ class TwoChunksTest(unittest.TestCase):
                 self.assertEqual(self.out[:len(self.whole())], self.whole())
                 self.assertEqual(self.player._drop_warning.total, 0)
 
-    def break_load(self, broken: Callable[[str, int], bool]) -> None:
+    def break_load(self, broken: Callable[[str, str | None], bool]) -> None:
         """The loads of the files (and their stream) `broken` says fail from here, as of a file that cannot be read."""
-        def probe(path: str, stream: int = 0) -> video.StreamInfo:
+        def probe(path: str, stream: str | None = None) -> video.StreamInfo:
             if broken(path, stream):
                 raise RuntimeError('broken')
             return video.probe(path, stream)
@@ -240,7 +261,7 @@ class TwoChunksTest(unittest.TestCase):
             self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= 20, 10.0)))
         self.assertNotIn(0, catches)
 
-    def test_a_chunk_change_and_a_loop_start_no_process_for_metadata(self) -> None:
+    def test_a_chunk_change_and_a_loop_start_no_process_for_their_lines(self) -> None:
         self.make_player()
         with patch('modules.recording.chunk.popen') as started:
             self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= len(self.whole()) + 100, 15.0)))
@@ -249,9 +270,9 @@ class TwoChunksTest(unittest.TestCase):
 
     def replayed(self, body: Callable[[], None]) -> list[CameraFrame]:
         """`body` while a replay camera plays the player's frames; those it sent."""
-        settings = ReplayCameraSettings()
+        settings = replay.ReplayCameraSettings()
         settings.initialize()
-        camera = ReplayCamera(self.player, settings, settings.sensor, settings.imu)
+        camera = replay.Camera(self.player, CAMERA, None, settings, settings.sensor, settings.imu)
         sent: list[CameraFrame] = []
         camera.add_frame_callback(sent.append)
         camera.start()
@@ -270,7 +291,7 @@ class TwoChunksTest(unittest.TestCase):
                 self.addCleanup(write_in_out, self.recording, [0.0, 1.0])
                 self.make_player()
                 stamps: list[float] = []
-                self.player.add_frame_callback(lambda clip: stamps.append(clip.timestamp or 0.0))
+                self.player.add_capture_callback(lambda capture: stamps.append(capture.timestamp))
                 jumps: list[int] = []
                 self.player.add_jump_callback(lambda: jumps.append(len(self.out)))
                 loops: list[int] = []
@@ -319,15 +340,15 @@ class TwoChunksTest(unittest.TestCase):
 
         self.play(press)
 
-    def test_a_chunk_whose_metadata_cannot_be_read_is_refused_and_skipped(self) -> None:
+    def test_a_chunk_whose_captures_cannot_be_read_is_refused_and_skipped(self) -> None:
         self.make_player()
 
-        def read(path: Path, cam_id: int = 0) -> ChunkMetadata:
+        def read(path: Path) -> Captures:
             if path.name == '0_000.mkv':
                 raise OSError('no access')
-            return read_metadata(path, cam_id)
+            return read_captures(path)
 
-        with patch('modules.recording.player.chunk_readers.read_metadata', read), self.assertLogs('modules.recording.player', 'ERROR') as logs:
+        with patch('modules.recording.player.chunk_readers.read_captures', read), self.assertLogs('modules.recording.player', 'ERROR') as logs:
             self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= 10, 10.0)))
         self.assertEqual({chunk for chunk, _ in self.out}, {1})
         self.assertTrue([line for line in logs.output if 'plays nothing of chunk 0' in line and 'no access' in line])
@@ -373,21 +394,21 @@ class FailedTrackTest(unittest.TestCase):
     def test_a_track_that_fails_does_not_play_and_the_color_goes_on_without_it(self) -> None:
         def feed(rec: Recorder) -> None:
             for i in range(30):
-                rec.submit_frame(cam_frame(0, 40, 100.0 + i / FPS))
-                rec.submit_frame(depth_frame(3000, 100.0 + i / FPS, size=(160, 120)))
+                rec.submit(DEPTH_CAMERA, cam_frame(0, 40, 100.0 + i / FPS))
+                rec.submit(DEPTH_CAMERA, depth_frame(3000, 100.0 + i / FPS, size=(160, 120)))
                 time.sleep(0.003)
 
-        def probe(path: str, stream: int = 0) -> video.StreamInfo:
-            if stream == Track.DEPTH:
+        def probe(path: str, stream: str | None = None) -> video.StreamInfo:
+            if stream == 'depth':
                 raise RuntimeError('broken')
             return video.probe(path, stream)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            recording = record(Path(folder), [Track.VIDEO, Track.DEPTH], 1, feed)
+            recording = record(Path(folder), [DEPTH_CAMERA], 1, feed)
             play = player(Path(folder), 1)
             play.settings.folder = recording.name
             kinds: list[FrameType] = []
-            play.add_frame_callback(lambda clip: kinds.append(clip.kind))
+            play.add_capture_callback(lambda capture: kinds.extend(frame.kind for frame in DEPTH_CAMERA.decode(capture)))
             with patch('modules.video.stream.stream_reader.probe', probe), \
                     self.assertLogs('modules.recording.player', 'ERROR') as logs:
                 play.start()
@@ -398,7 +419,7 @@ class FailedTrackTest(unittest.TestCase):
                     play.stop()
         self.assertTrue(played)
         self.assertEqual(set(kinds), {FrameType.VIDEO})
-        self.assertTrue([line for line in logs.output if 'plays no DEPTH' in line])
+        self.assertTrue([line for line in logs.output if 'plays no depth' in line])
 
 
 def wait_for(condition: Callable[[], bool], seconds: float = 5.0) -> bool:

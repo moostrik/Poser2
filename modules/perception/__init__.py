@@ -7,7 +7,7 @@ from .upload import (GpuDepth, GpuImage, ImageSnapshot, ImageSnapshotCallback, I
                      SyncMessage, SyncSetCallback)
 from .crop import Crop, CropSettings
 from .crop_step import CropStep
-from .pose import CameraPoseProducer, PoseDetectorSettings, PoseSetCallback
+from .pose import CameraPoseProducer, PoseDetectorSettings, PoseSetCallback, PoseTrackCodec, PoseItem, POSES_TRACK
 from .person import PersonDetectorSettings
 from .segmentation import PersonSegmenterSettings
 from .perception_frame import Crops, Depth, FrameMasks, PerceptionFrame, PerceptionFrameCallback, PerceptionResult, Masks, Poses

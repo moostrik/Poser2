@@ -10,15 +10,14 @@ from modules.camera.webcam import WebcamCameraSettings
 from modules.perception import RunnerSettings, Runtime
 from modules.perception.face import FaceDetectorSettings
 from modules.recording import Container, PlayerSettings, RecorderSettings
-from modules.recording.replay import ReplayCameraSettings
 from modules.settings import Field, Group, Pinned, Widget
 
 from ..face import FaceFinderSettings
 
 
 class _RecorderSettings(RecorderSettings):
-    """smile records the device's color as a clip any player plays, the metadata beside it: no depth."""
-    container: Field[Container] = Field(Container.MP4, access=Field.INIT, visible=False, description="Chunk file: mp4 with the metadata beside")
+    """smile records the device's color as a clip any player plays, its lines beside it: no depth."""
+    container: Field[Container] = Field(Container.MP4, access=Field.INIT, visible=False, description="Chunk file: mp4 of the color with the lines beside")
 
 
 class _Oak4Settings(camera.CameraSettings):
@@ -49,4 +48,4 @@ class CameraSettings(VimbaCameraSettings):
     face:          Group[FaceFinderSettings] = Group(FaceFinderSettings)            # SMILE's choice of a subject and its crop, the image ComfyUI starts from
     recorder:      Group[_RecorderSettings] = Group(_RecorderSettings)           # the device's frames as they come
     simulator:     Group[PlayerSettings] = Group(PlayerSettings)          # -sim: the recording played in place of the device
-    replay:        Group[ReplayCameraSettings] = Group(ReplayCameraSettings, pinned=False)    # -sim: what the camera the recording plays says of itself
+    replay:        Group[camera.replay.ReplayCameraSettings] = Group(camera.replay.ReplayCameraSettings, pinned=False)    # -sim: what the camera the recording plays says of itself

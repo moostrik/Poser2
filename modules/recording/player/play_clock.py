@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from threading import Lock
 
-from ..chunk import FrameMetadata
+from ..chunk import CaptureLine
 
 
 class _Origin:
@@ -26,10 +26,10 @@ class PlayClock:
     clip) is paced on the same origin at `fps`: frame `n` captured, and due, at the origin plus `n` from its first
     over `fps`, so the cameras of such a recording come as a synced rig's do."""
 
-    def __init__(self, frames: Mapping[int, Sequence[FrameMetadata]], firsts: dict[int, int], fps: float = 0.0) -> None:
-        """`frames`: each camera's metadata by frame number; `firsts`: each camera's frame number the play starts
+    def __init__(self, frames: Mapping[int, Sequence[CaptureLine]], firsts: dict[int, int], fps: float = 0.0) -> None:
+        """`frames`: each camera's capture lines by frame number; `firsts`: each camera's frame number the play starts
         at; `fps`: the pace of a camera without recorded times, 0 for none."""
-        self._frames: Mapping[int, Sequence[FrameMetadata]] = frames
+        self._frames: Mapping[int, Sequence[CaptureLine]] = frames
         self._firsts: dict[int, int] = firsts
         self._fps: float = fps
         starts: list[float] = [cam_frames[firsts.get(c, 0)].timestamp for c, cam_frames in frames.items()
@@ -109,13 +109,13 @@ class PlayClock:
     def _capture(self, cam_id: int, frame_id: int, origin: float) -> float | None:
         if cam_id not in self._frames:
             return origin + (frame_id - self._firsts.get(cam_id, 0)) / self._fps if self._fps > 0.0 else None
-        frame: FrameMetadata | None = self._frame(cam_id, frame_id)
+        frame: CaptureLine | None = self._frame(cam_id, frame_id)
         if frame is None or self._base is None:
             return None
         return origin + frame.timestamp - self._base
 
-    def _frame(self, cam_id: int, frame_id: int) -> FrameMetadata | None:
-        cam_frames: Sequence[FrameMetadata] | None = self._frames.get(cam_id)
+    def _frame(self, cam_id: int, frame_id: int) -> CaptureLine | None:
+        cam_frames: Sequence[CaptureLine] | None = self._frames.get(cam_id)
         if cam_frames is None or not 0 <= frame_id < len(cam_frames):
             return None
         return cam_frames[frame_id]

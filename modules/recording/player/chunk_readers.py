@@ -1,47 +1,48 @@
-"""One chunk's play: a reader for every camera's image track of the chunk, from one moment to another, its metadata and its
-clock (`PlayClock`). The player holds the readers of the chunk playing, of the one loading, of the one ending while
-the next plays, and of those closing; a chunk's readers load at once and start together.
+"""One chunk's play: a reader for every camera's picture track the app needs and the chunk holds, from one moment to
+another, the chunk's captures and the line tracks the app needs, and its clock (`PlayClock`). The player holds the
+readers of the chunk playing, of the one loading, of the one ending while the next plays, and of those closing; a
+chunk's readers load at once and start together.
 
 The range is given in camera 0's frames (the timeline's) and found in every other camera by recorded time: each
 camera plays its frames captured from half a frame period before camera 0's first frame to half a period after
 its last; a range from a chunk's start or to its end takes every camera's from its start or to its end, where the
-recorder cut them all at one time. A camera plays the tracks it
-has (`Track`): color, depth where its chunk holds depth, and its confidence, decoded gray, where the chunk holds
-that too (`ChunkInfo.confidence`). A camera whose chunk is refused (`RefusedError`), or whose file cannot be
-read, plays nothing of it."""
+recorder cut them all at one time. A picture track is found in an `.mkv` by its stream's title; an `.mp4` holds one,
+and a clip without captures (version 1) holds a color track, the app's first. A camera whose chunk is refused
+(`RefusedError`), or whose file cannot be read, plays nothing of it."""
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, cast
 
 import numpy as np
 
-from modules.video import DEPTH_STEP_MM, Hardware, StreamFrameCallback, StreamReader
+from modules.video import Hardware, PixelFormat, StreamFrameCallback, StreamReader
 
-from ..chunk import ChunkInfo, ChunkMetadata, Track, FrameMetadata, RefusedError, chunk_tracks, image_tracks, make_chunk_name, make_file_name, read_metadata
+from ..chunk import CaptureLine, Captures, Container, LineTrack, RefusedError, held_headers, line_track_headers, \
+    picture_headers, read_captures, read_line_track
+from ..track import TrackHeader
 from .play_clock import PlayClock
 from .recording_folder import RecordingFolder
 
-# (cam_id, track, frame, chunk_id, frame_id): a reader's frame, of the track it reads
-ChunkFrameCallback = Callable[[int, Track, np.ndarray, int, int], None]
+# (cam_id, track, picture, chunk_id, frame_id): a reader's picture, of the track it reads
+ChunkFrameCallback = Callable[[int, str, np.ndarray, int, int], None]
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class Decoding:
-    """How a player's readers decode: to gray, to NV12 or to BGR, on which decoder, at which rate for a clip
-    without times, and the color-only clips' suffix."""
+    """How a player's readers decode a color track: to gray, to NV12 or to BGR; on which decoder; and at which rate
+    for a clip without times."""
     gray: bool
     nv12: bool
     decoder: Hardware
     fps: float
-    suffix: str
 
 
-def first_at(frames: Sequence[FrameMetadata], timestamp: float) -> int:
+def first_at(frames: Sequence[CaptureLine], timestamp: float) -> int:
     """The first frame captured at or after `timestamp`; `len(frames)` for none."""
     lo, hi = 0, len(frames)
     while lo < hi:
@@ -53,128 +54,143 @@ def first_at(frames: Sequence[FrameMetadata], timestamp: float) -> int:
     return lo
 
 
+@dataclass(frozen=True)
+class CameraChunk:
+    """A camera's chunk as it is read before it plays: its file, its captures, the line tracks the app needs that it
+    holds, and the headers of every track it holds, by name."""
+    path: Path
+    captures: Captures
+    lines: dict[str, LineTrack]
+    held: dict[str, TrackHeader]
+
+
+def read_camera_chunk(path: Path, needs: Sequence[TrackHeader]) -> CameraChunk:
+    """A camera's chunk at `path`: a clip without captures holds the app's first color track. Raises a
+    `RefusedError`, and OSError for a file that cannot be read."""
+    captures: Captures = read_captures(path)
+    lines: dict[str, LineTrack] = {}
+    for header in line_track_headers(needs):
+        track: LineTrack | None = read_line_track(path, header.name)
+        if track is not None:
+            lines[header.name] = track
+    held: dict[str, TrackHeader] = held_headers(captures, lines)
+    if captures.info is None:
+        color: TrackHeader | None = next((h for h in picture_headers(needs) if h.pixel_format == PixelFormat.COLOR), None)
+        if color is not None:
+            held[color.name] = color
+    return CameraChunk(path, captures, lines, held)
+
+
 class ChunkReaders:
-    def __init__(self, folder: RecordingFolder, chunk: int, lo: int, hi: int | None, num_cams: int, tracks: list[Track],
-                 frame_callback: ChunkFrameCallback, decoding: Decoding, known: 'ChunkReaders | None' = None) -> None:
+    def __init__(self, folder: RecordingFolder, chunk: int, lo: int, hi: int | None, num_cams: int,
+                 needs: list[TrackHeader], frame_callback: ChunkFrameCallback, decoding: Decoding,
+                 known: 'ChunkReaders | None' = None) -> None:
         """The readers of `folder`'s `chunk`, camera 0's frames `lo` up to `hi` (None: to its end) and every other
-        camera's of the same moments, of the image `tracks` each camera has, each reader handing its frames to
-        `frame_callback` on its own thread; a frame's tracklets, poses and players are None where `tracks` has not
-        those tracks. `known`: readers of the same chunk of the same folder, whose metadata is taken instead of read again
-        (a loop over one chunk, a seek in it)."""
+        camera's of the same moments, of the picture tracks of `needs` each camera's chunk holds, each reader handing
+        its pictures to `frame_callback` on its own thread. `known`: readers of the same chunk of the same folder,
+        whose captures and lines are taken instead of read again (a loop over one chunk, a seek in it)."""
         self.folder: RecordingFolder = folder
-        self._unplayed: set[Track] = {Track.TRACKLETS, Track.POSES, Track.PLAYERS} - set(tracks)      # left out of a frame's metadata
-        tracks = image_tracks(tracks)
-        self._fps: float = decoding.fps
         self.chunk: int = chunk
-        self.tracks: dict[int, set[Track]] = {}       # each camera's tracks: what its frames wait for
-        self.metadata: dict[int, ChunkMetadata] = {}
-        self._refused: set[int] = set()               # the cameras whose chunk is refused
+        self.needs: list[TrackHeader] = needs
+        self._fps: float = decoding.fps
+        self.tracks: dict[int, set[str]] = {}         # each camera's picture tracks: what its captures wait for
+        self.cameras: dict[int, CameraChunk] = {}
+        self._refused: set[int] = set()               # the cameras whose chunk is refused or missing
         if known is not None and known.folder.path == folder.path and known.chunk == chunk:
-            self.metadata = dict(known.metadata)
+            self.cameras = dict(known.cameras)
             self._refused = set(known._refused)
         else:
             for c in range(num_cams):
+                path: Path | None = folder.chunk_file(c, chunk)
+                if path is None:
+                    logger.warning('Camera %d has no chunk %d in %s', c, chunk, folder.name)
+                    self._refused.add(c)
+                    continue
                 try:
-                    self._read_metadata(c, decoding.suffix)
+                    self.cameras[c] = read_camera_chunk(path, needs)
                 except (RefusedError, OSError) as e:
                     logger.error('Camera %d plays nothing of chunk %d of %s: %s', c, chunk, folder.name, e)
                     self._refused.add(c)
         ranges: dict[int, tuple[int, int | None]] = {c: self._range(c, lo, hi) for c in range(num_cams)}
         self.first: dict[int, int] = {c: first for c, (first, _) in ranges.items()}    # each camera's first frame played
-        frames: dict[int, Sequence[FrameMetadata]] = {c: metadata.frames for c, metadata in self.metadata.items()}
-        self.clock: PlayClock = PlayClock(frames, self.first, decoding.fps)
-        self.ready: bool = False                      # loaded, and a camera's color plays (`make_ready`)
+        timed: dict[int, Sequence[CaptureLine]] = {c: camera.captures.lines for c, camera in self.cameras.items()
+                                                   if camera.captures.info is not None}
+        self.clock: PlayClock = PlayClock(timed, self.first, decoding.fps)
+        self.ready: bool = False                      # loaded, and a camera's first picture track plays (`make_ready`)
         self._readers: list[StreamReader] = []
-        for c in range(num_cams):
-            if c in self._refused:
-                continue
+        for c, camera in self.cameras.items():
             first, end = ranges[c]
-            path = folder.path / make_chunk_name(c, chunk)
-            if path.is_file():
-                held: set[Track] = chunk_tracks(self.metadata[c].info if c in self.metadata else None)
-                for track in tracks:
-                    if track in held:
-                        self._load(c, track, path, int(track), first, end, frame_callback, decoding, self.clock)
-                continue
-            for track in tracks:
-                path = folder.path / make_file_name(c, track, chunk, decoding.suffix)
-                if path.is_file():
-                    self._load(c, track, path, 0, first, end, frame_callback, decoding, self.clock)
-                elif track == Track.VIDEO:
-                    logger.warning(f"File {path} not found")
-
-    def _read_metadata(self, cam_id: int, suffix: str) -> None:
-        """A camera's metadata of the chunk: attached to its `.mkv`, or beside its `.mp4`; an old clip has none."""
-        path: Path = self.folder.path / make_chunk_name(cam_id, self.chunk)
-        if path.is_file():
-            self.metadata[cam_id] = read_metadata(path, cam_id)
-            return
-        clip: Path = self.folder.path / make_file_name(cam_id, Track.VIDEO, self.chunk, suffix)
-        beside: ChunkMetadata = read_metadata(clip, cam_id) if clip.is_file() else ChunkMetadata(None, [])
-        if beside.info is not None:
-            self.metadata[cam_id] = beside
+            for header in picture_headers(needs):
+                held: TrackHeader | None = camera.held.get(header.name)
+                if held is None or not held.matches(header):
+                    continue
+                stream: str | None = header.name if camera.path.suffix == Container.MKV.value and camera.captures.info is not None else None
+                self._load(c, header, camera.path, stream, first, end, frame_callback, decoding)
 
     def _range(self, cam_id: int, lo: int, hi: int | None) -> tuple[int, int | None]:
         """Camera 0's frames `lo` to `hi` as this camera's, by recorded time; as they are without the times."""
-        reference: ChunkMetadata | None = self.metadata.get(0)
-        own: ChunkMetadata | None = self.metadata.get(cam_id)
-        if cam_id == 0 or reference is None or own is None or not 0 <= lo < len(reference.frames):
+        reference: CameraChunk | None = self.cameras.get(0)
+        own: CameraChunk | None = self.cameras.get(cam_id)
+        if cam_id == 0 or reference is None or own is None or reference.captures.info is None or own.captures.info is None \
+                or not 0 <= lo < len(reference.captures.lines):
             return lo, hi
-        half: float = 0.5 / reference.info.fps if reference.info is not None and reference.info.fps > 0.0 else 0.0
-        first: int = first_at(own.frames, reference.frames[lo].timestamp - half) if lo > 0 else 0
-        if hi is None or not 0 < hi < len(reference.frames):
+        frames: Sequence[CaptureLine] = reference.captures.lines
+        fps: float = reference.captures.info.fps
+        half: float = 0.5 / fps if fps > 0.0 else 0.0
+        first: int = first_at(own.captures.lines, frames[lo].timestamp - half) if lo > 0 else 0
+        if hi is None or not 0 < hi < len(frames):
             return first, None
-        end: int = first_at(own.frames, reference.frames[hi - 1].timestamp + half)
+        end: int = first_at(own.captures.lines, frames[hi - 1].timestamp + half)
         return first, max(end, first)
 
-    def _load(self, cam_id: int, track: Track, path: Path, index: int, lo: int, hi: int | None,
-              frame_callback: ChunkFrameCallback, decoding: Decoding, clock: PlayClock | None) -> None:
-        """A reader of `track`, the file's stream `index`: the color as decoded, the depth as millimeters, its unit the
-        chunk's, the confidence gray."""
-        info: ChunkInfo | None = self.info(cam_id)
-        color: bool = track == Track.VIDEO and not decoding.gray
-        reader = StreamReader(cam_id, track, cast(StreamFrameCallback, frame_callback), color, decoding.decoder,
-                              decoding.fps, index, track == Track.DEPTH, clock,
-                              color and decoding.nv12, info.depth_step_mm if info is not None else DEPTH_STEP_MM)
+    def _load(self, cam_id: int, header: TrackHeader, path: Path, stream: str | None, lo: int, hi: int | None,
+              frame_callback: ChunkFrameCallback, decoding: Decoding) -> None:
+        """A reader of the picture track `header`, the file's stream of that title (None: its first)."""
+        pixel_format: PixelFormat = header.pixel_format if header.pixel_format is not None else PixelFormat.COLOR
+        color: bool = pixel_format == PixelFormat.COLOR and not decoding.gray
+        reader = StreamReader(cam_id, header.name, cast(StreamFrameCallback, frame_callback), color, decoding.decoder,
+                              decoding.fps, stream, pixel_format, self.clock, color and decoding.nv12)
         reader.load(str(path), self.chunk, lo, hi)
         self._readers.append(reader)
-        self.tracks.setdefault(cam_id, set()).add(track)
+        self.tracks.setdefault(cam_id, set()).add(header.name)
 
-    def info(self, cam_id: int) -> ChunkInfo | None:
-        """The chunk's fixed info for a camera; None for a recording without it."""
-        metadata: ChunkMetadata | None = self.metadata.get(cam_id)
-        return metadata.info if metadata is not None else None
+    def capture_line(self, cam_id: int, frame_id: int) -> CaptureLine | None:
+        """A camera's capture of the chunk; None for a clip without captures."""
+        camera: CameraChunk | None = self.cameras.get(cam_id)
+        if camera is None or not 0 <= frame_id < len(camera.captures.lines):
+            return None
+        return camera.captures.lines[frame_id]
+
+    def lines(self, cam_id: int) -> dict[str, LineTrack]:
+        """A camera's line tracks the app needs that its chunk holds."""
+        camera: CameraChunk | None = self.cameras.get(cam_id)
+        return camera.lines if camera is not None else {}
+
+    def held(self, cam_id: int) -> dict[str, TrackHeader]:
+        """The headers of every track a camera's chunk holds, by name."""
+        camera: CameraChunk | None = self.cameras.get(cam_id)
+        return camera.held if camera is not None else {}
 
     @property
     def period(self) -> float:
         """One frame period (s): at the recording's fps, at the decoding's for a clip without it."""
-        return 1.0 / next((m.info.fps for m in self.metadata.values() if m.info is not None and m.info.fps > 0.0), self._fps)
-
-    def frame(self, cam_id: int, frame_id: int) -> FrameMetadata | None:
-        """What the chunk keeps of a camera's frame; None for a recording without it."""
-        metadata: ChunkMetadata | None = self.metadata.get(cam_id)
-        if metadata is None or not 0 <= frame_id < len(metadata.frames):
-            return None
-        frame: FrameMetadata = metadata.frames[frame_id]
-        if not self._unplayed:
-            return frame
-        return replace(frame, tracklets=None if Track.TRACKLETS in self._unplayed else frame.tracklets,
-                       poses=None if Track.POSES in self._unplayed else frame.poses,
-                       players=None if Track.PLAYERS in self._unplayed else frame.players)
+        return 1.0 / next((c.captures.info.fps for c in self.cameras.values()
+                           if c.captures.info is not None and c.captures.info.fps > 0.0), self._fps)
 
     def loaded(self) -> bool:
         """Every reader's load has ended, loaded or failed."""
         return all(reader.is_loaded() or reader.has_failed() for reader in self._readers)
 
     def make_ready(self) -> bool:
-        """Once loaded: a track whose load failed does not play, so no frame waits for it. Whether the chunk is ready
-        to play: a camera's color plays, without any it does not."""
+        """Once loaded: a track whose load failed does not play, so no capture waits for it. Whether the chunk is
+        ready to play: a camera plays the app's first picture track, without any it does not."""
         for reader in self._readers:
-            track: Track = cast(Track, reader.frame_type)
+            track: str = cast(str, reader.frame_type)
             if reader.has_failed() and track in self.tracks.get(reader.cam_id, ()):
                 self.tracks[reader.cam_id].discard(track)
-                logger.error('Camera %d plays no %s of chunk %d of %s: it did not load', reader.cam_id, track.name, self.chunk, self.folder.name)
-        self.ready = any(Track.VIDEO in tracks for tracks in self.tracks.values())
+                logger.error('Camera %d plays no %s of chunk %d of %s: it did not load', reader.cam_id, track, self.chunk, self.folder.name)
+        pictures: list[TrackHeader] = picture_headers(self.needs)
+        self.ready = bool(pictures) and any(pictures[0].name in tracks for tracks in self.tracks.values())
         return self.ready
 
     def play(self) -> None:

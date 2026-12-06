@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 
 from modules import video
-from modules.video.clip_writer import ClipInput, master_encode, stream_encode
+from modules.video.clip_writer import ClipInput, master_encode
 
 SIZE, FRAMES, FPS = 256, 10, 30.0     # NVENC refuses frames of 128 wide and less
 QUALITY = 18                          # the take's quality setting's default
@@ -146,14 +146,24 @@ class TestClipHevc(unittest.TestCase):
             writer.add(np.zeros((SIZE, SIZE), np.uint8))
 
 
-class TestStreamEncode(unittest.TestCase):
+class TestPictureEncode(unittest.TestCase):
 
-    def test_a_camera_stream_takes_its_quality_keyframes_and_b_frames(self) -> None:
-        depth = stream_encode(video.ClipCodec.HEVC, video.Hardware.iGPU, 'p012le', 10, 30, b_frames=False)
-        self.assertEqual(depth, ['-c:v', 'hevc_qsv', '-pix_fmt', 'p012le', '-q:v', '10', '-bf', '0',
+    def test_a_lossy_picture_takes_its_quality_keyframes_and_no_b_frames(self) -> None:
+        depth = video.picture_encode(video.PixelFormat.GRAY12, video.Fidelity.LOSSY, video.Hardware.iGPU, 10,
+                                     keyframe_interval=30)
+        self.assertEqual(depth, ['-c:v', 'hevc_qsv', '-q:v', '10', '-pix_fmt', 'p012le', '-bf', '0',
                                  '-g', '30', '-keyint_min', '30'])
-        color = stream_encode(video.ClipCodec.H264, video.Hardware.iGPU, 'yuv420p')
+
+    def test_the_recorder_s_picture_keeps_its_codec_and_b_frames(self) -> None:
+        color = video.picture_encode(video.PixelFormat.COLOR, video.Fidelity.RECORDER, video.Hardware.iGPU,
+                                     codec=video.ClipCodec.H264)
         self.assertEqual(color, ['-c:v', 'h264_qsv', '-pix_fmt', 'yuv420p'])
+
+    def test_no_exact_picture_on_the_igpu_nor_12_bit_on_the_gpu(self) -> None:
+        with self.assertRaises(ValueError):
+            video.picture_encode(video.PixelFormat.GRAY, video.Fidelity.EXACT, video.Hardware.iGPU)
+        with self.assertRaises(ValueError):
+            video.picture_encode(video.PixelFormat.GRAY12, video.Fidelity.LOSSY, video.Hardware.GPU)
 
 
 if __name__ == '__main__':

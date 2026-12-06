@@ -1,21 +1,20 @@
 """White Space — 3-camera panoramic installation with circular LED light output."""
 
 import math
-import time
 from pathlib import Path
 from functools import partial
 
 import glfw
 
-from modules.camera import CameraFrame, CameraHealth, CameraTracklets, Projection
+from modules.camera import CameraFrame, CameraHealth, CameraTrackCodec, CameraTracklets, Projection, TrackletTrackCodec, replay
 from modules.camera.oakd import Camera, ModelPipeline, OakColorSensorSettings, WarpSettings
-from modules.recording import Player, Recorder, Track, replay
+from modules.recording import Player, Recorder, TrackCodec, TrackHeader
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker
 from modules.pose import FrameDict, features, pipeline
-from modules.perception import pose, crop, BatchUploader, CameraSync, Crop, CropStep, Perception, PoseDetectorModel
+from modules.perception import pose, crop, BatchUploader, CameraSync, Crop, CropStep, Perception, PoseDetectorModel, PoseTrackCodec
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -30,7 +29,6 @@ from .tracker_journal import TrackerJournal
 APP_NAME = 'white_space'
 DATA_PATH = 'apps/white_space/data'
 PROJECTION: Projection = Projection.CYLINDRICAL     # each camera's straight image: the tracker's panorama
-TRACKS: list[Track] = [Track.VIDEO, Track.TRACKLETS]     # what the app plays and records
 
 import logging
 logger = logging.getLogger(__name__)
@@ -68,7 +66,13 @@ class WhiteSpaceMain:
         # tick, so it is a pose like any other from there.
         self.dummy = Dummy(self.settings.setup.pose_instrument.dummy, aspect_ratio, ps.angle_calibrator, dummy_id(max_players),
                            Path(DATA_PATH) / "poses.json")
-        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, data_path=DATA_PATH, depth=Track.DEPTH in TRACKS,
+        # What the app records: the camera's color, its tracklets and the poses; it plays the first two
+        self.camera_codec = CameraTrackCodec(depth=False)
+        self.tracklet_codec = TrackletTrackCodec(players=False)
+        self.pose_codec = PoseTrackCodec()
+        codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
+        played: list[TrackHeader] = [*self.camera_codec.headers, *self.tracklet_codec.headers]
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, codecs, data_path=DATA_PATH,
                                       chunks=self.settings.setup.session.video.chunks)
 
         # CAMERA
@@ -77,12 +81,12 @@ class WhiteSpaceMain:
         if self.settings.setup.camera.sim_enabled:
             # The rig is uniform: mono cameras decode their clips straight to gray
             gray = not isinstance(self.settings.setup.camera.cameras[0].sensor, OakColorSensorSettings)
-            self.player = Player(self.settings.setup.camera.simulator, num_cams, TRACKS, data_path=DATA_PATH, gray=gray)
+            self.player = Player(self.settings.setup.camera.simulator, num_cams, played, data_path=DATA_PATH, gray=gray)
             if self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(replay.Camera(self.player, cam, cam.sensor, cam.imu, cam_id=i, requested_fps=cam.requested_fps))
+                    self.cameras.append(replay.Camera(self.player, self.camera_codec, self.tracklet_codec, cam, cam.sensor, cam.imu, cam_id=i, requested_fps=cam.requested_fps))
             else:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
@@ -114,17 +118,10 @@ class WhiteSpaceMain:
         # journal. The OAK-D finds the players: its YOLOv8n and its tracker (`PERSONS`)
         for camera in self.cameras:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
-            camera.add_frame_callback(self.video_recorder.submit_frame)
+            camera.add_frame_callback(partial(self.video_recorder.submit, self.camera_codec))
             camera.add_tracklet_callback(self.uploader.submit_tracklets)
-        # What each camera's captures wait for from the first: the tracklets of the device's YOLO, live and through the
-        # clip camera (a replay's where the recording plays them, `_expect_played_tracklets`), and the poses of each image
-        # set; a recording without tracklets has no players in a replay and plays through the OAK-D (-sim, replay off). The tracklets go through the uploader, which straightens
-        # and mirrors them as their frame; the OAK-D's warp on the device delivers them straight already
-        replaying: bool = self.settings.setup.camera.sim_enabled and self.settings.setup.camera.replay
-        for i in range(num_cams):
-            self.video_recorder.expect_tracks(i, tracklets=not replaying, poses=True)
-        if self.player is not None and replaying:
-            self.player.add_jump_callback(partial(self._expect_played_tracklets, self.player))
+        # The tracklets go through the uploader, which straightens and mirrors them as their frame; the OAK-D's warp on
+        # the device delivers them straight already
 
         # DETECTION
         features.configure_features(max_players)
@@ -255,7 +252,7 @@ class WhiteSpaceMain:
         self.tracker.submit_cam_tracklets(cam_tracklets)
         self.board.set_camera_tracklets(cam_tracklets)
         self.tracklet_sync.submit(cam_tracklets)
-        self.video_recorder.submit_tracklets(cam_tracklets)
+        self.video_recorder.submit(self.tracklet_codec, cam_tracklets)
         self.tracker_journal.submit_cam_tracklets(cam_tracklets)
 
     def _on_tracklet_set(self, items: dict[int, CameraTracklets]) -> None:
@@ -273,17 +270,9 @@ class WhiteSpaceMain:
                                     for track_id, image in crops.items()})
 
     def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
-        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are: their
-        hand-over, stamped here; the recorder packs them on its own thread. A set not run has none."""
-        if poses is None:
-            return
-        self.video_recorder.submit_poses(poses, timestamps, time.perf_counter())
-
-    def _expect_played_tracklets(self, player: Player) -> None:
-        """A recording starts to play, on the player's thread: the recorder hears whether tracklets come, which they do
-        where the camera's frames play them."""
-        for camera in self.cameras:
-            self.video_recorder.expect_tracks(camera.cam_id, tracklets=player.plays(camera.cam_id, Track.TRACKLETS), poses=True)
+        """An image set's poses with its capture times, on the producer's thread, to the recorder as they are; it packs
+        them on its own thread. A set not run has none."""
+        self.video_recorder.submit(self.pose_codec, (poses, timestamps))
 
     def _column_to_azimuth(self, cam_id: int, x: float) -> float:
         """A camera column's world azimuth in radians, through the tracker's own geometry."""
