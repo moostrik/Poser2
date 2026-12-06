@@ -69,7 +69,8 @@ pressure") limits how far. The pressure becomes a wave too, so a push travels in
   crossed in 1 s, the height in 1.8 s); `wave` is off in the settings files.
   What the code does not have yet: a texture for the carried pressure (not `_pressure_fbo`'s back buffer, Jacobi's
   ping-pong); Fluid2D keeps dt_last; the pressure's advection reads the open walls' ghost (it reads CLAMP_TO_EDGE,
-  closed-style, today); the absorbing wall's linear part in `walls_2d.glsl`, its known part in the fine level's
+  closed-style, today); the absorbing wall's linear part in `walls_2d.glsl`, per axis, from that axis's cell (dx at the side
+  walls, dy at the top and bottom), its known part in the fine level's
   right-hand side only; the mean subtraction (`fluid_2d.py`) runs only when both diagonal terms are 0; the R16F
   divergence target's precision checked with the carried term added (R32F if needed); the checks on the 2D GPU harness,
   `scripts/fluid_2d_check.py`. `test_fluid_2d_settings.py` allows a named list of 2D-only
