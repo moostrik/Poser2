@@ -36,24 +36,14 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## D. The 2D fluid
+## A. The water's speed of sound
 
-The 3D fluid's features that have a meaning on a plane, each as the 2D's own kernels, each checked in the GPU
-harness and seen in low_flow; the march's light, shadows and fog need a depth and stay 3D only:
-
-- **D7.** The particles.
-- **D8.** The one-pass buoyancy in -sim: the GPU fluid time (built and checked on the GPU 2026-11-19, as the 3D's:
-  one draw against the two it replaced within one step of the velocity's half precision, skipped at gravity 0).
-  low_flow's settings file has gravity down the screen at deep_flow's length, (0, −0.02).
-
-Each step updates the documents it makes stale (FLOW.md, MOTION.md, TIMING.md).
-
-## G. The water's speed of sound
+An exploration: it is built to see its results, and stays only if it is liked.
 
 A push reaches the whole field at once, as incompressible water does; `pressure.reach` (built, FLUID_3D.md's "The
 pressure") limits how far. The water gets a speed of sound too, so a push travels instead of arriving at once.
 
-- **G4.** The water's speed of sound in the 2D, `pressure.sound_speed` (widths/s; 0 = off, the solve as now):
+- **A1.** The water's speed of sound in the 2D, `pressure.sound_speed` (widths/s; 0 = off, the solve as now):
   artificial compressibility (Chorin 1967) with the pressure carried along by the water, the low-Mach form of a
   compressible fluid's pressure: ∂P/∂t + u·∇P = −c² ∇·u, and the velocity takes its gradient, so a push runs outward
   as a front at c, carried a little by the water it runs through (faster with the flow than against it, seen where c
@@ -72,22 +62,35 @@ pressure") limits how far. The water gets a speed of sound too, so a push travel
   textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the face, in the solve's
   wall ghost), where the pressure 0 on the face would reflect it inverted. The field's default 1 width/s (the field
   crossed in 1.8 s), the settings files 0, off. FLUID_2D.md says the setting is the 2D's alone for now. Question: the 3D's
-  G4, after it is seen in low_flow.
+  speed of sound, after it is seen in low_flow.
+
+## B. The 2D fluid
+
+The 3D fluid's features that have a meaning on a plane, each as the 2D's own kernels, each checked in the GPU
+harness and seen in low_flow; the march's light, shadows and fog need a depth and stay 3D only:
+
+- **B1.** The one-pass buoyancy in -sim: the GPU fluid time (built and checked on the GPU 2026-11-19, as the 3D's:
+  one draw against the two it replaced within one step of the velocity's half precision, skipped at gravity 0).
+  low_flow's settings file has gravity down the screen at deep_flow's length, (0, −0.02).
+
+Each step updates the documents it makes stale (FLOW.md, MOTION.md, TIMING.md).
+
+After this plan, hd_trio is rebuilt onto the shared 2D flow, in a plan of its own, and gets the speed of sound with
+it if it stays.
 
 ## Checks
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| D7       | GPU harness for each new kernel; -sim                                                               |
-| D8       | -sim, the GPU fluid time                                                                            |
-| G4       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 widths/s, no sub-steps), carried with a flow; its energy kept with `fade_time` 0, a ripple of 0.1 widths at 10 widths/s surviving; a closed wall reflecting it, an open one letting it out; `fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
+| A1       | GPU harness, the 2D, the walls closed and open: a point push's front at c × t (1 and 10 widths/s, no sub-steps), carried with a flow; its energy kept with `fade_time` 0, a ripple of 0.1 widths at 10 widths/s surviving; a closed wall reflecting it, an open one letting it out; `fade_time` settling it; a dt changing frame to frame without a kick; c very large the same as today's solve; then in the app |
+| B1       | -sim, the GPU fluid time                                                                            |
 
 ## Rules it touches
 
-- Keep settings files in sync with code changes: D7, G4.
-- Shaders get checked in a GPU harness: D7, G4.
-- Prefer the textbook unit for a quantity: G4 in widths/s and s.
-- Similar things share the noun and differ by a qualifier: G4 (`pressure.fade_time`).
-- Name a concept after what it is in the domain: G4 (`sound_speed`).
-- Prefer the design with the lower latency, measured in the context of the app: D7, D8, G4.
+- Keep settings files in sync with code changes: A1.
+- Shaders get checked in a GPU harness: A1.
+- Prefer the textbook unit for a quantity: A1 in widths/s and s.
+- Similar things share the noun and differ by a qualifier: A1 (`pressure.fade_time`).
+- Name a concept after what it is in the domain: A1 (`sound_speed`).
+- Prefer the design with the lower latency, measured in the context of the app: A1, B1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
