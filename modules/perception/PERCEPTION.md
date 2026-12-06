@@ -210,8 +210,9 @@ no players, so they do not blank for a frame. The segmenter keeps each player's 
 player's birth, which the crop carries (its tracklet's `created_at`): a new player on the id starts from zero, a player
 whose image dropped keeps it, and an id no longer among the poses lets it go. With `reset_enabled` every state is also
 cleared each `reset_interval` batches, a failsafe against a state gone wrong. The person detector stretches each image whole into its input, as the device
-manip does: nothing is cropped, nobody is lost at the edges, and its boxes map 1:1 onto the frame. It holds the
-images until its stream has synchronized, so the upload's memory is not reused while that stream reads it.
+manip does: nothing is cropped, nobody is lost at the edges, and its boxes map 1:1 onto the frame. Like every
+model, it marks each image it reads on its stream (`record_stream`), so the upload's memory is not reused while that
+stream reads it.
 
 The engines run a model's named GPU tensors on the runner's stream. `TrtEngine` gives each model its own TensorRT
 execution context on the runner's thread, which needs no lock between contexts (TensorRT's thread-safety model,

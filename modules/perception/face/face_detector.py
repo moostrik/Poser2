@@ -108,6 +108,7 @@ class FaceDetector:
         height, width = int(image.image.shape[1]), int(image.image.shape[2])
         with torch.cuda.stream(self._stream):
             self._stream.wait_event(image.ready)
+            image.image.record_stream(self._stream)     # read here: not reused before this stream has run
             pixels: torch.Tensor = image.image.unsqueeze(0).float() * 255.0      # RGB, 0 to 255, as the models take it
             scale: float = self.card.detection.width / max(height, width)
             fitted: torch.Tensor = F.interpolate(pixels, size=(int(height * scale), int(width * scale)), mode='bilinear', align_corners=False)

@@ -80,8 +80,7 @@ class PersonDetector:
         logger.info("Person detector: %s ready", self.card.name)
 
     def process(self, items: dict[int, GpuImage]) -> None:
-        """The waiting images, one per camera, as one batch. They are held until the model has synchronized its
-        stream."""
+        """The waiting images, one per camera, as one batch, each marked as read on this detector's stream."""
         start: float = time.perf_counter()
         cam_ids: list[int] = list(items.keys())
         batch: torch.Tensor = self._batch([items[cam_id] for cam_id in cam_ids])
@@ -109,6 +108,7 @@ class PersonDetector:
             resized: list[torch.Tensor] = []
             for image in images:
                 self._stream.wait_event(image.ready)
+                image.image.record_stream(self._stream)     # read here: not reused before this stream has run
                 resized.append(F.interpolate(image.image.unsqueeze(0).float(), size=(self.height, self.width),
                                              mode='bilinear', align_corners=False)[0])
             return torch.stack(resized)

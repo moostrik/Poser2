@@ -36,10 +36,6 @@ to the camera.
 
 Proposed by the package scan; none is built. **(seen)**: read in the code; **(deduction)**: inferred.
 
-- **A10. The detectors mark tensors read on another stream.** `PoseDetector`, `PersonDetector` and `FaceDetector`
-  read tensors made on another stream without `record_stream`; each holds them until its stream has synchronized,
-  safe today **(seen; safe: deduction)**, but freed early if a later change lets go sooner. Mark each such tensor with
-  `record_stream` on the stream that reads it, as `.claude/rules/perception.md` says. Check: pyright.
 - **A11. The principles leave the plan.** P1–P4 above describe the built design, and a plan holds only what is left
   **(seen)**. P1's and P2's camera parts go to CAMERA.md, the rest to PERCEPTION.md; the Principles section here
   goes. Check: pyright.
