@@ -43,9 +43,8 @@ An exploration: it is built to see its results, and stays only if it is liked.
 A push reaches the whole field at once, as incompressible water does; `pressure.reach` (built, FLUID_3D.md's "The
 pressure") limits how far. The water gets a speed of sound too, so a push travels instead of arriving at once.
 
-- **A1.** The water's speed of sound in the 2D, the group `pressure.sound`: `enabled` (off: the solve as now),
-  `speed` (widths/s) and `fade_time` (s, to 1% as the other fade_times; 0 = never), `pressure.fade_time` moving into
-  it as `sound.fade_time`:
+- **A1.** The water's speed of sound in the 2D only, the new group `pressure.sound`: `enabled` (off: the solve as
+  now), `speed` (widths/s) and `fade_time` (s, to 1% as the other fade_times; 0 = never):
   artificial compressibility (Chorin 1967) with the pressure carried along by the water, the low-Mach form of a
   compressible fluid's pressure: ∂P/∂t + u·∇P = −c² ∇·u, and the velocity takes its gradient, so a push runs outward
   as a front at c, carried a little by the water it runs through (faster with the flow than against it, seen where c
@@ -53,17 +52,28 @@ pressure") limits how far. The water gets a speed of sound too, so a push travel
   and swing back, ripples. Stepped explicitly it holds only while a front crosses less than a cell a step, c < 0.056
   widths/s at 60 fps and 1080 wide (the field crossed in 30 s). Stepped by Crank–Nicolson, the trapezoidal step, it
   holds at every speed (1 width/s crosses the field in 1.8 s, 10 in 0.18) and keeps a wave's energy, where backward
-  Euler would damp every ripple shorter than about 2π c dt within frames. Its new pressure is the screened solve the
-  reach already has, the term 1/(c dt / 2)² on the same diagonal as the reach's (the two add), the same multigrid: on
-  the right-hand side the divergence and the last step's pressure carried by the velocity (the advection's shader,
-  one pass) with its Laplacian; two passes more than today, no sub-steps. In the code's pressure, which is dt × the
-  physical one (the gradient subtracts ∇p with no dt, `gradient.frag`); the carried pressure is rescaled by dt /
-  dt_last, as the measured step changes frame to frame. `sound.fade_time` settles the ripples, a term dt/τ on the diagonal, τ = fade_time / ln 100. At c → ∞ it is today's solve; at
-  the reach's 0 there is no pressure, so no sound either. Closed walls reflect a front; open walls let it out, the
-  textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the face, in the solve's
-  wall ghost), where the pressure 0 on the face would reflect it inverted. `sound.speed`'s field default 1 width/s (the
-  field crossed in 1.8 s); `sound` is off in the settings files. FLUID_2D.md says the setting is the 2D's alone for now. Question: the 3D's
-  speed of sound, after it is seen in low_flow.
+  Euler would damp every ripple shorter than about 2π c dt within frames. The damped form, ∂P/∂t + u·∇P = −c² ∇·u −
+  P/τ, τ = fade_time / ln 100, stepped by the trapezoid on all three terms, in the code's pressure q = dt × P (the
+  gradient subtracts ∇q with no dt, `gradient.frag`): the gradient subtracts the Crank–Nicolson mean m = dt (P_old +
+  P_new) / 2, found by the screened solve
+  ∇²m − (1 + dt/(2τ)) m / (c dt / 2)² = ∇·u* + D_old − q_old / (c dt / 2)²,
+  with u* the velocity before the projection, D_old the divergence of the last step's velocity before the advection
+  (0 at c → ∞, so then it is today's solve), q_old the last step's carried pressure advected by the velocity (the
+  advection's shader) and rescaled by dt / dt_last, as the measured step changes frame to frame; the new carried
+  pressure is 2m − q_old. The sound term sits on the diagonal beside `pressure_reach.screening`, added to it, not inside
+  it (the 3D uses screening); the same multigrid, three passes more than today (the advection, D_old, 2m − q_old), no
+  sub-steps. With `pressure.enabled` off there is no pressure, so no sound either. Closed walls reflect a front; open
+  walls let it out, the textbook's absorbing wall (Engquist and Majda 1977, first order: ∂P/∂t + c ∂P/∂n = 0 on the
+  face), where the pressure 0 on the face would reflect it inverted. `sound.speed`'s field default 1 width/s (the field
+  crossed in 1.8 s); `sound` is off in the settings files.
+  What the code does not have yet: a texture for the carried pressure (not `_pressure_fbo`'s back buffer, Jacobi's
+  ping-pong); Fluid2D keeps dt_last; the pressure's advection reads the open walls' ghost (it reads CLAMP_TO_EDGE,
+  closed-style, today); the absorbing wall's linear part in `walls_2d.glsl`, its known part in the fine level's
+  right-hand side only; the mean subtraction (`fluid_2d.py`) runs only when both diagonal terms are 0; the R16F
+  divergence target's precision checked with the carried term added (R32F if needed); a 2D GPU harness for the checks,
+  built on `scripts/monitor_harness.py` (the repo has none). `test_fluid_2d_settings.py` allows a named list of 2D-only
+  settings, the `sound` group, and FLUID_2D.md's "The settings" says so. The 3D follows later, in a step of its own, if
+  the look is liked.
 
 ## B. The 2D fluid
 
@@ -92,5 +102,6 @@ it if it stays.
 - Shaders get checked in a GPU harness: A1.
 - Prefer the textbook unit for a quantity: A1 in widths/s and s.
 - Similar things share the noun and differ by a qualifier: A1 (`sound.fade_time`).
-- Name a concept after what it is in the domain: A1 (`sound.speed`).- Prefer the design with the lower latency, measured in the context of the app: A1, B1.
+- Name a concept by its textbook word, and use that one word everywhere the concept appears: A1 (`sound.speed`).
+- Prefer the design with the lower latency, measured in the context of the app: A1, B1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
