@@ -54,7 +54,6 @@ class DeepFlowMain:
 
         # BLACKBOARD
         self.board = RenderBoard()
-        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players)
 
         # CAMERA
         configure_features(max_players)
@@ -109,16 +108,20 @@ class DeepFlowMain:
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. The producer's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's frames
-        # go to the board and the sound; the board also reads each stage's window.
+        # go to the board, which also reads each stage's window, and the sound below.
         self.pipeline = pipeline.PosePipeline(p.pose_pipeline, pipeline_spec(p, self.perception,
                                                                                  self.perception.pose_model.card.aspect_ratio))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
-            self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
         self.perception.add_pose_set_callback(self._record_poses)     # each frame's poses, with the video
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
+
+        # OSC SOUND — after the pose pipeline that feeds it: every stage's frames, as the board has them
+        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players)
+        for stage in Stage:
+            self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join and
         # the camera's interval; each uploaded depth to perception, which the route wired
