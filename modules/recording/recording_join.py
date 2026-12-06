@@ -8,9 +8,15 @@ completes a capture has its sample at that capture time (`CaptureStream`). A com
 empty picture of its format, so a chunk's pictures and captures still count alike; before such a track's first sample
 nothing is recorded. A completing sample whose capture never came is not written. Then a capture waits for each track
 that follows it. No wait is timed: a sample of a later capture says that this capture's will not come. Then the capture
-goes out without it, so a recording loses nothing it got. What never came is not counted: it was lost upstream, where
-it is counted. A camera's captures go out in order: one still waiting holds the newer ones behind it, at most `KEPT` of
-them, beyond which the oldest goes out without what it waits for.
+goes out without it, so a recording loses nothing it got. What a later sample settles is not counted: it was lost
+upstream, where it is counted. A camera's captures go out in order: one still waiting holds the newer ones behind it, at
+most `KEPT` of them, beyond which the oldest goes out without what it waits for.
+
+A track of a camera that has sent nothing while `KEPT` of its captures were made, since its last sample or since the
+recording's start, is silent: no capture waits for it, until its next sample. What nothing upstream counts, a capture
+that went without a silent track or past `KEPT`, or was let go before a silent completing track's first sample, goes to
+the missing callbacks by camera and track (`add_missing_callback`); a track going silent and sending again goes to the
+silence callbacks (`add_silence_callback`).
 
 The submits only queue what they take, on the threads they come on, in one inbox that is not bounded. The join's own
 thread (`utils.Stage`) matches the samples in the order they came and hands the captures on. A sample before `start` is
@@ -57,6 +63,8 @@ class RecordedCapture:
 
 
 RecordedCaptureCallback: TypeAlias = Callable[[RecordedCapture], None]
+MissingCallback: TypeAlias = Callable[[int, str], None]             # (cam_id, track): a capture went without it
+SilenceCallback: TypeAlias = Callable[[int, str, bool], None]       # (cam_id, track, silent): it went silent, or sends again
 
 
 class _ItemKind(IntEnum):
@@ -76,13 +84,17 @@ class _Waiting:
 
 @dataclass
 class _Camera:
-    """One camera's streams, waiting captures and the capture time of each track's first sample; its lock guards what `waiting`
-    reads."""
+    """One camera's streams, waiting captures, the capture time of each track's first sample and what its silence is
+    counted by; its lock guards what `waiting` reads."""
+    cam_id: int
     streams: dict[str, CaptureStream[Sample]]
     lock: Lock = field(default_factory=Lock)
     last: float = float('-inf')                         # the capture time of its last complete capture
     first: dict[str, float] = field(default_factory=dict)     # each track's first sample's capture time
     waiting: deque[_Waiting] = field(default_factory=deque)
+    made: int = 0                                       # its captures made: the first completing track's samples
+    seen: dict[str, int] = field(default_factory=dict)  # `made` at each track's last sample
+    silent: set[str] = field(default_factory=set)       # the tracks it has said are silent
 
 
 def _later(stream: CaptureStream, timestamp: float) -> bool:
@@ -105,10 +117,20 @@ class RecordingJoin:
         self._cameras_lock: Lock = Lock()
         self._cameras: dict[int, _Camera] = {}
         self._callbacks: Broadcast[[RecordedCapture]] = Broadcast(name='RecordingJoin capture')
+        self._missing_callbacks: Broadcast[[int, str]] = Broadcast(name='RecordingJoin missing')
+        self._silence_callbacks: Broadcast[[int, str, bool]] = Broadcast(name='RecordingJoin silence')
+        self._missed: list[tuple[int, str]] = []                # what nothing upstream counts, to hand on: the join's thread's
+        self._silences: list[tuple[int, str, bool]] = []        # the tracks gone silent or back, to hand on: likewise
         self._stage: Stage[tuple[_ItemKind, Any]] = Stage('RecordingJoin', job=self._run, size=None)
 
     def add_capture_callback(self, callback: RecordedCaptureCallback) -> None:
         self._callbacks.add_callback(callback)
+
+    def add_missing_callback(self, callback: MissingCallback) -> None:
+        self._missing_callbacks.add_callback(callback)
+
+    def add_silence_callback(self, callback: SilenceCallback) -> None:
+        self._silence_callbacks.add_callback(callback)
 
     # ── Lifecycle ─────────────────────────────────────────────────────
 
@@ -151,7 +173,7 @@ class RecordingJoin:
         with self._cameras_lock:
             camera: _Camera | None = self._cameras.get(cam_id)
             if camera is None:
-                camera = self._cameras[cam_id] = _Camera({name: CaptureStream(KEPT) for name in (*self.completes, *self.follows)})
+                camera = self._cameras[cam_id] = _Camera(cam_id, {name: CaptureStream(KEPT) for name in (*self.completes, *self.follows)})
             return camera
 
     @property
@@ -208,38 +230,67 @@ class RecordingJoin:
                 stream: CaptureStream[Sample] | None = camera.streams.get(track)
                 if stream is None:
                     continue
+                if track == self._anchor:
+                    camera.made += 1
+                camera.seen[track] = camera.made
                 camera.first.setdefault(track, sample.timestamp)
                 pushed: tuple[float, Sample] | None = stream.add(sample.timestamp, sample)
                 if track == self._anchor and pushed is not None and pushed[0] > camera.last:
                     self._give_up(camera, *pushed)      # waited past `KEPT` for what completes it
                 completes |= track in self.completes
+            self._update_silence(camera)
             if completes:
                 self._complete(camera)
             captures: list[RecordedCapture] = self._release(camera, force=False)
         self._emit(captures)
+        missed, self._missed = self._missed, []
+        silences, self._silences = self._silences, []
+        for cam_id, track, silent in silences:
+            self._silence_callbacks(cam_id, track, silent)
+        for cam_id, track in missed:
+            self._missing_callbacks(cam_id, track)
+
+    def _silent(self, camera: _Camera, name: str) -> bool:
+        """The track has sent nothing while `KEPT` of the camera's captures were made; never the first completing
+        track, which makes them."""
+        return name != self._anchor and camera.made - camera.seen.get(name, 0) >= KEPT
+
+    def _update_silence(self, camera: _Camera) -> None:
+        """Each track that went silent or sends again since the camera's last sample, to hand on."""
+        for name in (*self.completes, *self.follows):
+            silent: bool = self._silent(camera, name)
+            if silent != (name in camera.silent):
+                if silent:
+                    camera.silent.add(name)
+                else:
+                    camera.silent.discard(name)
+                self._silences.append((camera.cam_id, name, silent))
 
     def _parts(self, camera: _Camera, timestamp: float) -> dict[str, Sample | None]:
         return {name: camera.streams[name].at(timestamp) for name in self.completes}
 
     def _give_up(self, camera: _Camera, timestamp: float, anchor: Sample) -> None:
         """A capture whose anchor was pushed out of its stream: it goes without what has not come."""
-        self._take_capture(camera, timestamp, self._parts(camera, timestamp) | {self._anchor: anchor})
+        self._take_capture(camera, timestamp, self._parts(camera, timestamp) | {self._anchor: anchor}, past_kept=True)
 
     def _complete(self, camera: _Camera) -> None:
         """The camera's captures newer than its last, oldest first, into its waiting line: each once its completing
-        tracks are in, or their streams are past it."""
+        tracks are in, their streams are past it, or they are silent."""
         for timestamp, _ in list(camera.streams[self._anchor]):
             if timestamp <= camera.last:
                 continue
             parts: dict[str, Sample | None] = self._parts(camera, timestamp)
             missing: list[str] = [name for name, sample in parts.items() if sample is None]
-            if missing and not all(_later(camera.streams[name], timestamp) for name in missing):
+            if missing and not all(_later(camera.streams[name], timestamp) or self._silent(camera, name) for name in missing):
                 break
             self._take_capture(camera, timestamp, parts)
 
-    def _take_capture(self, camera: _Camera, timestamp: float, parts: dict[str, Sample | None]) -> None:
+    def _take_capture(self, camera: _Camera, timestamp: float, parts: dict[str, Sample | None], past_kept: bool = False) -> None:
         """A capture into the waiting line, what it has of its completing tracks; before a missing track's first sample
-        it is let go."""
+        it is let go. Each missing track no later sample settles, silent or waited for past `KEPT`, is missed."""
+        unsettled: list[str] = [name for name, sample in parts.items()
+                                if sample is None and not _later(camera.streams[name], timestamp)]
+        self._missed += [(camera.cam_id, name) for name in unsettled if past_kept or self._silent(camera, name)]
         for name in self.completes:
             camera.streams[name].take_through(timestamp)     # a sample before it lost its capture upstream
         camera.last = timestamp
@@ -248,8 +299,8 @@ class RecordingJoin:
         camera.waiting.append(_Waiting(timestamp, {name: sample for name, sample in parts.items() if sample is not None}))
 
     def _release(self, camera: _Camera, force: bool) -> list[RecordedCapture]:
-        """The captures at the head of the camera's line whose following samples are in, or whose streams are past
-        them."""
+        """The captures at the head of the camera's line whose following samples are in, whose streams are past
+        them, or whose tracks are silent."""
         for waiting in camera.waiting:      # the samples come in the waiting captures' streams kept with them
             for name in self.follows:
                 if name not in waiting.samples:
@@ -259,9 +310,13 @@ class RecordingJoin:
         captures: list[RecordedCapture] = []
         while camera.waiting:
             head: _Waiting = camera.waiting[0]
-            due: bool = any(name not in head.samples and not _later(camera.streams[name], head.timestamp) for name in self.follows)
-            if not force and len(camera.waiting) <= KEPT and due:
+            due: list[str] = [name for name in self.follows
+                              if name not in head.samples and not _later(camera.streams[name], head.timestamp)]
+            waits: bool = any(not self._silent(camera, name) for name in due)
+            if not force and len(camera.waiting) <= KEPT and waits:
                 break
+            if not force:                   # each one it goes without is silent, or was waited for past `KEPT`
+                self._missed += [(camera.cam_id, name) for name in due]
             camera.waiting.popleft()
             for name in self.follows:
                 camera.streams[name].take_through(head.timestamp)

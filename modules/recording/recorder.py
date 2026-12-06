@@ -18,7 +18,8 @@ chunks do not drift; a `split` shared to another recorder splits that one with i
 the folder of a recording that started, each cut's capture time once it is made, and the stop (`add_start_callback`,
 `add_cut_callback`, `add_stop_callback`), on this recorder's thread. On stop no completing sample is taken any more, and
 the captures still waiting are settled by the samples that still come, for at most `STOP_WAIT`. What a capture went
-without was lost upstream and is not counted here. Every picture track shares `keyframe_interval`, so they seek
+without was lost upstream and is not counted here, but for what the join says nothing upstream counts: a silent track
+or one waited for past `KEPT`, counted by track, and each track going silent and back, logged. Every picture track shares `keyframe_interval`, so they seek
 together."""
 
 import logging
@@ -131,6 +132,10 @@ class Recorder(Thread):
         self._unmerged: Thread | None = None            # what a crash left, merged beside the recording
         self.recording_join: RecordingJoin = RecordingJoin(headers)
         self.recording_join.add_capture_callback(self._on_capture)
+        self.recording_join.add_missing_callback(self._on_missing)
+        self.recording_join.add_silence_callback(self._on_silence)
+        self._missing_warnings: dict[str, DropWarning] = {header.name: DropWarning('Recorder captures', f'without {header.name}')
+                                                          for header in headers}    # the captures that went without a track
         self.files: dict[int, dict[str, TextIO]] = {}   # each camera's line tracks' files, `captures` among them
         self.captures: dict[int, int] = {}              # the captures of each camera's chunk so far
         self._last: dict[int, dict[str, Picture]] = {}  # each camera's last picture of each track: an empty one's pattern
@@ -408,7 +413,10 @@ class Recorder(Thread):
     def _update_counts(self) -> None:
         """The drops warned of, and the join's inbox to the panel when it changes; a warning, once a recording, when the inbox
         holds more than a `KEPT` window of every camera's items."""
-        self._drop_warning.warn(time.perf_counter())
+        now: float = time.perf_counter()
+        self._drop_warning.warn(now)
+        for warning in self._missing_warnings.values():
+            warning.warn(now)
         queued: int = self.recording_join.queued
         if self._join_queued != queued:
             self._join_queued = queued
@@ -553,6 +561,17 @@ class Recorder(Thread):
     def add_stop_callback(self, callback: Callable[[], None]) -> None:
         """Called when a recording has taken its last capture."""
         self._stop_callbacks.add_callback(callback)
+
+    def _on_missing(self, _cam_id: int, track: str) -> None:
+        """A capture the join gave out without a track, or let go for one, that nothing upstream counts."""
+        self._missing_warnings[track].add()
+
+    def _on_silence(self, cam_id: int, track: str, silent: bool) -> None:
+        """A track of a camera that went silent, or sends again."""
+        if silent:
+            logger.warning("Recorder: camera %d sends no %s, recording without it", cam_id, track)
+        else:
+            logger.info("Recorder: camera %d sends %s again", cam_id, track)
 
     def _on_capture(self, capture: RecordedCapture) -> None:
         """A capture the join sent out, to the queue for the recorder's thread; dropped whole, and counted, while what

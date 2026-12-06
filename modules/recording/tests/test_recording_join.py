@@ -194,6 +194,33 @@ class PairingTest(RecorderTest):
         self.recorder.submit(DEPTH_CAMERA, depth_frame(1000, 0.0))
         self.assertIs(self.take(1)[0].samples['color'].item, frame)
 
+    def test_a_capture_before_the_first_depth_is_not_counted(self) -> None:
+        for i in range(3):
+            self.recorder.submit(DEPTH_CAMERA, video_frame(i))
+        self.recorder.submit(DEPTH_CAMERA, depth_frame(1000, 2.0))     # a late start, within `KEPT`
+        self.assertEqual(self.recorder._missing_warnings['depth'].total, 0)
+
+    def test_a_depth_that_stops_is_silent_and_its_captures_go_without_it(self) -> None:
+        self.submit_capture(0)
+        for i in range(1, KEPT + 3):
+            self.recorder.submit(DEPTH_CAMERA, video_frame(i))          # no depth comes any more
+        captures = self.take(KEPT + 3)
+        self.assertEqual([c.timestamp for c in captures], [float(i) for i in range(KEPT + 3)])
+        self.assertFalse(any('depth' in c.samples for c in captures[1:]))
+        self.assertEqual(self.recorder._missing_warnings['depth'].total, KEPT + 2)
+        self.assertEqual(self.recorder._missing_warnings['confidence'].total, KEPT + 2)
+
+    def test_a_depth_that_never_sends_records_nothing_counted_and_named(self) -> None:
+        with self.assertLogs('modules.recording.recorder', 'WARNING') as logs:
+            for i in range(KEPT + 3):
+                self.recorder.submit(DEPTH_CAMERA, video_frame(i))      # a depth declared, none ever sent
+        self.assertTrue(self.recorder.frames[0].empty())                # no capture is written
+        self.assertEqual(self.recorder.recording_join.waiting, 0)       # nor held
+        self.assertEqual(self.recorder._missing_warnings['depth'].total, KEPT + 3)
+        self.assertEqual(sorted(logs.output),
+                         ['WARNING:modules.recording.recorder:Recorder: camera 0 sends no confidence, recording without it',
+                          'WARNING:modules.recording.recorder:Recorder: camera 0 sends no depth, recording without it'])
+
     def test_a_completing_sample_is_let_go_while_the_recorder_does_not_record(self) -> None:
         self.recorder.state = RecState.IDLE
         self.submit_capture(0)
@@ -245,13 +272,37 @@ class FollowingTest(RecorderTest):
         self.assertEqual([sorted(set(c.samples) & {'tracklets', 'poses'}) for c in captures],
                          [['poses', 'tracklets'], [], ['poses', 'tracklets']])
 
-    def test_a_track_that_never_sends_holds_no_more_than_kept_captures(self) -> None:
-        for i in range(KEPT + 3):
+    def test_a_track_that_never_sends_is_silent_after_kept_captures(self) -> None:
+        for i in range(KEPT - 1):
             self.submit_capture(i)
             self.submit_poses(float(i))                                 # no tracklets ever come
-        self.assertEqual(self.recorder.recording_join.waiting, KEPT)
-        self.assertEqual(self.recorder.frames[0].qsize(), 3)
-        self.assertNotIn('tracklets', self.take(1)[0].samples)
+        self.assertTrue(self.recorder.frames[0].empty())                # they wait for the tracklets
+        with self.assertLogs('modules.recording.recorder', 'WARNING') as logs:
+            for i in range(KEPT - 1, KEPT + 3):
+                self.submit_capture(i)
+                self.submit_poses(float(i))
+        self.assertEqual(self.recorder.recording_join.waiting, 0)       # silent: nothing waits for it
+        captures = self.take(KEPT + 3)
+        self.assertFalse(any('tracklets' in c.samples for c in captures))
+        self.assertEqual(self.recorder._missing_warnings['tracklets'].total, KEPT + 3)
+        self.assertEqual(self.recorder._missing_warnings['poses'].total, 0)
+        self.assertEqual(logs.output, ['WARNING:modules.recording.recorder:Recorder: camera 0 sends no tracklets, recording without it'])
+
+    def test_a_silent_track_that_sends_again_is_waited_for_again(self) -> None:
+        for i in range(KEPT):
+            self.submit_capture(i)
+            self.submit_poses(float(i))                                 # the tracklets are silent
+        self.take(KEPT)
+        with self.assertLogs('modules.recording.recorder', 'INFO') as logs:
+            self.submit_tracklets(float(KEPT))
+        self.assertIn('INFO:modules.recording.recorder:Recorder: camera 0 sends tracklets again', logs.output)
+        self.submit_capture(KEPT)
+        self.submit_poses(float(KEPT))
+        self.submit_capture(KEPT + 1)
+        self.submit_poses(float(KEPT + 1))
+        [capture] = self.take(1)                                        # capture KEPT had its tracklets
+        self.assertIn('tracklets', capture.samples)
+        self.assertTrue(self.recorder.frames[0].empty())                # capture KEPT + 1 waits for its own
 
     def test_a_set_that_came_empty_goes_with_its_capture(self) -> None:
         self.submit_capture(0)
