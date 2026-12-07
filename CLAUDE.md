@@ -76,7 +76,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Name public data-flow methods by execution timing: `set` stores for polling, `submit` enqueues deferred work, `process` transforms and emits synchronously, `update` advances on a tick
 - Name output channels verb + domain noun (`submit_frames`, `add_similarity_callback`)
 - Share runtime data through `modules/board/` protocol + mixin pairs
-- A value derived from pose data, a threshold on it included (a gate, a dead zone), is the pipeline's and so are its settings; the show owns only what it does with it: timings, looks, sound
+- A value derived from pose data, a threshold on it included (a gate, a dead zone), is the pipeline's and so are its settings; a consumer owns only what it does with it: timings, looks, sound
 - Fix a problem where it is made, not where it shows
 - Clean up in an explicit stop or teardown, never in `__del__`
 
