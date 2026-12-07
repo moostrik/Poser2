@@ -10,7 +10,6 @@ from nicegui.slot import Slot
 from .controls import generate_label
 from .dialog import ActionRole, confirm, dialog_button
 from .settings_file import Ask, SettingsFile
-from .state import PanelState
 
 
 class PartActions:
@@ -80,11 +79,10 @@ class PartActions:
             confirm(f"Delete {self.label} '{name}'?", "Delete")(gone)
 
 
-def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
+def file_button(files: list[SettingsFile]) -> ui.button:
     """The file button, in the current slot: a folder icon, amber while any part's values differ from its file; its
     tooltip names each part's loaded file. Its menu has a row per part, the setup first, naming the part and its loaded
-    file, amber while unsaved, each opening the part's menu; with the setup alone the menu is the setup's. It opens with
-    the menu of the part used last already open, kept in *state*.
+    file, amber while unsaved, each opening the part's menu; with the setup alone the menu is the setup's.
 
     A part's menu: a grey "Files" heading over its files, the loaded one checked, a pick loads it, a red delete icon at
     a row's right deletes it after a question, but on the default file's; then Save, Save as… and Revert; then Set as
@@ -92,7 +90,6 @@ def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
     the default. The default file's name carries a small outlined star at its upper right, in the name's color."""
     slot = ui.context.slot
     actions: dict[str, PartActions] = {file.part: PartActions(file, slot) for file in files}
-    submenus: dict[str, ui.menu] = {}
 
     with ui.button(color=None).props("dense flat no-caps :ripple=false").classes(
             "poser-icon-button poser-file-button min-w-0") as button:
@@ -146,7 +143,6 @@ def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
     def fill() -> None:
         """The menu, from the files as they are now."""
         menu.clear()
-        submenus.clear()
         with menu:
             if len(files) == 1:
                 part_menu(files[0])
@@ -157,18 +153,10 @@ def file_button(files: list[SettingsFile], state: PanelState) -> ui.button:
                         with ui.element("div").classes("flex-1 min-w-0"):
                             named(f"{generate_label(file.part)} · {file.name or '—'}", file, file.name)
                         ui.icon("chevron_right")
-                    with ui.menu().props('anchor="top end" self="top start"').classes("poser-file-menu") as submenu:
+                    with ui.menu().props('anchor="top end" self="top start"').classes("poser-file-menu"):
                         part_menu(file)
-                    submenu.on("show", lambda _, part=file.part: state.set_file_part(part))
-                    submenus[file.part] = submenu
-
-    def open_last() -> None:
-        part: str | None = state.file_part([file.part for file in files])
-        if part is not None and part in submenus:
-            submenus[part].open()
 
     menu.on("before-show", lambda _: fill())
-    menu.on("show", lambda _: open_last())
 
     def show() -> None:
         tooltip.set_text(" · ".join(f"{generate_label(file.part)}: {file.name or '—'}" for file in files))

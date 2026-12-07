@@ -235,7 +235,7 @@ def header(files: list[SettingsFile], state: PanelState, *, name: str, port: int
     with ui.row().classes("poser-header-row w-full items-center no-wrap gap-1"):
         with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap gap-1"):
             if files:
-                file_button(files, state)
+                file_button(files)
 
         ui.label(name).classes("poser-header-title truncate")
 

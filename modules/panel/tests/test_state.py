@@ -39,12 +39,6 @@ class TestDefaults(unittest.TestCase):
         self.assertEqual(self.state.address(["10.0.0.2", "192.168.1.4"], "192.168.1.4"), "10.0.0.2")
         self.assertEqual(self.state.address(["192.168.1.4"], "192.168.1.4"), "192.168.1.4")
 
-    def test_the_file_part_used_last_while_the_app_has_it(self):
-        self.assertIsNone(self.state.file_part(["setup", "flow"]))
-        self.state.set_file_part("flow")
-        self.assertEqual(self.state.file_part(["setup", "flow"]), "flow")
-        self.assertIsNone(self.state.file_part(["setup"]))
-
     def test_a_card_is_open_only_when_stored_true(self):
         self.state.set_card_open("tab.card", True)
         self.assertTrue(self.state.card_open("tab.card"))

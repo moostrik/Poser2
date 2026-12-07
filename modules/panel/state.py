@@ -1,9 +1,8 @@
 """The panel state: what the panel remembers between page loads, in the app's ``.ui_state.json``.
 
 One state per app, shared by every client, as the file is: the open cards, the active tab, the
-chosen address, the file menu's part used last and the visibility toggles per tab. The keys are the file's format:
-``"<tab>.<card>…"`` for a card, ``"__active_tab__"`` for the tab, ``"__address__"`` for the address,
-``"__file_part__"`` for the part and ``"<tab>.__hide_<kind>__"`` for a toggle.
+chosen address and the visibility toggles per tab. The keys are the file's format: ``"<tab>.<card>…"`` for a card,
+``"__active_tab__"`` for the tab, ``"__address__"`` for the address and ``"<tab>.__hide_<kind>__"`` for a toggle.
 """
 
 import json
@@ -15,12 +14,10 @@ logger = logging.getLogger(__name__)
 STATE_FILE = ".ui_state.json"
 ACTIVE_TAB_KEY = "__active_tab__"
 ADDRESS_KEY = "__address__"
-FILE_PART_KEY = "__file_part__"
 
 
 class PanelState:
-    """The open cards, the active tab, the address, the file menu's part and the toggles, loaded from and saved to
-    *path*."""
+    """The open cards, the active tab, the address and the toggles, loaded from and saved to *path*."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -85,17 +82,6 @@ class PanelState:
 
     def set_address(self, address: str) -> None:
         self._data[ADDRESS_KEY] = address
-        self.save()
-
-    # -- the file menu -------------------------------------------------------------
-
-    def file_part(self, parts: list[str]) -> str | None:
-        """The part whose menu the file menu opens with: the one used last when it is among *parts*, else none."""
-        saved = self._data.get(FILE_PART_KEY)
-        return saved if saved in parts else None
-
-    def set_file_part(self, part: str) -> None:
-        self._data[FILE_PART_KEY] = part
         self.save()
 
     # -- toggles -------------------------------------------------------------------

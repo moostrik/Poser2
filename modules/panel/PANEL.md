@@ -74,8 +74,7 @@ One file button (`file_button.file_button`) in the header holds every part with 
 at most; the parts stay independent files. It is a folder icon, amber while any part's values differ from its file;
 its tooltip names each part's loaded file, and its dialogs and notices name the part. Its menu has a row per part,
 the setup first, naming the part and its loaded file ("Setup · studio"), amber while unsaved; each opens the part's
-menu. With the setup alone the menu is the setup's; with more parts it opens with the menu of the part used last
-already open, kept in the panel's state file.
+menu. With the setup alone the menu is the setup's.
 
 A part's menu keeps files and commands apart, opening before saving. First a grey "Files" heading over the part's
 files, the loaded one checked: a pick loads it, after "Discard changes?" when the values differ, and a small red
