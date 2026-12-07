@@ -1,9 +1,9 @@
 """Convert RTMPose ONNX models to TensorRT engines.
 
-Usage:
-    # Convert RTMPose-L 384x288 (auto-detects dimensions and precision)
-    python tools/models/export_rtm_onnx_to_trt.py --onnx data/models/rtmpose-l_384x288.onnx --output data/models/rtmpose-l_384x288_b3.trt
-    python tools/models/export_rtm_onnx_to_trt.py --onnx data/models/rtmpose-l_384x288.onnx --output data/models/rtmpose-l_384x288_b8.trt --opt-batch 6 --max-batch 8
+Each app builds its own engine, for its batch, under the card's name in its own folder (`scripts/makemodels.bat`):
+    python tools/models/export_rtm_onnx_to_trt.py --onnx data/models/rtmpose-l_384x288_fp16.onnx --output apps/hd_trio/data/models/rtmpose-l_384x288_fp16.trt --opt-batch 3 --max-batch 3
+    python tools/models/export_rtm_onnx_to_trt.py --onnx data/models/rtmpose-l_384x288_fp16.onnx --output apps/white_space/data/models/rtmpose-l_384x288_fp16.trt --opt-batch 6 --max-batch 8
+    python tools/models/export_rtm_onnx_to_trt.py --onnx data/models/rtmpose-m_256x192_fp16.onnx --output apps/low_flow/data/models/rtmpose-m_256x192_fp16.trt --opt-batch 1 --max-batch 1
 """
 
 import tensorrt as trt
@@ -15,7 +15,7 @@ import sys
 
 def convert_rtmpose_to_tensorrt(
     onnx_path: str,
-    output_path: str | None = None,
+    output_path: str,
     min_batch: int = 1,
     opt_batch: int = 3,
     max_batch: int = 4,
@@ -28,7 +28,7 @@ def convert_rtmpose_to_tensorrt(
 
     Args:
         onnx_path: Path to input ONNX file
-        output_path: Path to output TensorRT engine (auto-generated from input if not provided)
+        output_path: Path to output TensorRT engine: apps/<app>/data/models/<card name>.trt
         min_batch: Minimum batch size
         opt_batch: Optimal batch size (used for optimization)
         max_batch: Maximum batch size (set to opt_batch if never exceeded)
@@ -37,11 +37,6 @@ def convert_rtmpose_to_tensorrt(
     Returns:
         bool: True if successful, False otherwise
     """
-    # Auto-generate output path from input if not provided
-    if output_path is None:
-        onnx_path_obj = Path(onnx_path)
-        output_path = str(onnx_path_obj.with_suffix('.trt'))
-
     print(f"\n{'═'*70}")
     print(f"🔄 RTMPose ONNX → TensorRT Conversion")
     print(f"{'═'*70}")
@@ -270,8 +265,8 @@ if __name__ == '__main__':
     # Required arguments
     parser.add_argument('--onnx', required=True,
                         help='Path to input ONNX file')
-    parser.add_argument('--output', default=None,
-                        help='Path to output TensorRT engine file (default: replace .onnx with .trt)')
+    parser.add_argument('--output', required=True,
+                        help="Engine file to write: apps/<app>/data/models/<card name>.trt, the app's own")
 
     # Optional arguments with defaults
     parser.add_argument('--min-batch', type=int, default=1,
