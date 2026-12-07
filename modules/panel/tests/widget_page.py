@@ -1,6 +1,7 @@
 """A bare panel page with one field of every widget, open, for the browser tests: `python -m
 modules.panel.tests.widget_page <port> <state file>`. Each field's description is its name; the status light is
-pinned too, and turns green half a second after the page is drawn, then red while the switch is off."""
+pinned too, and turns green half a second after the page is drawn, then red while the switch is off, its reason
+"switch off"."""
 
 import sys
 from enum import Enum
@@ -25,7 +26,8 @@ class Widgets(BaseSettings):
     switch:       Field[bool]        = Field(True, description="switch")
     lamp:         Field[bool]        = Field(True, access=Field.DISPLAY, description="lamp")
     button:       Field[bool]        = Field(False, widget=Widget.button, description="button")
-    status:       Field[Verdict]     = Field(Verdict.GREY, widget=Widget.status, access=Field.DISPLAY, pinned=Pinned.MAIN,
+    why:          Field[str]         = Field("", access=Field.DISPLAY, visible=False)
+    status:       Field[Verdict]     = Field(Verdict.GREY, widget=Widget.status, access=Field.DISPLAY, pinned=Pinned.MAIN, reason=why,
                                              label="Camera", description="status")
     slider:       Field[float]       = Field(0.5, min=0.0, max=1.0, step=0.01, description="slider")
     log_slider:   Field[float]       = Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="log_slider")
@@ -94,8 +96,12 @@ def main() -> None:
         # the light's word comes after the page is drawn, as a camera's verdict does
         ui.timer(0.5, lambda: setattr(root.widgets, "status", Verdict.GREEN), once=True)
 
-    # the light's word follows the switch after that: OK on, ERROR off
-    root.widgets.bind(Widgets.switch, lambda on: setattr(root.widgets, "status", Verdict.GREEN if on else Verdict.RED))
+    # the light's word follows the switch after that: OK on, ERROR off, with its reason
+    def follow(on: bool) -> None:
+        root.widgets.why = "" if on else "switch off"
+        root.widgets.status = Verdict.GREEN if on else Verdict.RED
+
+    root.widgets.bind(Widgets.switch, follow)
 
     ui.run(port=port, show=False, reload=False, title="widgets")
 

@@ -166,6 +166,26 @@ class TestPage(unittest.TestCase):
         pill.click(force=True)
         self.page.wait_for_selector(".poser-status.poser-light-ok")
 
+    def hover(self, part: str) -> str:
+        """The tooltip's text while the pointer is on *part* of the status light."""
+        self.page.mouse.move(0, 0)
+        self.page.wait_for_selector(".q-tooltip", state="detached")
+        self.page.locator(f".poser-field[data-description=status] {part}").hover()
+        return self.page.locator(".q-tooltip").inner_text()
+
+    def test_a_light_s_hover_is_its_reason_while_it_has_one(self) -> None:
+        self.page.wait_for_selector(".poser-status.poser-light-ok")
+        pill = self.page.locator(".poser-field[data-description=switch] .q-toggle__inner")
+        pill.click(force=True)
+        self.page.wait_for_selector(".poser-field[data-description=status] .poser-light-error")
+        try:
+            self.assertEqual(self.hover(".poser-lamp"), "switch off")
+            self.assertEqual(self.hover(".poser-field-name"), "switch off")
+        finally:
+            pill.click(force=True)
+        self.page.wait_for_selector(".poser-field[data-description=status] .poser-light-ok")
+        self.assertEqual(self.hover(".poser-lamp"), "status")
+
 
 if __name__ == "__main__":
     unittest.main()

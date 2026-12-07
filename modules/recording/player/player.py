@@ -51,9 +51,9 @@ class PlayerSettings(BaseSettings):
     max_chunks:         Field[int]              = Field(0, access=Field.DISPLAY, description="Total chunks")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, block=True, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
-    health:             Field[Verdict]          = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, block=True,
+    reason:             Field[str]              = Field("", access=Field.DISPLAY, visible=False, description="The tracks the recording lacks")
+    health:             Field[Verdict]          = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, block=True, reason=reason,
                                                         description="Green when the recording holds every track the app plays, amber when not")
-    reason:             Field[str]              = Field("", access=Field.DISPLAY, description="The tracks the recording lacks")
 
 
 PASS: float = 0.01      # s the player's thread waits at most between passes: it looks whether its readers loaded or ended

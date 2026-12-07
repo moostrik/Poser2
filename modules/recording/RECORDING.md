@@ -215,7 +215,7 @@ players and the poses; white_space the camera's and the tracklets; hd_trio and s
 and at each chunk, the player compares them with the chunk's headers by name, kind and pixel format, read from camera
 0's chunks, an `.mkv`'s tags or an `.mp4`'s lines, with no scan (`RecordingFolder.probe`, `Player.held`). A track
 that is needed and missing plays as never arriving, and the player's health goes amber with its reason ("<folder>
-holds no <track> track"), logged once per open; play goes on with what the recording holds.
+holds no <track> track"), the light's hover, logged once per open; play goes on with what the recording holds.
 
 A chunk's readers decode the picture tracks the app needs and the chunk holds, each found by its stream's title and
 decoded to the format its consumer asks (color as NV12, BGR or gray). The hand-over hands each camera's capture on as

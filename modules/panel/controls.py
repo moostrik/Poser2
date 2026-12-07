@@ -235,24 +235,25 @@ class Control:
             return f"{description}\n({label})"
         return label
 
-    def title(self, *, classes: str = "") -> ui.label:
-        """A title label with the description as its hover tooltip; a link icon after it when the field is one end of
-        a share (`BaseSettings.wiring_label`), whose owner or targets the tooltip names."""
+    def title(self, *, classes: str = "", hover: bool = True) -> ui.label:
+        """A title label with the description as its hover tooltip, unless `hover` is off; a link icon after it when
+        the field is one end of a share (`BaseSettings.wiring_label`), whose owner or targets the tooltip names."""
         title = ui.label(self.label).classes(f"poser-field-name {classes}")
         with title:
             if self.settings.wiring_label(self.name) is not None:
                 ui.icon("o_link").classes("poser-link-icon")
-            if self.description:
+            if self.description and hover:
                 ui.tooltip(self.description).props('delay=500')
         return title
 
-    def box(self, classes: str = "") -> Any:
+    def box(self, classes: str = "", *, hover: bool = True) -> Any:
         """The widget's box in the current slot, Quasar's outlined dense field (QField), the name inside at its left
-        (`prepend`); returns the slot the control goes in, at the right. The box is `box_element`."""
+        (`prepend`), its hover the title's unless `hover` is off; returns the slot the control goes in, at the right.
+        The box is `box_element`."""
         self.box_element: ui.element = ui.element("q-field").props(
             "outlined dense hide-bottom-space" + self.lock()).classes(f"poser-box-field {classes}")
         with self.box_element.add_slot("prepend"):
-            self.title(classes="truncate")
+            self.title(classes="truncate", hover=hover)
         return self.box_element.add_slot("control")
 
     def named(self, element: ElementT, *, lock: str | None = None) -> ElementT:
@@ -334,34 +335,42 @@ VERDICT_WORDS: dict[str, str] = {Verdict.GREY.name: "", Verdict.GREEN.name: "OK"
 class Status(Control):
     """A status light: its name, the verdict's word or, with ``options`` naming the field of its value, that value,
     and a flat lamp at the right in its verdict's color (`Verdict`), the box's edge in that color. Its verdict's words
-    all lie in one place, only the verdict's shown, so the light keeps the width of its widest word."""
+    all lie in one place, only the verdict's shown, so the light keeps the width of its widest word. Its hover, over
+    the whole light, is the text of the field its ``reason`` names while that is not empty, else its description."""
     widget = Widget.status
     natural = True
 
     def __init__(self, settings: BaseSettings, name: str, field: Field) -> None:
         self._values: list[Field] = [field.options] if field.options is not None else []
+        self._reason: Field | None = field.reason
         super().__init__(settings, name, field)
 
     def watched(self) -> list[Field]:
-        return [self.field, *self._values]
+        return [self.field, *self._values, *([self._reason] if self._reason is not None else [])]
 
     def value(self) -> Any:
-        """The verdict and the values shown."""
-        return super().value(), [getattr(self.settings, field.name) for field in self._values]
+        """The verdict, the values shown and the reason."""
+        reason: str = getattr(self.settings, self._reason.name) if self._reason is not None else ""
+        return super().value(), [getattr(self.settings, field.name) for field in self._values], reason
 
     def build(self) -> None:
         self.words: dict[str, ui.label] = {}
-        with self.box("poser-status"):
+        with self.box("poser-status", hover=False):
             if self._values:
                 self.text = ui.label().classes("poser-value")
             else:
                 with ui.element("span").classes("poser-words"):
                     self.words = {name: ui.label(word).classes("poser-value") for name, word in VERDICT_WORDS.items()}
             ui.element("span").classes("poser-lamp")
+        with self.box_element:
+            self.hover: ui.tooltip = ui.tooltip(self.description).props('delay=500')
         self.show(self.shown)
 
     def show(self, value: Any) -> None:
-        verdict, values = value
+        verdict, values, reason = value
+        hover: str = reason or self.description
+        self.hover.set_text(hover)
+        self.hover.set_visibility(bool(hover))
         if self._values:
             self.text.set_text(format_readout(values[0]))
         for name, word in self.words.items():

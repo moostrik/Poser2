@@ -82,6 +82,7 @@ class Field(Generic[T]):
         options: Field | None = None,  # the Field a control reads beside its own (text_select, path_select, timeline, status)
         drag: Field | None = None,     # the Field a control writes while dragged (timeline)
         seek: Field | None = None,     # the Field a control writes when pressed beside a handle (timeline)
+        reason: Field | None = None,   # the Field[str] that says why a light shows its verdict (status)
         saved: bool = True,            # False: left out of to_dict, so a settings file does not hold it
         element: type | None = None,   # a list's element type, for a default that is empty
     ) -> None:
@@ -118,6 +119,7 @@ class Field(Generic[T]):
         self.options: Field | None = options
         self.drag: Field | None = drag
         self.seek: Field | None = seek
+        self.reason: Field | None = reason
         self.saved: bool = saved
         # Validate widget ↔ type compatibility
         if widget is not Widget.default and not widget.accepts(type_):

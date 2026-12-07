@@ -32,7 +32,7 @@ _ELEMENT_KINDS = ("bool", "int", "float", "str", "enum")
 # The Field parameters carried as they are, and the ones that name another field of the same instance; `pinned`
 # goes by its member's name.
 _HINTS = ("min", "max", "step", "description", "label", "unit", "block", "width", "visible", "saved")
-_REFERENCES = ("options", "drag", "seek")
+_REFERENCES = ("options", "drag", "seek", "reason")
 
 _NO_WIRING: tuple[bool, bool, str | None] = (False, False, None)
 _UNSENT = object()      # a value the other side does not hold

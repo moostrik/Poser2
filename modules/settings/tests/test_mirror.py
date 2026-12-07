@@ -6,7 +6,7 @@ from enum import Enum, IntEnum
 from pathlib import Path
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget, mirror
-from modules.utils import Color, Point2f, Rect
+from modules.utils import Color, Point2f, Rect, Verdict
 
 
 class Mode(IntEnum):
@@ -48,6 +48,8 @@ class Probe(BaseSettings):
     drag = Field(-1.0, visible=False)
     seek = Field(-1.0, visible=False)
     span = Field([0.0, 1.0], widget=Widget.timeline, options=position, drag=drag, seek=seek)
+    why = Field("", access=Field.DISPLAY, visible=False)
+    health = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, reason=why)
     where = Field(Path("here"))
     child = Group(Child, share=[rate])
 
@@ -124,6 +126,11 @@ class TestDescribe(unittest.TestCase):
         self.assertIs(span.options, copy.fields["position"])
         self.assertIs(span.drag, copy.fields["drag"])
         self.assertIs(span.seek, copy.fields["seek"])
+
+    def test_a_light_names_its_reason(self):
+        _, copy = made()
+        self.assertIs(copy.fields["health"].reason, copy.fields["why"])
+        self.assertIsNone(copy.fields["span"].reason)
 
     def test_a_type_without_a_kind_is_shown_as_text(self):
         _, copy = made()

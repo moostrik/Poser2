@@ -18,7 +18,7 @@ the whole list is written again.
 
 Every keyword but `default`, `access`, `saved` and `element` is a panel hint (`min`, `max`, `step`, `description`,
 `label`, `unit`, `block`, `width`, `visible`, `pinned`, `widget`, `options`,
-`drag`, `seek`): the
+`drag`, `seek`, `reason`): the
 descriptor neither clamps nor checks against them. `block` starts a block, the fields that belong together, up to the
 next `block`; `block=True` on its first field, with no text of its own. `width` is the columns a field spans in the panel's 12-column
 grid, its widget's span when not given ([PANEL.md, The grid](../panel/PANEL.md#the-grid)). `widget` picks the control; `Widget.resolve` picks one from the

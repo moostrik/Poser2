@@ -113,7 +113,10 @@ pipeline, is to the pipeline's last frame stage, before the prediction and the i
 its group.
 
 A light (`Widget.status`) shows its label in the color of its `Verdict`: grey, it cannot judge yet; green; amber, something is
-off and the show goes on; red, it does not. With `options` it shows the value of the field it names.
+off and the show goes on; red, it does not. With `options` it shows the value of the field it names. With `reason`
+it names the `Field[str]` in which whoever sets the light says why, the text it logs: the light's hover, over its word
+and lamp, is that reason while it is not empty, else its description. A reason field is `Field.DISPLAY` and not
+`visible`, so it has no box of its own.
 
 ## The tabs
 
