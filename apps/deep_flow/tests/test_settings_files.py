@@ -58,15 +58,15 @@ class SettingsFilesTest(unittest.TestCase):
         self.assertEqual(list(pose.smooth.children), ['point_estimator', 'motion_extractor', 'moving_average', 'window'])
         self.assertEqual(list(pose.lerp.children), ['interpolator', 'spring_follower', 'window'])
 
-    def test_every_monitor_but_the_show_has_its_settings_in_the_render(self) -> None:
+    def test_every_monitor_but_the_final_picture_has_its_settings_in_the_render(self) -> None:
         monitors = Settings().setup.render.monitors
-        self.assertEqual(list(monitors.children), [name.name.lower() for name in Monitor if name != Monitor.SHOW])
+        self.assertEqual(list(monitors.children), [name.name.lower() for name in Monitor if name != Monitor.FINAL])
 
-    def test_no_flow_stage_holds_a_monitor_or_the_show(self) -> None:
+    def test_no_flow_stage_holds_a_monitor_or_the_final_picture(self) -> None:
         for path, stage in mirror.walk(Settings().setup.flow):
             with self.subTest(path=path):
                 self.assertFalse([name for name in stage.children if name.startswith('monitor_')])
-                self.assertNotIn('show', stage.fields)
+                self.assertNotIn('final', stage.fields)
 
     def test_the_pinned_readouts(self) -> None:
         def pinned(settings: BaseSettings) -> list[str]:

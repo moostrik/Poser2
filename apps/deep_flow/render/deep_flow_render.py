@@ -116,7 +116,7 @@ class DeepFlowRender(Render):
                                    (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, ((Monitor.BRIDGE_0, looks.bridge_0), (Monitor.BRIDGE_1, looks.bridge_1)))):
             for name, flat in pair:
                 monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
-        monitors[Monitor.SHOW] = render.Monitor(place=ChainLayers.fluid, layers=self.L[ChainLayers.fluid])
+        monitors[Monitor.FINAL] = render.Monitor(place=ChainLayers.fluid, layers=self.L[ChainLayers.fluid])
         for name, fluid in ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)):
             monitors[name] = render.Monitor(place=ChainLayers.fluid_monitor, layers={
                 i: render.Monitor3DLayer(render.FlowStage.FLUID, fluid) for i in cams})

@@ -199,7 +199,7 @@ class Monitor(IntEnum):
     MOTION_1 =      auto()
     BRIDGE_0 =      auto()
     BRIDGE_1 =      auto()
-    SHOW =          auto()
+    FINAL =         auto()
     FLUID_0 =       auto()
     FLUID_1 =       auto()
     TIME_SERIES =   auto()
@@ -229,7 +229,7 @@ class MonitorsSettings(BaseSettings):
 class ViewportsSettings(render.ViewportsSettings):
     """The viewports side by side in the main window, each a list of its monitors, the bottom layer first; viewport 0 is the
     output."""
-    viewport_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
+    viewport_0: Field[list[Monitor]] = Field([Monitor.FINAL], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
     viewport_1: Field[list[Monitor]] = Field([Monitor.POSE_1], widget=Widget.layer_list, description="Viewport 1's monitors, the bottom layer first")
     viewport_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 2's monitors, the bottom layer first")
     viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")

@@ -1,4 +1,4 @@
-"""ShowDraw: low_flow's show, the fluid's picture drawn through the flow's LUT at the fluid's blend, into the target
+"""FinalDraw: low_flow's final picture, the fluid's picture drawn through the flow's LUT at the fluid's blend, into the target
 it is given."""
 
 # Local application imports
@@ -6,8 +6,8 @@ from modules.gl import BlendState, Texture
 from modules.render import Fluid2DLayer, LayerBase, LutGrade, LutSettings
 
 
-class ShowDraw(LayerBase):
-    """The show: `fluid`'s picture drawn through the LUT `lut` picks, at the fluid's blend. Holds no texture of its
+class FinalDraw(LayerBase):
+    """The final picture: `fluid`'s picture drawn through the LUT `lut` picks, at the fluid's blend. Holds no texture of its
     own: its texture is the fluid's."""
 
     def __init__(self, fluid: Fluid2DLayer, lut: LutSettings) -> None:

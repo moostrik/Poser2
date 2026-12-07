@@ -6,7 +6,7 @@ fluid takes. `FluidOutput` is what it hands out. All hold values only: a texture
 injections, not cameras.
 
 `FluidLayer` is the shape the 2D and the 3D fluid layer share: it injects each injection at its
-weight and steps the fluid on the input's `dt`. Its texture is the show, which the composite draws;
+weight and steps the fluid on the input's `dt`. Its texture is the final picture, which the composite draws;
 the monitors draw its output's `textures`."""
 
 from abc import abstractmethod
@@ -48,7 +48,7 @@ class FluidInput:
 
 @dataclass
 class FluidOutput(StageOutput):
-    """The fluid stage's textures: `density`, the show."""
+    """The fluid stage's textures: `density`, the final picture."""
     density: Annotated[Texture, TextureKind.IMAGE]
 
 
@@ -59,7 +59,7 @@ class FluidLayerSettings(StageLayerSettings):
 
 class FluidLayer(StageLayer[FluidInput, FluidOutput]):
     """The fluid stage's layer. `update` injects each injection (`_inject`) and steps the fluid
-    (`_step`); `texture` is the show."""
+    (`_step`); `texture` is the final picture."""
 
     def __init__(self, settings: FluidLayerSettings) -> None:
         super().__init__(settings)
@@ -68,7 +68,7 @@ class FluidLayer(StageLayer[FluidInput, FluidOutput]):
     @property
     @abstractmethod
     def texture(self) -> Texture:
-        """The show: the output's density."""
+        """The final picture: the output's density."""
         ...
 
     @abstractmethod
@@ -99,7 +99,7 @@ class FluidLayer(StageLayer[FluidInput, FluidOutput]):
     @property
     @abstractmethod
     def blend_mode(self) -> BlendState.BlendMode:
-        """How the show is drawn over the layers drawn before it."""
+        """How the final picture is drawn over the layers drawn before it."""
 
     def draw(self) -> None:
         BlendState.push()

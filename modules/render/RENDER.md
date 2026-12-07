@@ -68,7 +68,7 @@ to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and typ
 `ViewportsSettings`, since `modules/render` cannot know an app's enum.
 
 - Being in a list is being drawn; the list's order is the draw order, its first at the bottom (`Viewports`).
-- A monitor, the show included, can be in several lists; it is drawn in each and its layer is updated once a frame.
+- A monitor, the final picture included, can be in several lists; it is drawn in each and its layer is updated once a frame.
 - A viewport is used while its list holds a monitor, and viewport 0 always; the window is divided among the used
   viewports, so an empty one costs no screen.
 - Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no
@@ -80,10 +80,10 @@ to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and typ
   in a monitor shows that color; the output's own window and the other windows stay black.
 - Viewport 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
   fills the output's, without borders and at its blend.
-- The show, the fluid's picture through the flow tab's LUT (`flow.lut`), is a monitor like the others (`Monitor.SHOW`),
+- The final picture, the fluid's picture through the flow tab's LUT (`flow.lut`), is a monitor like the others (`Monitor.FINAL`),
   with no settings of its own.
 - A monitor in no list is neither updated nor drawn, so the names of its textures are not filled in before it is shown.
-- The monitors are each flow stage's two, the perception's two, the pose's two, the time series and the show.
+- The monitors are each flow stage's two, the perception's two, the pose's two, the time series and the final picture.
 
 ## The pose monitor
 

@@ -22,9 +22,9 @@ class ChainLayers(IntEnum):
     # the bridge
     bridge =        auto()
     bridge_monitor = auto()
-    # the fluid; the show, its picture through the LUT
+    # the fluid; the final picture, the fluid's through the LUT
     fluid =         auto()
-    show =          auto()
+    final =         auto()
     fluid_monitor = auto()
     # the app's timings
     time_series =   auto()
@@ -69,7 +69,7 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.bridge_monitor,          Size.LARGE),
     # the fluid, once a tick
     ChainLayer(ChainLayers.fluid,                   Size.LARGE, tick=True),
-    ChainLayer(ChainLayers.show,                    tick=True),
+    ChainLayer(ChainLayers.final,                   tick=True),
     ChainLayer(ChainLayers.fluid_monitor,           Size.LARGE),
     # the pose, beside the chain, in the view's window
     ChainLayer(ChainLayers.pose_monitor,            Size.PANEL, ChainLayers.view),

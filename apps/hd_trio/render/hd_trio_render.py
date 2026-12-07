@@ -146,7 +146,7 @@ class HdTrioRender(Render):
                                    (ChainLayers.fluid_monitor, render.FlowStage.FLUID, ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)))):
             for name, flat in pair:
                 monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
-        for name, place in ((Monitor.VIEW_POSE, ChainLayers.view_pose), (Monitor.SILHOUETTE, ChainLayers.silhouette), (Monitor.SHOW, ChainLayers.composite)):
+        for name, place in ((Monitor.VIEW_POSE, ChainLayers.view_pose), (Monitor.SILHOUETTE, ChainLayers.silhouette), (Monitor.FINAL, ChainLayers.composite)):
             monitors[name] = render.Monitor(place=place, layers=self.L[place])
         monitors[Monitor.TIME_SERIES] = render.Monitor(place=ChainLayers.time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, looks.time_series)})     # the board's series, one for all cameras
         for name, pose in ((Monitor.POSE_0, looks.pose_0), (Monitor.POSE_1, looks.pose_1)):

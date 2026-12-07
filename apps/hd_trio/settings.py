@@ -392,7 +392,7 @@ class Monitor(IntEnum):
     BRIDGE_1 =          auto()
     FLUID_0 =           auto()
     FLUID_1 =           auto()
-    SHOW =              auto()
+    FINAL =             auto()
     TIME_SERIES =       auto()
     POSE_0 =            auto()
     POSE_1 =            auto()
@@ -422,7 +422,7 @@ class MonitorsSettings(BaseSettings):
 class ViewportsSettings(render.ViewportsSettings):
     """The viewports in the operator's window, each a row of the cameras with its monitors, the bottom layer first;
     viewport 0 is the output, which windows 1-3 show, a camera each."""
-    viewport_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
+    viewport_0: Field[list[Monitor]] = Field([Monitor.FINAL], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
     viewport_1: Field[list[Monitor]] = Field([Monitor.PERCEPTION_0, Monitor.CAMERA_READINGS], widget=Widget.layer_list, description="Viewport 1's monitors, the bottom layer first")
     viewport_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 2's monitors, the bottom layer first")
     viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")
