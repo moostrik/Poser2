@@ -252,7 +252,7 @@ matte back to the crop's size, guided by the full crop. Only the matte is an out
 from it. The engine's one optimization profile spans crops from 384x512 to 1080x1440
 ([TIMING.md](TIMING.md#the-mask-at-the-crops-size)).
 (3) The PC detector runs the camera's model, so the PC's tracker sees the boxes the camera's would: YOLOv8n at the
-OAK-D's size (no app runs it: hd_trio and white_space find their players on the OAK-D), YOLO26n at the OAK4's (low_flow), the app's pick in code. YOLO26n is
+OAK-D's size (no app runs it: white_space finds its players on the OAK-D), YOLO26n at the OAK4's (low_flow, and hd_trio on its three cameras in one batch), the app's pick in code. YOLO26n is
 exported with the camera's one-to-one head (`tools/models/export_yolo_to_onnx.py`), its boxes as corners, and
 each model's card (`models.py`) gives its box layout; the suppression runs on both. YOLO26n-seg, the camera's mask
 model, is exported with that head, its candidates' mask coefficients and its prototypes; its card says `masks`, and the

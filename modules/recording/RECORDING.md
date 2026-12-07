@@ -211,7 +211,7 @@ beside the next recording.
 `Player` plays a recording folder between the panel's in and out markers, on one clock, the recorded time
 (`PlayClock`). An app hands the player the same headers it hands the recorder, its needs, once, in its main:
 deep_flow the camera's with depth, the tracklets, the players and the poses; low_flow the camera's, the tracklets, the
-players and the poses; white_space and hd_trio the camera's and the tracklets; smile the camera's. When a folder opens,
+players and the poses; white_space the camera's and the tracklets; hd_trio and smile the camera's. When a folder opens,
 and at each chunk, the player compares them with the chunk's headers by name, kind and pixel format, read from camera
 0's chunks, an `.mkv`'s tags or an `.mp4`'s lines, with no scan (`RecordingFolder.probe`, `Player.held`). A track
 that is needed and missing plays as never arriving, and the player's health goes amber with its reason ("<folder>

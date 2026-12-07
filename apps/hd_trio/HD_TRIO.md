@@ -8,12 +8,20 @@ move alike (the similarity).
 
 hd_trio's input is white_space's: the cameras' frames of one moment travel as one set, synced by the frames'
 `CameraSync`, uploaded as one batch by a `BatchUploader`, and handed to perception with exactly those images
-([INPUT_THREADS.md](../../modules/flow/INPUT_THREADS.md)). The tracker is `PerCamTracker`: one player per
-camera. The camera's thread only hands its frames and tracklets over; every receiver works on its own thread.
+([INPUT_THREADS.md](../../modules/flow/INPUT_THREADS.md)). The camera's thread only hands its frames over; every
+receiver works on its own thread.
 
-The crops are two, cut by the crop step (`CropStep`) in one pass from the same images and boxes: the pose model's (padding in `pc.pose_detector`) at its input
+The PC finds the players; the OAK-D runs no model (`ModelPipeline.OFF`), so one device decides a player. The person
+detector (YOLO26n, its engine built for the three cameras' batch) looks at each uploaded image, an OC-SORT tracker
+per camera tracks what it finds, and the tracker (`PerCamTracker`) picks one player per camera from those tracklets,
+which come back through the uploader, straightened as the images are. Each model takes its turn by its runner's
+`interval` (`perception`'s `*_runner` groups): the person detector and the segmentation every frame, the segmentation
+because its mask is on screen and RVM carries memory from frame to frame, and the pose every other frame, carried to
+the render's tick by the lerp stage.
+
+The crops are two, cut by the crop step (`CropStep`) in one pass from the same images and boxes: the pose model's (padding in `perception.pose_detector`) at its input
 size (288 × 384), one antialiased resample from the camera frame rather than a larger crop the runner scales down
-again, and the segmentation's (padding in `pc.person_segmenter`) at RVM's (768 × 1024), for the segmentation and the board. Both are 3:4, so they
+again, and the segmentation's (padding in `perception.person_segmenter`) at RVM's size for the cameras' rows (`segmentation.crop_size`), for the segmentation and the board. Both are 3:4, so they
 cover one region, and the mask lines up with the pose's box (`SourceSpace.CROP`). Its motion is the 2D flow on the
 centered mask.
 
@@ -35,10 +43,9 @@ unsynced, so at a cut one pose of an entry can belong to the video chunk on the 
 **(deduction)**, which its capture time says. With the video recorder switched off the poses record alone, by the same
 buttons; a video recorder that fails to start records no poses.
 
-The OAK-D finds the players, its YOLOv8n and its tracker (`PERSONS`, chosen in code). A recording holds the poses and
-the device's tracklets; a replay plays the tracklets. The recordings of [version
-1](../../modules/recording/RECORDING.md#the-versions) hold neither, so a replay of one plays no players: such a
-recording plays through the OAK-D (`-sim`, `camera.replay` off). The replay hands the frames on as stored.
+A recording holds the video, the poses and the PC's tracklets. `-sim` plays a recording on the PC (`camera.replay`
+on) and plays only its video: the PC's perception finds the players in it again, so every recording plays, an old one
+too. The replay hands the frames on as stored.
 
 ## The show
 

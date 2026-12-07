@@ -7,7 +7,7 @@
     "camera": {
       "resolution": "P720",
       "sim_enabled": false,
-      "replay": false,
+      "replay": true,
       "cam_0": {
         "device": {
           "device_id": "14442C101136D1D200"
@@ -107,9 +107,20 @@
         "video_decoder": "iGPU",
         "folder": "intro_1"
       },
-      "camera_person_detector": {
+      "frame_sync": {}
+    },
+    "perception": {
+      "runtime": "TRT",
+      "onnx_path": "data/models",
+      "engine_path": "apps/hd_trio/data/models",
+      "verbose": false,
+      "person_detector": {
         "confidence": 0.5,
         "overlap": 0.5
+      },
+      "person_detector_runner": {
+        "interval": 1,
+        "offset": 0
       },
       "tracker": {
         "enter": {
@@ -124,8 +135,27 @@
           "timeout": 2.0
         }
       },
-      "frame_sync": {},
-      "tracklet_sync": {}
+      "perception": {
+        "detection_timeout": 2.0,
+        "box_prediction": true
+      },
+      "pose_detector": {
+        "padding": 0.1
+      },
+      "pose_detector_runner": {
+        "interval": 2,
+        "offset": 0
+      },
+      "person_segmenter": {
+        "enabled": true,
+        "padding": 0.1,
+        "reset_enabled": false,
+        "reset_interval": 240
+      },
+      "person_segmenter_runner": {
+        "interval": 1,
+        "offset": 0
+      }
     },
     "inout": {
       "osc_sound": {
@@ -186,26 +216,7 @@
         "bar": 1.0
       }
     },
-    "pc": {
-      "runtime": "TRT",
-      "onnx_path": "data/models",
-      "engine_path": "apps/hd_trio/data/models",
-      "verbose": false,
-      "pose_detector": {
-        "padding": 0.1
-      },
-      "person_segmenter": {
-        "enabled": true,
-        "padding": 0.1,
-        "reset_enabled": false,
-        "reset_interval": 240
-      }
-    },
     "pose": {
-      "perception": {
-        "detection_timeout": 2.0,
-        "box_prediction": true
-      },
       "bbox": {
         "interpolator": {
           "responsiveness": 0.16,

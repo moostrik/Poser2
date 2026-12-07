@@ -500,8 +500,8 @@ A pixel or two is logged as information; more is a settings file to fix (a small
 warns.
 
 **Where it straightens.** `reprojection_placement` (`ReprojectionPlacement`, `oakd/settings.py`) places the
-OAK-D's reprojection: `CAMERA`, its warp's mesh on the device, or `PC`, the uploader's GPU grid. white_space and
-hd_trio place it on the device, as their detector runs on the OAK-D and hd_trio's recordings come from its warp.
+OAK-D's reprojection: `CAMERA`, its warp's mesh on the device, or `PC`, the uploader's GPU grid. white_space places
+it on the device, as its detector runs on the OAK-D, and hd_trio, as its recordings come from the warp.
 
 **At `PC`.** The pipeline has no warp: the sensor's frame goes to the video output and the detector as it comes,
 and carries the warp's reprojection (`warp_reprojection_of`) and the mirror, for the uploader to straighten. It looks

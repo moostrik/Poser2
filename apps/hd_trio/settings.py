@@ -6,8 +6,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
-from modules.camera.oakd import CameraPersonDetectorSettings, IrLightSettings, OakColorSensorSettings, OakDeviceSettings, \
-    OakReprojectionSettings, WarpSettings
+from modules.camera.oakd import IrLightSettings, OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, WarpSettings
 from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
@@ -15,7 +14,7 @@ from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
 from modules.perception import CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionSettings, Runtime, \
-    PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings
+    PersonDetectorSettings, PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -151,7 +150,7 @@ class OakGroup(BaseSettings):
     requested_fps     : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Rate asked of every camera (/s)")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
     sim_enabled: Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
-    replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: the recording's tracklets")
+    replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device")
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
@@ -162,10 +161,7 @@ class OakGroup(BaseSettings):
     cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[requested_fps.as_('fps')])
-    camera_person_detector: Group[CameraPersonDetectorSettings] = Group(CameraPersonDetectorSettings, description="The camera's person detector")
-    tracker      : Group[PerCamTrackerSettings]  = Group(PerCamTrackerSettings)
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[requested_fps.as_('fps')])
-    tracklet_sync: Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[requested_fps.as_('fps')])
 
     @property
     def cameras(self) -> list[HdTrioCameraSettings]:
@@ -246,27 +242,34 @@ class SimilarityFeature(BaseSettings):
 
 
 # ---------------------------------------------------------------------------
-#  Pose pipeline group
+#  Perception group
 # ---------------------------------------------------------------------------
 
-class PcGroup(BaseSettings):
-    """What only the PC runs by: its models' runtime and files, and each model's run and the mask, in the order they run."""
+class PerceptionGroup(BaseSettings):
+    """The perception on the PC, in the order it runs: what its models run on, the person detector, the tracker, the
+    players' boxes, the pose model and the mask, each model with its run, then the perception frame join."""
     max_players     : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, visible=False)
     runtime      : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose         : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
-    interval        : Field[int]       = Field(1, min=1, max=8, description="Frames from one run to the next, the pose's and the mask's alike")
-    offset          : Field[int]       = Field(0, min=0, max=7, description="Frames the pose's and the mask's turn is shifted, to alternate with the detector")
 
     _model_share: list = [runtime, onnx_path, engine_path, verbose]
-    _batch_share: list = [*_model_share, interval, offset]      # every mask has its pose
 
+    person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, description="The PC's person detector")
+    person_detector_runner : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
+    tracker                : Group[PerCamTrackerSettings]   = Group(PerCamTrackerSettings, description="The PC's tracker")
+    perception             : Group[PerceptionSettings]      = Group(PerceptionSettings, description="The players' boxes: their freshness and prediction")
     pose_detector          : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
-    pose_detector_runner   : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_batch_share, description="The PC's pose model's run")
+    pose_detector_runner   : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, defaults={"interval": 2}, description="The PC's pose model's run")
     person_segmenter       : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, description="The mask")
-    person_segmenter_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_batch_share, description="The mask's run")
+    person_segmenter_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The mask's run")
+    perception_frame_join  : Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
+
+# ---------------------------------------------------------------------------
+#  Pose pipeline group
+# ---------------------------------------------------------------------------
 
 class PoseGroup(BaseSettings):
     max_players       : Field[int]       = Field(3, min=1, max=16, access=Field.INIT)
@@ -275,8 +278,6 @@ class PoseGroup(BaseSettings):
 
     _feature_share: list = [frequency, output_frequency]
 
-    perception      : Group[PerceptionSettings]               = Group(PerceptionSettings)
-    perception_frame_join: Group[PerceptionFrameJoinSettings]   = Group(PerceptionFrameJoinSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
     point           : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
@@ -543,8 +544,8 @@ class SetupSettings(BaseSettings):
     render_fps : Field[float] = Field(60.0, access=Field.READWRITE)
 
     camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('requested_fps')])
+    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players], description="The perception on the PC")
     inout  : Group[InOutGroup]   = Group(InOutGroup)
-    pc     : Group[PcGroup]      = Group(PcGroup, share=[max_players], description="What only the PC runs by")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), render_fps.as_('output_frequency')])
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, input_fps])
     panel : Group[PanelSettings] = Group(PanelSettings)
