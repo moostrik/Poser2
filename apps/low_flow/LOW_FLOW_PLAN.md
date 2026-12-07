@@ -36,19 +36,26 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## A. The bridge's clock
+## A. The wave's flicker
 
-- **A1.** The fluid's input steps unevenly: the bridge steps once per capture and the fluid once per tick, and both
-  apps hand the fluid the bridge's last outputs each tick, so at 50 fps on 60 Hz one capture's input is held two ticks
-  of six, and at 60 on 60 the captures drift across the ticks, two in one, none in the next (the code). The wave sends
-  that beat out as ripples: on the harness 0.175 of the rms speed changes frame to frame against 0.066 pushed every
-  tick, 0.064 without the wave (measured). The bridge's goal is to hold the motion between the camera's frames, so
-  the fix is the bridge's: it still steps once per capture, and each tick hands out its outputs at one target time,
-  predicted from its last two captures; the target is the tick's time less the newest capture's typical age, measured
-  and smoothed, so the prediction reaches about one capture interval and adds no latency. The amounts and the color
-  take the largest over the captures since the last hand-out, as `FrameMax` does; predicted amounts are held at 0 or
-  more. In the shared `Bridge` and `BridgeLayer`, 2D and 3D (the z positions too); FLOW.md, TIMING.md, BRIDGE_3D.md
-  and BRIDGE_2D.md say when the bridge steps.
+With the wave on, small waves flicker everywhere between the big ones, not only where the player pushes (Matthias,
+in the app). The wave steps by Crank–Nicolson (`WavePressure2D`, `WavePressure3D`), which keeps the big, slow waves
+but does not damp the smallest the grid holds: a wave a few cells long has its sign flipped each step, kept, and
+seen as jitter (inferred). At low_flow's `wave.json` (c 0.372 L/s, `fade_time` 6.4 s, one V-cycle, 1080 cells
+across) a cell-sized wave turns by close to half a period a frame, and the fade takes 0.3% of it a frame (worked
+out from the settings, not measured). Whatever starts it, the solve's leftover at one cycle, rounding or the
+input, it stays.
+
+- **A1.** A harness case that shows the flicker without the input's beat: `scripts/fluid_2d_check.py`, a smooth push
+  new every tick at the app's wave settings, the change frame to frame split into the grid's smallest waves and the
+  rest, and how much of the smallest flips sign each frame; at one V-cycle and at four, so the solve's leftover is
+  told apart.
+- **A2.** If A1 shows it: the wave steps by BDF2, the textbook step that damps the smallest waves within a few steps
+  and leaves the big ones nearly as they are, with no value to pick (a θ-scheme's θ would be one). It carries one
+  more old pressure and divergence; the solve's diagonal and right-hand side change, no pass is added. In the 2D and
+  the 3D; with the wave off nothing changes. The harness's `ripple` case holds the app's sizes (a 0.05 L ripple at
+  the app's c) rather than 0.1 L at 10 L/s, whose survival Crank–Nicolson was chosen for. FLUID_2D.md and
+  FLUID_3D.md's "The pressure wave" follow.
 
 ## B. The mask's alignment
 
@@ -59,6 +66,24 @@ color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
   any background texture for an edge), or the detector's coarse mask itself (inferred); the view's monitor shows
   `cut` (before the filter) against `mask` (after).
 
+## Open questions
+
+- **The bridge's clock.** Does the input's beat still show once the wave's flicker is gone? The fluid's input steps
+  unevenly: the bridge steps once per capture and the fluid once per tick, so at 50 fps on 60 Hz one capture's input
+  is held two ticks of six, and at 60 on 60 the captures drift across the ticks, two in one, none in the next (the
+  code). On the harness 0.175 of the rms speed changes frame to frame against 0.066 pushed every tick, 0.064 without
+  the wave (measured; which waves make that change is not). Worked out: the bridge steps once per tick, on the fluid's
+  clock, and first carries the newest motion, its mask and its color forward to the tick: the position along the
+  motion itself (the advection the fluid does, the motion spread one reach wide first so the leading edge moves) and
+  the speed by its change over the last two captures (dead reckoning), never past 0 or turned; then its filters run as
+  now, already stepping in seconds (`decay_weight`, the code). The move reaches from the newest capture's time to the
+  tick's time less the captures' typical age, smoothed over a fixed time: up to about one capture interval, no latency
+  added; interpolation (one interval more) is not an option (Matthias). `BridgeInput` takes the velocity's capture
+  time and the tick's time in place of `same_tick`; `FrameMax` and the merging go. The move's schedule in the shared
+  `Bridge` and `BridgeLayer`, its kernel in each of `Bridge2D` and `Bridge3D` (its z positions too); low_flow and
+  deep_flow step the bridge each tick; the harness gets a bridge and a capture schedule, TIMING.md a row for the
+  bridge per tick with the move.
+
 Each step updates the documents it makes stale.
 
 After this plan, hd_trio is rebuilt onto the shared 2D flow, in a plan of its own, and gets the pressure wave with
@@ -68,13 +93,14 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
+| A1       | the case itself: its numbers at one and four V-cycles, reported                                     |
+| A2       | `scripts/fluid_2d_check.py --wave` and `scripts/fluid_3d_check.py`: every case passes; A1's smallest waves' share and sign flips gone; the front's speed and the fade's energy as today; with the wave off the solve the same to the bit; then low_flow with `wave.json` (Matthias, by eye: no flicker) |
 | B1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
 
 ## Rules it touches
 
-- Shaders get checked in a GPU harness: A1.
-- Fix a problem where it is made, not where it shows: A1 (the bridge, not the fluid or the wave), B1.
-- Prefer the design with the lower latency, measured in the context of the app: A1 (predicted, not interpolated).
-- A stage that only needs the latest value, like the render, reads it at its own tick: A1.
+- Shaders get checked in a GPU harness: A1, A2.
+- Fix a problem where it is made, not where it shows: A2 (the wave's step, not the bridge or the input), B1.
+- Prefer the design with the lower latency, measured in the context of the app: A2 (no pass added).
+- A setting's default is the textbook value: A2 (BDF2 has no value to pick).
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
