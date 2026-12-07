@@ -26,11 +26,12 @@ Names for things that more than one package uses. Each bullet gives the name and
 - The fields of a settings class that belong together, from one `block` hint to the next: a "block"; not `newline`, `row_label`
 - A screen region of the render window holding a list of layers: "viewport" (`Viewports`, `viewport_0`); not "viewer"
 - The stage from camera images to what is in them (upload, crop, detection, pose, segmentation, the frame join): perception (`modules/perception`, `Perception`, `PerceptionFrame`, `setup.perception`, the perception monitor); not `inference`, `input`. `inference` names only a model's run
+- The stage that chooses the players from a camera's tracklets: the "player selector" (`PlayerSelector`, `player_selection.py`, `select_players`); not `PerCamTracker`, "picker"
 - American spelling: `center`, `visualization`, `color`; not `centre`, `visualisation`, `colour`
 
 ## Apps
 
-- Settings groups shared by the apps: `setup`, `session` / `control`, `tracker`, `input_fps`; not `record` / `core`, `track`, `fps`
+- Settings groups shared by the apps: `setup`, `session` / `control`, `tracker` (white_space), `player_selector` (hd_trio, low_flow), `input_fps`; not `record` / `core`, `track`, `fps`
 - An app's renderer: `<App>Render`
 - The camera count at an app's root: `num_cams`, separate from `max_players`
 - The gate on the group's similarity: "group sync" (`group_sync`, `GroupSync`, `GroupSyncGate`); not "full sync". The OSC address stays `/global/sync`

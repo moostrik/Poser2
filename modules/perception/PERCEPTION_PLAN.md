@@ -15,7 +15,6 @@ Perception has no verdict of its own. Each app shows what its own code measures 
 - white_space and smile: nothing.
 A model that falls behind its images is seen only in the log or the timing report. The cameras have one pinned light
 (`CameraHealth`) and the drops have one (`modules/panel/server.py`, `drops`); perception is the stage between them.
-Topic A is built after topic B.
 
 1. **The stream meter's words.**
    - `StreamMeter`, `StreamSettings` and `update_readout` stay in the camera contract: `modules/utils` cannot hold
@@ -107,26 +106,6 @@ Topic A is built after topic B.
    - Check: a `test_health_light` in utils (worst verdict, gray at start, one log line as a part turns worse), the
      camera tests, a `test_perception_health`, the apps' tests and pyright. Matthias judges the panel himself.
 
-## B. Players chosen by a selector
-
-`PerCamTracker` (`modules/tracker/per_cam_tracker.py`) tracks nothing: OC-SORT makes the tracklets, and it chooses the
-players from them. It holds `max_players` slots per camera, fills a free slot through the enter gates, keeps a
-player through the stay gates and ends one at `stay.timeout` **(seen)**. The OAK4 does the same in its crop Script,
-with a copy of the same functions called "the picker" (`oak4/stages/player_picker.py`, `pose_crop.py`) **(seen)**.
-So there are two names for one job, and the class sits in `modules/tracker`, away from the crop step it feeds. The
-textbook word is target selection. white_space and its `PanoramicTracker` stay out of this topic; their refactor waits.
-
-1. **The rule lines.** This step edits `.claude/rules/glossary.md` and `.claude/rules/perception.md`, so a go for it
-   names them.
-   - glossary.md, "Settings groups shared by the apps: … `tracker`": white_space keeps `tracker` (its
-     `PanoramicTrackerSettings`); hd_trio and low_flow move to `player_selector`. The line names both.
-   - The glossary gains: the stage that chooses players from tracklets is the "player selector" (`PlayerSelector`),
-     not `PerCamTracker` or "picker".
-   - `.claude/rules/tracking.md`'s line "Drive tracker tests synchronously through `_add_tracklet` /
-     `_update_and_notify`" stays there for the panoramic tracker. `.claude/rules/perception.md`, whose paths
-     (`modules/perception/**`) cover the moved test, gains the same line for the selector's tests.
-   - Check: the guard tests (the glossary test).
-
 ## Owed
 
 - low_flow's two masks compared in the fluid by eye (Matthias): `-sim` with `replay` off, `device` `CAMERA` (the
@@ -153,14 +132,3 @@ Open question: the player selector's `stay.timeout` (on the PC and the camera) a
 - The pose frame is `Frame`; every other frame type is qualified: the stream is `perception_frames`
 - Use no synonyms for one concept: `CameraStatus.verdict` becomes `health`
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit
-
-## Rules topic B touches
-
-- Name a concept by its textbook word, and use that one word everywhere: target selection, the "player selector"
-- Use no synonyms for one concept across modules: "picker" and `PerCamTracker` become "selector"
-- When a term changes, rename it everywhere in the same change: code, panel, settings files, docs, rules
-- A package is one thing, and its name is that thing: `modules/tracker` keeps only trackers
-- A camera is agnostic of the stages before and after it: the camera's selector stays a copy
-- Only the stage that chooses the players ends a player: the selector ends players on the PC route
-- Drive tracker tests synchronously through `_add_tracklet` / `_update_and_notify`: also in perception.md
-- Keep settings files in sync with code changes: the `player_selector` groups

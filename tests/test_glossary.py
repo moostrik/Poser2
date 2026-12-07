@@ -59,6 +59,7 @@ BANNED: list[tuple[str, str]] = [
     ('track, not stream / frame type (a recording)', r'ChunkStream|video_frame_types|expect_parts'),
     # not 'newline': that is open()'s keyword, which smile's comfy models pass
     ('block, not row_label (the fields that belong together)', r'^row_label$'),
+    ('player selector, not PerCamTracker / picker', r'PerCamTracker|[Pp]icker|PICKER'),
 ]
 
 # the flow's terms (modules/flow's documents, .claude/rules/flow.md): banned in the flow's code only,

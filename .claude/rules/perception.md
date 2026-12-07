@@ -10,3 +10,4 @@ paths:
 - A producer with readers inside and outside the package calls the inside ones first, then waits for its stream and calls its finished callbacks
 - A model file's name says `_fp16` when it is FP16
 - A model answers every image it is handed, None where it did not run
+- Drive the player selector's tests synchronously through `_add_tracklet` / `_update_and_notify`
