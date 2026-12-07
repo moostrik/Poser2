@@ -35,7 +35,8 @@ makes stale.
   `bridge`, `fluid`) **(seen)**. As low_flow: a chain (`render/chain.py`: `ChainLayers`, `CHAIN`, each layer's size,
   tick and per-frame run) in the stages' order; `render.Viewports` of `render.Monitor`s named by a `Monitor` enum:
   the perception monitor (in place of the tracker and pose compositors), each stage's two `Monitor2DLayer`s, the
-  show, the time series and the pose monitor (in place of the data layers); `freeze_frame` and `reset_flow`; no
+  show, the time series and the pose monitor (in place of the data layers), the cameras' readings
+  (`cam_readings`) in the perception monitor and the motion time (`MotionTimeDraw`) in the pose monitor; `freeze_frame` and `reset_flow`; no
   screen recorder (Matthias, 2026-12-07). Two tabs: `flow` (`FlowSettings`: `motion`, `bridge`, `fluid`), in files of its own; `render` (`RenderSettings`: freeze, viewports,
   colors, monitors, window). hd_trio's own stays in `render/layers/`: the center layers, the view; the show, a compositor of the fluid, the silhouette, the center pose and the intro pose, which `render_states`
   composes per state, its settings in `render`. Window 0 holds the viewports; windows 1–3 each draw their camera's
@@ -45,8 +46,8 @@ makes stale.
   FADE_TIME_RANGE` (18 s still, 4 s at full motion), before any fluid steps, so every screen fades with the last
   camera's player **(seen; the effect: deduction)**; the show's states write `similarity_scale` and the center
   geometry's `stage` **(seen)**. The fade that quickens with the player's motion is hd_trio's alone and stays in
-  hd_trio (Matthias, 2026-12-07): `HdTrioFluid2D(Fluid2D)` fades the density by its own fade time, set per tick,
-  and `HdTrioFluid2DLayer(Fluid2DLayer)` builds it and takes the fade time from the render, from its player's
+  hd_trio (Matthias, 2026-12-07): `MotionFadeFluid2D(Fluid2D)` fades the density by its own fade time, set per tick,
+  and `MotionFadeFluid2DLayer(Fluid2DLayer)` builds it in place of the module's fluid and takes the fade time from the render, from its player's
   motion; the modules stay as they are. `Fluid2D` reads the density's fade only in `_advect_density`, from
   `settings.density.fade_time` **(seen)**, so the subclass overrides that method. Each injection's weight (the own
   player's motion, another player's similarity × the show's scale) is set per tick on `Injection.weight` **(seen:
@@ -131,5 +132,7 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: A2, B3
 - When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1, B1, C1
 - Remove obsolete pathways instead of leaving parallel legacy ones: A1, A3
+- Prefer composition over inheritance for runtime assembly: A2, a subclass, as the fade is hd_trio's alone and
+  the modules stay unchanged
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: D, E1
