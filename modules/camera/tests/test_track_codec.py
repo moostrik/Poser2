@@ -20,7 +20,7 @@ LENS: list[list[float]] = [[538.0, 0.0, 450.0], [0.0, 538.0, 360.0], [0.0, 0.0, 
 def played(codec: Any, items: list[Any], timestamp: float, played_at: float) -> Capture:
     """The items through the codec as a recording keeps them, played as one capture at `played_at` on the play's
     clock."""
-    pictures: dict[str, np.ndarray] = {}
+    pictures: dict[str, Picture] = {}
     lines: dict[str, LineSample] = {}
     infos: dict[str, dict[str, Any]] = {}
     for item in items:
@@ -29,7 +29,7 @@ def played(codec: Any, items: list[Any], timestamp: float, played_at: float) -> 
             latency: float | None = sample.arrival - sample.timestamp if sample.arrival is not None else None
             for name, value in codec.encode(sample).items():
                 if isinstance(value, Picture):
-                    pictures[name] = value.image
+                    pictures[name] = value
                 else:
                     lines[name] = LineSample(timestamp, latency, json.loads(json.dumps(value)))
     headers: dict[str, TrackHeader] = {h.name: h.with_info(json.loads(json.dumps(infos.get(h.name, {}))))
@@ -111,9 +111,19 @@ class CameraTrackCodecTest(unittest.TestCase):
     def test_a_clip_of_before_keeps_no_info_and_plays_straight(self) -> None:
         info = CameraTrackInfo.of({})
         self.assertEqual((info.straightened, info.size, info.intrinsics, info.mirror, info.depth), (None, None, None, False, False))
-        capture = Capture(0, 1.0, SourceFrame(0, 0), {COLOR_TRACK: np.zeros((72, 96, 3), np.uint8)}, {}, {}, {})
+        capture = Capture(0, 1.0, SourceFrame(0, 0), {COLOR_TRACK: Picture(np.zeros((72, 96, 3), np.uint8))}, {}, {}, {})
         [frame] = CameraTrackCodec(False).decode(capture)
         self.assertTrue(frame.straightened)
+
+    def test_a_clip_of_before_decoded_to_gray_plays_gray(self) -> None:
+        capture = Capture(0, 1.0, SourceFrame(0, 0), {COLOR_TRACK: Picture(np.zeros((72, 96), np.uint8))}, {}, {}, {})
+        [frame] = CameraTrackCodec(False).decode(capture)
+        self.assertEqual((frame.image.shape, frame.nv12), ((72, 96), False))
+
+    def test_a_clip_of_before_decoded_to_nv12_plays_nv12(self) -> None:
+        capture = Capture(0, 1.0, SourceFrame(0, 0), {COLOR_TRACK: Picture(np.zeros((108, 96), np.uint8), True)}, {}, {}, {})
+        [frame] = CameraTrackCodec(False).decode(capture)
+        self.assertEqual((frame.image.shape, frame.nv12), ((108, 96), True))
 
 
 def tracklets(timestamp: float, players: bool, straightened: bool = True) -> CameraTracklets:
@@ -203,7 +213,7 @@ class MasksTrackCodecTest(unittest.TestCase):
         [sample] = codec.samples(masks(2.0, 0, image=False))
         self.assertNotIn(MASKS_TRACK, codec.encode(sample))
         capture = played(codec, [masks(2.0, 0, image=False)], 2.0, 3.0)
-        recorder_fill = Capture(0, 3.0, SourceFrame(0, 7), {MASKS_TRACK: np.zeros((48, 64), np.uint8)}, {}, capture.lines,
+        recorder_fill = Capture(0, 3.0, SourceFrame(0, 7), {MASKS_TRACK: Picture(np.zeros((48, 64), np.uint8))}, {}, capture.lines,
                                 capture.headers)
         [back] = codec.decode(recorder_fill)
         self.assertIsNone(back.image)

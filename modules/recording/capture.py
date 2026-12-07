@@ -3,9 +3,7 @@
 from dataclasses import dataclass
 from typing import Callable, TypeAlias
 
-import numpy as np
-
-from .track import LineSample, TrackHeader
+from .track import LineSample, Picture, TrackHeader
 
 
 @dataclass(frozen=True)
@@ -18,13 +16,13 @@ class SourceFrame:
 @dataclass(frozen=True)
 class Capture:
     """One camera's recorded capture as the player hands it over: its capture on the play's clock (its hand-over for a
-    clip without recorded times), the recorded frame it is, its pictures by track name (one that never came is absent)
-    and each one's recorded latency (None where none was recorded), the samples of the line tracks
+    clip without recorded times), the recorded frame it is, its pictures by track name as its reader decoded them, each
+    saying whether it is packed NV12 (one that never came is absent) and each one's recorded latency (None where none was recorded), the samples of the line tracks
     the app plays at its time, by track name (a sample that never came is absent), and its chunk's headers by name."""
     cam_id: int
     timestamp: float
     source_frame: SourceFrame
-    pictures: dict[str, np.ndarray]
+    pictures: dict[str, Picture]
     latencies: dict[str, float | None]
     lines: dict[str, LineSample]
     headers: dict[str, TrackHeader]

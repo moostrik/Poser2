@@ -14,7 +14,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameType, replay
-from modules.recording import Capture, Captures, ChunkSettings, Player, PlayerSettings, Recorder, TrackHeader, read_captures
+from modules.recording import Capture, Captures, ChunkSettings, Picture, Player, PlayerSettings, Recorder, TrackHeader, read_captures
 from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
@@ -33,7 +33,7 @@ class ReadoutsTest(unittest.TestCase):
     def show(self, chunk: int, frame_id: int) -> None:
         """Camera 0's frame of a chunk handed over, and the readouts updated at once."""
         for track in ('color', 'depth'):
-            self.player.hand_over.submit_frame(0, track, np.zeros(2), chunk, frame_id)
+            self.player.hand_over.submit_frame(0, track, Picture(np.zeros(2)), chunk, frame_id)
         self.player._gui_update_time = 0.0
         self.player._update_readouts()
 

@@ -12,7 +12,7 @@ import numpy as np
 
 from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, READINGS_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTrackCodec, CameraTracklets, FrameType, TrackletTrackCodec, replay)
-from modules.recording import Capture, CaptureCallback, LineSample, SourceFrame, TrackHeader
+from modules.recording import Capture, CaptureCallback, LineSample, Picture, SourceFrame, TrackHeader
 
 LENS: list[list[float]] = [[538.0, 0.0, 3.0], [0.0, 538.0, 2.0], [0.0, 0.0, 1.0]]
 CODEC: CameraTrackCodec = CameraTrackCodec(depth=True)
@@ -47,17 +47,17 @@ def capture(timestamp: float, cam_id: int = 1, color: float | None | bool = None
     """A capture at `timestamp` on the play's clock: its color with that latency (False: it never came), its depth and
     confidence with theirs, its readings with the color's, its tracklets with theirs; `info`: the color's, None for a
     clip of before."""
-    pictures: dict[str, np.ndarray] = {}
+    pictures: dict[str, Picture] = {}
     latencies: dict[str, float | None] = {}
     lines: dict[str, LineSample] = {}
     if color is not False:
-        pictures[COLOR_TRACK] = np.zeros((4, 6, 3), np.uint8)
+        pictures[COLOR_TRACK] = Picture(np.zeros((4, 6, 3), np.uint8))
         latencies[COLOR_TRACK] = color if not isinstance(color, bool) else None
         value = {'tilt': readings[0], 'roll': readings[1], 'exposure': readings[2], 'iso': readings[3]} if readings else None
         lines[READINGS_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], {'readings': value, 'source_frame': None})
     if depth is not False:
-        pictures[DEPTH_TRACK] = np.full((4, 6), 500, np.uint16)
-        pictures[CONFIDENCE_TRACK] = np.full((4, 6), 200, np.uint8)
+        pictures[DEPTH_TRACK] = Picture(np.full((4, 6), 500, np.uint16))
+        pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))
         latencies[DEPTH_TRACK] = latencies[CONFIDENCE_TRACK] = depth if not isinstance(depth, bool) else None
     if tracklets is not False:
         roi = [0.1, 0.2, 0.3, 0.4]

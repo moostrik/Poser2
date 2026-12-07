@@ -73,7 +73,7 @@ from modules.perception import Crop, CropStep, GpuImage, Perception, PersonDetec
     PoseDetectorModel, PoseDetectorSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
-from modules.recording import Capture, CaptureCallback, Captures, LineSample, LineTrack, SourceFrame, TrackHeader, number, read_captures, read_line_track  # noqa: E402
+from modules.recording import Capture, CaptureCallback, Captures, LineSample, LineTrack, Picture, SourceFrame, TrackHeader, number, read_captures, read_line_track  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import Field, Group, SettingsStore  # noqa: E402
 from modules.tracker import PerCamTracker, OcSortTracker  # noqa: E402
@@ -150,7 +150,7 @@ class RecordingClips:
         readings: FrameReadings | None = self.readings[n] if n < len(self.readings) else None
         value = {'readings': {'tilt': number(readings.tilt), 'roll': number(readings.roll), 'exposure': readings.exposure,
                               'iso': readings.iso} if readings is not None else None, 'source_frame': None}
-        return Capture(0, timestamp, SourceFrame(0, n), {COLOR_TRACK: self.images[n]}, {COLOR_TRACK: None},
+        return Capture(0, timestamp, SourceFrame(0, n), {COLOR_TRACK: Picture(self.images[n], True)}, {COLOR_TRACK: None},
                        {READINGS_TRACK: LineSample(timestamp, None, value)}, self.headers)
 
     def start(self) -> None:

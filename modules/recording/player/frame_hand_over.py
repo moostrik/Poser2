@@ -16,13 +16,11 @@ from threading import Lock
 from time import perf_counter
 from typing import Protocol
 
-from numpy import ndarray
-
 from modules.utils import Broadcast
 
 from ..capture import Capture, CaptureCallback, SourceFrame
 from ..chunk import CaptureLine, LineTrack
-from ..track import LineSample, TrackHeader
+from ..track import LineSample, Picture, TrackHeader
 from .play_clock import PlayClock
 
 logger = logging.getLogger(__name__)
@@ -49,7 +47,7 @@ class FrameHandOver:
         self._lock: Lock = Lock()                   # the chunks handed over and the counts
         self._camera_locks: dict[int, Lock] = defaultdict(Lock)     # one camera's captures out at a time, in order
         self._readers: dict[int, HandOverReaders] = {}      # the chunks whose captures go out, by number
-        self._waiting: dict[int, dict[tuple[int, int], dict[str, ndarray]]] = defaultdict(dict)
+        self._waiting: dict[int, dict[tuple[int, int], dict[str, Picture]]] = defaultdict(dict)
         self._handed_over: dict[int, tuple[int, int]] = {}  # each camera's last capture gone out: (chunk, frame)
         self._recorded: dict[int, float] = {}               # and its recorded capture time
         self._informed: set[int] = set()                    # the cameras whose info went out
@@ -102,8 +100,8 @@ class FrameHandOver:
             dropped, self._dropped = self._dropped, 0
         return dropped
 
-    def submit_frame(self, cam_id: int, track: str, picture: ndarray, chunk_id: int, frame_id: int) -> None:
-        """A track's picture, on its reader's thread (`StreamFrameCallback`)."""
+    def submit_frame(self, cam_id: int, track: str, picture: Picture, chunk_id: int, frame_id: int) -> None:
+        """A track's picture as its reader decoded it, on its reader's thread (`ChunkFrameCallback`)."""
         with self._lock:
             readers: HandOverReaders | None = self._readers.get(chunk_id)
         if readers is None:
@@ -112,7 +110,7 @@ class FrameHandOver:
 
         with self._camera_locks[cam_id]:
             with self._lock:
-                cam_pictures: dict[tuple[int, int], dict[str, ndarray]] = self._waiting[cam_id]
+                cam_pictures: dict[tuple[int, int], dict[str, Picture]] = self._waiting[cam_id]
                 cam_pictures.setdefault(key, {})[track] = picture
                 if any(t not in cam_pictures[key] for t in readers.tracks.get(cam_id, ())):
                     return
@@ -120,7 +118,7 @@ class FrameHandOver:
                 for k in stale:
                     del cam_pictures[k]
                 self._dropped += len(stale)
-                pictures: dict[str, ndarray] = cam_pictures.pop(key)
+                pictures: dict[str, Picture] = cam_pictures.pop(key)
                 if key <= self._handed_over.get(cam_id, (-1, -1)):
                     self._dropped += 1
                     return          # a capture older than one gone out: the order holds

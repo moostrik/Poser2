@@ -19,7 +19,7 @@ from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4Reproject
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import CLIP_WINDOW, ClipInput, FRAME_STREAM, WARP_STREAM
 from modules.camera.oak4.messages import packed_nv12
-from modules.recording import Capture, LineSample, SourceFrame, TrackHeader
+from modules.recording import Capture, LineSample, Picture, SourceFrame, TrackHeader
 from modules.utils import DropWarning
 
 CAMERA: str = 'modules.camera.oak4.camera'
@@ -72,15 +72,16 @@ def depth_mm(number: int) -> int:
 def capture(number: int = 0, image: np.ndarray | None = None, cam_id: int = 0, read: FrameReadings | None = None,
             held: dict[str, TrackHeader] | None = None, color: bool = True, depth: bool = False) -> Capture:
     """A played capture of a recording: its color with its readings, and its depth with its confidence."""
-    pictures: dict[str, np.ndarray] = {}
+    pictures: dict[str, Picture] = {}
     lines: dict[str, LineSample] = {}
     if color:
-        pictures[COLOR_TRACK] = nv12() if image is None else image
+        picture: np.ndarray = nv12() if image is None else image
+        pictures[COLOR_TRACK] = Picture(picture, picture.ndim == 2)
         value = {'tilt': read.tilt, 'roll': read.roll, 'exposure': read.exposure, 'iso': read.iso} if read is not None else None
         lines[READINGS_TRACK] = LineSample(12.5, 0.03, {'readings': value, 'source_frame': None})
     if depth:
-        pictures[DEPTH_TRACK] = depth_codes(np.full((4, 6), depth_mm(number), np.uint16))
-        pictures[CONFIDENCE_TRACK] = np.full((4, 6), 200, np.uint8)
+        pictures[DEPTH_TRACK] = Picture(depth_codes(np.full((4, 6), depth_mm(number), np.uint16)))
+        pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))
     return Capture(cam_id, 12.5, SourceFrame(2, number), pictures, {name: 0.03 for name in pictures}, lines,
                    held if held is not None else headers())
 

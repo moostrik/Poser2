@@ -218,7 +218,8 @@ that is needed and missing plays as never arriving, and the player's health goes
 holds no <track> track"), the light's hover, logged once per open; play goes on with what the recording holds.
 
 A chunk's readers decode the picture tracks the app needs and the chunk holds, each found by its stream's title and
-decoded to the format its consumer asks (color as NV12, BGR or gray). The hand-over hands each camera's capture on as
+decoded to the format its consumer asks (color as NV12, BGR or gray); each picture says whether it is packed NV12
+(`Picture`), which its 2-D shape alone does not, as gray is 2-D too. The hand-over hands each camera's capture on as
 one `Capture`: its capture time on the play's clock, its pictures by track with their recorded latencies, the samples
 of the line tracks the app needs at its time, and the chunk's headers. The rules it keeps, each with its reason:
 

@@ -157,21 +157,21 @@ class CameraTrackCodec:
     def decode(self, capture: Capture) -> list[CameraFrame]:
         """A capture's frames as the camera delivered them, without the reprojection a camera that did not straighten
         them adds: the color, stamped with the capture, and with depth in it its depth in millimeters with its
-        confidence. A 2-D color is NV12 where its height says so, or a clip of before keeps no size. A clip of before plays
-        straight."""
+        confidence. The color is packed NV12 where the player decoded it so. A clip of before plays straight."""
         info: CameraTrackInfo = CameraTrackInfo.of(capture.headers)
         straight: bool = info.straightened is not False
         frames: list[CameraFrame] = []
-        color: np.ndarray | None = capture.pictures.get(COLOR_TRACK)
+        color: Picture | None = capture.pictures.get(COLOR_TRACK)
         if color is not None:
-            nv12: bool = color.ndim == 2 and (info.size is None or color.shape[0] == info.size[1] * 3 // 2)
-            frames.append(CameraFrame(capture.cam_id, FrameType.VIDEO, color, capture.timestamp, nv12=nv12, mirror=info.mirror,
-                                      readings=recorded_readings(capture), intrinsics=info.intrinsics, straightened=straight))
-        codes: np.ndarray | None = capture.pictures.get(DEPTH_TRACK)
+            frames.append(CameraFrame(capture.cam_id, FrameType.VIDEO, color.image, capture.timestamp, nv12=color.nv12,
+                                      mirror=info.mirror, readings=recorded_readings(capture), intrinsics=info.intrinsics,
+                                      straightened=straight))
+        codes: Picture | None = capture.pictures.get(DEPTH_TRACK)
         if codes is not None:
-            frames.append(CameraFrame(capture.cam_id, FrameType.DEPTH, codes_depth(codes, info.step_mm), capture.timestamp,
+            confidence: Picture | None = capture.pictures.get(CONFIDENCE_TRACK)
+            frames.append(CameraFrame(capture.cam_id, FrameType.DEPTH, codes_depth(codes.image, info.step_mm), capture.timestamp,
                                       mirror=info.mirror, intrinsics=info.intrinsics, alignment=info.alignment,
-                                      confidence=capture.pictures.get(CONFIDENCE_TRACK), straightened=False))
+                                      confidence=confidence.image if confidence is not None else None, straightened=False))
         return frames
 
 
@@ -288,7 +288,8 @@ class MasksTrackCodec:
         sample: LineSample | None = capture.lines.get(MASK_SLOTS_TRACK)
         if sample is None:
             return []
-        levels: np.ndarray | None = capture.pictures.get(MASKS_TRACK) if sample.value['mask'] else None
+        picture: Picture | None = capture.pictures.get(MASKS_TRACK) if sample.value['mask'] else None
+        levels: np.ndarray | None = picture.image if picture is not None else None
         header: TrackHeader | None = capture.headers.get(MASKS_TRACK)
         slots: int = int(header.info.get('slots', self.slots)) if header is not None else self.slots
         image: np.ndarray | None = level_slots(levels, slots) if levels is not None else None

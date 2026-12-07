@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import numpy as np
 
-from modules.recording import Capture, CaptureCallback, CaptureRole, LineSample, SourceFrame, TrackHeader, TrackReplay, \
+from modules.recording import Capture, CaptureCallback, CaptureRole, LineSample, Picture, SourceFrame, TrackHeader, TrackReplay, \
     line_header, picture_header
 from modules.video import Fidelity, PixelFormat
 
@@ -63,19 +63,19 @@ class MaskCodec:
     def decode(self, capture: Capture) -> list[Any]:
         if 'count' in capture.lines:
             return [('count', capture.timestamp, capture.lines['count'].value)]
-        mask: np.ndarray | None = capture.pictures.get('mask')
+        mask: Picture | None = capture.pictures.get('mask')
         slots: LineSample | None = capture.lines.get('slots')
-        return [('mask', capture.timestamp, int(mask[0, 0]) if mask is not None else None, slots.value if slots else None)]
+        return [('mask', capture.timestamp, int(mask.image[0, 0]) if mask is not None else None, slots.value if slots else None)]
 
 
 def capture(timestamp: float, mask: tuple[int, float | None] | None = None, slots: tuple[list[int], float | None] | None = None,
             count: tuple[int, float | None] | None = None, cam_id: int = 0) -> Capture:
     """A capture at `timestamp` with what came of it: each (value, latency)."""
-    pictures: dict[str, np.ndarray] = {}
+    pictures: dict[str, Picture] = {}
     latencies: dict[str, float | None] = {}
     lines: dict[str, LineSample] = {}
     if mask is not None:
-        pictures['mask'] = np.full((4, 6), mask[0], np.uint8)
+        pictures['mask'] = Picture(np.full((4, 6), mask[0], np.uint8))
         latencies['mask'] = mask[1]
     if slots is not None:
         lines['slots'] = LineSample(timestamp, slots[1], slots[0])

@@ -9,7 +9,7 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import COLOR_TRACK, DEPTH_TRACK, CameraFrame, CameraSettings, CameraTrackCodec, FrameType, ImuSettings, Projection
-from modules.recording import Capture, SourceFrame
+from modules.recording import Capture, Picture, SourceFrame
 from modules.camera.oakd import Camera, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
 from modules.camera.oakd.clip_input import ClipInput
 
@@ -36,7 +36,7 @@ def clip(image: np.ndarray, cam_id: int = 0, timestamp: float = 12.5) -> CameraF
 def capture(image: np.ndarray, cam_id: int = 0, depth: bool = False) -> Capture:
     """A played capture of a camera: its color, or a depth alone."""
     held = {h.name: h for h in CameraTrackCodec(depth=True).headers}
-    pictures = {DEPTH_TRACK: np.zeros((4, 6), np.uint16)} if depth else {COLOR_TRACK: image}
+    pictures = {DEPTH_TRACK: Picture(np.zeros((4, 6), np.uint16))} if depth else {COLOR_TRACK: Picture(image)}
     return Capture(cam_id, 12.5, SourceFrame(0, 0), pictures, {name: None for name in pictures}, {}, held)
 
 

@@ -16,18 +16,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, cast
 
-import numpy as np
-
-from modules.video import Hardware, PixelFormat, StreamFrameCallback, StreamReader
+from modules.video import Hardware, PixelFormat, StreamReader
 
 from ..chunk import CaptureLine, Captures, Container, LineTrack, RefusedError, held_headers, line_track_headers, \
     picture_headers, read_captures, read_line_track
-from ..track import TrackHeader
+from ..track import Picture, TrackHeader
 from .play_clock import PlayClock
 from .recording_folder import RecordingFolder
 
-# (cam_id, track, picture, chunk_id, frame_id): a reader's picture, of the track it reads
-ChunkFrameCallback = Callable[[int, str, np.ndarray, int, int], None]
+# (cam_id, track, picture, chunk_id, frame_id): a reader's picture, of the track it reads, as it decoded it
+ChunkFrameCallback = Callable[[int, str, Picture, int, int], None]
 
 logger = logging.getLogger(__name__)
 
@@ -148,8 +146,9 @@ class ChunkReaders:
         """A reader of the picture track `header`, the file's stream of that title (None: its first)."""
         pixel_format: PixelFormat = header.pixel_format if header.pixel_format is not None else PixelFormat.COLOR
         color: bool = pixel_format == PixelFormat.COLOR and not decoding.gray
-        reader = StreamReader(cam_id, header.name, cast(StreamFrameCallback, frame_callback), color, decoding.decoder,
-                              decoding.fps, stream, pixel_format, self.clock, color and decoding.nv12)
+        reader = StreamReader(cam_id, header.name, lambda c, track, image, chunk, frame:
+                              frame_callback(c, cast(str, track), Picture(image, reader.nv12), chunk, frame),
+                              color, decoding.decoder, decoding.fps, stream, pixel_format, self.clock, color and decoding.nv12)
         reader.load(str(path), self.chunk, lo, hi)
         self._readers.append(reader)
         self.tracks.setdefault(cam_id, set()).add(header.name)

@@ -6,7 +6,7 @@ import unittest
 
 import numpy as np
 
-from modules.recording import Capture, CaptureLine, CaptureRole, LineSample, LineTrack, TrackHeader, line_header
+from modules.recording import Capture, CaptureLine, CaptureRole, LineSample, LineTrack, Picture, TrackHeader, line_header
 from modules.recording.player.frame_hand_over import FrameHandOver
 from modules.recording.player.play_clock import PlayClock
 
@@ -54,10 +54,10 @@ class FrameHandOverTest(unittest.TestCase):
     @property
     def out(self) -> list[tuple[int, int, int]]:
         """Each capture gone out: its camera, its chunk and its frame, from its color."""
-        return [(c.cam_id, int(c.pictures[COLOR][1]), int(c.pictures[COLOR][0])) for c in self.captures]
+        return [(c.cam_id, int(c.pictures[COLOR].image[1]), int(c.pictures[COLOR].image[0])) for c in self.captures]
 
     def push(self, frame_id: int, track: str, chunk: int = 0, cam: int = 0) -> None:
-        self.hand_over.submit_frame(cam, track, np.array([frame_id, chunk]), chunk, frame_id)
+        self.hand_over.submit_frame(cam, track, Picture(np.array([frame_id, chunk])), chunk, frame_id)
 
     def test_a_capture_goes_out_with_all_its_pictures(self) -> None:
         self.push(4, COLOR)
