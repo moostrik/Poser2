@@ -1,14 +1,15 @@
 """The view stage: the flow's view of a frame, centered on the player, the stage before the color.
 
 `ViewInput` is the frame as the render hands it each tick: the camera image (the perception frame's, taken into GL by
-its layer) with its capture time, and its player's mask cut at its box, with that box and its capture time.
-`ViewOutput` is what the color stage, the motion and the bridge read. The view's window (`ViewWindow`) follows the
-player's pose each tick. `ViewCrop` cuts the image at it; `ViewMask` places RVM's mask at it and guides its edge onto
-the view's image, so the image and the mask of one capture lie on each other. The view is made again when a new
-capture comes in, told by its capture time, or when a setting it is made with changes (`made`).
+its layer) with its capture time, and its player's mask, RVM's, from the perception frame. `ViewOutput` is what the
+color stage, the motion and the bridge read. The view's window (`ViewWindow`) follows the player's pose each tick.
+`ViewCrop` cuts the image at it; `ViewMask` places RVM's mask at it, at the box its crop was cut at, as low_flow's, so
+the image and the mask of one capture lie on each other. The view is made again when a new capture comes in, told by
+its capture time, or when its size changes (`made`).
 """
 
 # Standard library imports
+import math
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -16,8 +17,8 @@ from typing import Annotated
 from modules.board import HasFrames
 from modules.flow import HasPorts, TextureKind
 from modules.gl import BlendState, Texture
+from modules.perception import segmentation
 from modules.render import StageLayer, StageOutput
-from modules.utils import Rect
 from ....settings import ViewLayerSettings
 from .view_window import ViewWindow
 from .view_crop import ViewCrop
@@ -27,13 +28,10 @@ from .view_mask import ViewMask
 @dataclass
 class ViewInput:
     """One camera's frame for the view stage: `image` the camera image and `timestamp` its capture time (None: no
-    frame yet); `mask` its player's mask, cut at `mask_box` of the camera image, made from the capture at
-    `mask_timestamp`."""
+    frame yet); `mask` its player's mask, RVM's, None without a player."""
     image: Annotated[Texture, TextureKind.IMAGE]
     timestamp: float | None
-    mask: Annotated[Texture, TextureKind.SCALAR]
-    mask_box: Rect | None
-    mask_timestamp: float | None
+    mask: segmentation.Image | None
 
 
 @dataclass
@@ -53,9 +51,9 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
 
         self._window: ViewWindow = ViewWindow(cam_id, board, image, settings.window)
         self._crop: ViewCrop = ViewCrop()
-        self._mask: ViewMask = ViewMask(settings.mask)
+        self._mask: ViewMask = ViewMask()
 
-        self._made: tuple | None = None             # the capture, the sizes and the settings the view was made from
+        self._made: tuple | None = None             # the capture and the sizes the view was made from
         self._timestamp: float | None = None        # the capture time of the image the view holds
         self._mask_timestamp: float | None = None   # the capture time of the mask it holds
 
@@ -90,7 +88,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
 
     @property
     def made(self) -> tuple:
-        """The capture and the settings the view was made from, so a stage after it makes its own again when they
+        """The capture and the sizes the view was made from, so a stage after it makes its own again when they
         change; empty before the first."""
         return self._made or ()
 
@@ -133,8 +131,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         view: Texture = self._crop.image
         if not window.ready or input.timestamp is None or not image.allocated or not view.allocated:
             return
-        made: tuple = (input.timestamp, input.mask_timestamp, image.width, image.height, view.width, view.height,
-                       self._mask.made_with)
+        made: tuple = (input.timestamp, image.width, image.height, view.width, view.height)
         if made == self._made:
             return
         self._made = made
@@ -144,6 +141,6 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
         self._crop.crop(window, image)
         BlendState.pop()
-        if input.mask.allocated:
-            self._mask_timestamp = input.mask_timestamp
-            self._mask.place(window, input.mask, input.mask_box, view)
+        self._mask.place(window, input.mask)
+        mask: segmentation.Image | None = input.mask
+        self._mask_timestamp = mask.timestamp if mask is not None and mask.mask is not None and not math.isnan(mask.timestamp) else None

@@ -6,14 +6,14 @@ from threading import Event
 from typing import cast
 
 import numpy as np
-from OpenGL.GL import GL_RGBA16F, GL_RGBA, GL_CLAMP_TO_BORDER, glViewport
+from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 
 from modules.gl import Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.board import HasFrames
 from modules.camera import HasCameraStatus
 from modules.flow import Domain, Port, hold_tick
-from modules.perception import Crops, Masks, PerceptionFrame
+from modules.perception import Masks, segmentation
 from modules.pose import Frame, Similarity, AngleMotion, SCALAR_FEATURES
 from modules.tracker import PlayerGates
 from modules import render
@@ -23,7 +23,7 @@ from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
-from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, BoxImageLayer, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -65,17 +65,14 @@ class HDTrioRender(Render):
         frozen: render.FrozenBoard = self.frozen_board
         view_masks: dict[int, Texture] = {}
         for i in range(self.num_cams):
-            # One perception frame's image, and its player's mask, foreground and crop, cut at their box of it
+            # One perception frame's image
             cam_image =     self.L[ChainLayers.perception_image][i] = render.PerceptionImageLayer()
-            cam_mask =      self.L[ChainLayers.cam_mask][i] =       BoxImageLayer(GL_CLAMP_TO_BORDER)
-            self.L[ChainLayers.cam_foreground][i] =                 BoxImageLayer(GL_CLAMP_TO_BORDER, (0.0, 0.0, 0.0, 0.0))
-            self.L[ChainLayers.cam_crop][i] =                       BoxImageLayer()
 
             # The view: the camera image and the mask, centered on the player's pose
             view =          self.L[ChainLayers.view][i] =           ViewLayer(i, frozen, cam_image.texture, flow.view)
             view_masks[i] = view.output.mask
 
-            # The color: the player's foreground colorized and the density's track color
+            # The color: the view's image colorized and the density's track color
             color =         self.L[ChainLayers.color][i] =          TrackColorLayer(i, flow.color, settings.colors)
 
             # The show's layers on the view
@@ -116,6 +113,9 @@ class HDTrioRender(Render):
 
         # A reset asked for from another thread, applied at the next update on the GL thread
         self._reset_flow: Event = Event()
+
+        # Each camera's player's mask, RVM's, the last a frame brought
+        self._masks: dict[int, segmentation.Image | None] = {}
         self._flow_timestamps: dict[int, float] = {}        # each camera's capture the flow measured last
 
         # The border around each panel in the operator's window
@@ -256,47 +256,26 @@ class HDTrioRender(Render):
     # ========== The perception's frames ==========
 
     def _take_perception_frames(self) -> None:
-        """Each camera's perception frames since the last tick, oldest first, into its layers: the image of the newest,
-        and its player's mask, foreground and crop, the last kept where a frame's result did not run or the player's
-        image was dropped, cleared where the frame has no player. While frozen the board gives none."""
+        """Each camera's perception frames since the last tick, oldest first: the image of the newest into its layer,
+        and its player's mask (RVM's), the last kept where a frame's segmentation did not run or the player's mask was
+        dropped, none where the frame has no player. While frozen the board gives none."""
         for i in range(self.num_cams):
             image = cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
-            mask = cast(BoxImageLayer, self.L[ChainLayers.cam_mask][i])
-            foreground = cast(BoxImageLayer, self.L[ChainLayers.cam_foreground][i])
-            crop = cast(BoxImageLayer, self.L[ChainLayers.cam_crop][i])
             for frame in self.frozen_board.take_perception_frames(i):
                 image.set_perception_frame(frame)
-                self._take_masks(frame, mask, foreground)
-                crops = frame[Crops].crops
-                if crops is not None:
-                    found = next(iter(crops.values()), None)
-                    if found is None:
-                        crop.set_image(None, None, None)
-                    elif found.crop is not None:
-                        crop.set_image(found.crop, found.box, frame.timestamp)
-
-    @staticmethod
-    def _take_masks(frame: PerceptionFrame, mask: BoxImageLayer, foreground: BoxImageLayer) -> None:
-        """A frame's mask and foreground of its player into their layers, as `_take_perception_frames` says."""
-        masks = frame[Masks].masks
-        if masks is None:
-            return
-        found = next(iter(masks.values()), None)
-        if found is None:
-            mask.set_image(None, None, None)
-            foreground.set_image(None, None, None)
-        elif found.mask is not None:
-            mask.set_image(found.mask, found.box, frame.timestamp)
-            foreground.set_image(found.foreground, found.box, frame.timestamp)
+                masks: segmentation.ImageDict | None = frame[Masks].masks
+                if masks is not None:                           # None: the segmenter did not run on it, the last one stays
+                    found: segmentation.Image | None = masks[min(masks)] if masks else None
+                    if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
+                        self._masks[i] = found
 
     # ========== The flow ==========
 
     def _set_view_inputs(self) -> None:
-        """Each camera's view input: the camera image and its player's mask, as the perception's layers hold them."""
+        """Each camera's view input: the camera image, as the perception's layer holds it, and its player's mask."""
         for i, _view in self.L[ChainLayers.view].items():
             image = cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
-            mask = cast(BoxImageLayer, self.L[ChainLayers.cam_mask][i])
-            cast(ViewLayer, _view).set_input(ViewInput(image.texture, image.timestamp, mask.texture, mask.box, mask.timestamp))
+            cast(ViewLayer, _view).set_input(ViewInput(image.texture, image.timestamp, self._masks.get(i)))
 
     def _set_color_inputs(self) -> None:
         """Each camera's color input: its view's image and mask, and what the view was made from."""

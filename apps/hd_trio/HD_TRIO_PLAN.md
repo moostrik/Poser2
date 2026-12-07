@@ -17,15 +17,6 @@ makes stale.
 
 Each step is a difference from low_flow that nobody decided.
 
-- **A4.** RVM's mask placed, not guided. Today `ViewMask` guides RVM's mask onto the view's image (b7faa245), so its
-  edge reaches past the matte, where the foreground's color is black **(seen)**. low_flow places RVM's mask and
-  guides only the camera's own mask over the frame **(seen)**; hd_trio has none. The view places RVM's mask; the
-  guide and its settings go.
-- **A5.** RVM's mask from the perception frame. Today it is taken into a GL layer of its own (`cam_mask`, a
-  `BoxImageLayer`) and drawn again by the view **(seen)**. low_flow's view takes it from the perception frame
-  (`segmentation.Image`) **(seen)**; so does hd_trio's, and `cam_mask` goes.
-- **A6.** The unused uploads go. Today `cam_crop` is uploaded every frame and read by nothing, and since the color stage takes the view's image nothing
-  reads `cam_foreground` **(seen)**. Both go.
 - **A7.** One LUT. Today the show is drawn through `flow.lut`, one LUT over the whole picture (Matthias's choice), and
   the fluid's own LUT (`flow.fluid.lut`) is in the panel while the show does not use it **(seen)**. It goes from
   hd_trio's panel. The show's monitor, the fluid and the silhouette through the LUT, is `SHOW`, declared before
@@ -101,9 +92,7 @@ Each step is a difference from low_flow that nobody decided.
 | each | hd_trio's tests and pyright; the app started |
 | perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at F1. By eye (Matthias): the figure and the mask aligned on the screens |
 | flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
-| view and color (built) | owed: -sim, no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, by eye against today's (Matthias); the colorized player's blend, now once per capture, by eye |
-| A4, A5 | -sim: the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player (Matthias) |
-| A6   | the app started; nothing reads the layers that went |
+| view and color (built) | owed: -sim, the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player; no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the colorized player's blend, now once per capture, by eye |
 | A7   | the flow tab's fluid card without a LUT; the show through `flow.lut` as before; `SHOW` after the fluid's monitors in the viewports' lists |
 | A8   | -sim: the pose monitor on the centered view, on the player while the window turns (Matthias); low_flow's pose monitor as before |
 | A9   | the background color behind the monitors; windows 1–3 black (Matthias) |

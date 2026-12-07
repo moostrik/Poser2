@@ -14,15 +14,11 @@
       "fixed_x": 0.5,
       "fixed_y": 0.5,
       "fixed_height": 1.0
-    },
-    "mask": {
-      "guided_radius": 8.0,
-      "edge_contrast": 0.03
     }
   },
   "color": {
     "enabled": true,
-    "blend_factor": 0.2,
+    "blend_factor": 1.0,
     "exposure": 1.2,
     "gamma": 1.0,
     "offset": 0.0,

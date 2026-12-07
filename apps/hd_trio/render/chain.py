@@ -6,13 +6,10 @@ from enum import IntEnum, auto
 
 
 class ChainLayers(IntEnum):
-    """Every layer the renderer runs, in the chain's order: the perception frame's parts, the flow's stages with their
+    """Every layer the renderer runs, in the chain's order: the perception frame's image, the flow's stages with their
     monitors, the show's layers on the view after the color, the show, then the monitors beside the chain."""
-    # the perception: its frame's image, and its player's mask, foreground and crop, cut at their box of it
+    # the perception: its frame's image
     perception_image =  0
-    cam_mask =          auto()
-    cam_foreground =    auto()
-    cam_crop =          auto()
     perception_monitor = auto()
     camera_readings =   auto()
     # the view: the camera image and the mask, centered on the player's pose
@@ -62,11 +59,8 @@ class ChainLayer:
 
 
 CHAIN: tuple[ChainLayer, ...] = (
-    # the perception: the frame's parts into GL
+    # the perception: the frame's image into GL
     ChainLayer(ChainLayers.perception_image,    shape=ChainLayers.perception_image, tick=True),
-    ChainLayer(ChainLayers.cam_mask,            tick=True),
-    ChainLayer(ChainLayers.cam_foreground,      tick=True),
-    ChainLayer(ChainLayers.cam_crop,            tick=True),
     ChainLayer(ChainLayers.perception_monitor,  shape=ChainLayers.perception_image),
     ChainLayer(ChainLayers.camera_readings,     Size.PANEL, ChainLayers.perception_image),
     # the view, every tick: its window follows the pose
