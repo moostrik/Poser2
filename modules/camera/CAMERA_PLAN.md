@@ -7,6 +7,22 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
 
 **(seen)** is read in the code, **(deduction)** inferred.
 
+## A. The player's drops
+
+Who owns it: the hand-over holds the pictures that wait for their capture's other tracks and counts what it drops; the
+player knows why it starts a chunk: after the one that played to its end, or at a jump the user made.
+
+- **A1. Pictures left waiting at a chunk's end are counted.** Problem: when one picture track of a camera ends shorter
+  than its others, the others' last pictures wait in `FrameHandOver` for a track that does not come.
+  `FrameHandOver.start` clears them without adding to `_dropped`, at a loop and at a next chunk that did not play
+  beside the ending one **(seen)**; where it did (`follow`), they are counted at that camera's next capture **(seen)**.
+  The recorder writes a capture whole, every picture track or none, so only a chunk cut short, by a crash or a full
+  disk, has it **(deduction)**; its last captures then go missing at every loop and the panel's drop count stays 0.
+  To do: `FrameHandOver.start` takes whether the chunk follows the one that played (`Player._start`'s `follows`); then
+  the pictures still waiting are added to `_dropped` before they are cleared. At a jump (a seek, a scrub, a stop,
+  another folder) they are cleared uncounted as today: the user's act, not a drop. Checks: the hand-over's unit test:
+  a camera with two tracks, one a picture short, counts 1 at a following start and 0 at a jump.
+
 ## Open
 
 - smile's `CameraSettings` extends `VimbaCameraSettings` to add its sources and groups, the one app class left that
@@ -32,3 +48,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
   settings side it is a sensor group with the exposure group and no color group, as the OAK-D's mono sensor has; the
   refusal of a mono sensor, removed when each OAK got its own sensor group, comes back as that choice then. Not built
   until an app needs it.
+
+## Rules it touches
+
+- CLAUDE.md Concurrency: "A stage that drops an item shows the count to the user" (A1)
