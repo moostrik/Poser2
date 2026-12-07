@@ -36,11 +36,18 @@ def crop_image() -> crop.Image:
     return crop.Image(crop=torch.zeros(1))
 
 
+def onnx_settings() -> pose.PoseDetectorSettings:
+    """The pose model's settings, its runner on ONNX Runtime."""
+    settings = pose.PoseDetectorSettings()
+    settings.runner.runtime = Runtime.ONNX
+    settings.initialize()
+    return settings
+
+
 class PoseDetectorTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_nan_points(self) -> None:
-        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX)
-        settings.initialize()
-        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pose.PoseDetectorSettings(), settings, 1)
+        settings = onnx_settings()
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
         runner = FakeModel()
         estimator.setup = lambda stream: None
         estimator._infer = runner.infer
@@ -82,9 +89,8 @@ class PoseDetectorTest(unittest.TestCase):
         self.assertTrue(np.all(np.isnan(points[1])))           # the dropped pose's points
 
     def test_a_set_off_its_turn_goes_on_as_none_after_the_one_running(self) -> None:
-        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX)
-        settings.initialize()
-        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pose.PoseDetectorSettings(), settings, 1)
+        settings = onnx_settings()
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
         runner = FakeModel()
         estimator.setup = lambda stream: None
         estimator._infer = runner.infer
@@ -107,9 +113,8 @@ class PoseDetectorTest(unittest.TestCase):
         self.assertEqual(told, [([0], {0: 1.0}), (None, {0: 1.1})])            # in capture order
 
     def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
-        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX)
-        settings.initialize()
-        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pose.PoseDetectorSettings(), settings, 1)
+        settings = onnx_settings()
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
 
         def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
             raise ValueError("fails")

@@ -2,8 +2,8 @@
   "setup": {
     "max_players": 3,
     "num_cams": 3,
-    "input_fps": 60.0,
-    "render_fps": 50.0,
+    "input_fps": 30.0,
+    "render_fps": 33.0,
     "camera": {
       "resolution": "P720",
       "sim_enabled": false,
@@ -52,7 +52,7 @@
           "tilt_correction": true,
           "mirror": true,
           "frame_height": 0,
-          "reprojection_placement": "PC"
+          "reprojection_placement": "CAMERA"
         },
         "warp": {
           "tilt_calibrated": 0.0,
@@ -106,8 +106,8 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 0.0,
-          "roll_calibrated": 0.0
+          "tilt_calibrated": -3.9575420978416704,
+          "roll_calibrated": 2.715617307202434
         }
       },
       "cam_2": {
@@ -157,8 +157,8 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 0.0,
-          "roll_calibrated": 0.0
+          "tilt_calibrated": 21.878359698946777,
+          "roll_calibrated": -7.458478239917631
         }
       },
       "camera_health": {},
@@ -176,11 +176,11 @@
       "verbose": false,
       "person_detector": {
         "confidence": 0.5,
-        "overlap": 0.5
-      },
-      "person_detector_runner": {
-        "interval": 1,
-        "offset": 0
+        "overlap": 0.5,
+        "runner": {
+          "interval": 1,
+          "offset": 0
+        }
       },
       "tracker": {
         "enter": {
@@ -202,21 +202,21 @@
         "level": 2.0
       },
       "pose_detector": {
-        "padding": 0.1
-      },
-      "pose_detector_runner": {
-        "interval": 2,
-        "offset": 0
+        "padding": 0.1,
+        "runner": {
+          "interval": 2,
+          "offset": 0
+        }
       },
       "person_segmenter": {
         "enabled": true,
         "padding": 0.1,
         "reset_enabled": false,
-        "reset_interval": 240
-      },
-      "person_segmenter_runner": {
-        "interval": 1,
-        "offset": 0
+        "reset_interval": 240,
+        "runner": {
+          "interval": 1,
+          "offset": 0
+        }
       },
       "perception_frame_join": {}
     },
@@ -644,7 +644,7 @@
         "density": {
           "gain": 10.0,
           "speed_offset": 0.0,
-          "fade_time": 18.0,
+          "fade_time": 4.0000000000000036,
           "dampen_threshold": 1.47,
           "dampen_time": 3.63,
           "wall": "OPEN"

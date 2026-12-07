@@ -113,11 +113,11 @@
       "verbose": false,
       "person_detector": {
         "confidence": 0.5,
-        "overlap": 0.5
-      },
-      "person_detector_runner": {
-        "interval": 1,
-        "offset": 0
+        "overlap": 0.5,
+        "runner": {
+          "interval": 1,
+          "offset": 0
+        }
       },
       "tracker": {
         "enter": {
@@ -137,21 +137,21 @@
         "box_prediction": true
       },
       "pose_detector": {
-        "padding": 0.1
-      },
-      "pose_detector_runner": {
-        "interval": 2,
-        "offset": 0
+        "padding": 0.1,
+        "runner": {
+          "interval": 2,
+          "offset": 0
+        }
       },
       "person_segmenter": {
         "enabled": true,
         "padding": 0.1,
         "reset_enabled": false,
-        "reset_interval": 240
-      },
-      "person_segmenter_runner": {
-        "interval": 1,
-        "offset": 0
+        "reset_interval": 240,
+        "runner": {
+          "interval": 1,
+          "offset": 0
+        }
       }
     },
     "inout": {

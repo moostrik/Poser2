@@ -9,7 +9,7 @@ import torch
 from modules.pose import Points2D, replace, FrameDict, decode_simcc
 from modules.utils import PerformanceTimer
 
-from ..runner import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engine
+from ..runner import Engine, ScheduledRunner, make_engine
 from ..models import ModelCard, PoseDetectorModel
 from .. import crop
 from .missing_points import without_points
@@ -40,17 +40,16 @@ class PoseDetector(PoseSetCallbackMixin):
     and on as None, so every set is answered in capture order.
     """
 
-    def __init__(self, model: PoseDetectorModel, settings: PoseDetectorSettings, runner_settings: ScheduledRunnerSettings,
-                 max_players: int) -> None:
+    def __init__(self, model: PoseDetectorModel, settings: PoseDetectorSettings, max_players: int) -> None:
         PoseSetCallbackMixin.__init__(self)
         self.settings: PoseDetectorSettings = settings
-        self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, runner_settings, "PoseDetector")
+        self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, settings.runner, "PoseDetector")
         self._stream: torch.cuda.Stream | None = None
 
         self.max_batch: int = min(max_players, 8)
         self.card: ModelCard = model.card
         self._model_size: tuple[int, int] = (self.card.width, self.card.height)
-        self._engine: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.name), self.max_batch)
+        self._engine: Engine = make_engine(settings.runner.runtime, settings.runner.model_file(self.card.name), self.max_batch)
         self._mean: torch.Tensor
         self._std: torch.Tensor
 

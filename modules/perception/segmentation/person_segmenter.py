@@ -8,7 +8,7 @@ import torch
 from modules.pose import FrameDict
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..runner import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engine
+from ..runner import Engine, ScheduledRunner, make_engine
 from ..models import ModelCard, PersonSegmenterModel
 from .. import crop
 from .image import Image, ImageDict, ImageCallback
@@ -50,16 +50,16 @@ class PersonSegmenter:
     starts from zero, a player without a crop keeps it, and an id no longer among a batch's poses lets it go.
     """
 
-    def __init__(self, model: PersonSegmenterModel, settings: PersonSegmenterSettings, runner_settings: ScheduledRunnerSettings,
+    def __init__(self, model: PersonSegmenterModel, settings: PersonSegmenterSettings,
                  max_players: int, crop_size: tuple[int, int]) -> None:
         self.settings: PersonSegmenterSettings = settings
-        self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, runner_settings, "PersonSegmenter")
+        self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, settings.runner, "PersonSegmenter")
         self._stream: torch.cuda.Stream | None = None
 
         self.max_batch: int = min(max_players, 4)
         self.crop_size: tuple[int, int] = crop_size
         self.card: ModelCard = model.card
-        self._engine: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.name), self.max_batch)
+        self._engine: Engine = make_engine(settings.runner.runtime, settings.runner.model_file(self.card.name), self.max_batch)
         self._states: dict[int, RecurrentState] = {}    # per track id: each player's memory of the earlier frames
         self._zero_states: list[torch.Tensor] = []      # (1, C, h, w) per recurrent input at the network's size, for a new player
         self._reset_interval: int = settings.reset_interval

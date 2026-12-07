@@ -119,16 +119,16 @@ class HDTrioMain:
         # camera tracks them, the tracker picks one player a camera; the crop step cuts each player's crops (the pose
         # model's and the segmentation's, in one pass, from the same images and boxes) for the models
         pc = self.settings.setup.perception
-        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, pc.person_detector_runner, num_cams)
+        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, num_cams)
         for i in range(num_cams):
             oc_sort_tracker = OcSortTracker(i)
             self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
             oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
         self.tracker = PerCamTracker(pc.tracker, num_cams, max_players=1)
-        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, pc.pose_detector_runner, max_players)
+        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, max_players)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
         rows: int = max(frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
-        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, pc.person_segmenter_runner, max_players,
+        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, max_players,
                                                      segmentation.crop_size(rows))
         self.crops = CropStep(Crop(pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
                               Crop(pc.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)

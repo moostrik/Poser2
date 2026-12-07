@@ -18,7 +18,7 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, DropWarning, PerformanceTimer
 
-from ..runner import Engine, Runner, RunnerSettings, make_engine
+from ..runner import Engine, Runner, make_engine
 from ..models import FaceDetectorCard, FaceDetectorModel
 from ..upload import GpuImage
 from .decode import decode
@@ -51,16 +51,16 @@ class FaceDetector:
     landmarks run an image's best-scored faces, up to `landmarks_max_batch`, and the rest go on with their landmarks
     and eyes NaN, counted (`DropWarning`)."""
 
-    def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings, runner_settings: RunnerSettings,
+    def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings,
                  landmarks_max_batch: int) -> None:
         self.settings: FaceDetectorSettings = settings
-        self.runner: Runner[GpuImage] = Runner(self, runner_settings, "FaceDetector")
+        self.runner: Runner[GpuImage] = Runner(self, settings.runner, "FaceDetector")
         self._stream: torch.cuda.Stream | None = None
         self.card: FaceDetectorCard = model.card
         self.landmarks_max_batch: int = landmarks_max_batch
         self._landmarks_warning: DropWarning = DropWarning('FaceDetector', f'faces past {landmarks_max_batch} without landmarks')
-        self._detection: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.detection.name), 1)
-        self._landmarks: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.landmarks.name),
+        self._detection: Engine = make_engine(settings.runner.runtime, settings.runner.model_file(self.card.detection.name), 1)
+        self._landmarks: Engine = make_engine(settings.runner.runtime, settings.runner.model_file(self.card.landmarks.name),
                                               landmarks_max_batch)
         self._callbacks: Broadcast[[FaceFrame]] = Broadcast(name="face")
         self._timer: PerformanceTimer = PerformanceTimer(name="Face Detection", sample_count=200, report_interval=100, color='magenta', omit_init=10)

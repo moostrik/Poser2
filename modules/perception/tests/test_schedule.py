@@ -31,9 +31,12 @@ class ScheduleTest(unittest.TestCase):
     def setUp(self) -> None:
         folder: str = tempfile.mkdtemp()
         write_stub_model(os.path.join(folder, MODEL_FILE))
-        self.settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=folder)
-        self.settings.initialize()
-        self.detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), self.settings, 1)
+        detector_settings = PersonDetectorSettings()
+        self.settings: ScheduledRunnerSettings = detector_settings.runner
+        self.settings.runtime = Runtime.ONNX
+        self.settings.onnx_path = folder
+        detector_settings.initialize()
+        self.detector = PersonDetector(PersonDetectorModel.YOLOV8N, detector_settings, 1)
         tracker = OcSortTracker(0)
         self.heard: list[tuple[float, int]] = []                # each message's capture time and its track's age
         tracker.add_tracklet_callback(lambda message: self.heard.append((message.timestamp, message.tracklets[0].age)))
@@ -43,9 +46,8 @@ class ScheduleTest(unittest.TestCase):
 
         self.crop_settings = PoseDetectorSettings()
         self.crop_settings.initialize()
-        self.pose_settings = ScheduledRunnerSettings()
-        self.pose_settings.initialize()
-        pose_model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.crop_settings, self.pose_settings, 1)     # built, not loaded: it only says its turns
+        self.pose_settings: ScheduledRunnerSettings = self.crop_settings.runner
+        pose_model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.crop_settings, 1)     # built, not loaded: it only says its turns
         crops = CropStep(Crop(self.crop_settings, 192, 256, pose_model), max_players=4)
         self.cut: list[float] = []
         crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]) if frames is not None else None)
@@ -95,9 +97,12 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(self.cut, [0.0, 2.0, 4.0])
 
     def test_each_model_takes_its_turns_by_its_own_interval_and_offset(self) -> None:
-        for model in (PoseDetector(PoseDetectorModel.RTMPOSE_L, PoseDetectorSettings(), ScheduledRunnerSettings(interval=3, offset=1), 1),
-                      PersonSegmenter(PersonSegmenterModel.RVM, PersonSegmenterSettings(), ScheduledRunnerSettings(interval=3, offset=1), 1, (6, 8)),
-                      PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), ScheduledRunnerSettings(interval=3, offset=1), 1)):
+        pose_settings, segmenter_settings, detector_settings = PoseDetectorSettings(), PersonSegmenterSettings(), PersonDetectorSettings()
+        for settings in (pose_settings, segmenter_settings, detector_settings):
+            settings.runner.interval, settings.runner.offset = 3, 1
+        for model in (PoseDetector(PoseDetectorModel.RTMPOSE_L, pose_settings, 1),
+                      PersonSegmenter(PersonSegmenterModel.RVM, segmenter_settings, 1, (6, 8)),
+                      PersonDetector(PersonDetectorModel.YOLOV8N, detector_settings, 1)):
             self.assertEqual([index for index in range(7) if model.is_due(index)], [2, 5])
 
 

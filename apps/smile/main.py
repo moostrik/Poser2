@@ -103,7 +103,7 @@ class SmileMain():
         # faces found on the GPU while the camera states run, and smile's choice of a subject among them
         self.uploader: SerialUploader = SerialUploader()
         self.face_detector: FaceDetector = FaceDetector(FaceDetectorModel.SCRFD_10G, self.settings.setup.camera.face_detector,
-                                                    self.settings.setup.camera.face_detector_runner, FACE_LANDMARKS_MAX_BATCH)
+                                                    FACE_LANDMARKS_MAX_BATCH)
         self.face_finder: FaceFinder =FaceFinder(self.settings.setup.camera.face, self.settings.setup.camera.face_detector, portrait_width, portrait_height,
                                            (self.width, self.height))
 

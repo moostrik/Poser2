@@ -24,10 +24,18 @@ DATA: Path = Path(__file__).parent / 'data'
 ENGINES: str = 'apps/smile/data/models'
 
 
-def detector(runtime: Runtime) -> FaceDetector:
-    settings = RunnerSettings(runtime=runtime, engine_path=ENGINES)
+def detector_settings(runtime: Runtime, engine_path: str | None = None) -> FaceDetectorSettings:
+    """The detector's settings, its runner on `runtime`, its engines in `engine_path` where given."""
+    settings = FaceDetectorSettings()
+    settings.runner.runtime = runtime
+    if engine_path is not None:
+        settings.runner.engine_path = engine_path
     settings.initialize()
-    return FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), settings, 8)
+    return settings
+
+
+def detector(runtime: Runtime) -> FaceDetector:
+    return FaceDetector(FaceDetectorModel.SCRFD_10G, detector_settings(runtime, ENGINES), 8)
 
 
 def uploaded(image: np.ndarray, timestamp: float = 1.0) -> GpuImage:
@@ -79,7 +87,7 @@ class FaceDetectorTest(unittest.TestCase):
             np.testing.assert_allclose(faces._landmark_points(pixels, [matrix], 1024, 640)[0], points, atol=0.05)
 
     def test_faces_past_the_landmarks_batch_go_on_without_landmarks_and_are_counted(self) -> None:
-        faces = FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), RunnerSettings(runtime=Runtime.ONNX), 1)
+        faces = FaceDetector(FaceDetectorModel.SCRFD_10G, detector_settings(Runtime.ONNX), 1)
         frame: FaceFrame = faces.detect(uploaded(np.ascontiguousarray(np.hstack([self.image, self.image]))))
         self.assertEqual(len(frame.faces), 2)
         self.assertTrue(np.isfinite(frame.faces[0].landmarks).all())

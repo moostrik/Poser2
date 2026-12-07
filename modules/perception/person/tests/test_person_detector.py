@@ -58,6 +58,15 @@ def uploaded(cam_id: int, height: int, width: int, timestamp: float) -> GpuImage
     return GpuImage(cam_id, timestamp, image, ready)
 
 
+def onnx_settings(folder: str) -> PersonDetectorSettings:
+    """The detector's settings, its runner on ONNX Runtime with its models in `folder`."""
+    settings = PersonDetectorSettings()
+    settings.runner.runtime = Runtime.ONNX
+    settings.runner.onnx_path = folder
+    settings.initialize()
+    return settings
+
+
 class PersonDetectorTest(unittest.TestCase):
     symbolic: bool = False
     model: PersonDetectorModel = PersonDetectorModel.YOLOV8N
@@ -67,10 +76,8 @@ class PersonDetectorTest(unittest.TestCase):
         card = self.model.card
         write_stub_model(os.path.join(self.folder, f'{card.name}.onnx'), self.symbolic,
                          card.layout == BoxLayout.CORNERS, card.width, card.height)
-        self.settings = PersonDetectorSettings()
-        self.runner_settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=self.folder)
-        self.runner_settings.initialize()
-        self.detector = PersonDetector(self.model, self.settings, self.runner_settings, 3)     # cameras 0 to 2
+        self.settings = onnx_settings(self.folder)
+        self.detector = PersonDetector(self.model, self.settings, 3)     # cameras 0 to 2
         self.detections = []
         self.detector.add_detection_callback(self.detections.append)
         self.detector.start()
@@ -163,9 +170,7 @@ class ModelFileTest(unittest.TestCase):
 
 class MissingModelTest(unittest.TestCase):
     def test_a_missing_file_fails_to_load_with_its_name(self) -> None:
-        settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=tempfile.mkdtemp())
-        settings.initialize()
-        detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), settings, 1)
+        detector = PersonDetector(PersonDetectorModel.YOLOV8N, onnx_settings(tempfile.mkdtemp()), 1)
         try:
             with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
                 detector.start()

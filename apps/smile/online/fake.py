@@ -34,11 +34,12 @@ class FakeSmile:
         self.link: Link = Link(link_url, token, self.on_message, self.on_frame, name='fake-smile')
         self.detector = None
         try:
-            from modules.perception import FaceDetectorModel, RunnerSettings, Runtime
+            from modules.perception import FaceDetectorModel, Runtime
             from modules.perception.face import FaceDetector, FaceDetectorSettings
             from ..face import FACE_LANDMARKS_MAX_BATCH
-            self.detector = FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), RunnerSettings(runtime=Runtime.ONNX),       # on ONNX Runtime, the models in data/models
-                                         FACE_LANDMARKS_MAX_BATCH)
+            detector_settings = FaceDetectorSettings()
+            detector_settings.runner.runtime = Runtime.ONNX     # on ONNX Runtime, the models in data/models
+            self.detector = FaceDetector(FaceDetectorModel.SCRFD_10G, detector_settings, FACE_LANDMARKS_MAX_BATCH)
         except Exception as e:
             logger.warning('no face detector (%s): the middle of every frame counts as a face', e)
         self.mutex: Lock = Lock()

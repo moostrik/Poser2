@@ -17,7 +17,7 @@ import torch.nn.functional as F
 
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..runner import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engine
+from ..runner import Engine, ScheduledRunner, make_engine
 from ..models import BoxLayout, PersonDetectorCard, PersonDetectorModel
 from ..upload import GpuImage
 from .decode import PERSON_ROWS, normalize, person_boxes
@@ -32,17 +32,16 @@ class PersonDetector:
     """The model's steps, run by its runner (`ScheduledRunner`) on its own thread and stream. Its largest batch
     (`max_batch`) is the cameras of one set (`num_cams`)."""
 
-    def __init__(self, model: PersonDetectorModel, settings: PersonDetectorSettings, runner_settings: ScheduledRunnerSettings,
-                 num_cams: int) -> None:
+    def __init__(self, model: PersonDetectorModel, settings: PersonDetectorSettings, num_cams: int) -> None:
         self.settings: PersonDetectorSettings = settings
-        self.runner: ScheduledRunner[GpuImage] = ScheduledRunner(self, runner_settings, "PersonDetector")
+        self.runner: ScheduledRunner[GpuImage] = ScheduledRunner(self, settings.runner, "PersonDetector")
         self._stream: torch.cuda.Stream | None = None
         self.max_batch: int = num_cams
         self.card: PersonDetectorCard = model.card
         self.width: int = self.card.width
         self.height: int = self.card.height
         self.layout: BoxLayout = self.card.layout
-        self._engine: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.name), self.max_batch)
+        self._engine: Engine = make_engine(settings.runner.runtime, settings.runner.model_file(self.card.name), self.max_batch)
 
         self._callbacks: Broadcast[[Detection]] = Broadcast(name="detection")
 

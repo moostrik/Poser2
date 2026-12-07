@@ -15,8 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.perception import CameraSyncSettings, PerceptionSettings, Runtime, PoseDetectorSettings, \
-    ScheduledRunnerSettings
+from modules.perception import CameraSyncSettings, PerceptionSettings, Runtime, PoseDetectorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -224,10 +223,10 @@ class PcGroup(BaseSettings):
     engine_path      : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose          : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
 
-    _model_share: list = [runtime, onnx_path, engine_path, verbose]
+    _model_share: list = [runtime.as_('runner.runtime'), onnx_path.as_('runner.onnx_path'), engine_path.as_('runner.engine_path'),
+                          verbose.as_('runner.verbose')]
 
-    pose_detector         : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
-    pose_detector_runner  : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's pose model's run")
+    pose_detector         : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, share=_model_share, description="The PC's pose model")
 
 
 class PoseGroup(BaseSettings):

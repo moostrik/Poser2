@@ -32,7 +32,7 @@ class PcPerception:
         self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
         self._mask_meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
 
-        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, settings.person_detector, settings.person_detector_runner,
+        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, settings.person_detector,
                                                      num_cams)     # the OAK4's
         for i in range(num_cams):
             oc_sort_tracker = OcSortTracker(i)
@@ -42,9 +42,9 @@ class PcPerception:
         uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
         uploader.add_tracklet_callback(self._on_tracklets)
         self.tracker.add_tracklet_callback(self._on_players)
-        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings.person_segmenter, settings.person_segmenter_runner,
+        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings.person_segmenter,
                                                       max_players, segmentation.crop_size(rows))
-        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings.pose_detector, settings.pose_detector_runner, max_players)
+        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings.pose_detector, max_players)
         self.aspect_ratio: float = self.pose_detector.card.aspect_ratio     # the pose model's input: the box of the poses' points
         # Each crop is cut at its model's input size: one antialiased resample from the camera frame
         self.crops = CropStep(Crop(settings.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
@@ -85,8 +85,8 @@ class PcPerception:
     def update(self, now: float) -> None:
         settings: PcPerceptionSettings = self.settings
         update_readout(self._player_meters, now, self.requested_fps)
-        update_readout(self._pose_meters, now, self.requested_fps / settings.pose_detector_runner.interval)
-        masks_fps: float = self.requested_fps / settings.person_segmenter_runner.interval if settings.person_segmenter.enabled else 0.0
+        update_readout(self._pose_meters, now, self.requested_fps / settings.pose_detector.runner.interval)
+        masks_fps: float = self.requested_fps / settings.person_segmenter.runner.interval if settings.person_segmenter.enabled else 0.0
         update_readout(self._mask_meters, now, masks_fps)
 
     def start(self) -> None:

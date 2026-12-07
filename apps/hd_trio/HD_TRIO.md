@@ -15,7 +15,7 @@ The PC finds the players; the OAK-D runs no model (`ModelPipeline.OFF`), so one 
 detector (YOLO26n, its engine built for the three cameras' batch) looks at each uploaded image, an OC-SORT tracker
 per camera tracks what it finds, and the tracker (`PerCamTracker`) picks one player per camera from those tracklets,
 which come back through the uploader, straightened as the images are. Each model takes its turn by its runner's
-`interval` (`perception`'s `*_runner` groups): the person detector and the segmentation every frame, the segmentation
+`interval` (each model's `runner` group in `perception`): the person detector and the segmentation every frame, the segmentation
 because its mask is on screen and RVM carries memory from frame to frame, and the pose every other frame, carried to
 the render's tick by the lerp stage.
 

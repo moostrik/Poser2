@@ -7,7 +7,7 @@ from modules import camera
 from modules.camera.oak4 import Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.vimba import VimbaCameraSettings
 from modules.camera.webcam import WebcamCameraSettings
-from modules.perception import RunnerSettings, Runtime
+from modules.perception import Runtime
 from modules.perception.face import FaceDetectorSettings
 from modules.recording import Container, PlayerSettings, RecorderSettings
 from modules.settings import Field, Group, Pinned, Widget
@@ -43,8 +43,7 @@ class CameraSettings(VimbaCameraSettings):
 
     oak4:          Group[_Oak4Settings] = Group(_Oak4Settings, pinned=False)              # -oak: the OAK4, its own rotation and rate
     webcam:        Group[WebcamCameraSettings] = Group(WebcamCameraSettings)  # -wc: the webcam, its own rotation and its video
-    face_detector: Group[FaceDetectorSettings] = Group(FaceDetectorSettings)        # the faces and what they measure
-    face_detector_runner: Group[RunnerSettings] = Group(RunnerSettings, defaults={"runtime": Runtime.ONNX})  # the face detector's run
+    face_detector: Group[FaceDetectorSettings] = Group(FaceDetectorSettings, defaults={"runner.runtime": Runtime.ONNX})  # the faces, what they measure, and its run
     face:          Group[FaceFinderSettings] = Group(FaceFinderSettings)            # SMILE's choice of a subject and its crop, the image ComfyUI starts from
     recorder:      Group[_RecorderSettings] = Group(_RecorderSettings)           # the device's frames as they come
     simulator:     Group[PlayerSettings] = Group(PlayerSettings)          # -sim: the recording played in place of the device

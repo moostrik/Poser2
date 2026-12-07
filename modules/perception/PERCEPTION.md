@@ -21,7 +21,7 @@ No code in the package is one app's: the face model is smile's alone, the segmen
   constructors; a component's own values, live or `Field.INIT`, are its settings. An app shows a structure choice only
   on purpose, as one setting (low_flow's `device`).
 - Each component has one settings class and one panel group, in pipeline order; the runner is a component of its own,
-  by composition.
+  by composition, and its settings are a group inside its model's (`settings.runner`).
 
 ## The parts
 
@@ -198,7 +198,7 @@ in any order unless they are synchronized so
 ### The runners
 
 The models of the perception stage take turns: each has its `interval`, the frames from one run to the next, and its
-`offset` (`ScheduledRunnerSettings`, the runner's own group beside its model's), on the PC only, for a model that cannot keep up with the cameras; the camera poses every
+`offset` (`ScheduledRunnerSettings`, the `runner` group inside its model's settings), on the PC only, for a model that cannot keep up with the cameras; the camera poses every
 frame. The stage counts its sets, and asks the detector, as the crop step asks each crop's model, whether a set is its turn
 (`ScheduledRunner.is_due`).
 

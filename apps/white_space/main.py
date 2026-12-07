@@ -107,8 +107,7 @@ class WhiteSpaceMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_detector = pose.PoseDetector(pose_model, self.settings.setup.pc.pose_detector, self.settings.setup.pc.pose_detector_runner,
-                                               max_players)
+        self.pose_detector = pose.PoseDetector(pose_model, self.settings.setup.pc.pose_detector, max_players)
         self.crops = CropStep(Crop(self.settings.setup.pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.perception = Perception(max_players, self.crops, self.pose_detector, settings=ps.perception)

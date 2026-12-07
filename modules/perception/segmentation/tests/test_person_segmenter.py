@@ -47,8 +47,9 @@ def crop_image() -> crop.Image:
 class SegmenterTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_its_masks_none(self) -> None:
         settings = segmentation.PersonSegmenterSettings(reset_interval=2)
+        settings.runner.runtime = Runtime.ONNX
         settings.initialize()
-        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, ScheduledRunnerSettings(runtime=Runtime.ONNX), 1, (6, 8))
+        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, 1, (6, 8))
         runner = FakeModel()
         states = States()
         segmenter.setup = lambda stream: None
@@ -94,8 +95,9 @@ class SegmenterTest(unittest.TestCase):
 
     def test_a_failed_run_is_counted_and_goes_on_once_with_its_masks_none(self) -> None:
         settings = segmentation.PersonSegmenterSettings()
+        settings.runner.runtime = Runtime.ONNX
         settings.initialize()
-        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, ScheduledRunnerSettings(runtime=Runtime.ONNX), 1, (6, 8))
+        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, 1, (6, 8))
 
         def fail(images, track_ids, births, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
             raise ValueError("fails")
@@ -118,9 +120,10 @@ class MemoryTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.settings = segmentation.PersonSegmenterSettings(reset_interval=1)
+        self.settings.runner.runtime = Runtime.ONNX
         self.settings.initialize()
         self.settings.reset_enabled = False
-        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, self.settings, ScheduledRunnerSettings(runtime=Runtime.ONNX), 2, (6, 8))
+        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, self.settings, 2, (6, 8))
         self.segmenter._infer = self.infer
         self.segmenter.runner.put = lambda key, item: self.segmenter.process({key: item})     # run at once, on this thread
         self.remembered: list[dict[int, float | None]] = []     # per run: the births of the memories it went on from

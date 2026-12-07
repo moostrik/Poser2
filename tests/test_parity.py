@@ -334,7 +334,9 @@ class DefaultsParityTest(unittest.TestCase):
     """The values both pipelines start from."""
 
     def test_the_detector_s_thresholds(self) -> None:
-        self.assertEqual(CameraPersonDetectorSettings().to_dict(), PersonDetectorSettings().to_dict())
+        pc: dict = PersonDetectorSettings().to_dict()
+        del pc['runner']        # the PC's run; the camera's detector runs every frame
+        self.assertEqual(CameraPersonDetectorSettings().to_dict(), pc)
 
     def test_the_picker_s_gates_and_timeout(self) -> None:
         camera, pc = CameraPoseCropSettings(), PerCamTrackerSettings()

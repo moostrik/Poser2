@@ -39,7 +39,8 @@ class Group(Generic[T]):
         opens in its row of a list. A GUI hint.
     defaults : mapping of field name to value, optional
         The child's own fields' starting values in this place, in place of
-        their class defaults (a shared field takes the parent's value). The
+        their class defaults, or by a dotted path those of a part inside it
+        (a shared field takes the parent's value). The
         field's own ``default``, which the panel shows, stays the class's.
     active_when : (field name, value), optional
         The child is live only while the parent's field of that name holds
@@ -107,7 +108,14 @@ class Group(Generic[T]):
         - the field types don't match
         - one side is ``INIT`` and the other is not (INIT must be symmetric)
         - ``active_when`` names a field the parent does not have
+        - a dotted default's path does not resolve to a field of a part inside the child
         """
+        for path in self.part_defaults():
+            if _resolve_type(self.settings_type, path) is None:
+                raise TypeError(
+                    f"{type(owner).__name__}.{self.name}: default path '{path}' "
+                    f"does not resolve to a field in {self.settings_type.__name__}"
+                )
         if self.active_when is not None and self.active_when[0] not in owner._fields:
             raise TypeError(
                 f"{type(owner).__name__}.{self.name}: active_when field '{self.active_when[0]}' "
@@ -147,13 +155,17 @@ class Group(Generic[T]):
     def build_share_kwargs(self, owner: 'BaseSettings') -> dict:
         """Build constructor kwargs from the group's defaults and the parent's values shared to the child's own
         fields; a path into a part inside the child is pushed after the child is built."""
-        kwargs = dict(self.defaults)
+        kwargs = {name: value for name, value in self.defaults.items() if "." not in name}
         for parent_name, paths in self.share_map.items():
             if parent_name in owner._fields:
                 for path in paths:
                     if "." not in path:
                         kwargs[path] = owner._values[parent_name]
         return kwargs
+
+    def part_defaults(self) -> dict[str, Any]:
+        """The defaults of fields of a part inside the child, by their dotted paths; given after the child is built."""
+        return {path: value for path, value in self.defaults.items() if "." in path}
 
 
 def _resolve_type(settings_type: type, path: str) -> Field | None:

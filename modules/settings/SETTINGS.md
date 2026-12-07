@@ -63,8 +63,9 @@ replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `des
 ([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)), and `active_when=(field name, value)` makes it live only while
 its parent's field holds that value. `files=True` gives a tab its own settings files ([The store](#the-store)).
 
-`defaults` gives the child's own fields their starting values in this place in place of the class defaults; the
-field's `default`, which the panel shows, stays the class's.
+`defaults` gives the child's own fields their starting values in this place in place of the class defaults, and by a
+dotted path (`'runner.interval'`) those of a part inside it; the field's `default`, which the panel shows, stays the
+class's.
 
 `share` lists parent fields whose value a field in the child's subtree holds too: the child's field of the same
 name, or by `field.as_('path')` the child's field of another name (`'fps'`) or a field of a part inside the child by a

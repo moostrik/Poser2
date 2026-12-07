@@ -42,7 +42,7 @@ from modules.camera import CameraFrame, CameraMasks, CameraPoses, CameraResoluti
 from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, \
     RTMPOSE_L_ARCHIVE, get_device_list  # noqa: E402
 from modules.perception import CropStep, GpuImage, PersonDetectorModel, PersonDetectorSettings, PoseDetectorModel, \
-    PoseDetectorSettings, Runtime, ScheduledRunnerSettings, person, pose  # noqa: E402
+    PoseDetectorSettings, Runtime, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import decode_simcc  # noqa: E402
 from modules.recording import read_captures  # noqa: E402
@@ -130,15 +130,17 @@ class PcPipeline:
     RTMPose-L on the crop of each player found."""
 
     def __init__(self, detector_model: PersonDetectorModel, runtime: Runtime, models: Path, max_players: int) -> None:
-        runner = ScheduledRunnerSettings()
-        runner.runtime = runtime
-        runner.onnx_path = runner.engine_path = models.as_posix()
-        runner.initialize()
-        self.detector = person.PersonDetector(detector_model, PersonDetectorSettings(), runner, 1)     # the one camera
+        detector_settings = PersonDetectorSettings()
+        self.pose_settings = PoseDetectorSettings()
+        for runner in (detector_settings.runner, self.pose_settings.runner):
+            runner.runtime = runtime
+            runner.onnx_path = runner.engine_path = models.as_posix()
+        detector_settings.initialize()
+        self.pose_settings.initialize()
+        self.detector = person.PersonDetector(detector_model, detector_settings, 1)     # the one camera
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(PerCamTrackerSettings(), 1, max_players)
-        self.pose_settings = PoseDetectorSettings()
-        self.poses = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.pose_settings, runner, max_players)
+        self.poses = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.pose_settings, max_players)
         self.size: tuple[int, int] = self.poses.card.width, self.poses.card.height
         self._detections: list = []
         self._tracklets: list[CameraTracklets] = []

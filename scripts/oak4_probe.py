@@ -70,7 +70,7 @@ from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
 from modules.camera.oak4.stages import CONFIDENCE_STREAM, DEPTH_STREAM, DepthControl  # noqa: E402
 from modules.camera.oak_device import ColorControl, IrLightControl, IrLightSettings, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.perception import Crop, CropStep, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
-    PoseDetectorModel, PoseDetectorSettings, ScheduledRunnerSettings, SerialUploader, person, pose  # noqa: E402
+    PoseDetectorModel, PoseDetectorSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import Capture, CaptureCallback, Captures, LineSample, LineTrack, SourceFrame, TrackHeader, number, read_captures, read_line_track  # noqa: E402
@@ -457,17 +457,15 @@ def app_setup(app: str, interval: int | None):
     SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_default_files(settings)
     settings.initialize()
     if interval is not None:
-        settings.setup.perception.pc.pose_detector_runner.interval = interval
+        settings.setup.perception.pc.pose_detector.runner.interval = interval
     return settings.setup
 
 
 class PcModelSettings(TypedDict):
-    """The PC's two models' settings, each model's own and its runner's, and the pose model."""
+    """The PC's two models' settings, each with its runner's, and the pose model."""
     detector: PersonDetectorSettings
-    detector_runner: ScheduledRunnerSettings
     model: PoseDetectorModel
     pose: PoseDetectorSettings
-    pose_runner: ScheduledRunnerSettings
 
 
 def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModelSettings:
@@ -475,8 +473,7 @@ def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModel
     if app == 'deep_flow':
         setup = app_setup('low_flow', None)
     perception = setup.perception.pc
-    return PcModelSettings(detector=perception.person_detector, detector_runner=perception.person_detector_runner,
-                           model=pose_model, pose=perception.pose_detector, pose_runner=perception.pose_detector_runner)
+    return PcModelSettings(detector=perception.person_detector, model=pose_model, pose=perception.pose_detector)
 
 
 class PcStages:
@@ -489,12 +486,12 @@ class PcStages:
         self._samples: dict[str, list[tuple[float, float]]] = {}        # by timer: when it was added and its time (s)
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
-        self._interval: int = models['pose_runner'].interval
-        self.detector = person.PersonDetector(PersonDetectorModel.YOLO26N, models['detector'], models['detector_runner'], 1)    # the one camera
+        self._interval: int = models['pose'].runner.interval
+        self.detector = person.PersonDetector(PersonDetectorModel.YOLO26N, models['detector'], 1)    # the one camera
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader()
-        self.poses = pose.PoseDetector(models['model'], models['pose'], models['pose_runner'], setup.max_players)
+        self.poses = pose.PoseDetector(models['model'], models['pose'], setup.max_players)
         self.crops = CropStep(Crop(models['pose'], self.poses.card.width, self.poses.card.height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
@@ -714,7 +711,7 @@ class PointsOnPc:
     def __init__(self, crop_settings: CameraPoseCropSettings, models: PcModelSettings, max_players: int) -> None:
         self._padding: float = crop_settings.padding
         self._size: tuple[int, int] = models['model'].card.width, models['model'].card.height
-        self._model = pose.PoseDetector(models['model'], models['pose'], models['pose_runner'], max_players)
+        self._model = pose.PoseDetector(models['model'], models['pose'], max_players)
         self._model.runner.prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:

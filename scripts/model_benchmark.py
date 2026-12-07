@@ -87,32 +87,24 @@ DETECTOR_IMAGE: Path = Path('modules/perception/face/tests/data/face.jpg')
 # An app's fallback name, where it is not studio
 FALLBACK_NAME: dict[str, str] = {'smile': 'Smile', 'low_flow': 'settings'}
 
-# The settings groups of a model, by their paths in the app's setup: the model's own and its runner's
-GROUPS: dict[str, dict[str, tuple[str, ...]]] = {  # () where the apps have not the model
-    'pose':         {'low_flow': ('perception.pc.pose_detector', 'perception.pc.pose_detector_runner'),
-                     '': ('pc.pose_detector', 'pc.pose_detector_runner')},
-    'segmentation': {'low_flow': ('perception.pc.person_segmenter', 'perception.pc.person_segmenter_runner'),
-                     '': ('pc.person_segmenter', 'pc.person_segmenter_runner')},
-    'person':       {'low_flow': ('perception.pc.person_detector', 'perception.pc.person_detector_runner'), '': ()},
-    'face':         {'': ('camera.face_detector', 'camera.face_detector_runner')},
+# The settings group of a model, its runner's inside, by its path in the app's setup
+GROUPS: dict[str, dict[str, str]] = {  # '' where the apps have not the model
+    'pose':         {'low_flow': 'perception.pc.pose_detector', '': 'pc.pose_detector'},
+    'segmentation': {'low_flow': 'perception.pc.person_segmenter', '': 'pc.person_segmenter'},
+    'person':       {'low_flow': 'perception.pc.person_detector', '': ''},
+    'face':         {'': 'camera.face_detector'},
 }
 
 
-def model_groups(app: str, name: str, app_settings: BaseSettings) -> list[BaseSettings] | None:
-    """The settings groups of the model `name` in the app's setup, its own and its runner's; None when the app has not
-    the model."""
-    paths: tuple[str, ...] = GROUPS[name].get(app, GROUPS[name][''])
-    if not paths:
+def model_group(app: str, name: str, app_settings: BaseSettings) -> BaseSettings | None:
+    """The settings group of the model `name` in the app's setup; None when the app has not the model."""
+    path: str = GROUPS[name].get(app, GROUPS[name][''])
+    if not path:
         return None
-    groups: list[BaseSettings] = []
-    for path in paths:
-        group: Any = app_settings
-        for part in path.split('.'):
-            group = getattr(group, part, None)
-        if group is None:
-            return None
-        groups.append(group)
-    return groups
+    group: Any = app_settings
+    for part in path.split('.'):
+        group = getattr(group, part, None)
+    return group
 
 
 def load_app_settings(app: str) -> BaseSettings:
@@ -123,16 +115,14 @@ def load_app_settings(app: str) -> BaseSettings:
     return settings.setup
 
 
-def runner_settings(app_group: BaseSettings, runtime: Runtime) -> BaseSettings:
-    """A standalone copy of a model's runner settings on the requested runtime.
+def model_settings(app_group: Any, runtime: Runtime) -> Any:
+    """A standalone copy of a model's settings, its runner on the requested runtime.
 
     Its model files are the app's: the ONNX files in the repo's `data/models`, the engines in the app's model folder.
     """
     copy = type(app_group)()
-    for name in ('onnx_path', 'engine_path'):
-        if hasattr(app_group, name):
-            setattr(copy, name, getattr(app_group, name))
-    copy.runtime = runtime
+    copy.update_from_dict(app_group.to_dict())
+    copy.runner.runtime = runtime
     copy.initialize()
     return copy
 
@@ -170,7 +160,7 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
 
     The stats are read here, while the timers live: the session holds them weakly.
     """
-    label = f"{name} {settings.runtime.name} {model} b{max_players}"
+    label = f"{name} {settings.runner.runtime.name} {model} b{max_players}"
     latency_timer = PerformanceTimer(name=f"{label} latency")
 
     memory_before = gpu_used_mb()
@@ -189,7 +179,7 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
         deadline = time.perf_counter() + READY_TIMEOUT
         while not worker.is_ready:
             if time.perf_counter() > deadline:
-                raise RuntimeError(f"{label}: model not ready ({settings.model_file(model)})")
+                raise RuntimeError(f"{label}: model not ready ({settings.runner.model_file(model)})")
             time.sleep(0.05)
         memory_mb = gpu_used_mb() - memory_before
 
@@ -227,10 +217,10 @@ def uploaded_image(path: Path) -> GpuImage:
 def run_detector(name: str, worker_class: Callable[..., Any], add_callback: Callable, read_output: Callable, settings: BaseSettings,
                  warmup: int, iterations: int, image_path: Path) -> tuple[dict[str, np.ndarray], float, dict[str, dict[str, float]]]:
     """Time one detector on one uploaded image a run, as `run_model` times a crop model."""
-    label = f"{name} {settings.runtime.name} image"
+    label = f"{name} {settings.runner.runtime.name} image"
     latency_timer = PerformanceTimer(name=f"{label} latency")
     memory_before = gpu_used_mb()
-    worker = worker_class(settings)
+    worker = worker_class(settings, 1)     # one image: one camera, one face's landmarks
     result: dict[str, Any] = {}
     done = Event()
 
@@ -304,21 +294,21 @@ def main() -> None:
     memory: dict[str, float] = {}
     outputs: dict[str, np.ndarray] = {}
     for name, worker_class, add_callback, read_output in MODELS:
-        groups = model_groups(args.app, name, app_settings)
-        if groups is None or (args.models is None and not getattr(groups[0], 'enabled', True)) \
+        group = model_group(args.app, name, app_settings)
+        if group is None or (args.models is None and not getattr(group, 'enabled', True)) \
                 or (args.models is not None and name not in args.models):
             continue
-        settings = runner_settings(groups[1], runtime)
+        settings = model_settings(group, runtime)
         max_players: int = app_settings.max_players      # the batch: the app's players
         crop_worker: Callable[..., Any]
         if name == 'segmentation':
             model_name: str = PersonSegmenterModel.RVM.card.name
             crop_w, crop_h = segmentation.crop_size(args.segmentation_rows)
-            crop_worker = partial(worker_class, PersonSegmenterModel.RVM, groups[0], crop_size=(crop_w, crop_h))
+            crop_worker = partial(worker_class, PersonSegmenterModel.RVM, crop_size=(crop_w, crop_h))
         else:
             pose_model = PoseDetectorModel[args.pose_model]
             model_name, crop_w, crop_h = pose_model.card.name, pose_model.card.width, pose_model.card.height
-            crop_worker = partial(worker_class, pose_model, groups[0])
+            crop_worker = partial(worker_class, pose_model)
         logger.info("%s: %s, batch %d, crop %dx%d", name, model_name, max_players, crop_w, crop_h)
         model_outputs, memory_mb, model_stats = run_model(name, crop_worker, add_callback, read_output, settings, max_players, model_name,
                                                           crop_w, crop_h,
@@ -328,12 +318,12 @@ def main() -> None:
         outputs.update(model_outputs)
 
     for name, worker_class, add_callback, read_output in DETECTORS:
-        groups = model_groups(args.app, name, app_settings)
-        if groups is None or args.models is None or name not in args.models:
+        group = model_group(args.app, name, app_settings)
+        if group is None or args.models is None or name not in args.models:
             continue
-        settings = runner_settings(groups[1], runtime)
-        worker: Callable[..., Any] = partial(worker_class, PersonDetectorModel[args.person_model], groups[0]) \
-            if name == 'person' else partial(worker_class, FaceDetectorModel.SCRFD_10G, groups[0])
+        settings = model_settings(group, runtime)
+        worker: Callable[..., Any] = partial(worker_class, PersonDetectorModel[args.person_model]) \
+            if name == 'person' else partial(worker_class, FaceDetectorModel.SCRFD_10G)
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
         model_outputs, memory_mb, model_stats = run_detector(name, worker, add_callback, read_output, settings,
                                                              args.warmup, args.iterations, args.detector_image)

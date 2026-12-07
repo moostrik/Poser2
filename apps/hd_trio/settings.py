@@ -14,7 +14,7 @@ from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
 from modules.perception import CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionSettings, Runtime, \
-    PersonDetectorSettings, PoseDetectorSettings, PersonSegmenterSettings, ScheduledRunnerSettings
+    PersonDetectorSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import BlendState
 from modules.window import WindowManagerSettings, WindowSettings
 from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
@@ -254,16 +254,14 @@ class PerceptionGroup(BaseSettings):
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose         : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
 
-    _model_share: list = [runtime, onnx_path, engine_path, verbose]
+    _model_share: list = [runtime.as_('runner.runtime'), onnx_path.as_('runner.onnx_path'), engine_path.as_('runner.engine_path'),
+                          verbose.as_('runner.verbose')]
 
-    person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, description="The PC's person detector")
-    person_detector_runner : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The PC's person detector's run")
+    person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
     tracker                : Group[PerCamTrackerSettings]   = Group(PerCamTrackerSettings, description="The PC's tracker")
     perception             : Group[PerceptionSettings]      = Group(PerceptionSettings, description="The players' boxes: their freshness and prediction")
-    pose_detector          : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, description="The PC's pose model")
-    pose_detector_runner   : Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, defaults={"interval": 2}, description="The PC's pose model's run")
-    person_segmenter       : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, description="The mask")
-    person_segmenter_runner: Group[ScheduledRunnerSettings] = Group(ScheduledRunnerSettings, share=_model_share, description="The mask's run")
+    pose_detector          : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, share=_model_share, defaults={"runner.interval": 2}, description="The PC's pose model")
+    person_segmenter       : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, share=_model_share, description="The mask")
     perception_frame_join  : Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
 
 

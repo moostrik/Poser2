@@ -76,6 +76,13 @@ class BaseSettings:
             share_kwargs = group_desc.build_share_kwargs(self)
             child = group_desc.settings_type(**share_kwargs)
             self._children[attr_name] = child
+            # A part inside the child takes its defaults now, before the shares, so a shared field keeps the parent's
+            for path, value in group_desc.part_defaults().items():
+                *parts, part_name = path.split(".")
+                part = child
+                for name in parts:
+                    part = part._children[name]
+                part._fields[part_name]._apply(part, value, from_parent=True)
             # Wire sharing both ways; a part inside the child gets its value now, the child got it as a kwarg
             for parent_name, paths in group_desc.share_map.items():
                 for path in paths:
