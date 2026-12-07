@@ -22,13 +22,13 @@ class Projection(IntEnum):
 
 
 class StreamSettings(BaseSettings):
-    """A stream of a camera, the video or the depth: its verdict and the rate and latency it is measured at. A part
-    that makes a stream extends it with its own settings."""
+    """A stream measured against a requested rate, a camera's video or depth or a model's results: its verdict and the
+    rate and latency it is measured at. A part that makes a stream extends it with its own settings."""
     reason:         Field[str]   = Field("", access=Field.DISPLAY, visible=False, description="Why the rate is off: the measured rate against the requested")
     health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, reason=reason,
                                            description="The measured rate within its tolerance of the requested rate; gray without one")
     fps:            Field[float] = Field(0.0, access=Field.DISPLAY, description="Measured rate (/s)")
-    latency:        Field[float] = Field(float('nan'), access=Field.DISPLAY, unit="ms", description="Capture to arrival on the PC, average (ms)")
+    latency:        Field[float] = Field(float('nan'), access=Field.DISPLAY, unit="ms", description="Capture to the stream's item, average (ms)")
 
 
 class ImuReadoutSettings(BaseSettings):

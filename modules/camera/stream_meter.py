@@ -1,5 +1,5 @@
-"""StreamMeter: one stream of a camera, its rate, latency and verdict into its group; and the readout of one stream of
-several cameras, the worst camera's, into the group they share."""
+"""StreamMeter: one stream measured against a requested rate, a camera's or a model's, its rate, latency and verdict
+into its group; and the readout of one stream of several cameras, the worst camera's, into the group they share."""
 
 from collections.abc import Sequence
 
@@ -12,8 +12,8 @@ FPS_TOLERANCE: float = 0.05
 
 
 class StreamMeter:
-    """The rate and latency records of one stream of a camera, its part's writer. A backend adds each item as it
-    arrives, on the thread it comes on; `update`, on the app's tick, writes the rate, the latency and the verdict into
+    """The rate and latency records of one stream, its part's writer. What makes the stream adds each item where it
+    is made, on the thread it comes on; `update`, on the app's tick, writes the rate, the latency and the verdict into
     the stream's group, so a stream that stopped falls to 0 there and its latency is NaN. `name` is the part's, as the
     camera's status names it."""
 

@@ -16,18 +16,7 @@ Perception has no verdict of its own. Each app shows what its own code measures 
 A model that falls behind its images is seen only in the log or the timing report. The cameras have one pinned light
 (`CameraHealth`) and the drops have one (`modules/panel/server.py`, `drops`); perception is the stage between them.
 
-1. **The stream meter's words.**
-   - `StreamMeter`, `StreamSettings` and `update_readout` stay in the camera contract: `modules/utils` cannot hold
-     `StreamSettings`, because `modules/settings` imports utils, and five camera backends' settings extend it
-     **(seen)**. Perception imports them from `modules.camera`, as low_flow and deep_flow already do.
-   - Today two texts speak of a camera only **(seen)**:
-     - the docstrings of `stream_meter.py` and `StreamSettings`, "a stream of a camera";
-     - `StreamSettings.latency`'s description, "Capture to arrival on the PC".
-     A perception stream's latency is capture to its result.
-   - Reword both so they hold for any stream: a stream measured against a requested rate; latency, capture to the
-     stream's item, average (ms).
-   - Check: the camera tests.
-2. **Each producer meters its own stream.**
+1. **Each producer meters its own stream.**
    - Today the meters sit in app code, and only on low_flow and deep_flow **(seen)**. The expected rate of a stream is
      known only to what makes it.
    - Each producer holds a `StreamMeter` per camera and a `StreamSettings` group of its own in its settings, so the
@@ -74,7 +63,7 @@ A model that falls behind its images is seen only in the log or the timing repor
      - `apps/low_flow/tests/test_perception_settings.py`, which lists the PC group's children;
      - `apps/deep_flow/tests/test_settings_files.py`, the five apps' tests, every app's settings files loading with no
        unknown key, and pyright.
-3. **One perception light, pinned, on the camera light's logic.**
+2. **One perception light, pinned, on the camera light's logic.**
    - Today a perception stream that falls behind shows nowhere on the main panel **(seen)**. `CameraHealth` holds the
      logic such a light needs, for the cameras only (modules/camera/camera_health.py).
    - `HealthLight` (`modules/utils/health_light.py`) is that logic, over a Protocol, `HealthPart`: a `name`, a
