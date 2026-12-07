@@ -1,3 +1,3 @@
-"""The color stage: the density's color, the player's track color."""
+"""The color stage: hd_trio's color system, the player's foreground colorized and the density's track color."""
 
-from .track_color_layer import TrackColorInput, TrackColorLayer
+from .track_color_layer import TrackColorInput, TrackColorOutput, TrackColorLayer

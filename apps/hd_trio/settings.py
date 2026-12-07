@@ -368,9 +368,8 @@ class ViewLayerSettings(render.StageLayerSettings):
     crop:   Group[ViewCropSettings]   = Group(ViewCropSettings)
 
 
-class ForegroundLayerSettings(BaseSettings):
-    """ForegroundLayer, the player's image on the view for the show: graded, cut in bands, colorized toward the track
-    color."""
+class ForegroundSettings(BaseSettings):
+    """Foreground, the player's image on the view: graded, cut in bands, colorized toward the track color."""
     enabled:        Field[bool]  = Field(True, description="Colorize on; off, the foreground as it is")
     blend_factor:   Field[float] = Field(0.2, min=0.0, max=1.0, description="Foreground temporal blending")
     exposure:       Field[float] = Field(1.2, min=0.1, max=3.0, description="Exposure multiplier")
@@ -386,6 +385,10 @@ class ForegroundLayerSettings(BaseSettings):
     # Post
     sharpen:        Field[float] = Field(0.0, min=0.0, max=2.0, description="Sharpen result (0.0 = off)")
     use_mask:       Field[bool]  = Field(True, description="Apply mask to foreground")
+
+
+class TrackColorLayerSettings(ForegroundSettings, render.StageLayerSettings):
+    """The color stage: the reset and the foreground's color system."""
 
 
 class IntroSequenceSettings(BaseSettings):
@@ -420,9 +423,9 @@ class HdTrioWindowManagerSettings(WindowManagerSettings):
 
 class Monitor(IntEnum):
     """The monitors, in the chain's order: the perception's with the cameras' readings, each flow stage's two, the
-    show's layers on the view (the foreground, the center pose, the silhouette), the show, the timings, and the pose's
-    with the motion time. Each one's settings are `MonitorsSettings`' group of its
-    name in lower case; the readings and the show have none."""
+    show's layers on the view (the center pose, the silhouette), the show, the timings, and the pose's with the motion
+    time. Each one's settings are `MonitorsSettings`' group of its name in lower case; the readings and the show's
+    layers have none."""
     PERCEPTION_0 =      0
     PERCEPTION_1 =      auto()
     CAMERA_READINGS =   auto()
@@ -430,7 +433,6 @@ class Monitor(IntEnum):
     VIEW_1 =            auto()
     COLOR_0 =           auto()
     COLOR_1 =           auto()
-    FOREGROUND =        auto()
     VIEW_POSE =         auto()
     SILHOUETTE =        auto()
     MOTION_0 =          auto()
@@ -454,9 +456,6 @@ class MonitorsSettings(BaseSettings):
     view_1:       Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The view stage's second monitor")
     color_0:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The color stage's first monitor")
     color_1:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The color stage's second monitor")
-    foreground:   Group[ForegroundLayerSettings]       = Group(ForegroundLayerSettings, description="The player's foreground on the view, colorized, which the silhouette takes")
-    view_pose:    Group[render.ViewPoseLayerSettings]  = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
-    silhouette:   Group[render.SimilaritySilhouetteLayerSettings] = Group(render.SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's foreground and the others' masks by their similarity")
     motion_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's first monitor")
     motion_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's second monitor")
     bridge_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's first monitor")
@@ -479,8 +478,8 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the viewports, the intro figure, the colors, the monitors, whose cards open in the
-    viewports' lists, and the windows."""
+    """The render: the freeze, the viewports, the intro figure, the colors, the center pose and the silhouette, the
+    monitors, whose cards open in the viewports' lists, and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     num_cams:    Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of cameras")
     max_players: Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of players")
@@ -488,6 +487,8 @@ class RenderSettings(BaseSettings):
     viewports: Group[ViewportsSettings]       = Group(ViewportsSettings, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
     intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
+    view_pose: Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
+    silhouette: Group[render.SimilaritySilhouetteLayerSettings] = Group(render.SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
     monitors: Group[MonitorsSettings]         = Group(MonitorsSettings, layers=True)
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
 
@@ -496,7 +497,7 @@ class FlowSettings(BaseSettings):
     """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the show is
     drawn through."""
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
-    color  : Group[render.StageLayerSettings]    = Group(render.StageLayerSettings, description="The density's color, the player's track color")
+    color  : Group[TrackColorLayerSettings]      = Group(TrackColorLayerSettings, description="The color system: the player's foreground colorized, the density in the track color")
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[render.Fluid2DLayerSettings]  = Group(render.Fluid2DLayerSettings)

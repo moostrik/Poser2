@@ -40,8 +40,11 @@ is a `StageLayer` as low_flow's, with its parts: `ViewWindow`, the window that f
 torso size and turn) or a fixed window; `ViewMask`, the player's mask cut at it, blended, dilated and blurred; `ViewCrop`,
 the camera image cut at it, blended and masked. It runs every tick, its window moving with the pose; the motion and
 the bridge run once a tick on each camera's newest view, the fluid once a tick. The color stage (`TrackColorLayer`,
-`render/layers/color/`) hands each bridge its camera's track color (`render.colors.track_colors`) as the density's
-color, one texel it fills again when the color changes, so each player's fluid has the player's color. The flow's
+`render/layers/color/`) is hd_trio's color system. Its part `Foreground` cuts the player's foreground at the view's
+window, grades it, cuts it in bands and colorizes it toward the track color, the view's mask as its alpha; the
+silhouette takes it. Its other output is the density's color, the camera's track color (`render.colors.track_colors`),
+one texel it fills again when the color changes, which the bridge takes, so each player's fluid has the player's flat
+color. It runs every tick, as the view, before the silhouette that reads it; its settings are `flow.color`. The flow's
 settings, one for all three screens, are the `flow` tab, in files of their own (`data/settings/flow/`), in the chain's
 order: the view, the color, the motion, the bridge, the fluid, and the LUT the show is drawn through.
 
@@ -49,10 +52,10 @@ The render's layers are its chain (`render/chain.py`), in the stages' order. Win
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
 monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's two, the show's
 layers on the view, the show, the time series and the pose monitor with the motion time. The show's layers on the view
-are the foreground (`ForegroundLayer`, the player's image graded, cut in bands and colorized toward the track color),
-the center pose and the silhouette, which takes the foreground and the other cameras' view masks; their settings are
-the monitors' (`render.monitors`), as low_flow's pose monitor's, but they run every tick in the chain, the silhouette
-after every camera's foreground, since the show composes them whether a viewport shows them or not. Windows 1–3 each
+are the center pose and the silhouette, which takes the color stage's foreground and the other cameras' view masks;
+they are render layers with their settings in the render tab (`render.view_pose`, `render.silhouette`), and their
+monitors have none. They run every tick in the chain, the silhouette after every camera's color, since the show
+composes them whether a viewport shows them or not. Windows 1–3 each
 draw their camera's show, a compositor of the fluid, the silhouette, the center pose and the intro pose that the
 show's states compose, drawn over each other by alpha and through the flow tab's LUT. `freeze_frame` holds
 the board; every loop of a `-sim` recording starts the flow from rest.

@@ -26,7 +26,7 @@ from OpenGL.GL import (GL_FLOAT, GL_R8, GL_R32F, GL_RED, GL_RG, GL_RG32F, GL_RGB
                        GL_UNSIGNED_BYTE, glBindTexture, glFinish, glPixelStorei, glTexSubImage2D, glViewport)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from apps.hd_trio.render.layers.foreground.shaders import CelShade  # noqa: E402
+from apps.hd_trio.render.layers.color.shaders import CelShade  # noqa: E402
 from apps.smile.render.shaders import FaceColor, FlashIn, FlashOut, Omission  # noqa: E402
 from modules.flow import DepthCrop, DepthUpscale  # noqa: E402
 from modules.flow.shaders import AddRegion, ChannelAddRegion, ChannelSetRegion, SetRegion  # noqa: E402

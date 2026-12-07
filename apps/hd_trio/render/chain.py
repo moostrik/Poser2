@@ -18,11 +18,10 @@ class ChainLayers(IntEnum):
     # the view: the camera image and the mask, centered on the player's pose
     view =              auto()
     view_monitor =      auto()
-    # the density's color
+    # the color: the player's foreground colorized and the density's track color
     color =             auto()
     color_monitor =     auto()
     # the show's layers on the view
-    foreground =        auto()
     view_pose =         auto()
     intro_pose =        auto()
     silhouette =        auto()
@@ -73,11 +72,10 @@ CHAIN: tuple[ChainLayer, ...] = (
     # the view, every tick: its window follows the pose
     ChainLayer(ChainLayers.view,                Size.VIEW, ChainLayers.view, tick=True),
     ChainLayer(ChainLayers.view_monitor,        Size.VIEW, ChainLayers.view),
-    # the density's color, run by the render (`_run_flow`)
-    ChainLayer(ChainLayers.color),
+    # the color, every tick, as the view: the silhouette takes its foreground
+    ChainLayer(ChainLayers.color,               Size.VIEW, ChainLayers.view, tick=True),
     ChainLayer(ChainLayers.color_monitor,       Size.VIEW, ChainLayers.view),
-    # the show's layers on the view, every tick, the silhouette after every camera's foreground
-    ChainLayer(ChainLayers.foreground,          tick=True),
+    # the show's layers on the view, every tick, the silhouette after every camera's color
     ChainLayer(ChainLayers.view_pose,           tick=True),
     ChainLayer(ChainLayers.intro_pose),         # ticked by the intro figure, while it plays
     ChainLayer(ChainLayers.silhouette,          tick=True),
@@ -97,8 +95,7 @@ CHAIN: tuple[ChainLayer, ...] = (
 )
 LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chain_layer in CHAIN}
 MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.color_monitor, ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)  # the flow's
-CHAIN_MONITORS: frozenset[ChainLayers] = frozenset({ChainLayers.foreground, ChainLayers.view_pose, ChainLayers.silhouette,
-                                                    ChainLayers.composite})     # the monitors that show a layer of the chain, which runs every tick
+CHAIN_MONITORS: frozenset[ChainLayers] = frozenset({ChainLayers.view_pose, ChainLayers.silhouette, ChainLayers.composite})     # the monitors that show a layer of the chain, which runs every tick
 TICK_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.tick]
 
 

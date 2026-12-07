@@ -106,7 +106,7 @@ no other identity: `CameraFrame` and `PerceptionFrame` carry a timestamp and no 
 device's sequence numbers skip on the depth while every frame arrives (`modules/camera/oak4/OAK4.md`).
 A source layer keeps the capture time of the frame it holds (`PerceptionImageLayer`, `PerceptionDepthLayer`,
 the `BoardImageLayer`s of the segmentation mask and foreground from `segmentation.Image.timestamp`), and a view (the
-view stage, `ViewLayer`; hd_trio's `CenterCamLayer`, `CenterMaskLayer`, `CenterForegroundLayer`) forwards
+view stage, `ViewLayer`, low_flow's and hd_trio's) forwards
 the stamp of the frame it drew, so the app reads it off the layer it takes the texture from
 (`HasCaptureTime`, `modules/render/layer_base.py`); deep_flow hands the motion its capture's own. The interval a measurement divides by is in
 [FLOW.md's two clocks](FLOW.md#inputs-and-outputs).

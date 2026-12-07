@@ -23,7 +23,7 @@ from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
-from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, ForegroundLayer, BoxImageLayer, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, BoxImageLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -68,24 +68,23 @@ class HDTrioRender(Render):
             # One perception frame's image, and its player's mask, foreground and crop, cut at their box of it
             cam_image =     self.L[ChainLayers.perception_image][i] = render.PerceptionImageLayer()
             cam_mask =      self.L[ChainLayers.cam_mask][i] =       BoxImageLayer(GL_CLAMP_TO_BORDER)
-            cam_foreground = self.L[ChainLayers.cam_foreground][i] = BoxImageLayer(GL_CLAMP_TO_BORDER, (0.0, 0.0, 0.0, 0.0))
+            self.L[ChainLayers.cam_foreground][i] =                 BoxImageLayer(GL_CLAMP_TO_BORDER, (0.0, 0.0, 0.0, 0.0))
             self.L[ChainLayers.cam_crop][i] =                       BoxImageLayer()
 
             # The view: the camera image and the mask, centered on the player's pose
             view =          self.L[ChainLayers.view][i] =           ViewLayer(i, frozen, cam_image.texture, flow.view)
             view_masks[i] = view.output.mask
 
-            # The density's color: the player's track color
-            self.L[ChainLayers.color][i] =                          TrackColorLayer(flow.color)
+            # The color: the player's foreground colorized and the density's track color
+            color =         self.L[ChainLayers.color][i] =          TrackColorLayer(i, view.window, flow.color, settings.colors)
 
             # The show's layers on the view
-            foreground =    self.L[ChainLayers.foreground][i] =     ForegroundLayer(i, view.window, cam_foreground, view_masks[i], False, settings.monitors.foreground, settings.colors)
-            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(i, view.window,                               settings.monitors.view_pose, settings.colors)
+            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(i, view.window,                               settings.view_pose, settings.colors)
 
             intro_geometry = self._intro_geometries[i] =            ViewWindow(i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.view.window)
             self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(i, intro_geometry,                            settings.intro_sequence.pose, cast(render.ColorSettings, self._intro_color_proxy))
 
-            silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, foreground.texture, view_masks, settings.monitors.silhouette, settings.colors, self.max_players)
+            silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, color.output.foreground, view_masks, settings.silhouette, settings.colors, self.max_players)
 
             # The flow's stages after the view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
@@ -147,8 +146,7 @@ class HDTrioRender(Render):
                                    (ChainLayers.fluid_monitor, render.FlowStage.FLUID, ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)))):
             for name, flat in pair:
                 monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
-        for name, place in ((Monitor.FOREGROUND, ChainLayers.foreground), (Monitor.VIEW_POSE, ChainLayers.view_pose),
-                            (Monitor.SILHOUETTE, ChainLayers.silhouette), (Monitor.SHOW, ChainLayers.composite)):
+        for name, place in ((Monitor.VIEW_POSE, ChainLayers.view_pose), (Monitor.SILHOUETTE, ChainLayers.silhouette), (Monitor.SHOW, ChainLayers.composite)):
             monitors[name] = render.Monitor(place=place, layers=self.L[place])
         monitors[Monitor.TIME_SERIES] = render.Monitor(place=ChainLayers.time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, looks.time_series)})     # the board's series, one for all cameras
         for name, pose in ((Monitor.POSE_0, looks.pose_0), (Monitor.POSE_1, looks.pose_1)):
@@ -300,17 +298,16 @@ class HDTrioRender(Render):
             mask = cast(BoxImageLayer, self.L[ChainLayers.cam_mask][i])
             cast(ViewLayer, _view).set_input(ViewInput(image.texture, image.timestamp, mask.texture, mask.box, mask.timestamp))
 
-    def _run_colors(self) -> None:
-        """Each camera's density color, its player's track color, every tick, so a changed color shows at once."""
-        colors: list[Color] = self.settings.colors.track_colors
-        for i, color in self.L[ChainLayers.color].items():
-            cast(TrackColorLayer, color).set_input(TrackColorInput(colors[i % len(colors)]))
-            color.update()
+    def _set_color_inputs(self) -> None:
+        """Each camera's color input: its player's foreground, as the perception's layer holds it, and the view's mask."""
+        for i, _color in self.L[ChainLayers.color].items():
+            foreground = cast(BoxImageLayer, self.L[ChainLayers.cam_foreground][i])
+            view = cast(ViewLayer, self.L[ChainLayers.view][i])
+            cast(TrackColorLayer, _color).set_input(TrackColorInput(foreground.texture, foreground.box, view.output.mask))
 
     def _run_flow(self) -> None:
         """Each camera's motion on its view's image, gated by its view's mask, and its bridge over the time since the
         capture before, its density in the color stage's color; run when the view holds a new capture."""
-        self._run_colors()
         for i in range(self.num_cams):
             view = cast(ViewLayer, self.L[ChainLayers.view][i])
             timestamp: float | None = view.timestamp
@@ -390,6 +387,8 @@ class HDTrioRender(Render):
         for layer_type in TICK_LAYERS:
             if layer_type == ChainLayers.view:
                 self._set_view_inputs()     # from the perception's layers, taken in this tick
+            elif layer_type == ChainLayers.color:
+                self._set_color_inputs()
             for layer in self.L[layer_type].values():
                 layer.update()
         self._run_flow()
