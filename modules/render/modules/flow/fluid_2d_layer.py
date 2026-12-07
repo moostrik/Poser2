@@ -2,23 +2,21 @@
 
 Each injection goes in as the 3D fluid takes it: the boundary's velocity dragged toward, the body force added × dt,
 the density with its color by the blend, the temperature dragged toward, the expansion into the projection. The
-density is held as its color times its coverage, and drawn, its picture, through the LUT at the panel's blend.
+density is held as its color times its coverage, and drawn, its picture, at the panel's blend; the app grades its
+show.
 """
 
 # Local application imports
 from modules.gl import GpuTimer, BlendState, Texture
-from modules.settings import Field, Group
+from modules.settings import Field
 from modules.flow import Domain, Fluid2D, Fluid2DSettings, HasPorts
-from ...general.lut_grade import LutGrade, LutSettings
 from .fluid_layer import FluidLayer, FluidLayerSettings, FluidOutput, Injection
 
 
 class Fluid2DLayerSettings(Fluid2DSettings, FluidLayerSettings):
     """Configuration for Fluid2DLayer: the stage's settings and its fluid's own, one panel, the stage's first; the
-    stage's width and height are the fluid's simulation grid; how the picture is drawn over the layers before it, and
-    the LUT it is drawn through."""
+    stage's width and height are the fluid's simulation grid; how the picture is drawn over the layers before it."""
     blend_mode: Field[BlendState.BlendMode] =    Field(BlendState.BlendMode.ADD, block=True, description="How the fluid's picture is drawn over the layers before it")
-    lut: Group[LutSettings] =               Group(LutSettings, description="The LUT the fluid's picture is drawn through")
 
 
 class Fluid2DLayer(FluidLayer):
@@ -31,7 +29,6 @@ class Fluid2DLayer(FluidLayer):
         self.settings: Fluid2DLayerSettings = settings
         self._fluid: Fluid2D = Fluid2D(settings, domain)
         self._inject_timer: GpuTimer = GpuTimer("GPU fluid inject")     # an injection's drag, force and sources
-        self._grade: LutGrade = LutGrade(settings.lut)
 
     @property
     def blend_mode(self) -> BlendState.BlendMode:
@@ -54,20 +51,18 @@ class Fluid2DLayer(FluidLayer):
 
     def allocate(self, width: int, height: int, internal_format: int | None = None) -> None:
         self._fluid.allocate(width, height)
-        self._grade.allocate()
 
     def deallocate(self) -> None:
         self._fluid.deallocate()
         self._inject_timer.deallocate()
-        self._grade.deallocate()
         super().deallocate()
 
     def draw(self) -> None:
-        """The show, through its LUT where one is picked."""
+        """The density's picture at the panel's blend."""
         BlendState.push()
         BlendState.set_blend_mode(self.blend_mode)
         if self.texture.allocated:
-            self._grade.draw(self.texture)
+            self.texture.draw()
         BlendState.pop()
 
     def reset(self) -> None:

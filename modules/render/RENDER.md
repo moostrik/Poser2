@@ -80,7 +80,8 @@ to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and typ
   in a monitor shows that color; the output's own window and the other windows stay black.
 - Viewport 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
   fills the output's, without borders and at its blend.
-- The show, the fluid's picture, is a monitor like the others (`Monitor.SHOW`), with no settings of its own.
+- The show, the fluid's picture through the flow tab's LUT (`flow.lut`), is a monitor like the others (`Monitor.SHOW`),
+  with no settings of its own.
 - A monitor in no list is neither updated nor drawn, so the names of its textures are not filled in before it is shown.
 - The monitors are each flow stage's two, the perception's two, the pose's two, the time series and the show.
 

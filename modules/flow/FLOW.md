@@ -234,8 +234,8 @@ weight, then `_step(dt)`. It knows injections, not cameras, and reads no poses; 
 the fluid's only one. `Fluid2DLayer` takes each injection as the 3D does, on the plane: the velocity dragged
 toward, the acceleration added × dt, the density blended in with its color, the temperature dragged toward, the
 expansion into the projection (`Fluid2D.drag_velocity`, `add_acceleration`, `add_density`, `add_temperature`,
-`add_expansion`, each its own fragment shader); it draws the density's picture, RGB premultiplied, through its
-LUT at its panel's blend.
+`add_expansion`, each its own fragment shader); it draws the density's picture, RGB premultiplied, at its panel's
+blend, and the app draws its show through its own LUT.
 `Fluid3DLayer` drags the fluid toward the velocity, the boundary, adds the acceleration, the body force, ×
 dt and drags it toward the density, the color times the amount, and the temperature, each velocity's z as the volume's w (its
 sign turned: w points away from the viewer); how the fluid takes each is in

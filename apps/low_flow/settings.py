@@ -287,12 +287,14 @@ class RenderSettings(BaseSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid."""
+    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the show is
+    drawn through."""
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[render.Fluid2DLayerSettings]  = Group(render.Fluid2DLayerSettings)
+    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the show, the fluid's picture, is drawn through")
 
 
 # ---------------------------------------------------------------------------

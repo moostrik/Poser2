@@ -18,7 +18,7 @@ from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, Stage, LowFlowWindowManagerSettings
-from .layers import ViewInput, ViewOutput, ViewLayer
+from .layers import ViewInput, ViewOutput, ViewLayer, ShowDraw
 from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
 
 
@@ -53,7 +53,8 @@ class LowFlowRender(Render):
             self.L[ChainLayers.color][i] =                       render.ColorLayer(   flow.color)
             self.L[ChainLayers.motion][i] =                      render.Motion2DLayer(flow.motion, DOMAIN)
             self.L[ChainLayers.bridge][i] =                      render.Bridge2DLayer(flow.bridge, DOMAIN)
-            self.L[ChainLayers.fluid][i] =                       render.Fluid2DLayer(flow.fluid, DOMAIN)
+            fluid = self.L[ChainLayers.fluid][i] =               render.Fluid2DLayer(flow.fluid, DOMAIN)
+            self.L[ChainLayers.show][i] =                        ShowDraw(fluid, flow.lut)
 
         # What the viewports show: the monitors, each stage's two, beside the chain's layers
         self.viewports: render.Viewports[Monitor] = render.Viewports(settings.viewports, self._make_monitors(gates))
@@ -108,7 +109,7 @@ class LowFlowRender(Render):
                                    (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, ((Monitor.BRIDGE_0, looks.bridge_0), (Monitor.BRIDGE_1, looks.bridge_1)))):
             for name, flat in pair:
                 monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
-        monitors[Monitor.SHOW] = render.Monitor(place=ChainLayers.fluid, layers=self.L[ChainLayers.fluid])
+        monitors[Monitor.SHOW] = render.Monitor(place=ChainLayers.show, layers=self.L[ChainLayers.show])
         for name, fluid in ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)):
             monitors[name] = render.Monitor(place=ChainLayers.fluid_monitor, layers={
                 i: render.Monitor2DLayer(render.FlowStage.FLUID, fluid) for i in cams})
