@@ -10,7 +10,7 @@ in turn: camera and perception, flow and render, pose. low_flow is the example. 
 each, one fluid per screen, the show's states, the intro figure, the Art-Net bars, the OSC to Max and the `.h5` pose
 recordings (kept readable) stay what they are. The OAK-D keeps its reprojection (rotation, mirror, warp, not
 cylindrical). It need not look as it does today. Each topic moves its own settings into the tab of main's section
-that builds it, in the data's order (camera, perception, pose, show, flow, render), and updates the documents it
+that builds it, in the data's order (camera, perception, pose, show, flow, render, inout), and updates the documents it
 makes stale.
 
 ## A. Flow and render
@@ -56,8 +56,10 @@ makes stale.
 - **C1.** The show's tab follows the pose. Today sound and Art-Net sit in `inout` before the pose that feeds them,
   `session` last, `panel` between render and session; main builds the OSC sound before the pose pipeline; the intro
   recorder is built in main's session section but set in render; main's DETECTION section holds only
-  `configure_features` **(seen)**. One show tab after pose (sequencer, intro, sound, Art-Net bars); the recorder and
-  the window cards in render, as in the flow apps.
+  `configure_features` **(seen)**. The show's tab (sequencer, intro) follows the pose; `inout` (the OSC sound to Max,
+  the Art-Net bars) is the last tab, and main builds its parts last, after the render, as they only receive what the
+  others make; the session's OSC receiver, which takes the user's commands, stays in `session`. The recorder and the
+  window cards in render, as in the flow apps (Matthias, 2026-12-07).
 - **C2.** The fields with no reader go. Today `PcGroup.max_players`, `SimilarityFeature.max_players`,
   `OakGroup.num_cams` and `SessionGroup.num_cams` are shared in and read by nothing **(seen)**; `max_players` and
   `num_cams` stay once, at the root.
