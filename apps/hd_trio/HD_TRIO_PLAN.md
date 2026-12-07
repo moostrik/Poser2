@@ -18,9 +18,30 @@ makes stale.
 - **A1.** The fields with no reader go. Today `PerceptionGroup.max_players`, `OakGroup.num_cams` and
   `SessionGroup.num_cams` are shared in and read by nothing **(seen)**; `max_players` and `num_cams` stay once, at
   the root.
-- **A2.** The last `Field.READWRITE` fields that only the user writes become `EDIT`: `ArtNetBarsSettings.bar`,
-  `SessionGroup.name` (or the OSC group id, the user's controller), `IntroSequenceSettings.source_track` (repaired
-  when the recording lacks it) and `arm_record` (cleared when its recording stops). With `render_fps` gone, none is left.
+- **A2.** The last four `Field.READWRITE` fields become plain settings: their `access` marking goes, so they are
+  `EDIT`, the default (Matthias, 2026-12-07). `ArtNetBarsSettings.bar` is written only by the user, in the panel
+  **(seen)**. The app's writes to `SessionGroup.name` (the OSC `/group/id` from the user's controller),
+  `IntroSequenceSettings.source_track` (repaired when the recording lacks its track) and `arm_record` (cleared when
+  its recording stops) **(seen)** are the kinds a user's setting allows, following the user's own act or a repair,
+  so none gets a `DISPLAY` twin.
+- **A3.** The render takes its counts by its constructor. Today `RenderSettings.num_cams` and `max_players` are
+  hidden `INIT` copies shared from the root, and `HDTrioRender.__init__` reads its counts from them **(seen)**; counts
+  known at startup come through constructors. main hands `num_cams` and `max_players` to `HDTrioRender`, and the
+  two fields go.
+- **A4.** `PoseGroup.output_frequency` goes. Today it only passes its value on to `lerp.interpolator.output_frequency`
+  **(seen)**, which on step `MEASURED` is not read: it sets only the `FIXED` grid **(seen)**. The interpolator's own
+  field stays in its card.
+- **A5.** `SessionGroup.fps` goes. Today it is a hidden `INIT` copy of `input_fps` that only passes it on to
+  `video.fps` **(seen)**. The root shares `input_fps` to `session.video.fps` itself.
+- **A6.** The show's end reaches main by a callback. Today, when the show runs out, the sequencer fires its own
+  `stop` (`show_sequencer.py`), which the shared start and stop carry to `session.stop` and the session's recorders
+  **(seen)**: one component drives another through the settings. A `Recorder` ends a recording only by its stop
+  button today: `_on_stop` is private and `stop()` is its teardown **(seen)**. `Recorder` (`modules/recording`), a general
+  class, gets a public `start()` and `end()`, which its start and stop buttons call too (Matthias, 2026-12-07). The sequencer hands its end to main by
+  `add_end_callback`; main calls the video recorder's `end()` there, and the pose recorder follows by
+  `connect_recorders`. The shared start and stop then carry only the user's presses. Checked by
+  `test_show_sequencer.py` on the callback and a test in `test_session_recorders.py` that the show's end ends the
+  session's recording; HD_TRIO.md's show section and the `ShowSequencer` docstring follow.
 
 ## B. Checks
 
@@ -54,6 +75,17 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## Open questions
 
+- The intro figure's recording and playing, as a whole (Matthias, 2026-12-07: it is wonky). Today the user arms
+  `arm_record`; the next show records the `record_track` camera's player from `record_start` to `record_end` into a
+  new folder, and main clears the arm when that recording stops; the arm is not saved **(seen)**. The player plays
+  `source_track` of the chosen folder and switches it to the recording's lowest track when the recording lacks it
+  (`_adopt_source_track`); the user keeps `record_track` and `source_track` in step by hand **(seen)**. The recorder
+  writes one track (`_submit_intro_frames`), but of the six folders in `data/intro` five hold two or three tracks:
+  `intro` 0, 1, 2; `intro_1` to `intro_4` 0, 1; only `20260826-002802_intro` holds one, 1 **(seen)**. umu plays
+  `intro_2` (track 0), studio `20260826-002802_intro` (track 1) **(seen)**. `record_track` is needed: it picks the
+  camera whose player is the performer, the site's choice, which nothing in the code derives **(seen)**. Open, to be
+  looked at as a whole: the track choice (`source_track`, `record_track` and the repair), the multi-track folders
+  and the one-shot `arm_record`. Nothing is decided and no folder is touched.
 - The stage the view follows. The window reads the pose's points in the image at the stage the show hands: LERP
   from WELCOME_IN to PRACTICE, SMOOTH from ENJOY_IN on (`set_geometry_stage`), or the user's `stage` before
   the show hands one **(seen)**. SMOOTH changes only when a pose comes, every other frame, so the window steps at
@@ -74,6 +106,7 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Settings connect the user and a component, not two components: A2
+- Settings connect the user and a component, not two components: A2, A6
+- Pass collaborators and fixed structure (counts known at startup) through constructors: A3
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: B, C1
