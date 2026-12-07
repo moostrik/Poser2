@@ -397,6 +397,7 @@ class HDTrioRender(Render):
 
         # The monitors shown, beside the chain
         self._wire_monitors()
+        self._wire_pose_monitors()
         for monitor in self.viewports.shown:
             if monitor.place not in CHAIN_MONITORS:
                 for layer in monitor.layers.values():
@@ -419,6 +420,14 @@ class HDTrioRender(Render):
             for monitor in self.viewports.shown:
                 if monitor.place in MONITORS and i in monitor.layers:
                     cast(render.Monitor2DLayer, monitor.layers[i]).set_input(render.MonitorInput(ports))
+
+    def _wire_pose_monitors(self) -> None:
+        """The shown pose monitors' window, the view's, which turns with the player."""
+        for monitor in self.viewports.shown:
+            if monitor.place != ChainLayers.pose_monitor:
+                continue
+            for i, layer in monitor.layers.items():
+                cast(render.PoseMonitorCompositor, layer).set_window(cast(ViewLayer, self.L[ChainLayers.view][i]).window)
 
     # ========== Drawing ==========
 

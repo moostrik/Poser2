@@ -10,7 +10,7 @@ from modules.settings import BaseSettings, Field, Group
 from modules.utils import Color, Rect
 from ..color_settings import ColorSettings
 from ..layer_base import LayerBase
-from ..modules.pose import DataLayerSettings, FeatureFrameLayer, FeatureWindowLayer, PoseLineLayer, PoseLineLayerSettings
+from ..modules.pose import DataLayerSettings, FeatureFrameLayer, FeatureWindowLayer, PointPlacement, PoseLineLayer, PoseLineLayerSettings
 
 
 class PoseFeatures(IntEnum):
@@ -81,8 +81,9 @@ class PoseMonitorCompositor(LayerBase):
         for layer in (self._lines, *self._features.values()):
             layer.deallocate()
 
-    def set_window(self, window: Rect) -> None:
-        """The part of the camera image it draws the pose in, a rect in 0 to 1 of it, rows down."""
+    def set_window(self, window: Rect | PointPlacement) -> None:
+        """The part of the camera image it draws the pose in: an upright rect in 0 to 1 of it, rows down, or a window
+        that places the points itself, one that turns."""
         self._lines.window = window
 
     def update(self) -> None:

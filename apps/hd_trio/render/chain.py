@@ -84,7 +84,7 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.composite,           Size.LARGE),
     # beside the chain
     ChainLayer(ChainLayers.time_series),
-    ChainLayer(ChainLayers.pose_monitor,        Size.PANEL, ChainLayers.perception_image),
+    ChainLayer(ChainLayers.pose_monitor,        Size.PANEL, ChainLayers.view),
     ChainLayer(ChainLayers.motion_time,         Size.PANEL, ChainLayers.perception_image),
 )
 LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chain_layer in CHAIN}

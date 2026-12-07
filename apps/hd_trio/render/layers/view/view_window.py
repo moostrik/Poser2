@@ -89,6 +89,20 @@ class ViewWindow:
             return (0.0, 0.0)
         return (sample_size[0] / crop.width, sample_size[1] / crop.height)
 
+    @property
+    def placement(self) -> tuple:
+        """What `place` depends on: the ROI, the rotation and its center, and the camera image's size."""
+        image: CamGeometry = self._cam_geometry
+        return (tuple(image.crop_roi), image.rotation, image.rotation_center.x, image.rotation_center.y,
+                self._cam_texture.width, self._cam_texture.height)
+
+    def place(self, points: Points2D, box: Rect) -> Points2D:
+        """`points`, relative to their `box` on the camera image, in the view: turned as the view is, uv rows down."""
+        image: CamGeometry = self._cam_geometry
+        height: int = self._cam_texture.height
+        aspect: float = self._cam_texture.width / height if height > 0 else 1.0
+        return ViewWindow._transform_points(points, box, image.rotation_center, aspect, image.rotation, image.crop_roi)
+
     def source_quad(self, source: Texture, box: Rect | None = None) -> Quad:
         """The part of a texture that centers it, as `texture.draw`'s `src`: the view's ROI on the camera image turned
         about the rotation center, round in the camera image's pixels. A texture cut at `box` of the camera image (a

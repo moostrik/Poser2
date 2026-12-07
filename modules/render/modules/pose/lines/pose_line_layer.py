@@ -1,5 +1,8 @@
 """ Renders pose keypoints as lines into an offscreen buffer """
 
+# Standard library imports
+from typing import Protocol
+
 # Local application imports
 from modules.settings import Field, BaseSettings
 from modules.board import HasFrames
@@ -12,6 +15,15 @@ from ..shaders import PosePointLines as shader
 from modules.utils import Color, Rect
 
 
+class PointPlacement(Protocol):
+    """A window that places a pose's points in a view, one that may turn: `place` takes points relative to their
+    `box` on the camera image and gives them in the view, uv with rows down; `placement` is what that depends on, so a
+    drawing of them is made again when it changes."""
+    def place(self, points: Points2D, box: Rect) -> Points2D: ...
+    @property
+    def placement(self) -> tuple: ...
+
+
 class PoseLineLayerSettings(BaseSettings):
     use_scores: Field[bool]  = Field(True, description="Use confidence scores for line opacity")
     use_bbox:   Field[bool]  = Field(False, description="Transform points to image space using bbox")
@@ -20,18 +32,18 @@ class PoseLineLayerSettings(BaseSettings):
 
 class PoseLineLayer(LayerBase):
     """A track's pose lines, drawn again when the pose, the window or the look changes. `track_id`, `stage`, `window`,
-    `line_width` and `line_smooth` (pixels) are inputs its owner sets: in a `window` of the camera image (a rect in 0 to
-    1 of it, rows down) the points lie where the image has them; without one their box fills the layer. Colored with the
-    track's color of `color_settings`, without them with the settings' color."""
+    `line_width` and `line_smooth` (pixels) are inputs its owner sets: in a `window` of the camera image, an upright
+    rect in 0 to 1 of it, rows down, or a `PointPlacement`, the points lie where the image has them; without one their
+    box fills the layer. Colored with the track's color of `color_settings`, without them with the settings' color."""
 
     def __init__(self, track_id: int, board: HasFrames, settings: PoseLineLayerSettings, color_settings: ColorSettings | None = None, *,
-                 stage: int = 0, window: Rect | None = None, line_width: float = 4.0, line_smooth: float = 2.0) -> None:
+                 stage: int = 0, window: Rect | PointPlacement | None = None, line_width: float = 4.0, line_smooth: float = 2.0) -> None:
         self.settings: PoseLineLayerSettings = settings
         self.stage: int = stage
         self.line_width: float = line_width
         self.line_smooth: float = line_smooth
         self.track_id: int = track_id
-        self.window: Rect | None = window
+        self.window: Rect | PointPlacement | None = window
         self._color_settings: ColorSettings | None = color_settings
         self._board: HasFrames = board
         self._fbo: Fbo = Fbo()
@@ -77,7 +89,8 @@ class PoseLineLayer(LayerBase):
         if self._color_settings is not None:
             colors = self._color_settings.track_color_tuples
             color = colors[self.track_id % len(colors)]
-        window: tuple[float, ...] | None = tuple(self.window) if self.window is not None else None
+        window: tuple | None = (None if self.window is None else tuple(self.window) if isinstance(self.window, Rect)
+                                else self.window.placement)
         drawn: tuple = (window, self.line_width, self.line_smooth, color, s.use_scores, s.use_bbox)
         if pose is None or (self._data_cache.idle and drawn == self._drawn):
             return
@@ -86,8 +99,10 @@ class PoseLineLayer(LayerBase):
 
         # The points in the window, or on the image with use_bbox, or in their own box
         points = pose[Points2D]
-        if self.window is not None:
+        if isinstance(self.window, Rect):
             points = points.to_image(pose[BBox].to_rect()).to_window(self.window)
+        elif self.window is not None:
+            points = self.window.place(points, pose[BBox].to_rect())
         elif s.use_bbox:
             points = points.to_image(pose[BBox].to_rect())
 

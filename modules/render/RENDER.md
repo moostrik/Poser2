@@ -84,10 +84,12 @@ to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and typ
 
 ## The pose monitor
 
-`PoseMonitorCompositor` is given a window, a rect on the camera image (`set_window`), and draws in it the pose of its
-stage: one player, the lowest track id, in its track color. The pose's features go over it. It knows nothing of what
-the window comes from, a crop, the input or a view, so it lies over any layer that shows the same window. The flow apps
-give it their view's. The lines are drawn again only when the pose, the window or their look changes.
+`PoseMonitorCompositor` is given a window (`set_window`), an upright rect on the camera image or a `PointPlacement`, a
+window that places the points itself and may turn, and draws in it the pose of its stage: one player, the lowest track
+id, in its track color. The pose's features go over it. It knows nothing of what the window comes from, a crop, the
+input or a view, so it lies over any layer that shows the same window. The flow apps give it their view's: deep_flow
+and low_flow a rect, hd_trio its `ViewWindow`, which turns with the player. The lines are drawn again only when the
+pose, the window or their look changes.
 
 ## Freeze frame
 

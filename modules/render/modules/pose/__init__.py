@@ -2,7 +2,7 @@
 
 from .features import                     DataLayerSettings, ScalarFeatureSelect, LayerMode, AngleOffset, FEATURE_MAP, TRACK_COLOR_FEATURES, \
                                           FeatureFrameLayer, FeatureWindowLayer
-from .lines import                        PoseLineLayer, PoseLineLayerSettings, PoseDraw, PoseDrawSettings, \
+from .lines import                        PointPlacement, PoseLineLayer, PoseLineLayerSettings, PoseDraw, PoseDrawSettings, \
                                           ViewPoseLayer, ViewPoseLayerSettings, PosePlacement, landmark_midpoint
 from .motion_time_draw import             MotionTimeDraw, MotionTimeDrawSettings
 from .pose_box_draw import                PoseBoxDraw

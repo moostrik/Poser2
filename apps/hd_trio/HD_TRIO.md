@@ -54,7 +54,8 @@ order: the view, the color, the motion, the bridge, the fluid, and the LUT the s
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
 monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's two, the show's
-layers on the view, the show, the time series and the pose monitor with the motion time. The show's layers on the view
+layers on the view, the show, the time series and the pose monitor, drawn on the centered view, with the motion time.
+The show's layers on the view
 are the center pose and the silhouette, which takes the color stage's foreground and the other cameras' view masks;
 they are render layers with their settings in the render tab (`render.view_pose`, `render.silhouette`), and their
 monitors have none. They run every tick in the chain, the silhouette after every camera's color, since the show

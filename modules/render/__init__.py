@@ -8,7 +8,7 @@ from .viewports import      Monitor, Viewport, Viewports, ViewportsSettings, OUT
 # modules: the layers that draw a module's data
 from .modules.pose import       DataLayerSettings, ScalarFeatureSelect, LayerMode, AngleOffset, FEATURE_MAP, TRACK_COLOR_FEATURES, \
                                 FeatureFrameLayer, FeatureWindowLayer, MotionTimeDraw, MotionTimeDrawSettings, \
-                                PoseLineLayer, PoseLineLayerSettings, PoseBoxDraw, \
+                                PointPlacement, PoseLineLayer, PoseLineLayerSettings, PoseBoxDraw, \
                                 PoseDraw, PoseDrawSettings, PoseCompositor, PoseCompositorSettings, \
                                 ViewPoseLayer, ViewPoseLayerSettings, PosePlacement, landmark_midpoint, \
                                 SimilaritySilhouetteLayer, SimilaritySilhouetteLayerSettings, PosePointLines
