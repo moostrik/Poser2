@@ -246,7 +246,7 @@ class SessionGroup(BaseSettings):
     start:         Field[bool]  = Field(False, widget=Widget.button, description="Start session", pinned=Pinned.MAIN)
     stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop session")
     output_path:   Field[str]   = Field("recordings", access=Field.INIT, description="Recordings output directory")
-    name:          Field[str]   = Field("", widget=Widget.input, description="Recording group ID", access=Field.READWRITE)
+    name:          Field[str]   = Field("", widget=Widget.input, description="Recording group ID")
     split:         Field[bool]  = Field(False, widget=Widget.button, description="Split chunk", visible=False)
 
     _recorder_share: list = [start, stop, split, name, output_path]
@@ -350,13 +350,13 @@ class IntroSequenceSettings(BaseSettings):
     refresh_path:      Field[bool]      = Field(False, widget=Widget.button, description="Refresh intro folder list")
     available_folders: Field[list[str]] = Field([""], access=Field.DISPLAY, visible=False, description="Available intro recordings")
     folder:            Field[str]       = Field("", widget=Widget.text_select, options=available_folders, description="Selected intro recording")
-    source_track:      Field[int]       = Field(0, min=0, max=7, description="Track ID to use from recording", access=Field.READWRITE)
+    source_track:      Field[int]       = Field(0, min=0, max=7, description="Track ID to use from recording")
 
     # -- authoring a new intro recording --
     record_track:      Field[int]       = Field(1, min=0, max=7, description="Camera to record the intro from — set source_track to match when playing it back")
     record_start:      Field[ShowState] = Field(ShowState.WHITE_POSE, block=True, description="Show state where recording begins")
     record_end:        Field[ShowState] = Field(ShowState.ENJOY_IN, description="Last show state recorded (inclusive)")
-    arm_record:        Field[bool]      = Field(False, description="Record the next show's window into a new intro folder", access=Field.READWRITE, saved=False)
+    arm_record:        Field[bool]      = Field(False, description="Record the next show's window into a new intro folder", saved=False)
     recorder:          Group[_IntroRecorderSettings]     = Group(_IntroRecorderSettings)
 
     color:             Field[Color]     = Field(Color(1.0, 1.0, 1.0), description="Skeleton color for intro overlay")

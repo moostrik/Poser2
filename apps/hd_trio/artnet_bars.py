@@ -37,7 +37,7 @@ class ArtNetBarsSettings(ArtNetSenderSettings):
     color: Field[Color]                = Field(Color(1.0, 0.0, 0.0), widget=Widget.color, description="Accent color for lit pixels")
     white_strength: Field[float]       = Field(0.5, min=0.0, max=1.0, description="Base white intensity for all pixels")
     color_strength: Field[float]       = Field(0.5, min=0.0, max=1.0, description="Accent color intensity")
-    bar: Field[float]                  = Field(0.5, min=0.0, max=1.0, description="Bar fill level (0=empty, 1=full)", access=Field.READWRITE)
+    bar: Field[float]                  = Field(0.5, min=0.0, max=1.0, description="Bar fill level (0=empty, 1=full)")
 
 
 class ArtNetBars:
