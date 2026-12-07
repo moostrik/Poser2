@@ -84,7 +84,8 @@ The session's two recorders make one recording: the video recorder starts, cuts 
 (`connect_recorders`, `session.py`), so a `pose_<chunk>.h5` is in the video's folder and holds the entries captured up to that
 chunk's cut. An entry is the poses of one set of the three cameras, with each pose's own capture time; the cameras run
 unsynced, so at a cut one pose of an entry can belong to the video chunk on the other side, at most one frame
-**(deduction)**, which its capture time says. A video recorder that fails to start records no poses.
+**(deduction)**, which its capture time says. A video recorder that fails to start records no poses. The pose recorder's own start records
+the poses alone.
 
 A recording holds per camera the video, the poses and the camera's tracklets as the tracker hands them on, each named
 with its player's slot, with the camera's players, as a camera that picks its players records them. `-sim` plays a recording on the PC (`camera.replay`

@@ -64,8 +64,7 @@ class HDTrioMain:
         played: list[TrackHeader] = [*self.camera_codec.headers]
         self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, codecs, data_path=DATA_PATH,
                                       chunks=self.settings.setup.session.video.chunks)
-        self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
-                                          called=lambda: self.settings.setup.session.video.enabled)
+        self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH)
 
         # CAMERA
         self.cameras: list[Camera | replay.Camera] = []

@@ -16,7 +16,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING
 
 from .frame_io import write_chunk
 from .settings import PoseRecorderSettings
@@ -83,13 +83,9 @@ class _Recording:
 class PoseRecorder:
     """See the module docstring."""
 
-    def __init__(self, settings: PoseRecorderSettings, data_path: str = "",
-                 called: Callable[[], bool] = lambda: False) -> None:
-        """`called`: whether another recorder starts this one, asked when the start button is pressed: the button then
-        does nothing."""
+    def __init__(self, settings: PoseRecorderSettings, data_path: str = "") -> None:
         self.settings = settings
         self.data_path: str = data_path
-        self._called: Callable[[], bool] = called
         self._lock: threading.Lock = threading.Lock()
         self._recording: _Recording | None = None
 
@@ -175,7 +171,7 @@ class PoseRecorder:
     def _on_start(self, _=None) -> None:
         with self._lock:
             running: bool = self._recording is not None
-        if running or self._called():
+        if running:
             return
         self.start(Path(self.data_path) / self.settings.output_path / make_folder_name(self.settings.name), by_button=True)
 

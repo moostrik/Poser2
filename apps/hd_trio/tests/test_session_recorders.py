@@ -39,7 +39,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.session.pose.stage = Stage.RAW
         self.camera_codec = CameraTrackCodec(depth=False)
         self.video_recorder = Recorder(self.session.video, CAMS, [self.camera_codec], data_path=str(self.root), chunks=self.session.video.chunks)
-        self.pose_recorder = PoseRecorder(self.session.pose, data_path=str(self.root), called=lambda: self.session.video.enabled)
+        self.pose_recorder = PoseRecorder(self.session.pose, data_path=str(self.root))
         self.show = self.settings.setup.show.sequencer
         self.show.states = [ShowState.WELCOME, ShowState.OUTRO]
         self.show.durations = [1.0 if state in (ShowState.WELCOME, ShowState.OUTRO) else 0.0 for state in ShowState]
@@ -125,6 +125,17 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertTrue(self.session.pose.recording)
         SessionGroup.stop.fire(self.session)
         self.assertTrue(self.wait(lambda: not self.session.video.recording and not self.session.pose.recording))
+
+    def test_the_pose_card_s_own_start_records_the_poses_alone(self) -> None:
+        PoseRecorderSettings.start.fire(self.session.pose)
+        self.assertTrue(self.session.pose.recording)
+        self.assertFalse(self.session.video.recording)
+        self.pose_set(100.0)
+        PoseRecorderSettings.stop.fire(self.session.pose)
+        self.assertFalse(self.session.pose.recording)
+        folders = self.folders()
+        self.assertEqual(len(folders), 1)
+        self.assertEqual(sorted(p.name for p in folders[0].iterdir()), ['pose_000.h5'])
 
     def test_with_record_off_the_show_runs_and_nothing_records(self) -> None:
         self.session.record = False

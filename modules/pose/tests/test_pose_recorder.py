@@ -19,8 +19,7 @@ class PoseRecorderTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.settings = PoseRecorderSettings()
         self.folder = self.root / 'take'
-        self.called = False
-        self.recorder = PoseRecorder(self.settings, data_path=tmp.name, called=lambda: self.called)
+        self.recorder = PoseRecorder(self.settings, data_path=tmp.name)
         self.addCleanup(self.recorder.close)
 
     def pose(self, *captures: float) -> None:
@@ -109,10 +108,7 @@ class PoseRecorderTest(unittest.TestCase):
         self.assertEqual([chunk['recording_start'] for chunk in chunks], [start, start])
         self.assertEqual([chunk['chunk_start'] for chunk in chunks], [start, before + 1.0])
 
-    def test_called_its_buttons_do_nothing(self) -> None:
-        self.called = True
-        self.settings.start = True
-        self.assertFalse(self.settings.recording)
+    def test_its_buttons_leave_a_recording_another_started(self) -> None:
         self.recorder.start(self.folder)
         self.assertTrue(self.settings.recording)
         self.pose(10.0)
