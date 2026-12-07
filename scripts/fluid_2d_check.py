@@ -383,7 +383,63 @@ def convergence(domain: Domain, c: float, overrides: list[str]) -> float:
     return float(np.abs(pressures[0] - pressures[1]).max() / max(np.abs(pressures[1]).max(), 1e-30))
 
 
-WAVE_CASES: tuple[str, ...] = ('front', 'carried', 'walls', 'ripple', 'fade', 'dt', 'large', 'convergence')
+FLICKER_SETTINGS: list[str] = ['pressure.wave.speed=0.372', 'pressure.wave.fade_time=6.4', 'wall=CLOSED',
+                               'slip_time=9.4']     # low_flow's wave.json
+FLICKER_STEPS: int = 180        # 3 s pushed, the last FLICKER_READS frames read
+FLICKER_READS: int = 30
+
+
+FLICKER_BANDS: tuple[tuple[float, float], ...] = ((2.0, 8.0), (8.0, 32.0), (32.0, 128.0), (128.0, np.inf))  # cells
+
+
+def band_part(change: np.ndarray, band: tuple[float, float]) -> np.ndarray:
+    """The part of a field (H, W) whose waves are `band` cells long, from the shortest to the longest."""
+    spectrum = np.fft.rfft2(change)
+    ky = np.fft.fftfreq(change.shape[0])[:, None]
+    kx = np.fft.rfftfreq(change.shape[1])[None, :]
+    length = 1.0 / np.maximum(np.hypot(kx, ky), 1e-12)
+    spectrum[~((length >= band[0]) & (length < band[1]))] = 0.0
+    return np.fft.irfft2(spectrum, s=change.shape)
+
+
+def flicker(domain: Domain, wave: bool, cycles: int, overrides: list[str]) -> tuple[float, list[tuple[float, float]]]:
+    """A smooth push new every tick, a Gaussian 0.05 L across circling 0.2 L from the middle once a second, dragging
+    the water toward 0.3 L/s along its path, at low_flow's wave: over the last frames, the change frame to frame of
+    the velocity (rms, L/s), and per band of wavelengths (FLICKER_BANDS) its share of it and how it follows from frame
+    to frame (the correlation of one frame's change with the next's: -1 flips its sign each frame, 1 keeps it)."""
+    settings = [*WAVE, *FLICKER_SETTINGS] if wave else ['pressure.solver=MULTIGRID', 'pressure.reach=1',
+                                                         *FLICKER_SETTINGS[2:]]
+    fluid = fluid_at(domain, [*settings, f'pressure.multigrid.cycles={cycles}', *overrides])
+    x, y = positions(domain, fluid.sim_width, fluid.sim_height)
+    changes: list[np.ndarray] = []
+    last: np.ndarray | None = None
+    for step in range(FLICKER_STEPS):
+        angle = 2.0 * np.pi * step / FPS
+        cx, cy = 0.2 * np.cos(angle), 0.2 * np.sin(angle)
+        weight = 0.5 * np.exp(-0.5 * ((x - cx) ** 2 + (y - cy) ** 2) / 0.025 ** 2)
+        target = 0.3 * np.stack([-np.sin(angle) * np.ones_like(x), np.cos(angle) * np.ones_like(x)], axis=-1)
+        v = mh.read_float(fluid.velocity)[..., :2].astype(np.float64)
+        upload(fluid, (v + weight[..., None] * (target - v)).astype(np.float32))
+        fluid.update(1.0 / FPS)
+        if step >= FLICKER_STEPS - FLICKER_READS - 1:
+            glFinish()
+            u = mh.read_float(fluid.velocity)[..., :2].astype(np.float64)
+            if last is not None:
+                changes.append(u - last)
+            last = u
+    fluid.deallocate()
+    rms = float(np.sqrt(np.mean([np.mean(c * c) for c in changes])))
+    bands: list[tuple[float, float]] = []
+    for band in FLICKER_BANDS:
+        parts = [np.stack([band_part(c[..., i], band) for i in range(2)], axis=-1) for c in changes]
+        share = float(np.sqrt(np.mean([np.mean(p * p) for p in parts]))) / max(rms, 1e-30)
+        follows = [float(np.sum(a * b) / max(np.sqrt(np.sum(a * a) * np.sum(b * b)), 1e-30))
+                   for a, b in zip(parts[:-1], parts[1:])]
+        bands.append((share, float(np.mean(follows))))
+    return rms, bands
+
+
+WAVE_CASES: tuple[str, ...] = ('front', 'carried', 'walls', 'ripple', 'fade', 'dt', 'large', 'convergence', 'flicker')
 
 
 def wave_checks(results: mh.Results, overrides: list[str], cases: set[str]) -> None:
@@ -435,6 +491,13 @@ def wave_checks(results: mh.Results, overrides: list[str], cases: set[str]) -> N
             gap = convergence(domain, c, overrides)
             label = f'c {c:g}' if c > 0.0 else 'no wave'
             print(f'{name:>9} open, {label}: one V-cycle off eight by {gap:.4f} of the largest pressure', flush=True)
+        for wave, cycles in (((False, 1), (True, 1), (True, 4)) if 'flicker' in cases else ()):
+            rms, bands = flicker(domain, wave, cycles, overrides)
+            label = f'wave, {cycles} V-cycle{"s" if cycles > 1 else ""}' if wave else 'no wave'
+            parts = ', '.join(f'{low:g}-{high:g} cells {share:.3f} ({follows:+.2f})'
+                              for (low, high), (share, follows) in zip(FLICKER_BANDS, bands))
+            print(f'{name:>9} flicker, {label}: change frame to frame {rms:.5f} L/s; share (frame to next): {parts}',
+                  flush=True)
 
 
 def main() -> int:

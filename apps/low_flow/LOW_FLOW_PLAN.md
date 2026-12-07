@@ -39,23 +39,22 @@ color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 ## A. The wave's flicker
 
 With the wave on, small waves flicker everywhere between the big ones, not only where the player pushes (Matthias,
-in the app). The wave steps by Crank–Nicolson (`WavePressure2D`, `WavePressure3D`), which keeps the big, slow waves
-but does not damp the smallest the grid holds: a wave a few cells long has its sign flipped each step, kept, and
-seen as jitter (inferred). At low_flow's `wave.json` (c 0.372 L/s, `fade_time` 6.4 s, one V-cycle, 1080 cells
-across) a cell-sized wave turns by close to half a period a frame, and the fade takes 0.3% of it a frame (worked
-out from the settings, not measured). Whatever starts it, the solve's leftover at one cycle, rounding or the
-input, it stays.
+in the app). On the harness (`fluid_2d_check.py --wave flicker`, low_flow's `wave.json`: c 0.372 L/s, `fade_time`
+6.4 s; a smooth push new every tick, so no input beat; 2026-12-07, after b1e44e08) the velocity changes 0.0131 L/s
+rms frame to frame with the wave against 0.00049 without, the same at one V-cycle and at four; 93% of that change is
+in waves 8 to 32 cells long, whose change correlates −0.21 to −0.31 with the next frame's (measured). Crank–Nicolson
+turns a 16-cell wave at that c by 105° a frame (cos −0.27), an 8-cell one by 138°, a 128-cell one by 19° (cos 0.95,
+measured +0.91): the bands follow its turn (worked out). So the flicker is the wave's own short waves, 8 to 32 cells,
+turning faster than a frame can show, kept undamped by Crank–Nicolson (`WavePressure2D`, `WavePressure3D`); not the
+input's timing and not the solve.
 
-- **A1.** A harness case that shows the flicker without the input's beat: `scripts/fluid_2d_check.py`, a smooth push
-  new every tick at the app's wave settings, the change frame to frame split into the grid's smallest waves and the
-  rest, and how much of the smallest flips sign each frame; at one V-cycle and at four, so the solve's leftover is
-  told apart.
-- **A2.** If A1 shows it: the wave steps by BDF2, the textbook step that damps the smallest waves within a few steps
-  and leaves the big ones nearly as they are, with no value to pick (a θ-scheme's θ would be one). It carries one
-  more old pressure and divergence; the solve's diagonal and right-hand side change, no pass is added. In the 2D and
-  the 3D; with the wave off nothing changes. The harness's `ripple` case holds the app's sizes (a 0.05 L ripple at
-  the app's c) rather than 0.1 L at 10 L/s, whose survival Crank–Nicolson was chosen for. FLUID_2D.md and
-  FLUID_3D.md's "The pressure wave" follow.
+- **A1.** The wave steps by BDF2, the textbook step that damps the waves a frame cannot show and leaves the big ones
+  nearly as they are, with no value to pick (a θ-scheme's θ would be one). At low_flow's c it keeps per frame 0.67 of
+  a 16-cell wave (0.02 after 10 frames), 0.88 of a 32-cell, 0.978 of a 64-cell, 0.998 of a 128-cell (worked out).
+  It carries one more old pressure and divergence; the solve's diagonal and right-hand side change, no pass is added.
+  In the 2D and the 3D; with the wave off nothing changes. The harness's `ripple` case holds the app's sizes (a
+  0.05 L ripple at the app's c) rather than 0.1 L at 10 L/s, whose survival Crank–Nicolson was chosen for. FLUID_2D.md
+  and FLUID_3D.md's "The pressure wave" follow.
 
 ## B. The mask's alignment
 
@@ -93,14 +92,13 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | the case itself: its numbers at one and four V-cycles, reported                                     |
-| A2       | `scripts/fluid_2d_check.py --wave` and `scripts/fluid_3d_check.py`: every case passes; A1's smallest waves' share and sign flips gone; the front's speed and the fade's energy as today; with the wave off the solve the same to the bit; then low_flow with `wave.json` (Matthias, by eye: no flicker) |
+| A1       | `scripts/fluid_2d_check.py --wave` and `scripts/fluid_3d_check.py`: every case passes; the `flicker` case's 8–32 cell share and its change frame to frame near the no-wave values; the front's speed held against BDF2's as it is against Crank–Nicolson's now, the fade's energy as today; with the wave off the solve the same to the bit; then low_flow with `wave.json` (Matthias, by eye: no flicker) |
 | B1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
 
 ## Rules it touches
 
-- Shaders get checked in a GPU harness: A1, A2.
-- Fix a problem where it is made, not where it shows: A2 (the wave's step, not the bridge or the input), B1.
-- Prefer the design with the lower latency, measured in the context of the app: A2 (no pass added).
-- A setting's default is the textbook value: A2 (BDF2 has no value to pick).
+- Shaders get checked in a GPU harness: A1.
+- Fix a problem where it is made, not where it shows: A1 (the wave's step, not the bridge or the input), B1.
+- Prefer the design with the lower latency, measured in the context of the app: A1 (no pass added).
+- A setting's default is the textbook value: A1 (BDF2 has no value to pick).
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
