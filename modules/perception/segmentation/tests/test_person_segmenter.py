@@ -49,7 +49,7 @@ class SegmenterTest(unittest.TestCase):
         settings = segmentation.PersonSegmenterSettings(reset_interval=2)
         settings.runner.runtime = Runtime.ONNX
         settings.initialize()
-        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, 1, (6, 8))
+        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, 1, (6, 8), 1)
         runner = FakeModel()
         states = States()
         segmenter.setup = lambda stream: None
@@ -97,7 +97,7 @@ class SegmenterTest(unittest.TestCase):
         settings = segmentation.PersonSegmenterSettings()
         settings.runner.runtime = Runtime.ONNX
         settings.initialize()
-        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, 1, (6, 8))
+        segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings, 1, (6, 8), 1)
 
         def fail(images, track_ids, births, ready) -> tuple[torch.Tensor, torch.Tensor, torch.cuda.Event]:
             raise ValueError("fails")
@@ -123,7 +123,7 @@ class MemoryTest(unittest.TestCase):
         self.settings.runner.runtime = Runtime.ONNX
         self.settings.initialize()
         self.settings.reset_enabled = False
-        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, self.settings, 2, (6, 8))
+        self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, self.settings, 2, (6, 8), 1)
         self.segmenter._infer = self.infer
         self.segmenter.runner.put = lambda key, item: self.segmenter.process({key: item})     # run at once, on this thread
         self.remembered: list[dict[int, float | None]] = []     # per run: the births of the memories it went on from

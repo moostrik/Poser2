@@ -58,7 +58,7 @@ class PerceptionFrameJoinTest(unittest.TestCase):
     def setUp(self) -> None:
         self.settings = PerceptionFrameJoinSettings()
         self.settings.initialize()
-        self.join = PerceptionFrameJoin(self.settings, (Depth, Poses, Masks))
+        self.join = PerceptionFrameJoin(self.settings, (Depth, Poses, Masks), 2)
         self.frames: list[PerceptionFrame] = []
         self.threads: list[str] = []
 
@@ -193,7 +193,7 @@ class PerceptionFrameJoinLifecycleTest(unittest.TestCase):
     def test_an_item_before_start_is_an_error_and_one_after_stop_is_let_go(self) -> None:
         settings = PerceptionFrameJoinSettings()
         settings.initialize()
-        join = PerceptionFrameJoin(settings, (Depth,))
+        join = PerceptionFrameJoin(settings, (Depth,), 2)
         with self.assertRaises(RuntimeError):
             join.submit_image(image(1.0))
         join.start()
@@ -209,7 +209,7 @@ class PerceptionFrameTypesTest(unittest.TestCase):
         self.frames: list[PerceptionFrame] = []
 
     def make(self, *results) -> PerceptionFrameJoin:
-        join = PerceptionFrameJoin(self.settings, results)
+        join = PerceptionFrameJoin(self.settings, results, 2)
         join.add_frame_callback(self.frames.append)
         join.start()
         self.addCleanup(join.stop)

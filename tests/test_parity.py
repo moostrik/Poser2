@@ -334,7 +334,7 @@ class DefaultsParityTest(unittest.TestCase):
 
     def test_the_detector_s_thresholds(self) -> None:
         pc: dict = PersonDetectorSettings().to_dict()
-        del pc['runner']        # the PC's run; the camera's detector runs every frame
+        del pc['runner'], pc['detections']     # the PC's run and its readout; the camera's detector runs every frame
         self.assertEqual(CameraPersonDetectorSettings().to_dict(), pc)
 
     def test_the_selector_s_gates_and_timeout(self) -> None:

@@ -14,20 +14,22 @@ oldest dropped beyond that and counted; a dropped result is matched in its place
 NaN (`PerceptionResult.dropped`), a dropped image leaves its moment out. An item before `start` is an error; one after
 `stop` is let go. An item whose counterpart never came is not
 counted: that was lost upstream, where it is counted.
+
+Its stream, `perception_frames`, is metered per camera as the frames go out, against the camera's rate, on the app's
+tick; gray without the camera's rate.
 """
 
 from __future__ import annotations
 
 import logging
-import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass
 from enum import IntEnum, auto
 from typing import Any, Callable
 
-from modules.settings import BaseSettings, Field
-from modules.utils import FPS, Broadcast, CaptureStream, Latency, Stage
+from modules.camera import StreamMeter, StreamSettings, update_readout
+from modules.utils import Broadcast, CaptureStream, Stage
 
 from .perception_frame import PerceptionFrame, PerceptionFrameCallback, PerceptionResult
 from .upload import GpuImage
@@ -37,11 +39,8 @@ logger = logging.getLogger(__name__)
 KEPT: int = 8       # moments of each stream kept and queued per camera: depth trails its image by about one
 
 
-class PerceptionFrameJoinSettings(BaseSettings):
-    """Configuration for PerceptionFrameJoin: its monitors."""
-    avg_fps:       Field[int]   = Field(0, access=Field.DISPLAY, label="Perception frames", description="Perception frames, the slowest camera's average (fps)")
-    latency:       Field[float] = Field(float('nan'), access=Field.DISPLAY, label="Perception frames",
-                                        description="Frame capture to the perception frame, the worst camera's average (ms)")
+class PerceptionFrameJoinSettings(StreamSettings):
+    """The perception frame join's readout: its perception frames' verdict, rate and latency, the worst camera's."""
 
 
 class _ItemKind(IntEnum):
@@ -66,16 +65,17 @@ class PerceptionFrameJoin:
     result: `Depth.of` the uploader's depth, `FrameMasks.of` the camera's masks, `Poses.by_camera` a pose set,
     `Masks.by_camera` the segmentation's masks, `Crops.by_camera` the crop step's finished crops)."""
 
-    def __init__(self, settings: PerceptionFrameJoinSettings, results: tuple[type[PerceptionResult], ...]) -> None:
+    def __init__(self, settings: PerceptionFrameJoinSettings, results: tuple[type[PerceptionResult], ...], num_cams: int,
+                 requested_fps: float | None = None) -> None:
         self.settings: PerceptionFrameJoinSettings = settings
+        self.requested_fps: float | None = requested_fps
         self._kinds: tuple[type[PerceptionResult], ...] = results
         # The join's own, on its thread: each stream's items by capture time
         self._images: dict[int, CaptureStream[GpuImage]] = defaultdict(lambda: CaptureStream(KEPT))
         self._results: dict[type[PerceptionResult], dict[int, CaptureStream[PerceptionResult]]] = {
             kind: defaultdict(lambda: CaptureStream(KEPT)) for kind in results}
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
-        self._rates: dict[int, FPS] = defaultdict(FPS)              # each camera's frames handed on
-        self._latencies: dict[int, Latency] = defaultdict(Latency)  # their time since the capture
+        self._meters: list[StreamMeter] = [StreamMeter(settings, 'perception_frames') for _ in range(num_cams)]
         self._latency_callbacks: Broadcast[[float, float]] = Broadcast(name="perception frame latency")
         self._callbacks: Broadcast[[PerceptionFrame]] = Broadcast(name="perception frame")
         self._stage: Stage[_Item] = Stage('PerceptionFrameJoin', job=self._take, drop=self._dropped,
@@ -101,12 +101,8 @@ class PerceptionFrameJoin:
         self._stage.settle()
 
     def update(self, now: float) -> None:
-        """The rate of the frames at `now`, the slowest camera's, and their latency, the worst camera's of those that
-        had frames (NaN with none), into the monitors, on the app's tick."""
-        rates: list[FPS] = list(self._rates.values())
-        self.settings.avg_fps = round(min((rate.get_rate_average(now) for rate in rates), default=0.0))
-        averages: list[float] = [latency.get_average(now) for latency in self._latencies.values()]
-        self.settings.latency = round(max((a for a in averages if not math.isnan(a)), default=float('nan')), 0)
+        """The perception frames' readout at `now`, on the app's tick."""
+        update_readout(self._meters, now, self.requested_fps or 0.0)
 
     # ── Inputs: each queues and returns ────────────────────────────────
 
@@ -188,5 +184,6 @@ class PerceptionFrameJoin:
         for frame in frames:
             self._callbacks(frame)
             now: float = time.perf_counter()
-            self._rates[frame.cam_id].processed(now)
-            self._latency_callbacks(self._latencies[frame.cam_id].add(now, frame.timestamp), now)
+            latency: float | None = self._meters[frame.cam_id].add(now, frame.timestamp)
+            assert latency is not None      # a frame has its capture time
+            self._latency_callbacks(latency, now)

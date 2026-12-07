@@ -6,6 +6,7 @@ from typing import TypeAlias
 import torch
 
 from modules.pose import FrameDict
+from modules.camera import StreamMeter, update_readout
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
 from ..runner import Engine, ScheduledRunner, make_engine
@@ -48,11 +49,17 @@ class PersonSegmenter:
 
     Each player's memory is kept with the player's birth (its crop's `created_at`): a crop of another birth on the id
     starts from zero, a player without a crop keeps it, and an id no longer among a batch's poses lets it go.
+
+    Its stream, `masks`, is metered per camera of each set it ran, one without players included, never a set off its
+    turn or dropped, against the camera's rate over the runner's `interval`, on the app's tick; gray while not
+    `enabled` and without the camera's rate.
     """
 
     def __init__(self, model: PersonSegmenterModel, settings: PersonSegmenterSettings,
-                 max_players: int, crop_size: tuple[int, int]) -> None:
+                 max_players: int, crop_size: tuple[int, int], num_cams: int, requested_fps: float | None = None) -> None:
         self.settings: PersonSegmenterSettings = settings
+        self.requested_fps: float | None = requested_fps
+        self._meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
         self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, settings.runner, "PersonSegmenter")
         self._stream: torch.cuda.Stream | None = None
 
@@ -84,6 +91,11 @@ class PersonSegmenter:
 
     def is_due(self, index: int) -> bool:
         return self.runner.is_due(index)
+
+    def update(self, now: float) -> None:
+        """The masks' readout at `now`, on the app's tick."""
+        requested_fps: float = (self.requested_fps or 0.0) if self.settings.enabled else 0.0
+        update_readout(self._meters, now, requested_fps / self.settings.runner.interval)
 
     def submit(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run,
@@ -126,6 +138,8 @@ class PersonSegmenter:
             return
         self._keep_states(poses, track_ids, births)
         if not images:      # no players, or their images dropped: each player's mask None
+            if not poses and self.settings.enabled:     # no players: a run
+                self._meter(timestamps)
             self._notify_callbacks(poses, _without_masks(poses), timestamps)
             return
 
@@ -143,7 +157,14 @@ class PersonSegmenter:
             if track_id in poses:
                 results[track_id] = Image(mask=masks[i], foreground=foregrounds[i], timestamp=poses[track_id].timestamp,
                                            ready=written, box=boxes[i])
+        self._meter(timestamps)
         self._notify_callbacks(poses, results, timestamps)
+
+    def _meter(self, timestamps: dict[int, float]) -> None:
+        """A set it ran, into each of its cameras' meters."""
+        now: float = time.perf_counter()
+        for cam_id, timestamp in timestamps.items():
+            self._meters[cam_id].add(now, timestamp)
 
     def _keep_states(self, poses: FrameDict, track_ids: list[int], births: list[float | None]) -> None:
         """The memories this batch goes on from: an id no longer among the poses lets its memory go, a crop of another

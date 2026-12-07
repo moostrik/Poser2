@@ -491,7 +491,7 @@ class PcStages:
         self.oc_sort = OcSortTracker(0)
         self.player_selector = PlayerSelector(poses.player_selector,1, setup.max_players)
         self.uploader = SerialUploader()
-        self.poses = pose.PoseDetector(models['model'], models['pose'], setup.max_players)
+        self.poses = pose.PoseDetector(models['model'], models['pose'], setup.max_players, 1)     # the one camera
         self.crops = CropStep(Crop(models['pose'], self.poses.card.width, self.poses.card.height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
         self._stages = (self.detector, self.poses, self.perception, self.player_selector, self.uploader)
@@ -711,7 +711,7 @@ class PointsOnPc:
     def __init__(self, crop_settings: CameraPoseCropSettings, models: PcModelSettings, max_players: int) -> None:
         self._padding: float = crop_settings.padding
         self._size: tuple[int, int] = models['model'].card.width, models['model'].card.height
-        self._model = pose.PoseDetector(models['model'], models['pose'], max_players)
+        self._model = pose.PoseDetector(models['model'], models['pose'], max_players, 1)     # the one camera
         self._model.runner.prepare()
 
     def points(self, image: np.ndarray, box: Rect) -> np.ndarray:

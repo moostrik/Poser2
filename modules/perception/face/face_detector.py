@@ -6,7 +6,10 @@ square input on the GPU (scaled to fit, top left, as insightface letterboxes it)
 times its box, leveled by its roll, is cut for the landmarks on the GPU too, all of an image's faces as one batch.
 Out goes a `FaceFrame` per image: its faces with what their points measure (`measures`), and the image they were
 found in, carried unread. A newer image of a camera drops one still waiting, and the dropped one's frame goes on
-without faces in its place."""
+without faces in its place.
+
+Its stream, `faces`, is metered per camera where the model ran, never where an image was dropped, against the rate of
+the images handed to it, on the app's tick; gray while none come."""
 
 import logging
 import time
@@ -16,7 +19,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from modules.utils import Broadcast, DropWarning, PerformanceTimer
+from modules.camera import StreamMeter, update_readout
+from modules.utils import FPS, Broadcast, DropWarning, PerformanceTimer
 
 from ..runner import Engine, Runner, make_engine
 from ..models import FaceDetectorCard, FaceDetectorModel
@@ -52,8 +56,10 @@ class FaceDetector:
     and eyes NaN, counted (`DropWarning`)."""
 
     def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings,
-                 landmarks_max_batch: int) -> None:
+                 landmarks_max_batch: int, num_cams: int) -> None:
         self.settings: FaceDetectorSettings = settings
+        self._meters: list[StreamMeter] = [StreamMeter(settings.faces, 'faces') for _ in range(num_cams)]
+        self._images: list[FPS] = [FPS() for _ in range(num_cams)]     # each camera's images handed to it
         self.runner: Runner[GpuImage] = Runner(self, settings.runner, "FaceDetector")
         self._stream: torch.cuda.Stream | None = None
         self.card: FaceDetectorCard = model.card
@@ -84,13 +90,20 @@ class FaceDetector:
     def remove_face_callback(self, callback: FaceFrameCallback) -> None:
         self._callbacks.remove_callback(callback)
 
+    def update(self, now: float) -> None:
+        """The faces' readout at `now`, each camera's against the rate of its images, on the app's tick."""
+        update_readout(self._meters, now, [images.get_rate_average(now) for images in self._images])
+
     def submit(self, image: GpuImage) -> None:
         """An uploaded image to look at; the newest per camera is kept."""
+        self._images[image.cam_id].processed(time.perf_counter())
         self.runner.put(image.cam_id, image)
 
     def process(self, items: dict[int, GpuImage]) -> None:
         frames: list[FaceFrame] = [self.detect(image) for image in items.values()]
+        now: float = time.perf_counter()
         for frame in frames:
+            self._meters[frame.cam_id].add(now, frame.timestamp)
             self._callbacks(frame)
 
     def drop(self, key: int, item: GpuImage) -> None:

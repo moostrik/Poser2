@@ -39,7 +39,7 @@ class FakeSmile:
             from ..face import FACE_LANDMARKS_MAX_BATCH
             detector_settings = FaceDetectorSettings()
             detector_settings.runner.runtime = Runtime.ONNX     # on ONNX Runtime, the models in data/models
-            self.detector = FaceDetector(FaceDetectorModel.SCRFD_10G, detector_settings, FACE_LANDMARKS_MAX_BATCH)
+            self.detector = FaceDetector(FaceDetectorModel.SCRFD_10G, detector_settings, FACE_LANDMARKS_MAX_BATCH, 1)     # one camera
         except Exception as e:
             logger.warning('no face detector (%s): the middle of every frame counts as a face', e)
         self.mutex: Lock = Lock()

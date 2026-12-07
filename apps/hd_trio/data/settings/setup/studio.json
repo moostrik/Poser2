@@ -179,7 +179,8 @@
         "runner": {
           "interval": 1,
           "offset": 0
-        }
+        },
+        "detections": {}
       },
       "player_selector": {
         "enter": {
@@ -205,7 +206,8 @@
         "runner": {
           "interval": 2,
           "offset": 0
-        }
+        },
+        "poses": {}
       },
       "person_segmenter": {
         "enabled": true,
@@ -215,7 +217,8 @@
         "runner": {
           "interval": 1,
           "offset": 0
-        }
+        },
+        "masks": {}
       },
       "perception_frame_join": {}
     },

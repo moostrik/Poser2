@@ -164,7 +164,7 @@ def run_model(name: str, worker_class: Callable[..., Any], add_callback: Callabl
     latency_timer = PerformanceTimer(name=f"{label} latency")
 
     memory_before = gpu_used_mb()
-    worker = worker_class(settings, max_players)
+    worker = worker_class(settings, max_players, num_cams=1)     # no camera rate: its readout stays gray
     result: dict[str, Any] = {}
     done = Event()
 
@@ -323,7 +323,7 @@ def main() -> None:
             continue
         settings = model_settings(group, runtime)
         worker: Callable[..., Any] = partial(worker_class, PersonDetectorModel[args.person_model]) \
-            if name == 'person' else partial(worker_class, FaceDetectorModel.SCRFD_10G)
+            if name == 'person' else partial(worker_class, FaceDetectorModel.SCRFD_10G, num_cams=1)
         logger.info("%s: %s, image %s", name, type(settings).__name__, args.detector_image)
         model_outputs, memory_mb, model_stats = run_detector(name, worker, add_callback, read_output, settings,
                                                              args.warmup, args.iterations, args.detector_image)

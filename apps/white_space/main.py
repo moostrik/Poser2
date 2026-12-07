@@ -107,7 +107,8 @@ class WhiteSpaceMain:
         self.tracklet_sync: CameraSync[CameraTracklets] = CameraSync(self.settings.setup.camera.tracklet_sync, 'tracklet_sync')
         # PERCEPTION — each uploaded set and the tracker's players, through the crop step to the pose model
         # The crop is cut at the pose model's input size: one antialiased resample from the camera frame
-        self.pose_detector = pose.PoseDetector(pose_model, self.settings.setup.pc.pose_detector, max_players)
+        self.pose_detector = pose.PoseDetector(pose_model, self.settings.setup.pc.pose_detector, max_players, num_cams,
+                                                self.settings.setup.input_fps)
         self.crops = CropStep(Crop(self.settings.setup.pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.perception = Perception(max_players, self.crops, self.pose_detector, box_predictor=BoxPredictor(self.settings.setup.box_predictor))
@@ -202,6 +203,7 @@ class WhiteSpaceMain:
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
+        self.render.add_update_callback(self.pose_detector.update)
         # In order: LERP first, which stamps this tick's hit on the poses and writes the streak and the group
         # sync to the board; then the state machine reads them; then the layers draw on the same.
         self.conductor.add_update_callback(self._update_poses)

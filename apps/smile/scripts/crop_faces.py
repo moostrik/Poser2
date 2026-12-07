@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     detector_settings = FaceDetectorSettings()
     detector_settings.runner.runtime = Runtime.ONNX     # on ONNX Runtime, the models in data/models
-    detector = FaceDetector(FaceDetectorModel.SCRFD_10G, detector_settings, FACE_LANDMARKS_MAX_BATCH)
+    detector = FaceDetector(FaceDetectorModel.SCRFD_10G, detector_settings, FACE_LANDMARKS_MAX_BATCH, 1)     # one camera
     upload = ImageUpload()
     failed: int = 0
     for photo in args.photos:

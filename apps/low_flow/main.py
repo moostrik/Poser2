@@ -131,7 +131,8 @@ class LowFlowMain:
         self.uploader.add_tracklet_callback(partial(self.recorder.submit, self.tracklet_codec))
         # PERCEPTION FRAME JOIN — each uploaded image and what the perception route joins it with, as one frame on the
         # board
-        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, self.perception.join_results)
+        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, self.perception.join_results, num_cams,
+                                                        self.settings.setup.input_fps)
         self.perception.add_result_callback(self.perception_frame_join.submit)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;

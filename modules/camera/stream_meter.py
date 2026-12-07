@@ -26,12 +26,11 @@ class StreamMeter:
         self.health: Verdict = Verdict.GREY
         self.reason: str = ''               # why it is off, as the log names it; '' when it is not
 
-    def add(self, arrival: float, timestamp: float | None = None) -> None:
+    def add(self, arrival: float, timestamp: float | None = None) -> float | None:
         """An item that arrived at `arrival` (perf_counter), captured at `timestamp`; None for a stream stamped at its
-        arrival, which has no latency."""
+        arrival, which has no latency. Its latency (ms), None without a capture time."""
         self._rate.processed(arrival)
-        if timestamp is not None:
-            self._latency.add(arrival, timestamp)
+        return None if timestamp is None else self._latency.add(arrival, timestamp)
 
     def update(self, now: float, requested_fps: float | None = None) -> None:
         """The rate and latency at `now` (perf_counter), and the verdict on the rate against `requested_fps`: green
@@ -56,13 +55,15 @@ class StreamMeter:
         self.update(0.0)
 
 
-def update_readout(meters: Sequence[StreamMeter], now: float, requested_fps: float) -> None:
-    """The cameras' meters of one stream at `now`, against `requested_fps`; the worst camera's, by verdict then rate,
-    shown, written last into the group they share. Without meters the group keeps its gray."""
+def update_readout(meters: Sequence[StreamMeter], now: float, requested_fps: float | Sequence[float]) -> None:
+    """The cameras' meters of one stream at `now`, against `requested_fps`, one rate for all or one a meter; the worst
+    camera's, by verdict then rate, shown, written last into the group they share. Without meters the group keeps its
+    gray."""
     if not meters:
         return
-    for meter in meters:
-        meter.update(now, requested_fps)
-    worst: StreamMeter = max(meters, key=lambda meter: (meter.health, -meter.fps))
+    rates: list[float] = list(requested_fps) if isinstance(requested_fps, Sequence) else [requested_fps] * len(meters)
+    for meter, rate in zip(meters, rates):
+        meter.update(now, rate)
+    worst: int = max(range(len(meters)), key=lambda i: (meters[i].health, -meters[i].fps))
     if len(meters) > 1:
-        worst.update(now, requested_fps)
+        meters[worst].update(now, rates[worst])

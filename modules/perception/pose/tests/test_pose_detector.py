@@ -47,7 +47,7 @@ def onnx_settings() -> pose.PoseDetectorSettings:
 class PoseDetectorTest(unittest.TestCase):
     def test_a_batch_replaced_while_the_model_runs_is_counted_and_goes_on_with_nan_points(self) -> None:
         settings = onnx_settings()
-        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1, 1)
         runner = FakeModel()
         estimator.setup = lambda stream: None
         estimator._infer = runner.infer
@@ -90,7 +90,7 @@ class PoseDetectorTest(unittest.TestCase):
 
     def test_a_set_off_its_turn_goes_on_as_none_after_the_one_running(self) -> None:
         settings = onnx_settings()
-        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1, 1)
         runner = FakeModel()
         estimator.setup = lambda stream: None
         estimator._infer = runner.infer
@@ -114,7 +114,7 @@ class PoseDetectorTest(unittest.TestCase):
 
     def test_a_failed_run_is_counted_and_goes_on_once_with_nan_points(self) -> None:
         settings = onnx_settings()
-        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1)
+        estimator = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings, 1, 1)
 
         def fail(images, ready) -> tuple[np.ndarray, np.ndarray]:
             raise ValueError("fails")

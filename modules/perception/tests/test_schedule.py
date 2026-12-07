@@ -47,7 +47,7 @@ class ScheduleTest(unittest.TestCase):
         self.crop_settings = PoseDetectorSettings()
         self.crop_settings.initialize()
         self.pose_settings: ScheduledRunnerSettings = self.crop_settings.runner
-        pose_model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.crop_settings, 1)     # built, not loaded: it only says its turns
+        pose_model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.crop_settings, 1, 1)     # built, not loaded: it only says its turns
         crops = CropStep(Crop(self.crop_settings, 192, 256, pose_model), max_players=4)
         self.cut: list[float] = []
         crops.add_set_callback(lambda frames, images, timestamps: self.cut.append(timestamps[0]) if frames is not None else None)
@@ -100,8 +100,8 @@ class ScheduleTest(unittest.TestCase):
         pose_settings, segmenter_settings, detector_settings = PoseDetectorSettings(), PersonSegmenterSettings(), PersonDetectorSettings()
         for settings in (pose_settings, segmenter_settings, detector_settings):
             settings.runner.interval, settings.runner.offset = 3, 1
-        for model in (PoseDetector(PoseDetectorModel.RTMPOSE_L, pose_settings, 1),
-                      PersonSegmenter(PersonSegmenterModel.RVM, segmenter_settings, 1, (6, 8)),
+        for model in (PoseDetector(PoseDetectorModel.RTMPOSE_L, pose_settings, 1, 1),
+                      PersonSegmenter(PersonSegmenterModel.RVM, segmenter_settings, 1, (6, 8), 1),
                       PersonDetector(PersonDetectorModel.YOLOV8N, detector_settings, 1)):
             self.assertEqual([index for index in range(7) if model.is_due(index)], [2, 5])
 

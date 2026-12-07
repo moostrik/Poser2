@@ -36,12 +36,12 @@ Each pipeline has its own settings class, a group in `perception`: `camera` (`Ca
 | `PC`     | no camera pipeline, the PC detector and the PC's model, RVM                | the same on the replayed video                          |
 | `CAMERA` | `LowFlowCameraPipeline`, the camera's players, poses and masks             | the recorded players, poses and masks as the camera's   |
 
-Each route reads out its outputs in its own group, a `StreamSettings` group each (`players`, `poses`, `masks`): one
-`StreamMeter` per camera, the worst camera's shown, updated on the render tick
-(`update_readout` in [stream_meter.py](../../modules/camera/stream_meter.py)). A meter counts every frame its output answered, an empty answer
-included, so an empty room is green; it is judged against `input_fps`, divided by the model's `interval` on the PC (the
-poses at 2). On the PC the players are the player selector's, metered at the newest capture among them; the masks are gray
-while RVM is off.
+On `CAMERA`, `CameraPerception` reads out what it takes onto the PC in its own group, a `StreamSettings` group each
+(`players`, `poses`, `masks`): one `StreamMeter` per camera, the worst camera's shown, updated on the render tick
+(`update_readout` in [stream_meter.py](../../modules/camera/stream_meter.py)), judged against `input_fps`; it counts
+every frame its output answered, an empty answer included, so an empty room is green. On `PC` each model reads out its
+own stream in its own group, against `input_fps` over its `interval`
+([PERCEPTION.md](../../modules/perception/PERCEPTION.md#perceptions-health)).
 
 ## The producers of poses compared
 

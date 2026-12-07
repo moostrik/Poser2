@@ -6,64 +6,11 @@ the refactor's steps were checked in [TIMING.md](TIMING.md). **(deduction)** mar
 
 ## A. Perception's health
 
-Perception has no verdict of its own. Each app shows what its own code measures **(seen)**:
-- hd_trio, low_flow and deep_flow: the join's `avg_fps` and `latency` as plain numbers (`PerceptionFrameJoinSettings`).
-- low_flow and deep_flow: a `StreamSettings` with health, fps and latency for players, poses and (low_flow) masks,
-  written by their own `StreamMeter`s:
-  - low_flow: `apps/low_flow/camera_perception.py` and `pc_perception.py`;
-  - deep_flow: `apps/deep_flow/camera_perception.py`.
-- white_space and smile: nothing.
-A model that falls behind its images is seen only in the log or the timing report. The cameras have one pinned light
-(`CameraHealth`) and the drops have one (`modules/panel/server.py`, `drops`); perception is the stage between them.
+Each producer meters its own stream ([PERCEPTION.md](PERCEPTION.md#perceptions-health)), but perception has no verdict
+of its own: a model that falls behind shows only in its own group. The cameras have one pinned light (`CameraHealth`)
+and the drops have one (`modules/panel/server.py`, `drops`); perception is the stage between them.
 
-1. **Each producer meters its own stream.**
-   - Today the meters sit in app code, and only on low_flow and deep_flow **(seen)**. The expected rate of a stream is
-     known only to what makes it.
-   - Each producer holds a `StreamMeter` per camera and a `StreamSettings` group of its own in its settings, so the
-     panel follows the classes. It writes the worst camera's readout (`update_readout`) on the app's tick, against
-     its expected rate:
-     - **The person detector's `detections`** (`PersonDetectorSettings`): against the camera's rate ÷ its
-       `runner.interval`, counted where it ran. Every model checks its own rate; the player selector, which runs no
-       model, gets no meter.
-     - **The pose model's `poses`** (`PoseDetectorSettings`): against the camera's rate ÷ its `runner.interval`, read
-       at each update. It counts a set it ran, not one it skipped.
-     - **The segmenter's `masks`** (`PersonSegmenterSettings`): the same, gray while it is off.
-     - **The face detector's `faces`** (`FaceDetectorSettings`): against the rate of the images handed to it, gray
-       while none come. smile hands it images only while the camera states run (apps/smile/main.py `_judge_image`)
-       **(seen)**.
-     - **The join's `perception_frames`**: `PerceptionFrameJoinSettings` becomes a `StreamSettings`. Its `avg_fps`
-       becomes `fps`, judged against the camera's rate, from a meter per camera in place of its `FPS` and `Latency`.
-     - **`CameraPerception` on the camera route** (low_flow, deep_flow): its `players`, `poses` and `masks` meters
-       stay, against the camera's rate. The camera runs every model on every image **(seen)**.
-   - A producer adds to its meter where it ran, never in its drop path: a dropped item goes on as an empty result
-     (`PersonDetector.drop`, `PoseDetector.drop`, `FaceDetector.drop`) **(seen)**, and counted there it would hide a
-     model that falls behind. A pose set with no players counts as a run.
-   - A model takes the camera's rate by constructor and is gray without one. The scripts that build the models pass
-     none: `scripts/model_benchmark.py`, `scripts/perception_parity.py`, `scripts/oak4_probe.py`, and smile's
-     `online/fake.py` and `scripts/crop_faces.py`.
-   - Which producers each app has:
-     - hd_trio and low_flow PC: person detector, pose model, segmenter, join;
-     - low_flow CAMERA and deep_flow: `CameraPerception`, join;
-     - smile: face detector;
-     - white_space: pose model, which takes the camera's rate by constructor (apps/white_space/main.py).
-   - `PcPerception`'s own meters and its `players`/`poses`/`masks` groups go: its models meter themselves.
-   - Settings files:
-     - `apps/low_flow/data/settings/setup/settings.json` and `wave_test.json`;
-     - `apps/deep_flow/data/settings/setup/settings.json`;
-     - `apps/hd_trio/data/settings/setup/studio.json` and `umu.json`;
-     - `apps/white_space/data/settings/setup/public.json` and `studio.json`, the pose model's `poses` group;
-     - smile Smile.json;
-     - the `.ui_state.json` keys of the moved groups.
-   - Docs:
-     - PERCEPTION.md, a section *Perception's health* with each stream and its expected rate;
-     - LOW_FLOW.md and DEEP_FLOW.md.
-   - Check:
-     - the perception tests, with a test per producer of its rate against its interval (gray masks while off, gray
-       faces without images);
-     - `apps/low_flow/tests/test_perception_settings.py`, which lists the PC group's children;
-     - `apps/deep_flow/tests/test_settings_files.py`, the five apps' tests, every app's settings files loading with no
-       unknown key, and pyright.
-2. **One perception light, pinned, on the camera light's logic.**
+1. **One perception light, pinned, on the camera light's logic.**
    - Today a perception stream that falls behind shows nowhere on the main panel **(seen)**. `CameraHealth` holds the
      logic such a light needs, for the cameras only (modules/camera/camera_health.py).
    - `HealthLight` (`modules/utils/health_light.py`) is that logic, over a Protocol, `HealthPart`: a `name`, a
@@ -113,11 +60,6 @@ Open question: the player selector's `stay.timeout` (on the PC and the camera) a
 
 - A stage that drops an item shows the count to the user: the drops stay in the one "drops" light
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it
-- Fix a problem where it is made, not where it shows: each producer meters its own stream
-- A panel holds the settings of its classes, a group each: each stream's readout sits in its producer's group
 - Prefer a shared class that holds only what all its users have: `HealthLight` holds only the logic both lights use
-- Remove obsolete pathways instead of leaving parallel legacy ones: `PcPerception`'s meters and the join's `FPS` go
-- `modules/camera/` is the camera contract: perception imports the stream meter from it
-- The pose frame is `Frame`; every other frame type is qualified: the stream is `perception_frames`
 - Use no synonyms for one concept: `CameraStatus.verdict` becomes `health`
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit

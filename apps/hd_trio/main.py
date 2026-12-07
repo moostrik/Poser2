@@ -107,24 +107,25 @@ class HDTrioMain:
         # camera tracks them, the player selector picks one player a camera; the crop step cuts each player's crops (the pose
         # model's and the segmentation's, in one pass, from the same images and boxes) for the models
         pc = self.settings.setup.perception
-        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, num_cams)
+        input_fps: float = self.settings.setup.input_fps     # the cameras' rate: each model's readout is judged against it
+        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, num_cams, input_fps)
         for i in range(num_cams):
             oc_sort_tracker = OcSortTracker(i)
             self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
             oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
         self.player_selector = PlayerSelector(pc.player_selector, num_cams, max_players=1)
-        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, max_players)
+        self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, max_players, num_cams, input_fps)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
         rows: int = max(frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, max_players,
-                                                     segmentation.crop_size(rows))
+                                                     segmentation.crop_size(rows), num_cams, input_fps)
         self.crops = CropStep(Crop(pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
                               Crop(pc.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
         self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, BoxPredictor(pc.box_predictor))
         # the image, the crops, their masks and their poses of one moment, which the render reads
-        self.perception_frame_join = PerceptionFrameJoin(pc.perception_frame_join, (Crops, Masks, Poses))
+        self.perception_frame_join = PerceptionFrameJoin(pc.perception_frame_join, (Crops, Masks, Poses), num_cams, input_fps)
 
         # The camera's thread only hands its frames over: to the frames' sync and the recorder
         for camera in self.cameras:
@@ -204,6 +205,9 @@ class HDTrioMain:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self.sequencer.update)
+        self.render.add_update_callback(self.person_detector.update)
+        self.render.add_update_callback(self.pose_detector.update)
+        self.render.add_update_callback(self.segmenter.update)
         self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self._update_poses)
         self.render.add_exit_callback(self.stop)

@@ -394,6 +394,26 @@ stopped holds a moment until `KEPT` (8) newer ones wait behind it, the one bound
 in the order of capture. Its submits queue the parts for its own thread (`utils.Stage`), at most 8 of a stream per
 camera (the oldest dropped, and a dropped result matched with NaN or None).
 
+## Perception's health
+
+Each producer meters its own stream, since only it knows the rate the stream should have: a `StreamMeter` per camera
+and a `StreamSettings` group in its own settings ([stream_meter.py](../camera/stream_meter.py)), the worst camera's
+shown, written by its `update` on the app's tick. A model takes the cameras' rate by constructor and is gray without
+one, as in the scripts. It counts where it ran, a set without players included, and never in its drop path: a dropped
+item goes on as an empty result, and counted there it would hide a model that falls behind. The drops themselves are
+counted in the one "drops" tally.
+
+| Producer              | Stream              | Judged against                        | Apps                              |
+|-----------------------|---------------------|---------------------------------------|-----------------------------------|
+| `PersonDetector`      | `detections`        | the cameras' rate ÷ `runner.interval` | hd_trio, low_flow PC              |
+| `PoseDetector`        | `poses`             | the cameras' rate ÷ `runner.interval` | hd_trio, low_flow PC, white_space |
+| `PersonSegmenter`     | `masks`             | the same; gray while off              | hd_trio, low_flow PC              |
+| `FaceDetector`        | `faces`             | the rate of the images handed to it   | smile                             |
+| `PerceptionFrameJoin` | `perception_frames` | the cameras' rate                     | hd_trio, low_flow, deep_flow      |
+
+The player selector runs no model and has no meter. On the camera route the camera runs every model on every image,
+and the app's `CameraPerception` meters what it takes onto the PC against the cameras' rate.
+
 ## Checks
 
 - The package's tests (`tests/` and each model's `tests/`): the runners' queues with a fake model, the crop

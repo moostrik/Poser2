@@ -77,7 +77,8 @@
           "onnx_path": "data/models",
           "engine_path": "apps/smile/data/models",
           "verbose": false
-        }
+        },
+        "faces": {}
       },
       "face": {
         "confidence": 0.5,

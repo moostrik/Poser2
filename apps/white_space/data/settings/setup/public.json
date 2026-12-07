@@ -367,7 +367,8 @@
       "engine_path": "apps/white_space/data/models",
       "verbose": false,
       "pose_detector": {
-        "padding": 0.25
+        "padding": 0.25,
+        "poses": {}
       }
     },
     "pose": {

@@ -6,6 +6,9 @@ It takes the uploaded images (`GpuImage`), so a frame goes to the GPU once and n
 on the CPU: each image is stretched whole into the model's input on the GPU, as the device manip does, and
 only the person rows come back, and with a mask model each image's mask, made on the GPU (`index_mask`). The image is straightened and mirrored, so are its boxes. A newer image of a camera
 drops one still waiting, as in the other models, and its detection goes on empty in its place.
+
+Its stream, `detections`, is metered per camera where the model ran, never where an image was dropped, against the
+camera's rate over the runner's `interval`, on the app's tick; gray without the camera's rate.
 """
 
 import logging
@@ -15,6 +18,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from modules.camera import StreamMeter, update_readout
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
 from ..runner import Engine, ScheduledRunner, make_engine
@@ -32,8 +36,11 @@ class PersonDetector:
     """The model's steps, run by its runner (`ScheduledRunner`) on its own thread and stream. Its largest batch
     (`max_batch`) is the cameras of one set (`num_cams`)."""
 
-    def __init__(self, model: PersonDetectorModel, settings: PersonDetectorSettings, num_cams: int) -> None:
+    def __init__(self, model: PersonDetectorModel, settings: PersonDetectorSettings, num_cams: int,
+                 requested_fps: float | None = None) -> None:
         self.settings: PersonDetectorSettings = settings
+        self.requested_fps: float | None = requested_fps
+        self._meters: list[StreamMeter] = [StreamMeter(settings.detections, 'detections') for _ in range(num_cams)]
         self.runner: ScheduledRunner[GpuImage] = ScheduledRunner(self, settings.runner, "PersonDetector")
         self._stream: torch.cuda.Stream | None = None
         self.max_batch: int = num_cams
@@ -62,6 +69,10 @@ class PersonDetector:
 
     def is_due(self, index: int) -> bool:
         return self.runner.is_due(index)
+
+    def update(self, now: float) -> None:
+        """The detections' readout at `now`, on the app's tick."""
+        update_readout(self._meters, now, (self.requested_fps or 0.0) / self.settings.runner.interval)
 
     def add_detection_callback(self, callback: DetectionCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -102,8 +113,10 @@ class PersonDetector:
             rects: np.ndarray = normalize(boxes, self.width, self.height)
             detections.append(Detection(cam_id=cam_id, timestamp=items[cam_id].timestamp, boxes=[Rect(*map(float, r)) for r in rects],
                                         scores=[float(s) for s in scores], mask=images[i]))
-        self._timer.add_time((time.perf_counter() - start) * 1000.0, report=self.runner.settings.verbose)
+        end: float = time.perf_counter()
+        self._timer.add_time((end - start) * 1000.0, report=self.runner.settings.verbose)
         for detection in detections:
+            self._meters[detection.cam_id].add(end, detection.timestamp)
             self._callbacks(detection)
 
     def _batch(self, images: list[GpuImage]) -> torch.Tensor:

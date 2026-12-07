@@ -140,7 +140,7 @@ class PcPipeline:
         self.detector = person.PersonDetector(detector_model, detector_settings, 1)     # the one camera
         self.oc_sort = OcSortTracker(0)
         self.player_selector = PlayerSelector(PlayerSelectorSettings(), 1, max_players)
-        self.poses = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.pose_settings, max_players)
+        self.poses = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.pose_settings, max_players, 1)     # the one camera
         self.size: tuple[int, int] = self.poses.card.width, self.poses.card.height
         self._detections: list = []
         self._tracklets: list[CameraTracklets] = []

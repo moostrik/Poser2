@@ -7,6 +7,7 @@ import numpy as np
 import torch
 
 from modules.pose import Points2D, replace, FrameDict, decode_simcc
+from modules.camera import StreamMeter, update_readout
 from modules.utils import PerformanceTimer
 
 from ..runner import Engine, ScheduledRunner, make_engine
@@ -38,11 +39,18 @@ class PoseDetector(PoseSetCallbackMixin):
     the poses of a batch without crops (a set dropped before the model, or a player past `max_batch`, which the crop step
     leaves out and counts). A set off its turn (its poses None) goes through the queue too
     and on as None, so every set is answered in capture order.
+
+    Its stream, `poses`, is metered per camera of each set it ran, one without players included, never a set off its
+    turn or dropped, against the camera's rate over the runner's `interval`, on the app's tick; gray without the
+    camera's rate.
     """
 
-    def __init__(self, model: PoseDetectorModel, settings: PoseDetectorSettings, max_players: int) -> None:
+    def __init__(self, model: PoseDetectorModel, settings: PoseDetectorSettings, max_players: int, num_cams: int,
+                 requested_fps: float | None = None) -> None:
         PoseSetCallbackMixin.__init__(self)
         self.settings: PoseDetectorSettings = settings
+        self.requested_fps: float | None = requested_fps
+        self._meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
         self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, settings.runner, "PoseDetector")
         self._stream: torch.cuda.Stream | None = None
 
@@ -71,6 +79,10 @@ class PoseDetector(PoseSetCallbackMixin):
     def is_due(self, index: int) -> bool:
         return self.runner.is_due(index)
 
+    def update(self, now: float) -> None:
+        """The poses' readout at `now`, on the app's tick."""
+        update_readout(self._meters, now, (self.requested_fps or 0.0) / self.settings.runner.interval)
+
     def submit(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run,
         None off its turn; the results go to the callbacks (a `crop.SetCallback`)."""
@@ -95,6 +107,8 @@ class PoseDetector(PoseSetCallbackMixin):
             self._notify_pose_set_callbacks(None, timestamps)
             return
         if not images:      # no players, or a set dropped before the model
+            if not poses:   # no players: a run
+                self._meter(timestamps)
             self._notify_pose_set_callbacks(_all_without_points(poses), timestamps)
             return
 
@@ -109,7 +123,14 @@ class PoseDetector(PoseSetCallbackMixin):
         for i, track_id in enumerate(track_ids):
             if i < len(keypoints) and track_id in poses:
                 results[track_id] = replace(poses[track_id], {Points2D: Points2D(values=keypoints[i], scores=scores[i])})
+        self._meter(timestamps)
         self._notify_pose_set_callbacks(results, timestamps)
+
+    def _meter(self, timestamps: dict[int, float]) -> None:
+        """A set it ran, into each of its cameras' meters."""
+        now: float = time.perf_counter()
+        for cam_id, timestamp in timestamps.items():
+            self._meters[cam_id].add(now, timestamp)
 
     def drop(self, key: int, item: Batch) -> None:
         """A dropped batch: its poses without points."""

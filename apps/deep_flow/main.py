@@ -106,7 +106,8 @@ class DeepFlowMain:
         self.uploader.add_tracklet_callback(partial(self.recorder.submit, self.tracklet_codec))
         # PERCEPTION FRAME JOIN — the color and what perception joins it with (the depth) of one moment, for the
         # render; it reads the newest poses at its tick
-        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, self.perception.join_results)
+        self.perception_frame_join = PerceptionFrameJoin(perception.perception_frame_join, self.perception.join_results, num_cams,
+                                                        self.settings.setup.input_fps)
         self.perception.add_result_callback(self.perception_frame_join.submit)
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. The producer's poses drive the frame domain;

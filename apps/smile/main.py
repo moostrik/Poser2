@@ -103,7 +103,7 @@ class SmileMain():
         # faces found on the GPU while the camera states run, and smile's choice of a subject among them
         self.uploader: SerialUploader = SerialUploader()
         self.face_detector: FaceDetector = FaceDetector(FaceDetectorModel.SCRFD_10G, self.settings.setup.camera.face_detector,
-                                                    FACE_LANDMARKS_MAX_BATCH)
+                                                    FACE_LANDMARKS_MAX_BATCH, 1)     # smile's one camera
         self.face_finder: FaceFinder =FaceFinder(self.settings.setup.camera.face, self.settings.setup.camera.face_detector, portrait_width, portrait_height,
                                            (self.width, self.height))
 
@@ -188,6 +188,7 @@ class SmileMain():
         # last: the render's frames drive the sequencer, which drives everything else; the launcher runs it after start()
         self.render.add_exit_callback(self.stop)
         self.render.add_update_callback(self.camera.update)
+        self.render.add_update_callback(self.face_detector.update)
         self.sequencer.add_message_callback(self.sequence_callback)
         if any(window.enabled for window in self.settings.setup.render.window.windows[1:]):
             self.clip_player.start()

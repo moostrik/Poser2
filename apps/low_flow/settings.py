@@ -128,7 +128,7 @@ class CameraPerceptionSettings(BaseSettings):
 
 class PcPerceptionSettings(BaseSettings):
     """`PcPerception`, in its order: what its models run on, the person detector, the player selector, the pose model and the
-    mask, each with its run, then the readout of its players, poses and masks."""
+    mask, each with its run and its readout."""
     runtime:            Field[Runtime]              = Field(Runtime.TRT, access=Field.INIT, description="Runtime the PC's models run on")
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
     engine_path:        Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
@@ -141,9 +141,6 @@ class PcPerceptionSettings(BaseSettings):
     player_selector        : Group[PlayerSelectorSettings]       = Group(PlayerSelectorSettings, description="The PC's player selector")
     pose_detector          : Group[PoseDetectorSettings]         = Group(PoseDetectorSettings, share=_model_share, description="The PC's pose model")
     person_segmenter       : Group[PersonSegmenterSettings]      = Group(PersonSegmenterSettings, share=_model_share, description="The PC's mask")
-    players                : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")
-    poses                  : Group[StreamSettings]               = Group(StreamSettings, description="The pose sets' rate and latency")
-    masks                  : Group[StreamSettings]               = Group(StreamSettings, description="The masks' rate and latency")
 
 
 class PerceptionGroup(BaseSettings):
@@ -153,7 +150,7 @@ class PerceptionGroup(BaseSettings):
 
     camera               : Group[CameraPerceptionSettings]    = Group(CameraPerceptionSettings, description="The perception on the camera")
     pc                   : Group[PcPerceptionSettings]        = Group(PcPerceptionSettings, description="The perception on the PC")
-    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
+    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, description="The perception frames' rate and latency")
 
 
 class PoseGroup(BaseSettings):

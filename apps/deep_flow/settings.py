@@ -118,7 +118,7 @@ class PerceptionGroup(BaseSettings):
     camera_pose_crop      : Group[CameraPoseCropSettings]       = Group(CameraPoseCropSettings, description="The camera's pose crop")
     players               : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")
     poses                 : Group[StreamSettings]               = Group(StreamSettings, description="The pose sets' rate and latency")
-    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings)
+    perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, description="The perception frames' rate and latency")
 
 
 class PoseGroup(BaseSettings):
