@@ -4,13 +4,14 @@ from collections.abc import Sequence
 from typing import cast
 
 import numpy as np
-from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
+from OpenGL.GL import GL_RGBA16F, GL_RGBA, GL_CLAMP_TO_BORDER, glViewport
 
 from modules.gl import Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.board import HasFrames
 from modules.camera import HasCameraStatus
 from modules.flow import hold_tick
+from modules.perception import Crops, Masks, PerceptionFrame
 from modules.pose import Frame, Similarity, AngleMotion
 from modules import render
 from modules.utils import Rect, Point2f, Color
@@ -19,7 +20,7 @@ from ..board import RenderBoard
 from ..settings import Layers, RenderSettings, ShowState, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
-from .layers import CenterGeometry, CenterCamLayer, CenterMaskLayer, CenterForegroundLayer, SourceSpace, Motion2DLayer, Bridge2DLayer, \
+from .layers import CenterGeometry, CenterCamLayer, CenterMaskLayer, CenterForegroundLayer, BoxImageLayer, Motion2DLayer, Bridge2DLayer, \
                     Fluid2DLayer, MotionInput, BridgeInput, BridgeOutput, Injection, FluidInput
 
 
@@ -86,20 +87,21 @@ class HDTrioRender(Render):
 
         center_masks: dict[int, Texture] = {}
         for i in range(self.num_cams):
-            cam_image =     self.L[Layers.cam_image][i] =   render.camera_image_layer(i, self.board)
-            cam_mask =      self.L[Layers.cam_mask][i] =    render.segmentation_mask_layer(i, self.board)
-            cam_foreground = self.L[Layers.cam_foreground][i] = render.segmentation_foreground_layer(i, self.board)
-            cam_crop =      self.L[Layers.cam_crop][i] =    render.crop_image_layer(i, self.board)
+            # One perception frame's image, and its player's mask, foreground and crop, cut at their box of it
+            cam_image =     self.L[Layers.cam_image][i] =   render.PerceptionImageLayer()
+            cam_mask =      self.L[Layers.cam_mask][i] =    BoxImageLayer(GL_CLAMP_TO_BORDER)
+            cam_foreground = self.L[Layers.cam_foreground][i] = BoxImageLayer(GL_CLAMP_TO_BORDER, (0.0, 0.0, 0.0, 0.0))
+            cam_crop =      self.L[Layers.cam_crop][i] =    BoxImageLayer()
 
             tracker_compositor = self.L[Layers.tracker][i] = render.TrackerCompositor(  i, self.board,      cam_image.texture,          settings.preview.tracker,   settings.colors)
             pose_compositor = self.L[Layers.pose][i] =      render.PoseCompositor(      i, self.board,      cam_image.texture, cam_crop, settings.preview.pose,      settings.colors)
             self.L[Layers.cam_readings][i] =                 render.CameraReadingsDraw(sources[i])
 
             center_geometry = self.L[Layers.center_geometry][i] = CenterGeometry(    i, self.board,     cam_image.texture,          settings.center.geometry)
-            center_mask =   self.L[Layers.center_mask][i] = CenterMaskLayer(        i, center_geometry, cam_mask,               SourceSpace.CROP, settings.center.mask)
+            center_mask =   self.L[Layers.center_mask][i] = CenterMaskLayer(        i, center_geometry, cam_mask,               settings.center.mask)
             center_masks[i] = center_mask.texture
             center_cam =    self.L[Layers.center_cam][i] =  CenterCamLayer(         i, center_geometry, cam_image,          center_masks[i], settings.center.cam)
-            center_foreground = self.L[Layers.center_foreground][i] = CenterForegroundLayer(i, center_geometry, cam_foreground, center_masks[i], SourceSpace.CROP, False, settings.center.foreground, settings.colors)
+            center_foreground = self.L[Layers.center_foreground][i] = CenterForegroundLayer(i, center_geometry, cam_foreground, center_masks[i], False, settings.center.foreground, settings.colors)
             center_pose =   self.L[Layers.center_pose][i] = render.ViewPoseLayer(     i, center_geometry,                             settings.center.pose,       settings.colors)
 
             intro_geometry = self._intro_geometries[i] =     CenterGeometry(         i, cast(HasFrames, self._intro_proxy), cam_image.texture, settings.center.geometry)
@@ -170,6 +172,42 @@ class HDTrioRender(Render):
         self._border.deallocate()
         self._intro_player.close()
 
+    # ========== The perception's frames ==========
+
+    def _take_perception_frames(self) -> None:
+        """Each camera's perception frames since the last tick, oldest first, into its layers: the image of the newest,
+        and its player's mask, foreground and crop, the last kept where a frame's result did not run or the player's
+        image was dropped, cleared where the frame has no player."""
+        for i in range(self.num_cams):
+            image = cast(render.PerceptionImageLayer, self.L[Layers.cam_image][i])
+            mask = cast(BoxImageLayer, self.L[Layers.cam_mask][i])
+            foreground = cast(BoxImageLayer, self.L[Layers.cam_foreground][i])
+            crop = cast(BoxImageLayer, self.L[Layers.cam_crop][i])
+            for frame in self.board.take_perception_frames(i):
+                image.set_perception_frame(frame)
+                self._take_masks(frame, mask, foreground)
+                crops = frame[Crops].crops
+                if crops is not None:
+                    found = next(iter(crops.values()), None)
+                    if found is None:
+                        crop.set_image(None, None, None)
+                    elif found.crop is not None:
+                        crop.set_image(found.crop, found.box, frame.timestamp)
+
+    @staticmethod
+    def _take_masks(frame: PerceptionFrame, mask: BoxImageLayer, foreground: BoxImageLayer) -> None:
+        """A frame's mask and foreground of its player into their layers, as `_take_perception_frames` says."""
+        masks = frame[Masks].masks
+        if masks is None:
+            return
+        found = next(iter(masks.values()), None)
+        if found is None:
+            mask.set_image(None, None, None)
+            foreground.set_image(None, None, None)
+        elif found.mask is not None:
+            mask.set_image(found.mask, found.box, frame.timestamp)
+            foreground.set_image(found.foreground, found.box, frame.timestamp)
+
     # ========== The flow's wiring ==========
 
     def _wire_flow(self) -> None:
@@ -226,6 +264,7 @@ class HDTrioRender(Render):
                 s.enter()
             self._prev_state = state
 
+        self._take_perception_frames()
         self._wire_flow()
 
         # Layer updates

@@ -3,7 +3,8 @@
 # Local application imports
 from modules.render import LayerBase, HasCaptureTime, ColorSettings
 from modules.gl import Fbo, Texture, BlendState, shaders
-from .center_geometry import CenterGeometry, SourceSpace
+from .center_geometry import CenterGeometry
+from .box_image_layer import BoxImageLayer
 from .colorize import Colorize
 from ....settings import CenterForegroundLayerSettings
 
@@ -11,20 +12,19 @@ from ....settings import CenterForegroundLayerSettings
 class CenterForegroundLayer(LayerBase):
     """Renders foreground image cropped and rotated, colorized.
 
-    `space` says whether the foreground is on the pose's crop or on the camera image. With
+    The source is on the camera image or cut at a box of it (`BoxImageLayer`). With
     `premultiply` the source is a whole image, and the mask multiplies it right after the cut-out, so
     the look starts from the player's colors on black as from a masked source (RVM's is). Optionally
     applies mask texture as alpha for compositing. `source` is the layer whose texture it draws;
     `timestamp` is that frame's capture time, forwarded.
     """
 
-    def __init__(self, cam_id: int, geometry: CenterGeometry, source: LayerBase, mask_texture: Texture, space: SourceSpace,
+    def __init__(self, cam_id: int, geometry: CenterGeometry, source: LayerBase, mask_texture: Texture,
                  premultiply: bool, settings: CenterForegroundLayerSettings, color_settings: ColorSettings) -> None:
         self._cam_id: int = cam_id
         self._geometry: CenterGeometry = geometry
         self._source: LayerBase = source
         self._timestamp: float | None = None     # the capture time of the frame drawn last
-        self._space: SourceSpace = space
         self._premultiply: bool = premultiply
         self._mask_texture: Texture = mask_texture
 
@@ -63,7 +63,7 @@ class CenterForegroundLayer(LayerBase):
         self._look.deallocate()
 
     def update(self) -> None:
-        """Render the foreground centered by CenterGeometry in its space, colorized."""
+        """Render the foreground centered by CenterGeometry, colorized."""
         if self._geometry.lost:
             self._look.clear()
             self._timestamp = None
@@ -78,7 +78,8 @@ class CenterForegroundLayer(LayerBase):
 
         # Render foreground with its ROI
         self._roi_fbo.begin()
-        source.draw(src=self._geometry.source_quad(self._space, source))
+        box = self._source.box if isinstance(self._source, BoxImageLayer) else None
+        source.draw(src=self._geometry.source_quad(source, box))
         self._roi_fbo.end()
 
         # A whole image: the player's colors on black, as a masked source arrives

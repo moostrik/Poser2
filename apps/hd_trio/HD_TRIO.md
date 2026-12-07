@@ -21,8 +21,13 @@ the render's tick by the lerp stage.
 
 The crops are two, cut by the crop step (`CropStep`) in one pass from the same images and boxes: the pose model's (padding in `perception.pose_detector`) at its input
 size (288 × 384), one antialiased resample from the camera frame rather than a larger crop the runner scales down
-again, and the segmentation's (padding in `perception.person_segmenter`) at RVM's size for the cameras' rows (`segmentation.crop_size`), for the segmentation and the board. Both are 3:4, so they
-cover one region, and the mask lines up with the pose's box (`SourceSpace.CROP`). Its motion is the 2D flow on the
+again, and the segmentation's (padding in `perception.person_segmenter`) at RVM's size for the cameras' rows (`segmentation.crop_size`), for the segmentation and the render. Both are 3:4, so they
+cover one region.
+
+The render reads the perception frame join: per camera one frame a capture, its image with the crop, the mask and the
+pose made from it, so what is on screen is one capture. The center view is cut from that image at the lerp pose's
+box; the mask and the foreground are drawn at the box their crop was cut at (`BoxImageLayer`), so they line up with
+the image whatever box the model had. A result that did not run keeps the last. Its motion is the 2D flow on the
 centered mask.
 
 The panel pins what all stages dropped over the last 10 s, and each stage's drops in its `Drops` row ([PANEL.md](../../modules/panel/PANEL.md#the-pinned-bar)).

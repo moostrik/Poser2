@@ -9,26 +9,31 @@ from OpenGL.GL import GL_R16F, GL_RG32F, GL_RGBA16F, GL_RGBA32F
 # Local application imports
 from modules.render import LayerBase, HasCaptureTime
 from modules.gl import Fbo, SwapFbo, Texture, BlendState, shaders
-from .center_geometry import CenterGeometry, SourceSpace
-from modules.utils import Quad
+from .center_geometry import CenterGeometry
+from .box_image_layer import BoxImageLayer
+from modules.utils import Quad, Rect
 from ....settings import CenterMaskLayerSettings
 
 
+def _box(layer: LayerBase) -> Rect | None:
+    """The box of the camera image a layer's texture is cut at; None for one on the camera image."""
+    return layer.box if isinstance(layer, BoxImageLayer) else None
+
+
 class CenterMaskLayer(LayerBase):
-    """Renders mask image cropped and rotated with temporal blending and blur. `space` says whether
-    the mask is on the pose's crop or on the camera image. `source` is the layer whose texture it
-    draws; `timestamp` is that frame's capture time, forwarded. `guide`, an image in the same space, moves
+    """Renders mask image cropped and rotated with temporal blending and blur. `source` is the layer whose
+    texture it draws, on the camera image or cut at a box of it (`BoxImageLayer`); `timestamp` is that
+    frame's capture time, forwarded. `guide`, an image on the camera image or a box of it, moves
     the mask's edge to where its own edges run (a guided filter, He et al. 2010) over `guided_radius` of the
     source's pixels, where the image's brightness spreads more than `edge_contrast`, so a mask coarser than
     the image, the depth's, takes the image's outline instead of its own pixels. `unrefined` is the source's
     mask on the view as it comes, before the guide and every step after it."""
 
-    def __init__(self, cam_id: int, geometry: CenterGeometry, source: LayerBase, space: SourceSpace, settings: CenterMaskLayerSettings | None = None,
+    def __init__(self, cam_id: int, geometry: CenterGeometry, source: LayerBase, settings: CenterMaskLayerSettings | None = None,
                  guide: LayerBase | None = None) -> None:
         self._cam_id: int = cam_id
         self._geometry: CenterGeometry = geometry
         self._source: LayerBase = source
-        self._space: SourceSpace = space
         self._guide: LayerBase | None = guide
         self._timestamp: float | None = None     # the capture time of the frame drawn last
 
@@ -122,7 +127,7 @@ class CenterMaskLayer(LayerBase):
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
 
         # The source on the view, kept as it comes, and the ROI buffer the steps refine
-        part: Quad = self._geometry.source_quad(self._space, source)
+        part: Quad = self._geometry.source_quad(source, _box(self._source))
         self._unrefined_fbo.begin()
         source.draw(src=part)
         self._unrefined_fbo.end()
@@ -197,7 +202,7 @@ class CenterMaskLayer(LayerBase):
             return
         image: Texture = guide.texture
         self._guide_fbo.begin()
-        image.draw(src=self._geometry.source_quad(self._space, image))
+        image.draw(src=self._geometry.source_quad(image, _box(guide)))
         self._guide_fbo.end()
 
         products, coefficients = self._products_fbo, self._coefficients_fbo

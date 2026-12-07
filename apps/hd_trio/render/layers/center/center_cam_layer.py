@@ -3,7 +3,7 @@
 # Local application imports
 from modules.render import LayerBase, HasCaptureTime
 from modules.gl import Fbo, SwapFbo, Texture, shaders
-from .center_geometry import CenterGeometry, SourceSpace
+from .center_geometry import CenterGeometry
 from ....settings import CenterCamLayerSettings
 
 
@@ -79,7 +79,7 @@ class CenterCamLayer(LayerBase):
         # transparent pixels (depth) must not leave the last frame showing through them.
         self._cam_fbo.clear(0.0, 0.0, 0.0, 0.0)
         self._cam_fbo.begin()
-        source.draw(src=self._geometry.source_quad(SourceSpace.IMAGE, source))
+        source.draw(src=self._geometry.source_quad(source))
         self._cam_fbo.end()
 
         # Temporal blending

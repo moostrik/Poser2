@@ -3,7 +3,6 @@
 # Standard library imports
 import math
 import numpy as np
-from enum import IntEnum
 from dataclasses import dataclass
 
 # Local application imports
@@ -16,27 +15,12 @@ from modules.gl import Texture
 from ....settings import CenterGeometrySettings, SnapPoint
 
 
-class SourceSpace(IntEnum):
-    """The space a centered layer's source texture is in."""
-    CROP  = 0   # the pose's crop (a model's output on it, as RVM's mask): `bbox_geometry`
-    IMAGE = 1   # the camera image (the image itself, depth on its view): `image_geometry`
-
-
 @dataclass
 class CamGeometry:
     """Camera rendering geometry."""
     crop_roi: Rect
     rotation: float
     rotation_center: Point2f
-
-
-@dataclass
-class BboxGeometry:
-    """Bounding box rendering geometry (for mask/flow)."""
-    crop_roi: Rect
-    rotation: float
-    rotation_center: Point2f
-    aspect: float
 
 
 class CenterGeometry(LayerBase):
@@ -62,9 +46,6 @@ class CenterGeometry(LayerBase):
         # Geometry results
         self._cam_geometry: CamGeometry = CamGeometry(
             Rect(0.0, 0.0, 1.0, 1.0), 0.0, Point2f(0.5, 0.3)
-        )
-        self._bbox_geometry: BboxGeometry = BboxGeometry(
-            Rect(0.0, 0.0, 1.0, 1.0), 0.0, Point2f(0.5, 0.5), 1.0
         )
         self._transformed_points: Points2D | None = None
 
@@ -96,11 +77,6 @@ class CenterGeometry(LayerBase):
         return self._cam_geometry
 
     @property
-    def bbox_geometry(self) -> BboxGeometry:
-        """Bbox rendering geometry for mask/flow (crop ROI, rotation, rotation center, aspect)."""
-        return self._bbox_geometry
-
-    @property
     def view_span(self) -> float:
         """The metres one width of the view spans per metre of depth: the crop's share of the camera
         image's field of view; 0 without a field of view."""
@@ -114,15 +90,20 @@ class CenterGeometry(LayerBase):
             return (0.0, 0.0)
         return (sample_size[0] / crop.width, sample_size[1] / crop.height)
 
-    def source_quad(self, space: SourceSpace, source: Texture) -> Quad:
-        """The part of a texture in `space` that centers it, as `texture.draw`'s `src`: its ROI turned about the
-        rotation center, round in the source's pixels. The camera image's aspect is the source texture's own."""
-        if space == SourceSpace.CROP:
-            bbox: BboxGeometry = self._bbox_geometry
-            return bbox.crop_roi.turned(bbox.rotation, bbox.rotation_center, bbox.aspect)
+    def source_quad(self, source: Texture, box: Rect | None = None) -> Quad:
+        """The part of a texture that centers it, as `texture.draw`'s `src`: the view's ROI on the camera image turned
+        about the rotation center, round in the camera image's pixels. A texture cut at `box` of the camera image (a
+        crop, its mask) gets the same part in its own uv, so it lines up with the camera image."""
         image: CamGeometry = self._cam_geometry
-        aspect: float = source.width / source.height if source.height > 0 else 1.0
-        return image.crop_roi.turned(image.rotation, image.rotation_center, aspect)
+        cam: Texture = self._cam_texture if self._cam_texture.height > 0 else source
+        aspect: float = cam.width / cam.height if cam.height > 0 else 1.0
+        quad: Quad = image.crop_roi.turned(image.rotation, image.rotation_center, aspect)
+        if box is None or box.width <= 0.0 or box.height <= 0.0:
+            return quad
+
+        def in_box(point: Point2f) -> Point2f:
+            return Point2f((point.x - box.x) / box.width, (point.y - box.y) / box.height)
+        return Quad(in_box(quad.top_left), in_box(quad.top_right), in_box(quad.bottom_right), in_box(quad.bottom_left))
 
     @property
     def crop_pose_points(self) -> Points2D | None:
@@ -218,36 +199,13 @@ class CenterGeometry(LayerBase):
 
         self._cam_geometry = CamGeometry(crop_roi=cam_crop_roi_img, rotation=cam_rotation_img, rotation_center=pin_img)
 
-        # Calculate bbox-space geometry (aspect-corrected for mask)
-        bbox_aspect = bbox.width * cam_aspect / bbox.height if bbox.height > 0 else 1.0
-        mask_delta = hip_mid - shoulder_mid
-        mask_rotation = math.atan2(mask_delta.x * bbox_aspect, mask_delta.y) if self.settings.torso_upright else 0.0
-        mask_distance = math.hypot(mask_delta.x * bbox_aspect, mask_delta.y)
-
-        mask_height = mask_distance / target_distance
-        mask_width = mask_height * bbox_aspect
-
-        # Store bbox geometry (positioned around the pinned point)
-        self._bbox_geometry = BboxGeometry(
-            crop_roi=Rect(
-                x=pin_mid.x - mask_width * target.x,
-                y=pin_mid.y - mask_height * target.y,
-                width=mask_width,
-                height=mask_height
-            ),
-            rotation=mask_rotation,
-            rotation_center=pin_mid,
-            aspect=bbox_aspect
-        )
-
         # Transform pose points using camera geometry (in image space)
         self._transformed_points = CenterGeometry._transform_points(
             pose[Points2D], bbox, pin_img, cam_aspect, cam_rotation_img, cam_crop_roi_img
         )
 
     def _update_fixed(self, pose: Frame | None) -> None:
-        """The fixed window of the camera image, whatever the pose; the pose only places its points in it,
-        and the window in its crop for a source on the crop."""
+        """The fixed window of the camera image, whatever the pose; the pose only places its points in it."""
         cam_height: int = self._cam_texture.height
         if cam_height <= 0:
             return
@@ -262,18 +220,6 @@ class CenterGeometry(LayerBase):
             self._transformed_points = None
             return
         bbox: Rect = pose[BBox].to_rect()
-        if bbox.width > 0 and bbox.height > 0:
-            # The same window in the pose's crop, for a source on the crop (RVM's mask)
-            x: float = (window.x - bbox.x) / bbox.width
-            y: float = (window.y - bbox.y) / bbox.height
-            width: float = window.width / bbox.width
-            height: float = window.height / bbox.height
-            self._bbox_geometry = BboxGeometry(
-                crop_roi=Rect(x, y, width, height),
-                rotation=0.0,
-                rotation_center=Point2f(x + width / 2.0, y + height / 2.0),
-                aspect=bbox.width * cam_aspect / bbox.height
-            )
         self._transformed_points = CenterGeometry._transform_points(pose[Points2D], bbox, center, cam_aspect, 0.0, window)
 
     @staticmethod
