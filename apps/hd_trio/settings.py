@@ -100,7 +100,6 @@ class HdTrioCameraSettings(CameraSettings):
 
 
 class OakGroup(BaseSettings):
-    num_cams       : Field[int]            = Field(1, access=Field.INIT, visible=False, description="Number of cameras")
     requested_fps     : Field[float]           = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Rate asked of every camera (/s)")
     resolution        : Field[CameraResolution] = Field(CameraResolution.P1080, access=Field.INIT, description="Sensor mode. P720 and P800 on both sensors, P1080 color only.")
     sim_enabled: Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
@@ -184,7 +183,6 @@ class LerpStageSettings(BaseSettings):
 class PerceptionGroup(BaseSettings):
     """The perception on the PC, in the order it runs: what its models run on, the person detector, the tracker, the
     players' boxes, the pose model and the mask, each model with its run, then the perception frame join."""
-    max_players     : Field[int]       = Field(3, min=1, max=16, access=Field.INIT, visible=False)
     runtime      : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
@@ -243,7 +241,6 @@ class _ChunkedRecorderSettings(RecorderSettings):
 
 class SessionGroup(BaseSettings):
     """App session group: its start, stop and split go to the video recorder, which splits its chunks, and to the pose recorder."""
-    num_cams:   Field[int]   = Field(1, access=Field.INIT, description="Number of cameras")
     fps:           Field[float] = Field(30.0, access=Field.INIT, description="Camera frame rate")
 
     start:         Field[bool]  = Field(False, widget=Widget.button, description="Start session", pinned=Pinned.MAIN)
@@ -478,15 +475,15 @@ class SetupSettings(BaseSettings):
     start      : Field[bool]  = Field(False, widget=Widget.button, visible=False, description="Start the session and the show")
     stop       : Field[bool]  = Field(False, widget=Widget.button, visible=False, description="Stop the session and the show")
 
-    camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('requested_fps')])
-    perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players], description="The perception on the PC")
+    camera : Group[OakGroup]     = Group(OakGroup, share=[input_fps.as_('requested_fps')])
+    perception: Group[PerceptionGroup] = Group(PerceptionGroup, description="The perception on the PC")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
     show   : Group[ShowGroup]    = Group(ShowGroup, share=[start.as_('sequencer.start'), stop.as_('sequencer.stop')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams])
     panel : Group[PanelSettings] = Group(PanelSettings)
-    session: Group[SessionGroup] = Group(SessionGroup, share=[num_cams, input_fps.as_('fps'), start, stop])
+    session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('fps'), start, stop])
     inout  : Group[InOutGroup]   = Group(InOutGroup)
 
 
