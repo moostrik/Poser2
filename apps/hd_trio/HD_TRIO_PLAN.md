@@ -15,27 +15,17 @@ makes stale.
 
 ## A. The color and the view, step by step from low_flow
 
-- **A1.** The view's mask and image as low_flow's, the mask first. Today hd_trio's `ViewMask` cuts RVM's mask at
-  its box, blends it over time (`blend_factor` 0.2), antialiases, dilates and blurs it (0 steps in both files), and
-  its guided filter is off (`guided_radius` 0, in the source mask's pixels, and no guide is handed) **(seen)**;
-  `ViewCrop` blends the image over time (0.2) and masks it before the motion reads it **(seen)**. low_flow's
-  `ViewMask` places RVM's mask at its box, 0 around it, once per capture, no blend, and guides a mask's edge onto the
-  view's image (`ViewMaskSettings`: `guided_radius` in view pixels, `edge_contrast`); its `ViewCrop` only cuts, and the
-  motion and the bridge take the mask beside the image **(seen)**. hd_trio's view takes low_flow's parts and
-  settings: the mask placed and guided onto the view's image, the crop a cut, the view made once per capture (its
-  capture time, as low_flow's `made`); the blend, dilation and blur go where low_flow has none. Checked by eye on
-  `VIEW_0`/`VIEW_1` against today's (Matthias).
-- **A2.** The centering jitter, fixed where it is made: in the window's follow. Today the box at the pose stage the
+- **A1.** The centering jitter, fixed where it is made: in the window's follow. Today the box at the pose stage the
   window reads has only the interpolator, no smoother (`BboxFeature`) **(seen)**; the original hd_trio smoothed the
   boxes at the start of the pose chain, which calmed the window but changed every stage after it (Matthias,
   2026-12-07: the right result in the wrong place). The window's follow is smoothed where its position is made,
   in `ViewWindow`, its settings in `flow.view.window`; the pose stages stay as they are.
-- **A3.** Where the centering sits in the pipeline. Today the window is worked out in the render each tick from the
+- **A2.** Where the centering sits in the pipeline. Today the window is worked out in the render each tick from the
   board's pose at the show's stage: the shoulder and hip midpoints, relative to the box, times the box
   (`ViewWindow.update`) **(seen)**, so the window moves with both the points and the box. The flow runs on the
-  centered view, so the window's moves, turns and zooms come into the motion as motion **(deduction)**; the flow
-  measures at most once per tick on each camera's newest view, as the view runs per tick (20 of 30 frame sets/s in
-  -sim) **(seen)**. To settle: where the flow runs and where the view is centered (the flow on the camera's fixed
+  centered view, so the window's moves, turns and zooms come into the motion as motion **(deduction)**; the view is
+  made once per capture, from the newest at a tick, at that tick's window, and the flow measures each view made
+  **(seen)**; with the view per tick it measured 20 of 30 frame sets/s in -sim **(seen)**. To settle: where the flow runs and where the view is centered (the flow on the camera's fixed
   window and the centering after it, as low_flow's fixed window, or the flow on the centered view), which view image
   the motion reads, and the view per perception frame.
 
@@ -79,10 +69,9 @@ makes stale.
 | each | hd_trio's tests and pyright; the app started |
 | perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at E1. By eye (Matthias): the figure and the mask aligned on the screens |
 | flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
-| view and color (built) | owed: -sim, the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab |
-| A1   | -sim: the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, by eye against today's (Matthias); the fluid as before |
-| A2   | -sim: the view still while the player stands still, and the window follows a step at once, by eye (Matthias) |
-| A3   | -sim: the place decided; the motion monitor still while the player stands still and the window holds |
+| view and color (built) | owed: -sim, the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, guided at 8 view pixels, by eye against today's (Matthias); the colorized player's blend, now once per capture, by eye |
+| A1   | -sim: the view still while the player stands still, and the window follows a step at once, by eye (Matthias) |
+| A2   | -sim: the place decided; the motion monitor still while the player stands still and the window holds |
 | B    | the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
 | C    | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |
 
@@ -106,8 +95,8 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Fix a problem where it is made, not where it shows: A2
-- A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: A2, A3
+- Fix a problem where it is made, not where it shows: A1
+- A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: A1, A2
 - Settings connect the user and a component, not two components: B3
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B3
 - When a panel's groups or their order read wrong, fix the classes they come from, not the panel: B1, C1

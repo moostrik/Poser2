@@ -4,7 +4,7 @@
 from modules.flow import Port, TextureKind
 from modules.gl import Fbo, Texture, BlendState, shaders
 from modules.render import ColorSettings
-from modules.utils import Rect
+from modules.utils import Color, Rect
 from ..view import ViewWindow
 from .colorize import Colorize
 from ....settings import ForegroundSettings
@@ -19,6 +19,8 @@ class Foreground:
     def __init__(self, cam_id: int, settings: ForegroundSettings, color_settings: ColorSettings,
                  premultiply: bool = False) -> None:
         self.settings: ForegroundSettings = settings
+        self._cam_id: int = cam_id
+        self._color_settings: ColorSettings = color_settings
         self._premultiply: bool = premultiply
 
         self._cut: Fbo = Fbo()
@@ -31,6 +33,15 @@ class Foreground:
     def image(self) -> Texture:
         """The colorized foreground; the SwapFbo itself, always its newest image."""
         return self._look.texture
+
+    @property
+    def made_with(self) -> tuple:
+        """The settings its image is made with, the track color included, so its owner makes it again when one
+        changes."""
+        s: ForegroundSettings = self.settings
+        colors: list[Color] = self._color_settings.track_colors
+        return (s.enabled, s.blend_factor, s.exposure, s.gamma, s.offset, s.contrast, s.saturation, s.levels,
+                s.smoothness, s.colorize, s.sharpen, s.use_mask, colors[self._cam_id % len(colors)])
 
     @property
     def ports(self) -> dict[str, Port]:

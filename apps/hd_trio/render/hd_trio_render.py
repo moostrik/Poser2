@@ -303,7 +303,8 @@ class HDTrioRender(Render):
         for i, _color in self.L[ChainLayers.color].items():
             foreground = cast(BoxImageLayer, self.L[ChainLayers.cam_foreground][i])
             view = cast(ViewLayer, self.L[ChainLayers.view][i])
-            cast(TrackColorLayer, _color).set_input(TrackColorInput(foreground.texture, foreground.box, view.output.mask))
+            cast(TrackColorLayer, _color).set_input(TrackColorInput(foreground.texture, foreground.box, foreground.timestamp,
+                                                                       view.output.mask, view.made))
 
     def _run_flow(self) -> None:
         """Each camera's motion on its view's image, gated by its view's mask, and its bridge over the time since the

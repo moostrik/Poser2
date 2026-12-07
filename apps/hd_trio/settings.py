@@ -343,29 +343,17 @@ class ViewWindowSettings(BaseSettings):
 
 
 class ViewMaskSettings(BaseSettings):
-    """ViewMask, the player's mask cut at the window: its edge guided, blended over time, dilated, blurred."""
-    blend_factor:   Field[float] = Field(0.2, min=0.0, max=1.0, description="Temporal blending strength (0=static, 1=instant)")
-    dilation_steps: Field[int]   = Field(0, min=-10, max=10, description="Mask dilation iterations (positive=expand, negative=shrink)")
-    blur_steps:     Field[int]   = Field(0, min=0, max=10, description="Number of blur iterations")
-    blur_sigma:     Field[float] = Field(1.7, min=0.0, max=20.0, description="Blur's Gaussian per iteration (pixels)")
-    guided_radius:  Field[float] = Field(0.0, min=0.0, max=8.0, step=0.25, block=True, description="How far the image moves the mask's edge to its own, in the source mask's pixels; 0 = off")
-    edge_contrast:  Field[float] = Field(0.03, min=0.001, max=0.3, step=0.001, description="The image's brightness spread (0 to 1) above which the mask's edge follows the image's")
-
-
-class ViewCropSettings(BaseSettings):
-    """ViewCrop, the camera image cut at the window: blended over time, masked."""
-    blend_factor:   Field[float] = Field(0.2, min=0.0, max=1.0, description="Camera frame temporal blending")
-    mask_opacity:   Field[float] = Field(1.0, min=0.0, max=1.0, description="Mask alpha strength")
-    use_mask:       Field[bool]  = Field(True, description="Apply mask to camera output")
+    """ViewMask, where: the guided filter that moves RVM's mask's edge onto the view image's."""
+    guided_radius: Field[float] = Field(8.0, min=0.0, max=32.0, step=1.0, description="How far the image moves the mask's edge to its own, in view pixels; 0 = off")
+    edge_contrast: Field[float] = Field(0.03, min=0.001, max=0.3, step=0.001, description="The image's brightness spread (0 to 1) above which the mask's edge follows the image's")
 
 
 class ViewLayerSettings(render.StageLayerSettings):
-    """The view's size; its window, mask and crop in their panels, in the order the view runs them."""
+    """The view's size; its window and mask in their panels, in the order the view runs them."""
     width:  Field[int] = Field(1080, min=32, max=4096, step=8, description="The view's width (pixels)")
     height: Field[int] = Field(1920, min=32, max=4096, step=8, description="The view's height (pixels)")
     window: Group[ViewWindowSettings] = Group(ViewWindowSettings)
-    mask:   Group[ViewMaskSettings]   = Group(ViewMaskSettings)
-    crop:   Group[ViewCropSettings]   = Group(ViewCropSettings)
+    mask:   Group[ViewMaskSettings]   = Group(ViewMaskSettings, description="The player's mask: RVM's, its edge guided onto the image's")
 
 
 class ForegroundSettings(BaseSettings):

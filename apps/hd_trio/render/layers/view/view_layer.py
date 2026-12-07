@@ -2,8 +2,10 @@
 
 `ViewInput` is the frame as the render hands it each tick: the camera image (the perception frame's, taken into GL by
 its layer) with its capture time, and its player's mask cut at its box, with that box and its capture time.
-`ViewOutput` is what the motion and the bridge read. The view's window (`ViewWindow`) follows the player's pose each
-tick; `ViewMask` cuts the mask at it and `ViewCrop` the image, masked by it, so the view moves with the player.
+`ViewOutput` is what the color stage, the motion and the bridge read. The view's window (`ViewWindow`) follows the
+player's pose each tick. `ViewCrop` cuts the image at it; `ViewMask` places RVM's mask at it and guides its edge onto
+the view's image, so the image and the mask of one capture lie on each other. The view is made again when a new
+capture comes in, told by its capture time, or when a setting it is made with changes (`made`).
 """
 
 # Standard library imports
@@ -13,7 +15,7 @@ from typing import Annotated
 # Local application imports
 from modules.board import HasFrames
 from modules.flow import HasPorts, TextureKind
-from modules.gl import Texture
+from modules.gl import BlendState, Texture
 from modules.render import StageLayer, StageOutput
 from modules.utils import Rect
 from ....settings import ViewLayerSettings
@@ -50,9 +52,10 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         self.settings: ViewLayerSettings = settings
 
         self._window: ViewWindow = ViewWindow(cam_id, board, image, settings.window)
+        self._crop: ViewCrop = ViewCrop()
         self._mask: ViewMask = ViewMask(settings.mask)
-        self._crop: ViewCrop = ViewCrop(settings.crop)
 
+        self._made: tuple | None = None             # the capture, the sizes and the settings the view was made from
         self._timestamp: float | None = None        # the capture time of the image the view holds
         self._mask_timestamp: float | None = None   # the capture time of the mask it holds
 
@@ -63,7 +66,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         return ViewOutput(self._crop.image, self._mask.mask)
 
     def _components(self) -> dict[str, HasPorts]:
-        return {'mask': self._mask, 'crop': self._crop}
+        return {'crop': self._crop, 'mask': self._mask}
 
     @property
     def texture(self) -> Texture:
@@ -85,11 +88,18 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         """The capture time of the mask the view holds, None without one."""
         return self._mask_timestamp
 
+    @property
+    def made(self) -> tuple:
+        """The capture and the settings the view was made from, so a stage after it makes its own again when they
+        change; empty before the first."""
+        return self._made or ()
+
     # ========== Lifecycle ==========
 
     def allocate(self, width: int, height: int, internal_format: int) -> None:
-        self._crop.allocate(width, height, internal_format)
+        self._crop.allocate(width, height)
         self._mask.allocate(width, height)
+        self._made = None
 
     def deallocate(self) -> None:
         self._crop.deallocate()
@@ -99,6 +109,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
     def reset(self) -> None:
         self._crop.clear()
         self._mask.clear()
+        self._made = None
         self._timestamp = None
         self._mask_timestamp = None
 
@@ -108,7 +119,8 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
     # ========== Processing ==========
 
     def _update(self) -> None:
-        """The window from the pose, then the mask and the image cut at it; all cleared when the pose went."""
+        """The window from the pose every tick; the image cut at it and the mask placed at it once per capture; all
+        cleared when the pose went."""
         input: ViewInput | None = self._input
         if input is None:
             return
@@ -117,11 +129,21 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
         if window.lost:
             self.reset()
             return
-        if not window.ready:
+        image: Texture = input.image
+        view: Texture = self._crop.image
+        if not window.ready or input.timestamp is None or not image.allocated or not view.allocated:
             return
+        made: tuple = (input.timestamp, input.mask_timestamp, image.width, image.height, view.width, view.height,
+                       self._mask.made_with)
+        if made == self._made:
+            return
+        self._made = made
+        self._timestamp = input.timestamp
+
+        BlendState.push()
+        BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
+        self._crop.crop(window, image)
+        BlendState.pop()
         if input.mask.allocated:
             self._mask_timestamp = input.mask_timestamp
-            self._mask.place(window, input.mask, input.mask_box)
-        if input.image.allocated:
-            self._timestamp = input.timestamp
-            self._crop.crop(window, input.image, self._mask.mask)
+            self._mask.place(window, input.mask, input.mask_box, view)

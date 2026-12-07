@@ -16,17 +16,8 @@
       "fixed_height": 1.0
     },
     "mask": {
-      "blend_factor": 0.2,
-      "dilation_steps": 0,
-      "blur_steps": 0,
-      "blur_sigma": 1.7,
-      "guided_radius": 0.0,
+      "guided_radius": 8.0,
       "edge_contrast": 0.03
-    },
-    "crop": {
-      "blend_factor": 0.2,
-      "mask_opacity": 1.0,
-      "use_mask": true
     }
   },
   "color": {
