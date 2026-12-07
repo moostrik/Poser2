@@ -8,7 +8,7 @@ from typing import cast
 import numpy as np
 from OpenGL.GL import GL_RGBA16F, GL_RGBA, GL_CLAMP_TO_BORDER, glViewport
 
-from modules.gl import Shader, BlendState, Fbo, clear_color, Texture, shaders
+from modules.gl import Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.board import HasFrames
 from modules.camera import HasCameraStatus
@@ -23,7 +23,7 @@ from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
-from .layers import ViewWindow, ViewInput, ViewLayer, CenterForegroundLayer, BoxImageLayer, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, ForegroundLayer, BoxImageLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -75,14 +75,17 @@ class HDTrioRender(Render):
             view =          self.L[ChainLayers.view][i] =           ViewLayer(i, frozen, cam_image.texture, flow.view)
             view_masks[i] = view.output.mask
 
-            # The center: the show's layers on the view
-            center_foreground = self.L[ChainLayers.center_foreground][i] = CenterForegroundLayer(i, view.window, cam_foreground, view_masks[i], False, flow.center.foreground, settings.colors)
-            self.L[ChainLayers.center_pose][i] =                    render.ViewPoseLayer(i, view.window,                               flow.center.pose,       settings.colors)
+            # The density's color: the player's track color
+            self.L[ChainLayers.color][i] =                          TrackColorLayer(flow.color)
+
+            # The show's layers on the view
+            foreground =    self.L[ChainLayers.foreground][i] =     ForegroundLayer(i, view.window, cam_foreground, view_masks[i], False, settings.monitors.foreground, settings.colors)
+            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(i, view.window,                               settings.monitors.view_pose, settings.colors)
 
             intro_geometry = self._intro_geometries[i] =            ViewWindow(i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.view.window)
             self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(i, intro_geometry,                            settings.intro_sequence.pose, cast(render.ColorSettings, self._intro_color_proxy))
 
-            color_mask =    self.L[ChainLayers.color_mask][i] =     render.SimilaritySilhouetteLayer(i, frozen, center_foreground.texture, view_masks, flow.center.color, settings.colors, self.max_players)
+            silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, foreground.texture, view_masks, settings.monitors.silhouette, settings.colors, self.max_players)
 
             # The flow's stages after the view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
@@ -90,15 +93,11 @@ class HDTrioRender(Render):
             fluid =         self.L[ChainLayers.fluid][i] =          MotionFadeFluid2DLayer(flow.fluid, DOMAIN)
 
             # The show, which the show's states compose
-            self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, color_mask], flow.lut)
+            self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, silhouette], flow.lut)
 
             cam_layers = {layer: cam_dict[i] for layer, cam_dict in self.L.items() if i in cam_dict}
             for state, cls in STATES.items():
                 self._states[state].append(cls(i, board, settings, cam_layers, partial(self._set_similarity_scale, i)))
-
-        # Each camera's density color, its track's, as the bridge's picture of it
-        self._track_colors: dict[int, Fbo] = {i: Fbo() for i in range(self.num_cams)}
-        self._track_colors_filled: dict[int, Color] = {}
 
         # What the viewports show: the monitors, beside the chain's layers
         self.viewports: render.Viewports[Monitor] = render.Viewports(settings.viewports, self._make_monitors(sources, gates))
@@ -142,12 +141,15 @@ class HDTrioRender(Render):
         monitors[Monitor.CAMERA_READINGS] = render.Monitor(place=ChainLayers.camera_readings, layers={
             i: render.CameraReadingsDraw(sources[i]) for i in cams})
         for place, stage, pair in ((ChainLayers.view_monitor, render.FlowStage.VIEW, ((Monitor.VIEW_0, looks.view_0), (Monitor.VIEW_1, looks.view_1))),
+                                   (ChainLayers.color_monitor, render.FlowStage.COLOR, ((Monitor.COLOR_0, looks.color_0), (Monitor.COLOR_1, looks.color_1))),
                                    (ChainLayers.motion_monitor, render.FlowStage.MOTION, ((Monitor.MOTION_0, looks.motion_0), (Monitor.MOTION_1, looks.motion_1))),
                                    (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, ((Monitor.BRIDGE_0, looks.bridge_0), (Monitor.BRIDGE_1, looks.bridge_1))),
                                    (ChainLayers.fluid_monitor, render.FlowStage.FLUID, ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)))):
             for name, flat in pair:
                 monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
-        monitors[Monitor.SHOW] = render.Monitor(place=ChainLayers.composite, layers=self.L[ChainLayers.composite])
+        for name, place in ((Monitor.FOREGROUND, ChainLayers.foreground), (Monitor.VIEW_POSE, ChainLayers.view_pose),
+                            (Monitor.SILHOUETTE, ChainLayers.silhouette), (Monitor.SHOW, ChainLayers.composite)):
+            monitors[name] = render.Monitor(place=place, layers=self.L[place])
         monitors[Monitor.TIME_SERIES] = render.Monitor(place=ChainLayers.time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, looks.time_series)})     # the board's series, one for all cameras
         for name, pose in ((Monitor.POSE_0, looks.pose_0), (Monitor.POSE_1, looks.pose_1)):
             monitors[name] = render.Monitor(place=ChainLayers.pose_monitor, layers={
@@ -157,7 +159,7 @@ class HDTrioRender(Render):
         return monitors
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
-        """The monitors' own layers with their places; the show's are the chain's."""
+        """The monitors' own layers with their places; the show's and its layers' on the view are the chain's."""
         return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in CHAIN_MONITORS
                 for layer in monitor.layers.values()]
 
@@ -215,9 +217,6 @@ class HDTrioRender(Render):
                 layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
             elif size == Size.VIEW:
                 layer.allocate(*self._view_size, GL_RGBA16F)
-        for track_color in self._track_colors.values():
-            track_color.allocate(1, 1, GL_RGBA16F)
-        self._track_colors_filled.clear()
         self.allocate_window_renders()
         self._border.allocate()
         Shader.enable_hot_reload()
@@ -249,13 +248,11 @@ class HDTrioRender(Render):
                 layer.deallocate()
         for _, layer in self._monitor_layers():
             layer.deallocate()
-        for track_color in self._track_colors.values():
-            track_color.deallocate()
         self._border.deallocate()
         self._intro_player.close()
 
     def reset_flow(self) -> None:
-        """Clear the view, the motion, the bridge and the fluid at the next update; any thread."""
+        """Clear the view, the color, the motion, the bridge and the fluid at the next update; any thread."""
         self._reset_flow.set()
 
     # ========== The perception's frames ==========
@@ -303,20 +300,17 @@ class HDTrioRender(Render):
             mask = cast(BoxImageLayer, self.L[ChainLayers.cam_mask][i])
             cast(ViewLayer, _view).set_input(ViewInput(image.texture, image.timestamp, mask.texture, mask.box, mask.timestamp))
 
-    def _fill_track_colors(self) -> None:
-        """Each camera's density color, its track's, filled again when the colors change."""
+    def _run_colors(self) -> None:
+        """Each camera's density color, its player's track color, every tick, so a changed color shows at once."""
         colors: list[Color] = self.settings.colors.track_colors
-        for i, track_color in self._track_colors.items():
-            color: Color = colors[i % len(colors)]
-            if self._track_colors_filled.get(i) == color or not track_color.allocated:
-                continue
-            track_color.clear(color.r, color.g, color.b, 1.0)
-            self._track_colors_filled[i] = color
+        for i, color in self.L[ChainLayers.color].items():
+            cast(TrackColorLayer, color).set_input(TrackColorInput(colors[i % len(colors)]))
+            color.update()
 
     def _run_flow(self) -> None:
         """Each camera's motion on its view's image, gated by its view's mask, and its bridge over the time since the
-        capture before, its density in its track's color; run when the view holds a new capture."""
-        self._fill_track_colors()
+        capture before, its density in the color stage's color; run when the view holds a new capture."""
+        self._run_colors()
         for i in range(self.num_cams):
             view = cast(ViewLayer, self.L[ChainLayers.view][i])
             timestamp: float | None = view.timestamp
@@ -327,15 +321,16 @@ class HDTrioRender(Render):
             self._flow_timestamps[i] = timestamp
             motion = cast(render.Motion2DLayer, self.L[ChainLayers.motion][i])
             bridge = cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i])
+            color = cast(TrackColorLayer, self.L[ChainLayers.color][i])
             motion.set_input(render.MotionInput(view.output.image, timestamp, interval, mask=view.output.mask))
             motion.update()
-            bridge.set_input(render.BridgeInput(motion.output.velocity, interval, self._track_colors[i], mask=view.output.mask))
+            bridge.set_input(render.BridgeInput(motion.output.velocity, interval, color.output.color, mask=view.output.mask))
             bridge.update()
 
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
         """The show's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""
         self._similarity_scales[cam_id] = value
-        cast(render.SimilaritySilhouetteLayer, self.L[ChainLayers.color_mask][cam_id]).set_similarity_scale(value)
+        cast(render.SimilaritySilhouetteLayer, self.L[ChainLayers.silhouette][cam_id]).set_similarity_scale(value)
 
     def _run_fluids(self) -> None:
         """Each screen's fluid, a step a tick: one injection per camera's bridge, the own camera's at the player's
@@ -365,7 +360,7 @@ class HDTrioRender(Render):
             self._dt, self._tick_mean = hold_tick(self.frame_interval, self._tick_mean)
         if self._reset_flow.is_set():
             self._reset_flow.clear()
-            for layer_type in (ChainLayers.view, ChainLayers.motion, ChainLayers.bridge, ChainLayers.fluid):
+            for layer_type in (ChainLayers.view, ChainLayers.color, ChainLayers.motion, ChainLayers.bridge, ChainLayers.fluid):
                 for layer in self.L[layer_type].values():
                     cast(render.StageLayer, layer).reset()
             self._flow_timestamps.clear()
@@ -439,6 +434,7 @@ class HDTrioRender(Render):
         for i in range(self.num_cams):
             ports: dict[render.FlowStage, dict[str, Port]] = {
                 render.FlowStage.VIEW: cast(ViewLayer, self.L[ChainLayers.view][i]).ports,
+                render.FlowStage.COLOR: cast(TrackColorLayer, self.L[ChainLayers.color][i]).ports,
                 render.FlowStage.MOTION: cast(render.Motion2DLayer, self.L[ChainLayers.motion][i]).ports,
                 render.FlowStage.BRIDGE: cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i]).ports,
                 render.FlowStage.FLUID: cast(render.Fluid2DLayer, self.L[ChainLayers.fluid][i]).ports,

@@ -7,7 +7,7 @@ from enum import IntEnum, auto
 
 class ChainLayers(IntEnum):
     """Every layer the renderer runs, in the chain's order: the perception frame's parts, the flow's stages with their
-    monitors, the center's layers on the view among them, the show, then the monitors beside the chain."""
+    monitors, the show's layers on the view after the color, the show, then the monitors beside the chain."""
     # the perception: its frame's image, and its player's mask, foreground and crop, cut at their box of it
     perception_image =  0
     cam_mask =          auto()
@@ -18,11 +18,14 @@ class ChainLayers(IntEnum):
     # the view: the camera image and the mask, centered on the player's pose
     view =              auto()
     view_monitor =      auto()
-    # the center: the show's layers on the view
-    center_foreground = auto()
-    center_pose =       auto()
+    # the density's color
+    color =             auto()
+    color_monitor =     auto()
+    # the show's layers on the view
+    foreground =        auto()
+    view_pose =         auto()
     intro_pose =        auto()
-    color_mask =        auto()
+    silhouette =        auto()
     # the motion
     motion =            auto()
     motion_monitor =    auto()
@@ -70,11 +73,14 @@ CHAIN: tuple[ChainLayer, ...] = (
     # the view, every tick: its window follows the pose
     ChainLayer(ChainLayers.view,                Size.VIEW, ChainLayers.view, tick=True),
     ChainLayer(ChainLayers.view_monitor,        Size.VIEW, ChainLayers.view),
-    # the center
-    ChainLayer(ChainLayers.center_foreground,   tick=True),
-    ChainLayer(ChainLayers.center_pose,         tick=True),
+    # the density's color, run by the render (`_run_flow`)
+    ChainLayer(ChainLayers.color),
+    ChainLayer(ChainLayers.color_monitor,       Size.VIEW, ChainLayers.view),
+    # the show's layers on the view, every tick, the silhouette after every camera's foreground
+    ChainLayer(ChainLayers.foreground,          tick=True),
+    ChainLayer(ChainLayers.view_pose,           tick=True),
     ChainLayer(ChainLayers.intro_pose),         # ticked by the intro figure, while it plays
-    ChainLayer(ChainLayers.color_mask,          tick=True),
+    ChainLayer(ChainLayers.silhouette,          tick=True),
     # the flow's stages, run by the render (`_run_flow`)
     ChainLayer(ChainLayers.motion,              Size.LARGE),
     ChainLayer(ChainLayers.motion_monitor,      Size.LARGE),
@@ -90,8 +96,9 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.motion_time,         Size.PANEL, ChainLayers.perception_image),
 )
 LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chain_layer in CHAIN}
-MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)  # the flow's
-CHAIN_MONITORS: frozenset[ChainLayers] = frozenset({ChainLayers.composite})     # the monitors that show a layer of the chain, which runs every tick
+MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.color_monitor, ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)  # the flow's
+CHAIN_MONITORS: frozenset[ChainLayers] = frozenset({ChainLayers.foreground, ChainLayers.view_pose, ChainLayers.silhouette,
+                                                    ChainLayers.composite})     # the monitors that show a layer of the chain, which runs every tick
 TICK_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.tick]
 
 

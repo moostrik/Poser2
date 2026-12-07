@@ -1,11 +1,11 @@
 """Colorize, hd_trio's copy: the player's colors blended over time, cel shaded, their hue shifted toward the
-camera's track color, sharpened, and the mask as alpha; `CenterForegroundLayer` runs it on its cut-out."""
+camera's track color, sharpened, and the mask as alpha; `ForegroundLayer` runs it on its cut-out."""
 
 # Local application imports
 from modules.gl import SwapFbo, Texture, BlendState, shaders
 from modules.render import ColorSettings
 from modules.utils import Color
-from ....settings import CenterForegroundLayerSettings
+from ....settings import ForegroundLayerSettings
 from .shaders import CelShade
 
 
@@ -13,9 +13,9 @@ class Colorize:
     """The chain, into its own buffers: `process` takes a foreground and its mask, `texture` holds the result,
     `clear` forgets what the temporal blend holds."""
 
-    def __init__(self, cam_id: int, settings: CenterForegroundLayerSettings, color_settings: ColorSettings) -> None:
+    def __init__(self, cam_id: int, settings: ForegroundLayerSettings, color_settings: ColorSettings) -> None:
         self._cam_id: int = cam_id
-        self.settings: CenterForegroundLayerSettings = settings
+        self.settings: ForegroundLayerSettings = settings
         self._color_settings: ColorSettings = color_settings
 
         self._blend_fbo: SwapFbo = SwapFbo()
@@ -57,7 +57,7 @@ class Colorize:
     def process(self, source: Texture, mask: Texture | None) -> None:
         """`source` colorized, the player's colors on black, with `mask` as its alpha where `use_mask`; `source` as
         it is while not `enabled`."""
-        s: CenterForegroundLayerSettings = self.settings
+        s: ForegroundLayerSettings = self.settings
         BlendState.push()
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
 

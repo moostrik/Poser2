@@ -4,12 +4,12 @@
 from modules.render import LayerBase, HasCaptureTime, ColorSettings
 from modules.gl import Fbo, Texture, BlendState, shaders
 from ..view import ViewWindow
-from .box_image_layer import BoxImageLayer
+from ..box_image_layer import BoxImageLayer
 from .colorize import Colorize
-from ....settings import CenterForegroundLayerSettings
+from ....settings import ForegroundLayerSettings
 
 
-class CenterForegroundLayer(LayerBase):
+class ForegroundLayer(LayerBase):
     """Renders foreground image cropped and rotated, colorized.
 
     The source is on the camera image or cut at a box of it (`BoxImageLayer`). With
@@ -20,7 +20,7 @@ class CenterForegroundLayer(LayerBase):
     """
 
     def __init__(self, cam_id: int, geometry: ViewWindow, source: LayerBase, mask_texture: Texture,
-                 premultiply: bool, settings: CenterForegroundLayerSettings, color_settings: ColorSettings) -> None:
+                 premultiply: bool, settings: ForegroundLayerSettings, color_settings: ColorSettings) -> None:
         self._cam_id: int = cam_id
         self._geometry: ViewWindow = geometry
         self._source: LayerBase = source
@@ -29,7 +29,7 @@ class CenterForegroundLayer(LayerBase):
         self._mask_texture: Texture = mask_texture
 
         # Configuration
-        self.settings: CenterForegroundLayerSettings = settings
+        self.settings: ForegroundLayerSettings = settings
 
         # FBOs
         self._roi_fbo: Fbo = Fbo()

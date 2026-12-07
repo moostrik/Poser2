@@ -124,9 +124,9 @@ class WelcomeInState(StateLayer):
     def update(self, progress: float) -> None:
         out_alpha = _fade_out(progress)
         self.compose([
-            (ChainLayers.center_pose, easeInOutSine(_fade_in(progress))),
+            (ChainLayers.view_pose, easeInOutSine(_fade_in(progress))),
             (ChainLayers.fluid, out_alpha),
-            (ChainLayers.color_mask, out_alpha),
+            (ChainLayers.silhouette, out_alpha),
         ])
 
 
@@ -138,7 +138,7 @@ class WelcomeState(StateLayer):
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
-        self.compose([(ChainLayers.center_pose, 1.0)])
+        self.compose([(ChainLayers.view_pose, 1.0)])
 
 
 class MovementState(StateLayer):
@@ -162,8 +162,8 @@ class MovementState(StateLayer):
         progress_alpha: float = _fade_in(progress, 0.0, 1.0)
         mask_alpha: float = easeInOutSine(max(progress_alpha, self._motion_alpha(motion_time_duration)))
         self.compose([
-            (ChainLayers.center_pose,1.0),
-            (ChainLayers.color_mask, mask_alpha),
+            (ChainLayers.view_pose,1.0),
+            (ChainLayers.silhouette, mask_alpha),
         ])
 
 
@@ -176,8 +176,8 @@ class WhitePoseState(StateLayer):
 
     def update(self, progress: float) -> None:
         self.compose([
-            (ChainLayers.center_pose,1.0),
-            (ChainLayers.color_mask, 1.0),
+            (ChainLayers.view_pose,1.0),
+            (ChainLayers.silhouette, 1.0),
             (ChainLayers.intro_pose, _fade_in(progress)),
         ])
 
@@ -192,8 +192,8 @@ class FluidState(StateLayer):
 
     def update(self, progress: float) -> None:
         self.compose([
-            (ChainLayers.center_pose,1.0),
-            (ChainLayers.color_mask, 1.0),
+            (ChainLayers.view_pose,1.0),
+            (ChainLayers.silhouette, 1.0),
             (ChainLayers.fluid, easeOutSine(_fade_in(progress))),
             (ChainLayers.intro_pose, 1.0),
         ])
@@ -208,8 +208,8 @@ class PracticeState(StateLayer):
 
     def update(self, progress: float) -> None:
         self.compose([
-            (ChainLayers.center_pose,1.0),
-            (ChainLayers.color_mask, 1.0),
+            (ChainLayers.view_pose,1.0),
+            (ChainLayers.silhouette, 1.0),
             (ChainLayers.fluid, 1.0),
             (ChainLayers.intro_pose, 1.0),
         ])
@@ -226,8 +226,8 @@ class EnjoyInState(StateLayer):
         progress_alpha: float = _fade_in(progress, 0.0, 1.0)
         out_alpha = easeOutQuad(1.0 - progress_alpha)
         self.compose([
-            (ChainLayers.center_pose,out_alpha),
-            (ChainLayers.color_mask, 1.0),
+            (ChainLayers.view_pose,out_alpha),
+            (ChainLayers.silhouette, 1.0),
             (ChainLayers.fluid, 1.0),
             (ChainLayers.intro_pose, out_alpha),
         ])
@@ -247,7 +247,7 @@ class EnjoyState(StateLayer):
         self.set_similarity_scale(easeInOutSine(_fade_in(progress, 0.0, 1.0)))
         self.compose([
             (ChainLayers.fluid, 1.0),
-            (ChainLayers.color_mask, 1.0),
+            (ChainLayers.silhouette, 1.0),
         ])
 
 
@@ -261,7 +261,7 @@ class PlayState(StateLayer):
     def update(self, progress: float) -> None:
         self.compose([
             (ChainLayers.fluid, 1.0),
-            (ChainLayers.color_mask, 1.0),
+            (ChainLayers.silhouette, 1.0),
         ])
 
 
@@ -278,7 +278,7 @@ class ConclusionState(StateLayer):
 
         self.compose([
             (ChainLayers.fluid, fluid_alpha),
-            (ChainLayers.color_mask, mask_alpha),
+            (ChainLayers.silhouette, mask_alpha),
         ])
 
 
@@ -299,7 +299,7 @@ class OutroState(StateLayer):
 
         self.compose([
             (ChainLayers.fluid, alpha),
-            (ChainLayers.color_mask, alpha),
+            (ChainLayers.silhouette, alpha),
         ])
 
 
