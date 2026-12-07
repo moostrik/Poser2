@@ -182,7 +182,7 @@ with their settings, the Sequence tab: the cycle's steps, with the grin's playba
 (`saver`, `ClipSaverSettings` beside `ClipSaver`) as its cards. At the capture the diffusion layer starts over from it
 (`FlashStage` seeds it, and the capture is the diffusion input until the generator sends an image), so
 a generation that fails shows the capture as its result and nothing of the previous visitor.
-`render.show_camera` draws the raw camera on top and starts
+`render.draw_camera` draws the raw camera on top and starts
 no new sequence while it is on (`Sequencer.blocked`). Shaders are
 `.frag` files named after their `.py`, beside it, and hot-reload while running.
 The two **walls** of the sphere are windows 1 and 2 of the same `WindowManager` (`render.window.window_1` is wall 0, screens

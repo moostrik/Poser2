@@ -252,14 +252,14 @@
       },
       "monitors": {
         "perception_0": {
-          "show": "BOTH",
+          "view": "BOTH",
           "colormap": "JET",
           "tracklets": true,
           "areas": true,
           "pose": "RAW"
         },
         "perception_1": {
-          "show": "BOTH",
+          "view": "BOTH",
           "colormap": "JET",
           "tracklets": true,
           "areas": true,

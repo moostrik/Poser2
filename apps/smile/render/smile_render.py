@@ -194,7 +194,7 @@ class SmileRender(Render):
                 self._draw_fit(self.walls[window - 1].texture, width, height)
             return
         self._draw_fit(self._output, width, height)
-        if self.settings.show_camera and self.inputs.camera.texture.allocated:
+        if self.settings.draw_camera and self.inputs.camera.texture.allocated:
             self._draw_fit(self.inputs.camera.texture, width, height)
 
     def on_window_resize(self, window: int, width: int, height: int) -> None:

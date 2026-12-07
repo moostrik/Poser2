@@ -43,7 +43,7 @@ class PanoramaCompositorSettings(BaseSettings):
                                        description="Grid spacing (°), the same on both axes")
     view_tilt: Field[float] = Field(0.0, access=Field.INIT,
                                     description="Where the straight images look (°), shared — shown in the footer; the rows come from the tracker")
-    show_all_observations: Field[bool] = Field(True,
+    draw_all_observations: Field[bool] = Field(True,
                                               description="Draw every camera's own view, not just the primary")
 
 

@@ -243,7 +243,7 @@ class SmileMain():
         # None either while the raw camera is shown: the sequence would run unseen behind it.
         # Nor while the laughter test runs: a visitor's state would close Max's laughter gate
         ready: bool = self.generator.ready
-        self.sequencer.blocked = not ready or self.settings.setup.render.show_camera or self.settings.setup.audio.laughter_test
+        self.sequencer.blocked = not ready or self.settings.setup.render.draw_camera or self.settings.setup.audio.laughter_test
         # the operator's line: the generator's reason first, then a camera that delivers no frames
         status: str | None = None if ready else self.generator.status
         if status is None and self.camera.stalled:
@@ -292,7 +292,7 @@ class SmileMain():
         waiting: bool = now - self._face_seen < self.settings.setup.render.credit_scroll_idle
         self.credit_scroller.update(now, self.settings.setup.audio.laughter_test or waiting)
         # the online turn: it takes the camera when the room's eye is free, and the sequence runs as for a visitor inside
-        self.online.update(now, message, ready, self.settings.setup.render.show_camera or self.settings.setup.audio.laughter_test)
+        self.online.update(now, message, ready, self.settings.setup.render.draw_camera or self.settings.setup.audio.laughter_test)
         self._online_cell()
 
         if seq == SequenceType.CAMERA_SHOW and message.initial:

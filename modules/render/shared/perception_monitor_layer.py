@@ -41,7 +41,7 @@ DRAW_MODES: dict[PerceptionMonitorView, DepthDrawMode] = {PerceptionMonitorView.
 class PerceptionMonitorSettings(BaseSettings):
     """The perception monitor: the color, the depth or both, the depth in `colormap` from the view's near to its far, and
     the tracker's boxes, the player selector's areas and a stage's pose over them. An app names its stages in `pose`."""
-    show:      Field[PerceptionMonitorView] = Field(PerceptionMonitorView.BOTH, description="What is shown: the color, the depth or both")
+    view:      Field[PerceptionMonitorView] = Field(PerceptionMonitorView.BOTH, description="What is drawn: the color, the depth or both")
     colormap:  Field[Colormap] = Field(Colormap.JET, description="The depth's colors, from the view's near to its far")
     tracklets: Field[bool]     = Field(True, description="The tracker's boxes: a player green, lost red, no player grey")
     areas:     Field[bool]     = Field(True, description="The player selector's areas and smallest boxes: enter white, stay dashed white")
@@ -66,7 +66,7 @@ def tracklet_color(tracklet: CameraTracklet, player: Tracklet[None] | None) -> C
 
 
 class PerceptionMonitorLayer(LayerBase):
-    """The perception frame's `image` and `depth` as `settings.show` says, the depth on a log scale over `depth_range`
+    """The perception frame's `image` and `depth` as `settings.view` says, the depth on a log scale over `depth_range`
     (without a depth, the image), and over them, as `settings` says, camera `cam_id`'s boxes, the pose's points and the
     areas of the selector's `gates`, the camera's or the PC's as they are now; drawn again with each new frame, with new tracklets, players and poses, and with
     a changed setting."""
@@ -121,11 +121,11 @@ class PerceptionMonitorLayer(LayerBase):
         tracklets: list[CameraTracklet] = self._tracklets.tracklets
         players: dict[int, Tracklet[None]] = self._board.get_tracklets()
         poses: FrameDict | None = self._board.get_frames(stage) if stage != POSE_OFF else None
-        show: PerceptionMonitorView = PerceptionMonitorView(s.show)
+        view: PerceptionMonitorView = PerceptionMonitorView(s.view)
         depth_range: DepthRange | None = self._depth_range
         near, far = (depth_range.near, depth_range.far) if depth_range is not None else (0.0, 0.0)
         gates: PlayerGates | None = self._gates() if s.areas else None
-        drawn: tuple = (self._image.timestamp, show, s.colormap, near, far, s.tracklets, gates, stage)
+        drawn: tuple = (self._image.timestamp, view, s.colormap, near, far, s.tracklets, gates, stage)
         if (drawn == self._drawn and tracklets is self._drawn_tracklets and players is self._drawn_players
                 and poses is self._drawn_poses) or not self._fbo.allocated:
             return
@@ -142,11 +142,11 @@ class PerceptionMonitorLayer(LayerBase):
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
         self._fbo.begin()
         clear_color()
-        if self._depth is None or show == PerceptionMonitorView.COLOR:
+        if self._depth is None or view == PerceptionMonitorView.COLOR:
             if self._image.texture.allocated:
                 self._image.texture.draw()
         else:
-            self._depth_colormap.use(self._depth.texture, self._image.texture, near, far, DRAW_MODES[show], s.colormap)
+            self._depth_colormap.use(self._depth.texture, self._image.texture, near, far, DRAW_MODES[view], s.colormap)
         if s.tracklets:
             BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
             self._tracklets.draw()

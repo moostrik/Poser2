@@ -175,7 +175,7 @@ class TestSwitchList(unittest.TestCase):
 
 
 class Shown(Enum):
-    SHOW = 0
+    FINAL = 0
     MOTION_0 = 1
     MOTION_1 = 2
     POSE = 3
@@ -186,7 +186,7 @@ class Look(BaseSettings):
 
 
 class ViewportLists(BaseSettings):
-    viewport_0 = Field([Shown.SHOW], widget=Widget.layer_list)
+    viewport_0 = Field([Shown.FINAL], widget=Widget.layer_list)
     viewport_1 = Field([], element=Shown, widget=Widget.layer_list)
 
 
@@ -222,27 +222,27 @@ class TestLayerList(unittest.TestCase):
     def test_it_adds_one_not_in_its_list_at_the_end(self) -> None:
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
         self.output._add("MOTION_1")
-        self.assertEqual(self.root.viewports.viewport_0, [Shown.SHOW, Shown.MOTION_1])
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.FINAL, Shown.MOTION_1])
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.POSE])
 
     def test_a_member_can_be_in_two_lists(self) -> None:
         self.assertEqual(self.other.free_shown[-1], list(Shown))
-        self.other._add("SHOW")
-        self.assertEqual((self.root.viewports.viewport_0, self.root.viewports.viewport_1), ([Shown.SHOW], [Shown.SHOW]))
+        self.other._add("FINAL")
+        self.assertEqual((self.root.viewports.viewport_0, self.root.viewports.viewport_1), ([Shown.FINAL], [Shown.FINAL]))
         self.assertEqual(self.other.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
 
     def test_it_moves_and_removes_a_layer(self) -> None:
         self.output._add("POSE")
         self.output._moved(1, 0)
-        self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE, Shown.SHOW])
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE, Shown.FINAL])
         self.output._remove(1)
         self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE])
-        self.assertEqual(self.output.free_shown[-1], [Shown.SHOW, Shown.MOTION_0, Shown.MOTION_1])
+        self.assertEqual(self.output.free_shown[-1], [Shown.FINAL, Shown.MOTION_0, Shown.MOTION_1])
 
     def test_a_changed_list_rebuilds_the_rows(self) -> None:
-        self.root.viewports.viewport_0 = [Shown.POSE, Shown.SHOW]
-        self.assertEqual(self.output.rows, [Shown.POSE, Shown.SHOW])
+        self.root.viewports.viewport_0 = [Shown.POSE, Shown.FINAL]
+        self.assertEqual(self.output.rows, [Shown.POSE, Shown.FINAL])
         self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1])
 
     def test_a_row_is_the_card_of_its_member_s_settings(self) -> None:
@@ -255,20 +255,20 @@ class TestLayerList(unittest.TestCase):
         control = rows.__new__(rows)
         monitors = LayerMonitors()
         control.layers = Layers(monitors, build_card)
-        control.order = [Shown.SHOW, Shown.POSE]
+        control.order = [Shown.FINAL, Shown.POSE]
         control.card_controls = []
         control.container = Slot()
         control.list = SimpleNamespace(pad=lambda count: None)
         control._rebuild()
         # A member without settings is built by the same card builder, as its header alone
-        self.assertEqual(built, [("show", monitors.show), ("pose", None)])
+        self.assertEqual(built, [("final", monitors.final), ("pose", None)])
 
     def test_it_works_on_the_mirror(self) -> None:
         copy = mirror.build_mirror(mirror.describe(self.root))
         viewports = copy.children["viewports"]
         mirror.apply(copy, mirror.values(self.root))
         control = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None)
-        self.assertEqual([member.name for member in control.rows], ["SHOW"])
+        self.assertEqual([member.name for member in control.rows], ["FINAL"])
         self.assertTrue(getattr(type(copy), "monitors").layers)
 
     def test_unbind_ends_it(self) -> None:
@@ -279,7 +279,7 @@ class TestLayerList(unittest.TestCase):
 
 
 class LayerMonitors(BaseSettings):
-    show = Group(Look)
+    final = Group(Look)
 
 
 class Slot:

@@ -69,7 +69,7 @@
         "blend": "MAX",
         "focus_radius": 2.1,
         "grid_degrees": 10.0,
-        "show_all_observations": true
+        "draw_all_observations": true
       },
       "colors": {
         "player_0": {
@@ -640,8 +640,8 @@
           "threshold": 1.0,
           "detect": "BRIGHT",
           "method": "MAX",
-          "show_overlap": false,
-          "show_center": false,
+          "draw_overlap": false,
+          "draw_center": false,
           "white_markers": false,
           "blend": "ADD"
         },

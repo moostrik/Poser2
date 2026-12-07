@@ -211,7 +211,7 @@ class PanoramaCompositor(LayerBase):
         # Every camera's own view, or only the primary. The disagreement is the whole point, so all
         # of them by default; primaries-only is the fallback for reading a busy room.
         observations: list[Tracklet[PanoramicAnnotation]] = \
-            self._board.get_observations() if self._settings.show_all_observations else chosen
+            self._board.get_observations() if self._settings.draw_all_observations else chosen
 
         context: MarkContext = MarkContext(
             cam_fov=self._tracker.fov,

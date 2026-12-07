@@ -5,7 +5,7 @@ Each camera contributes a horizontal luminance slice of its uploaded image, redu
 back a tick later (`CameraColumns`). Columns that pass the brightness threshold are projected as a hard ON marker at
 ``level``, making it easy to verify that edges align across camera seams.
 
-``show_overlap`` optionally renders the geometric overlap zones in blue so the
+``draw_overlap`` optionally renders the geometric overlap zones in blue so the
 operator can verify seam positions without needing a feature there.
 """
 
@@ -38,8 +38,8 @@ class TestCalibrationSettings(LayerSettings):
     threshold:     Field[float]        = Field(0.5,  min=0.0,  max=1.0,   step=0.01, description="BRIGHT: column value > threshold is ON. DARK: column value < threshold is ON")
     detect:        Field[DetectMode]   = Field(DetectMode.BRIGHT,                     description="Compare column value against threshold from above (BRIGHT) or below (DARK)")
     method:        Field[SampleMethod] = Field(SampleMethod.MAX,                      description="How to reduce each column to a single value: MAX, MIN or AVG")
-    show_overlap:  Field[bool]         = Field(True,                                  description="Highlight geometric overlap zones", block=True)
-    show_center:   Field[bool]         = Field(False,                                 description="Highlight camera center lines")
+    draw_overlap:  Field[bool]         = Field(True,                                  description="Highlight geometric overlap zones", block=True)
+    draw_center:   Field[bool]         = Field(False,                                 description="Highlight camera center lines")
     white_markers: Field[bool]         = Field(False,                                 description="Show markers in white instead of blue")
     fov:           Field[float]        = Field(110.0, description="Camera horizontal FOV (shared from compositor)", access=Field.INIT)
 
@@ -114,7 +114,7 @@ class TestCalibration(ProjectionLayer):
         # Overlap zone indicator
         # ----------------------------------------------------------
         marker = white if settings.white_markers else blue
-        if settings.show_overlap and fov_overlap > 0.0:
+        if settings.draw_overlap and fov_overlap > 0.0:
             half_w = fov_overlap / 360.0
             for cam_id in range(nc):
                 for edge in (target_fov * cam_id, target_fov * (cam_id + 1)):
@@ -127,7 +127,7 @@ class TestCalibration(ProjectionLayer):
                         marker[lo:] = np.maximum(marker[lo:], 1.0)
                         marker[:hi] = np.maximum(marker[:hi], 1.0)
 
-        if settings.show_center:
+        if settings.draw_center:
             half_c = 5
             for cam_id in range(nc):
                 center_angle = (target_fov * cam_id + target_fov * 0.5) % 360.0

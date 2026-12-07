@@ -185,7 +185,7 @@ class PerceptionMonitorPose(IntEnum):
 
 class _PerceptionMonitorSettings(render.PerceptionMonitorSettings):
     """The perception monitor, without a depth: it shows the color."""
-    show:     Field[render.PerceptionMonitorView] = Field(render.PerceptionMonitorView.COLOR, visible=False, saved=False)
+    view:     Field[render.PerceptionMonitorView] = Field(render.PerceptionMonitorView.COLOR, visible=False, saved=False)
     colormap: Field[Colormap] = Field(Colormap.JET, visible=False, saved=False)
     pose:     Field[PerceptionMonitorPose] = Field(PerceptionMonitorPose.RAW, description="The pose stage drawn, or off")
 
