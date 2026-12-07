@@ -128,8 +128,9 @@ Both sensors have `THE_720_P` and `THE_800_P` in depthai 2.30, which lets one la
 480 and 1200 rows (the last for AR0234-class sensors) and color modes above 4K, none offered until something needs
 them. A mono camera refuses `P1080` and `P2160` at open, naming them (`require_resolution`).
 
-A `PERSPECTIVE` frame is the unit's own lens with its distortion out: at the lens's focal, its center looking at
-`view_tilt` (`centered_window`), so at `view_tilt` 0 the horizon is the center row; `fov` is not in it. A unit
+A `PERSPECTIVE` frame is the unit's own lens with its distortion out: at the lens's focal, its center looking at the
+tilt the warp undoes (`warp_window`), where the sensor looks, so the sensor covers its center column at any tilt and
+a level camera's horizon is the center row; `fov` is not in it. A unit
 without a factory lens hands its frame on as it is, and its open logs an error (`missing_lens_report`).
 
 A `CYLINDRICAL` frame is a virtual camera of its own: its field (`fov`), where it looks (`view_tilt`) and its rows
@@ -222,8 +223,8 @@ from the camera; or `PerspectiveReprojection`, one level view with straight line
 along the level forward axis. A `Reprojection` gives the map, the source pixel each straight pixel reads, at any
 grid, a mesh or every pixel; the depth scale, a straight pixel's depth over the source's z-depth of the same point;
 and points both ways. `warp_reprojection` is the OAK's warp as one, from equidistant in the camera's `projection`:
-cylindrical, or perspective at the lens's focal centered on `view_tilt`; `warp_mesh` is its mesh, the mirror on the
-output.
+cylindrical, or perspective at the lens's focal centered on the tilt it undoes; its rows are `warp_window`'s, which
+the open log's frame line reads too; `warp_mesh` is its mesh, the mirror on the output.
 
 It is not a homography: a pinhole lens uses the tangent on both axes, which makes a tilted view a trapezoid with
 straight edges, but on an equidistant lens a tilt bends straight lines: at 15° on a 127° frame the center of a row
@@ -281,8 +282,8 @@ from the frame's flat lens, so an undistorted frame, for the IMU's tilt past `vi
 rotation; its `tilt` and `roll` are the reading it was made for, which the camera measures its mount against
 ([The cameras' health](#the-cameras-health)). Every rig camera has the two settings in its reprojection group, fixed at the start: `view_tilt`, where
 the straight image looks, and `tilt_correction`; off, the view is at `view_tilt` with roll 0 and nothing is
-corrected. The OAK-D's warp undoes its IMU's tilt and looks at `view_tilt` ([the warp](#the-warp)), the OAK4's
-color is turned by its tilt less `view_tilt`, the same window. In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
+corrected. The OAK-D's warp undoes its IMU's tilt and looks, as a panorama, at `view_tilt`, in perspective where the
+camera looks ([the warp](#the-warp)); the OAK4's color is turned by its tilt less `view_tilt`. In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
 so its height fills the frame's and centered across it, tilt 0 the identity. In `CYLINDRICAL` it is a panorama at
 the lens's focal, its center row where the camera looks (`cylindrical_view`), its depth the radius. Its depth scale
 turns a distance along the tilted axis into the one the straight image keeps. Boxes and keypoints move by the map's

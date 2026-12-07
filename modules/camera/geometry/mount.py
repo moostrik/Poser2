@@ -4,9 +4,9 @@ import math
 from dataclasses import dataclass
 
 from ..settings import Projection
-from .warp import coverage_summary, frame_coverage, warp_reprojection
-from .frame_window import FrameWindow, centered_window, frame_window
-from .reprojection import Reprojection, rotated_size
+from .warp import coverage_summary, frame_coverage, warp_reprojection, warp_window
+from .frame_window import FrameWindow
+from .reprojection import Reprojection
 
 
 @dataclass
@@ -16,7 +16,7 @@ class MountConfig:
     mirror: bool                # the straight image mirrored left to right, last
     fov: float                # ° a CYLINDRICAL frame spans, quoted for the un-cropped sensor width
     projection: Projection = Projection.CYLINDRICAL
-    view_tilt: float = 0.0      # ° the virtual camera looks up, sizing the frame
+    view_tilt: float = 0.0      # ° a CYLINDRICAL frame looks up, sizing it
     tilt: float = 0.0           # ° the camera is aimed up, the IMU's, which the warp undoes
     roll: float = 0.0           # ° the camera is turned about its lens axis past the rotation, which the warp undoes
     lens: tuple[float, float, float] | None = None  # the unit's lens (focal px/rad, cx, cy) at the sensor mode; None,
@@ -32,24 +32,16 @@ def warp_reprojection_of(src_size: tuple[int, int], out_size: tuple[int, int], m
 
 
 def frame_summary(src_size: tuple[int, int], out_size: tuple[int, int], mount: MountConfig) -> str:
-    """One line for the open log: the window the warp delivers at the mount's view tilt, the tilt and roll it undoes
-    and the rows the sensor covers."""
+    """One line for the open log: the window the warp delivers (`warp_window`), the tilt and roll it undoes and the
+    rows the sensor covers."""
     reprojection = warp_reprojection_of(src_size, out_size, src_size[0], mount)
-    window = _window(src_size, out_size, mount)
+    window: FrameWindow = warp_window(src_size, out_size, src_size[0], mount.fov, mount.view_tilt, mount.lens,
+                                      mount.rotation, mount.tilt, mount.projection)
     coverage = frame_coverage(reprojection, src_size, mount.mirror)
     return (f'frame {out_size[0]}x{out_size[1]} {mount.projection.name.lower()}: elevation {window.elevation_bottom:+.1f} to '
             f'{window.elevation_top:+.1f} deg, horizon at row {window.horizon_px:.1f}, {window.focal:.1f} px/rad; '
             f'tilt {mount.tilt:+.2f} and roll {mount.roll:+.2f} deg undone; '
             f'{coverage_summary(coverage, reprojection, mount.mirror)}')
-
-
-def _window(src_size: tuple[int, int], out_size: tuple[int, int], mount: MountConfig) -> FrameWindow:
-    """The rows the warp delivers: a perspective's centered at the lens's focal, a panorama's from `fov`."""
-    if mount.projection == Projection.PERSPECTIVE:
-        if mount.lens is None or mount.lens[0] <= 0.0:
-            return FrameWindow(0.0, 0.0, (out_size[1] - 1) / 2.0, 0.0)
-        return centered_window(mount.lens[0], out_size[1], mount.view_tilt)
-    return frame_window(rotated_size(src_size, mount.rotation), out_size, src_size[0], mount.fov, mount.view_tilt)
 
 
 def missing_lens_report(mount: MountConfig) -> str | None:

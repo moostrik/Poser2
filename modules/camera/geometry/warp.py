@@ -6,7 +6,7 @@ import math
 import numpy as np
 
 from ..settings import Projection
-from .frame_window import centered_window, frame_window
+from .frame_window import FrameWindow, centered_window, frame_window
 from .lens import source_lens
 from .reprojection import CylindricalReprojection, EquidistantLens, FlatLens, PerspectiveReprojection, Reprojection, \
     rotated_size
@@ -28,26 +28,44 @@ def warp_reprojection(
 ) -> Reprojection:
     """The warp's reprojection: the equidistant sensor, its unit's `lens` (focal px/rad, cx, cy), turned by its
     `rotation` (°), the camera's `tilt` and `roll` (°) undone, `tilt` `view_tilt` when not given, shown in its
-    `projection`. Cylindrical: a column one bearing and a row one tangent of elevation, spanning `fov` across
-    `mode_width`, its window looking at `view_tilt` and sized by the nominal sensor as the level world sees it through
-    the rotation (`rotated_size`), the same on every unit; without `lens`, the nominal one from `fov`. Perspective: a
-    level view at the lens's focal, its center looking at `view_tilt` (`centered_window`); `fov` is not in it. Without
-    a field, or a perspective without `lens`, the frame handed through, cut from the center."""
+    `projection` through its window (`warp_window`); without `lens`, a cylindrical's nominal one from `fov`. Without a
+    field, or a perspective without `lens`, the frame handed through, cut from the center."""
     tilt = view_tilt if tilt is None else tilt
+    window: FrameWindow = warp_window(src_size, out_size, mode_width, fov, view_tilt, lens, rotation, tilt, projection)
     if projection == Projection.PERSPECTIVE:
         if lens is None or lens[0] <= 0.0:
             return _handed_on(src_size, out_size)
-        window = centered_window(lens[0], out_size[1], view_tilt)
         intrinsics: np.ndarray = np.array([[window.focal, 0.0, (out_size[0] - 1) / 2.0],
                                            [0.0, window.focal, window.horizon_px],
                                            [0.0, 0.0, 1.0]])
         return PerspectiveReprojection(EquidistantLens(*lens), out_size, intrinsics, rotation=rotation, tilt=tilt,
                                        roll=roll, source_size=src_size)
     source: EquidistantLens = EquidistantLens(*source_lens(src_size, mode_width, fov, lens))
-    window = frame_window(rotated_size(src_size, rotation), out_size, mode_width, fov, view_tilt)
     if window.focal <= 0.0 or source.focal <= 0.0:
         return _handed_on(src_size, out_size)
     return CylindricalReprojection(source, out_size, window, rotation=rotation, tilt=tilt, roll=roll, source_size=src_size)
+
+
+def warp_window(
+    src_size: tuple[int, int],
+    out_size: tuple[int, int],
+    mode_width: int,
+    fov: float,
+    view_tilt: float,
+    lens: tuple[float, float, float] | None,
+    rotation: float,
+    tilt: float,
+    projection: Projection,
+) -> FrameWindow:
+    """The rows the warp delivers. Cylindrical: spanning `fov` across `mode_width`, looking at `view_tilt` and sized by
+    the nominal sensor as the level world sees it through the rotation (`rotated_size`), the same on every unit.
+    Perspective: a level view at the lens's focal, its center looking at the `tilt` it undoes, where the sensor looks
+    (`centered_window`); `fov` is not in it. A perspective without `lens` has no window."""
+    if projection == Projection.PERSPECTIVE:
+        if lens is None or lens[0] <= 0.0:
+            return FrameWindow(0.0, 0.0, (out_size[1] - 1) / 2.0, 0.0)
+        return centered_window(lens[0], out_size[1], tilt)
+    return frame_window(rotated_size(src_size, rotation), out_size, mode_width, fov, view_tilt)
 
 
 def _handed_on(src_size: tuple[int, int], out_size: tuple[int, int]) -> Reprojection:

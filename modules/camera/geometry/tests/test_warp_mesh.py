@@ -263,34 +263,34 @@ class PerspectiveWarpTest(unittest.TestCase):
     OUT: tuple[int, int] = (720, 720)
     LENS: tuple[float, float, float] = (567.0, 634.5, 362.3)     # a studio OV9782 unit's own lens, off center
 
-    def reprojection(self, view_tilt: float, fov: float = 95.0,
+    def reprojection(self, tilt: float, fov: float = 95.0,
                      lens: tuple[float, float, float] | None = LENS) -> PerspectiveReprojection:
-        reprojection = warp_reprojection(self.SRC, self.OUT, self.SRC[0], fov, view_tilt, lens,
+        reprojection = warp_reprojection(self.SRC, self.OUT, self.SRC[0], fov, 0.0, lens, tilt=tilt,
                                          projection=Projection.PERSPECTIVE)
         assert isinstance(reprojection, PerspectiveReprojection)
         return reprojection
 
-    def straight(self, view_tilt: float, points: list[tuple[float, float, float]]) -> np.ndarray:
+    def straight(self, tilt: float, points: list[tuple[float, float, float]]) -> np.ndarray:
         """Level world points (x right, y up, z ahead) as the straight image shows them, the camera aimed up by
-        `view_tilt`."""
+        `tilt`."""
         sensor = [equidistant_pixel(math.degrees(math.atan2(x, z)), math.degrees(math.atan2(y, math.hypot(x, z))),
-                                    view_tilt, *self.LENS) for x, y, z in points]
-        return self.reprojection(view_tilt).straight_points(np.array(sensor))
+                                    tilt, *self.LENS) for x, y, z in points]
+        return self.reprojection(tilt).straight_points(np.array(sensor))
 
     def test_the_focal_is_the_lens_s_and_the_center_where_the_camera_looks(self) -> None:
         focal = self.LENS[0]
-        for view_tilt in (0.0, 12.0):
-            with self.subTest(view_tilt=view_tilt):
-                intrinsics = self.reprojection(view_tilt).intrinsics
+        for tilt in (0.0, 12.0):
+            with self.subTest(tilt=tilt):
+                intrinsics = self.reprojection(tilt).intrinsics
                 self.assertAlmostEqual(intrinsics[0, 0], focal, places=9)
                 self.assertAlmostEqual(intrinsics[1, 1], focal, places=9)
                 self.assertAlmostEqual(intrinsics[0, 2], 359.5, places=9)
-                self.assertAlmostEqual(intrinsics[1, 2], 359.5 + focal * math.tan(math.radians(view_tilt)), places=9)
+                self.assertAlmostEqual(intrinsics[1, 2], 359.5 + focal * math.tan(math.radians(tilt)), places=9)
 
     def test_the_center_reads_the_lens_s_center(self) -> None:
-        for view_tilt in (0.0, 12.0):
-            with self.subTest(view_tilt=view_tilt):
-                center = self.reprojection(view_tilt).source_points(np.array([[359.5, 359.5]]))[0]
+        for tilt in (0.0, 12.0):
+            with self.subTest(tilt=tilt):
+                center = self.reprojection(tilt).source_points(np.array([[359.5, 359.5]]))[0]
                 np.testing.assert_allclose(center, self.LENS[1:], atol=1e-6)
 
     def test_fov_is_not_in_it(self) -> None:
@@ -310,14 +310,21 @@ class PerspectiveWarpTest(unittest.TestCase):
         self.assertIsNotNone(lens_reach_report(self.SRC, self.SRC[0], MountConfig(**narrow, projection=Projection.CYLINDRICAL)))
 
     def test_a_straight_line_stays_straight(self) -> None:
-        for view_tilt in (0.0, 12.0):
-            with self.subTest(view_tilt=view_tilt):
-                line = self.straight(view_tilt, [(x, 0.6, 2.0) for x in np.linspace(-0.6, 0.6, 7)])
+        for tilt in (0.0, 12.0):
+            with self.subTest(tilt=tilt):
+                line = self.straight(tilt, [(x, 0.6, 2.0) for x in np.linspace(-0.6, 0.6, 7)])
                 np.testing.assert_allclose(line[:, 1], line[0, 1], atol=1e-6)    # a level edge: one row
 
     def test_a_vertical_stays_vertical_looking_up(self) -> None:
         pole = self.straight(12.0, [(0.5, y, 2.0) for y in np.linspace(-0.4, 1.0, 7)])
         np.testing.assert_allclose(pole[:, 0], pole[0, 0], atol=1e-6)
+
+    def test_the_sensor_covers_the_center_column_at_any_tilt(self) -> None:
+        center = (self.OUT[0] - 1) // 2
+        for tilt in (0.0, 10.0, 20.0):
+            with self.subTest(tilt=tilt):
+                coverage = frame_coverage(self.reprojection(tilt), self.SRC)
+                self.assertEqual(tuple(coverage[center]), (0, self.OUT[1] - 1))
 
 
 class WarpMeshGeometryTest(unittest.TestCase):
