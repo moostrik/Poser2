@@ -92,6 +92,17 @@ class DropWarningTest(unittest.TestCase):
         self.assertEqual(DropWarning.verdict(130.0), Verdict.RED)
         self.assertEqual(DropWarning.verdict(139.9), Verdict.GREEN)
 
+    def test_the_stages_that_dropped_are_named_with_their_counts(self) -> None:
+        self.assertEqual(DropWarning.stages(100.0), '')
+        DropWarning.set_first_picture(100.0)
+        self.now = 111.0
+        one, other = self.warning('one'), self.warning('other', 'late')
+        one.add(2)
+        other.add()
+        one.add()
+        self.assertEqual(DropWarning.stages(111.0), 'one: 3 dropped, other late: 1 dropped')
+        self.assertEqual(DropWarning.stages(121.0), '')
+
 
 if __name__ == '__main__':
     unittest.main()

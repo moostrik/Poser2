@@ -74,6 +74,7 @@ class ImuReadout:
             self.reason = f'bumped, {self.deviation[0]:+.2f}° tilt, {self.deviation[1]:+.2f}° roll off its correction'
         else:
             self.health, self.reason = Verdict.GREEN, ''
+        self.settings.reason = self.reason
         self.settings.health = self.health
 
     def uncorrected(self) -> None:

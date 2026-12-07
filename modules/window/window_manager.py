@@ -260,7 +260,7 @@ class WindowManager:
                 monitor = 0                 # its monitor missing, the window waits on the primary (`Window.placement`)
             target = self._monitors[monitor].refresh_rate if self._monitors else 0
         s.avg_fps, s.target_fps = round(self._fps.get_rate_average(now)), target
-        s.output = output_verdict(self._fps, now, self._first_swap, target)
+        s.output, s.output_reason = output_verdict(self._fps, now, self._first_swap, target)
 
     def _draw(self) -> None:
         """Each shown window drawn, the others swapped, then the v-sync window last."""

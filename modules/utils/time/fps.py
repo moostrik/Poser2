@@ -59,11 +59,16 @@ class FPS:
             self._last = None
 
 
-def output_verdict(rate: FPS, now: float, started: float | None, target: float) -> Verdict:
-    """How smooth an output that started at `started` is at its target: grey for `START_TIME` and without a target, amber
-    when the 1% low is under `SMOOTH_SHARE` of it, red when the 5% low is."""
+def output_verdict(rate: FPS, now: float, started: float | None, target: float) -> tuple[Verdict, str]:
+    """How smooth an output that started at `started` is at its target, and why: grey for `START_TIME` and without a
+    target, amber when the 1% low is under `SMOOTH_SHARE` of it, red when the 5% low is; the reason names that low
+    against the target, '' while green or grey."""
     if started is None or now - started < START_TIME or target <= 0.0:
-        return Verdict.GREY
-    if rate.get_rate_low(now, 0.05) < SMOOTH_SHARE * target:
-        return Verdict.RED
-    return Verdict.AMBER if rate.get_rate_low(now) < SMOOTH_SHARE * target else Verdict.GREEN
+        return Verdict.GREY, ''
+    low_5: float = rate.get_rate_low(now, 0.05)
+    if low_5 < SMOOTH_SHARE * target:
+        return Verdict.RED, f'5% low {low_5:.0f} fps of {target:g}'
+    low_1: float = rate.get_rate_low(now)
+    if low_1 < SMOOTH_SHARE * target:
+        return Verdict.AMBER, f'1% low {low_1:.0f} fps of {target:g}'
+    return Verdict.GREEN, ''

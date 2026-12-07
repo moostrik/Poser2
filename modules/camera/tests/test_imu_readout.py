@@ -82,6 +82,9 @@ class TestImuReadout(unittest.TestCase):
         readout.check(0, 10.2 - 2 * TILT_STEP, -1.2)
         self.assertEqual(settings.health, Verdict.AMBER)
         self.assertIn('bumped', readout.reason)
+        self.assertEqual(settings.reason, readout.reason)
+        readout.check(0, 10.2, -1.2)
+        self.assertEqual(settings.reason, '')
 
     def test_the_roll_holds_the_rotation(self) -> None:
         readout = ImuReadout(imu())

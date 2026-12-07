@@ -60,5 +60,6 @@ class CameraParts:
         imu: ImuReadout | None = self.imu
         deviation: tuple[float, float] | None = (imu.deviation if imu is not None and not math.isnan(imu.measured[0])
                                                  else None)
+        self.settings.reason = reason
         self.settings.health = verdict
         self.status = CameraStatus(verdict, parts, reason, self.video.fps, deviation)

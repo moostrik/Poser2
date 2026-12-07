@@ -41,8 +41,10 @@ class PanelSettings(BaseSettings):
     browser_width: Field[int] = Field(900, access=Field.INIT, visible=False)
     browser_height: Field[int] = Field(1100, access=Field.INIT, visible=False)
     dropped: Field[int] = Field(0, access=Field.DISPLAY, visible=False, description="Items all stages dropped over the last 10 s")
+    drops_reason: Field[str] = Field("", access=Field.DISPLAY, visible=False, description="The stages that dropped over the last 10 s, each with its count")
     drops: Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, visible=False, pinned=Pinned.MAIN, widget=Widget.status, options=dropped,
-                               description="Items all stages dropped over the last 10 s; the log names the stage")
+                               reason=drops_reason,
+                               description="Items all stages dropped over the last 10 s; the hover names the stages")
 
 
 class PanelServer:
@@ -180,6 +182,7 @@ class PanelServer:
     def _count_drops(self, now: float) -> None:
         """The drops of all stages and what they say, into the settings."""
         self.settings.dropped = DropWarning.recent(now)
+        self.settings.drops_reason = DropWarning.stages(now)
         self.settings.drops = DropWarning.verdict(now)
 
     def _send(self, message: tuple) -> None:

@@ -47,6 +47,16 @@ class TestCameraHealth(unittest.TestCase):
         sources = [_Source(), _Source(Verdict.AMBER, 'video 20.0 fps of 30'), _Source(), _Source()]
         self.assertEqual(_judged(sources).health, Verdict.AMBER)
 
+    def test_its_light_names_each_camera_off_with_its_reason(self) -> None:
+        sources = [_Source(), _Source(Verdict.AMBER, 'video 20.0 fps of 30'), _Source(), _Source(Verdict.RED, 'not running')]
+        settings = _judged(sources)
+        self.assertEqual(settings.reason, 'camera 1: video 20.0 fps of 30; camera 3: not running')
+        sources[1].current = sources[3].current = CameraStatus(Verdict.GREEN, reason='')
+        health = CameraHealth(sources, settings)
+        health.update(0.0)
+        health.update(10.0)
+        self.assertEqual(settings.reason, '')
+
     def test_no_cameras_is_green(self) -> None:
         self.assertEqual(_judged([]).health, Verdict.GREEN)
 

@@ -17,20 +17,20 @@ class _SensorCamera(CameraSettings):
 
 class TestParts(unittest.TestCase):
     def test_a_stream_starts_with_its_health(self) -> None:
-        self.assertEqual(list(StreamSettings().fields), ['health', 'fps', 'latency'])
+        self.assertEqual(list(StreamSettings().fields), ['reason', 'health', 'fps', 'latency'])
 
     def test_a_part_that_makes_a_stream_has_its_readings_first(self) -> None:
-        self.assertEqual(list(Oak4SensorSettings().fields)[:4], ['health', 'fps', 'latency', 'resolution'])
+        self.assertEqual(list(Oak4SensorSettings().fields)[:5], ['reason', 'health', 'fps', 'latency', 'resolution'])
 
     def test_a_camera_starts_with_its_health(self) -> None:
-        self.assertEqual(list(CameraSettings().fields), ['health', 'running', 'requested_fps'])
+        self.assertEqual(list(CameraSettings().fields), ['reason', 'health', 'running', 'requested_fps'])
 
     def test_a_camera_has_no_groups_of_its_own(self) -> None:
         self.assertEqual(list(CameraSettings().children), [])
 
     def test_an_app_s_camera_class_keeps_its_groups_in_its_order(self) -> None:
-        self.assertEqual(list(ImuReadoutSettings().fields), ['health', 'tilt_measured', 'roll_measured'])
-        self.assertEqual(list(ImuSettings().fields), ['health', 'tilt_measured', 'roll_measured', 'zero_tilt', 'zero_roll'])
+        self.assertEqual(list(ImuReadoutSettings().fields), ['reason', 'health', 'tilt_measured', 'roll_measured'])
+        self.assertEqual(list(ImuSettings().fields), ['reason', 'health', 'tilt_measured', 'roll_measured', 'zero_tilt', 'zero_roll'])
         self.assertEqual(list(_SensorCamera().children), ['imu', 'sensor'])
 
     def test_the_readings_stay_out_of_the_settings_file(self) -> None:

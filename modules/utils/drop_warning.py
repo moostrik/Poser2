@@ -1,5 +1,6 @@
 """DropWarning: a drop count's warning. Drops are added on any thread, and go into one tally of the process at once:
-the drops of every stage of the last `TALLY_WINDOW` (`DropWarning.recent`) and what they say (`DropWarning.verdict`). The owner's
+the drops of every stage of the last `TALLY_WINDOW`, each with its stage (`DropWarning.recent`), what they say
+(`DropWarning.verdict`) and the stages that dropped (`DropWarning.stages`). The owner's
 thread warns of them at most once in `WARN_INTERVAL`, with the count since the last warning, so a burst of drops is
 one line."""
 
@@ -22,7 +23,7 @@ class DropWarning:
     """See the module docstring. `stage` is the stage the drops are counted under; it and `reason`, when there is one,
     begin the line: `<stage> <reason>: <n> dropped`. `clock` stamps a drop in the tally."""
 
-    _recent: ClassVar[deque[tuple[float, int]]] = deque()           # (dropped at, count), every DropWarning's, the last `TALLY_WINDOW`
+    _recent: ClassVar[deque[tuple[float, str, int]]] = deque()      # (dropped at, stage, count), every DropWarning's, the last `TALLY_WINDOW`
     _first_picture: ClassVar[float | None] = None                   # when the app first showed one (perf_counter)
     _tally_lock: ClassVar[Lock] = Lock()
 
@@ -51,7 +52,7 @@ class DropWarning:
         with DropWarning._tally_lock:
             now: float = self._clock()
             DropWarning._forget(now)
-            DropWarning._recent.append((now, count))
+            DropWarning._recent.append((now, self.name, count))
 
     def warn(self, now: float) -> None:
         """The drops since the last warning, logged when `WARN_INTERVAL` has passed since it; `now` in seconds, from
@@ -62,7 +63,12 @@ class DropWarning:
             unwarned: int = self._unwarned
             self._unwarned = 0
             self._warned_at = now
-        logger.warning("%s: %d dropped", f'{self.stage} {self.reason}'.strip(), unwarned)
+        logger.warning("%s: %d dropped", self.name, unwarned)
+
+    @property
+    def name(self) -> str:
+        """The stage and its reason, as its warning and the tally name it."""
+        return f'{self.stage} {self.reason}'.strip()
 
     # ── The tally ──────────────────────────────────────────────────────
 
@@ -71,7 +77,7 @@ class DropWarning:
         """The drops of every stage in the last `TALLY_WINDOW` up to `now` (perf_counter)."""
         with cls._tally_lock:
             cls._forget(now)
-            return sum(count for _, count in cls._recent)
+            return sum(count for _, _, count in cls._recent)
 
     @classmethod
     def set_first_picture(cls, now: float) -> None:
@@ -89,10 +95,23 @@ class DropWarning:
             if cls._first_picture is None or now - cls._first_picture < START_TIME:
                 return Verdict.GREY
             cls._forget(now)
-            seconds: set[int] = {int(now - dropped_at) for dropped_at, _ in cls._recent}
+            seconds: set[int] = {int(now - dropped_at) for dropped_at, _, _ in cls._recent}
         if not seconds:
             return Verdict.GREEN
         return Verdict.RED if len(seconds) >= TALLY_WINDOW else Verdict.AMBER
+
+    @classmethod
+    def stages(cls, now: float) -> str:
+        """The stages that dropped in the last `TALLY_WINDOW` up to `now` (perf_counter), each with its count, in the
+        order they first dropped: `<stage>: <n> dropped, ...`; '' while the verdict is grey or green."""
+        with cls._tally_lock:
+            if cls._first_picture is None or now - cls._first_picture < START_TIME:
+                return ''
+            cls._forget(now)
+            counts: dict[str, int] = {}
+            for _, stage, count in cls._recent:
+                counts[stage] = counts.get(stage, 0) + count
+        return ', '.join(f'{stage}: {count} dropped' for stage, count in counts.items())
 
     @classmethod
     def clear(cls) -> None:

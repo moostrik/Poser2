@@ -60,21 +60,28 @@ class TestFps(unittest.TestCase):
             with self.subTest(missed=missed):
                 fps = FPS()
                 now = self.feed(fps, self.stamps(missed))
-                self.assertEqual(output_verdict(fps, now, 0.0, 60.0), verdict)
+                self.assertEqual(output_verdict(fps, now, 0.0, 60.0)[0], verdict)
 
     def test_a_steady_rate_under_its_target_is_red_and_one_above_is_green(self):
         fps = FPS()
         now = self.feed(fps, [i / 60.0 for i in range(1200)])
-        self.assertEqual(output_verdict(fps, now, 0.0, 120.0), Verdict.RED)
-        self.assertEqual(output_verdict(fps, now, 0.0, 32.0), Verdict.GREEN)
+        self.assertEqual(output_verdict(fps, now, 0.0, 120.0), (Verdict.RED, '5% low 60 fps of 120'))
+        self.assertEqual(output_verdict(fps, now, 0.0, 32.0), (Verdict.GREEN, ''))
+
+    def test_an_amber_output_names_its_1_percent_low(self):
+        fps = FPS()
+        now = self.feed(fps, self.stamps(50))
+        verdict, reason = output_verdict(fps, now, 0.0, 60.0)
+        self.assertEqual(verdict, Verdict.AMBER)
+        self.assertRegex(reason, r'^1% low \d+ fps of 60$')
 
     def test_an_output_is_grey_for_10_s_and_without_a_target(self):
         fps = FPS()
         now = self.feed(fps, [i / 10.0 for i in range(100)])
-        self.assertEqual(output_verdict(fps, now, None, 60.0), Verdict.GREY)
-        self.assertEqual(output_verdict(fps, now, now - 9.9, 60.0), Verdict.GREY)
-        self.assertEqual(output_verdict(fps, now, now - 10.0, 60.0), Verdict.RED)
-        self.assertEqual(output_verdict(fps, now, now - 10.0, 0.0), Verdict.GREY)
+        self.assertEqual(output_verdict(fps, now, None, 60.0)[0], Verdict.GREY)
+        self.assertEqual(output_verdict(fps, now, now - 9.9, 60.0)[0], Verdict.GREY)
+        self.assertEqual(output_verdict(fps, now, now - 10.0, 60.0)[0], Verdict.RED)
+        self.assertEqual(output_verdict(fps, now, now - 10.0, 0.0)[0], Verdict.GREY)
 
 
 if __name__ == '__main__':

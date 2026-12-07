@@ -103,7 +103,8 @@ rest. Beside its controls and its show's own readouts every app pins the same li
 (`output_verdict`): amber when the 1% low is under three quarters of the target, red when the 5% low is, grey for 10 s from its
 first swap or light frame, and without a target. `Drops` is what all stages
 dropped over the last 10 s: green without any, amber with one, red with one in each of those seconds, grey until 10 s after
-the first picture (white_space: the first light frame); the log names the stage ([UTILS.md](../utils/UTILS.md#stage)).
+the first picture (white_space: the first light frame); its hover and the log name the stages
+([UTILS.md](../utils/UTILS.md#stage)). `Output`'s hover names the low that made it amber or red, against the target.
 
 Each way to the show has one latency, the average of 10 s from the capture (`utils.Latency`), in whole ms; in -sim it
 counts from the playback. With no item in those 10 s, as `Poses` without a player, it has no value (NaN) and the chip

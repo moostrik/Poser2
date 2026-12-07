@@ -37,6 +37,13 @@ class TestStreamMeter(unittest.TestCase):
         self.assertEqual(meter.settings.health, Verdict.AMBER)
         self.assertEqual(meter.reason, 'video 20.0 fps of 30')
 
+    def test_its_light_holds_its_reason_while_off(self) -> None:
+        meter = _meter('video', 20.0)
+        meter.update(1.0, 30.0)
+        self.assertEqual(meter.settings.reason, 'video 20.0 fps of 30')
+        meter.update(1.0, 20.0)
+        self.assertEqual(meter.settings.reason, '')
+
     def test_without_a_requested_rate_it_is_gray(self) -> None:
         meter = _meter('video', 20.0)
         meter.update(1.0)
@@ -98,6 +105,16 @@ class TestCameraParts(unittest.TestCase):
         parts.update(True)
         self.assertEqual(parts.settings.health, Verdict.AMBER)
         self.assertTrue(parts.status.reason.startswith('depth 20.0 fps of 30, bumped'))
+
+    def test_its_light_holds_its_reason_while_off(self) -> None:
+        parts = self.parts(depth=20.0)
+        parts.update(False)
+        self.assertEqual(parts.settings.reason, 'not running')
+        parts.update(True)
+        self.assertEqual(parts.settings.reason, 'depth 20.0 fps of 30')
+        green = self.parts()
+        green.update(True)
+        self.assertEqual(green.settings.reason, '')
 
     def test_a_gray_part_counts_as_green(self) -> None:
         video = _meter('video', 20.0)

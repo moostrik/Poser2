@@ -35,8 +35,9 @@ class that does a stage's job holds one and hands it the job (composition), as a
 - The drops are counted (`dropped`) and warned of from the stage's own thread, never from the callback
   that submits, at most once a second with the count since the last warning (`DropWarning`, which every drop count
   outside a stage uses too: the cameras' own, the player's frames, the players past a batch). A drop goes into one
-  tally of the process as it happens, the last 10 s (`DropWarning.recent`):
-  the panel shows the 10 s of all stages as `Drops`, with `DropWarning.verdict`.
+  tally of the process as it happens, with its stage, the last 10 s (`DropWarning.recent`):
+  the panel shows the 10 s of all stages as `Drops`, with `DropWarning.verdict`, and names in its hover the stages
+  that dropped, each with its count (`DropWarning.stages`).
   A probe adds up a run's drops per stage from the log lines (`scripts/drop_tally.py`).
 - A job or batch that raises is logged, and each of its items is dropped in its place: counted and handed to `drop`. A
   job sends last, once all it hands on is made, so nothing is sent twice; a `Broadcast` catches a failing callback. A

@@ -46,7 +46,7 @@ class DeviceReadoutTest(unittest.TestCase):
         if link_used is not None:
             readout.open(link_used)
         readout.update()
-        self.assertEqual(readout.settings.health, readout.health)
+        self.assertEqual((readout.settings.health, readout.settings.reason), (readout.health, readout.reason))
         return readout.health, readout.reason
 
     def test_on_the_link_asked_for_it_is_green(self) -> None:

@@ -13,13 +13,15 @@ logger = logging.getLogger(__name__)
 
 class CameraHealthSettings(BaseSettings):
     """The rig's one light on its cameras."""
-    health:          Field[Verdict]  = Field(Verdict.GREY, access=Field.DISPLAY, pinned=Pinned.MAIN, widget=Widget.status,
+    reason:          Field[str]      = Field("", access=Field.DISPLAY, visible=False, description="Each camera that is off, with its reason")
+    health:          Field[Verdict]  = Field(Verdict.GREY, access=Field.DISPLAY, pinned=Pinned.MAIN, widget=Widget.status, reason=reason,
                                           label="camera", description="The worst camera's verdict; its group and the log say why")
 
 
 class CameraHealth:
     """The cameras' verdicts combined into the rig's one light: the worst camera's, gray for `START_TIME` after the
-    first update, as a camera takes seconds to open; as a camera's verdict turns worse, its reason in the log."""
+    first update, as a camera takes seconds to open; as a camera's verdict turns worse, its reason in the log, and each
+    camera that is off with its reason in the light's."""
 
     def __init__(self, sources: Sequence[HasCameraStatus], settings: CameraHealthSettings) -> None:
         self._sources: Sequence[HasCameraStatus] = sources
@@ -38,4 +40,6 @@ class CameraHealth:
             if status.verdict > max(self._verdicts[index], Verdict.GREEN):
                 logger.warning("Camera health: camera %d: %s", index, status.reason)
             self._verdicts[index] = status.verdict
+        self.settings.reason = '; '.join(f'camera {index}: {status.reason}' for index, status in enumerate(statuses)
+                                         if status.verdict > Verdict.GREEN)
         self.settings.health = max([Verdict.GREEN, *self._verdicts])

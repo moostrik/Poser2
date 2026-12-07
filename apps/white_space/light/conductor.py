@@ -234,4 +234,4 @@ class Conductor(Thread):
         """The rate of the light frames, and how smooth it is at `light_rate`; on every tick, a failed one's too."""
         s = self._settings
         s.avg_fps = round(self._frame_rate.get_rate_average(now))
-        s.output = output_verdict(self._frame_rate, now, self._first_frame, s.light_rate)
+        s.output, s.output_reason = output_verdict(self._frame_rate, now, self._first_frame, s.light_rate)

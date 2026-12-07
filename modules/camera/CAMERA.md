@@ -377,6 +377,9 @@ asked for, amber on the other (`link_used` against `link`), gray while closed.
 and the IMU's deviation. `CameraHealth` asks each camera's status on the render tick and pins one light on the panel,
 `health`, the worst camera's, because the groups themselves sit deep in the panel, where a readout goes to be
 ignored. It is gray until 10 s after its first update; as a camera turns worse one line in the log names it and why.
+Every light, a part's, a camera's and the rig's, writes beside it a hidden `reason` with the text it logs, '' while
+green or gray, which the light shows as its hover ([PANEL.md](../panel/PANEL.md)); the rig's names each camera that is
+off, with its reason.
 Which camera and value is off is drawn on that camera's own view too (`CameraReadingsDraw`, from its status).
 
 - Both OAKs always build their IMU part (`ImuReadout`): on a board without an IMU it stays green with no values, which

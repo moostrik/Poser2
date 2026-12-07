@@ -46,6 +46,7 @@ class StreamMeter:
         settings: StreamSettings = self.settings
         settings.fps = self.fps
         settings.latency = round(self._latency.get_average(now), 1)
+        settings.reason = self.reason
         settings.health = self.health
 
     def reset(self) -> None:

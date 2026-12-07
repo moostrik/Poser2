@@ -41,7 +41,8 @@ class Oak4SensorSettings(StreamSettings):
 class Oak4DeviceSettings(BaseSettings):
     """The OAK4 to open and the link to reach it on, and what it reports of its load and its link: its verdict on the
     link, green on the one asked for, amber on the other, gray while closed."""
-    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status,
+    reason:         Field[str]   = Field("", access=Field.DISPLAY, visible=False, description="Why the link is off: the link it is on, not the one asked for")
+    health:         Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, reason=reason,
                                            description="On the link asked for; amber on the other, gray while closed")
     device_id:      Field[str]   = Field("", access=Field.INIT, description="Device ID: the OAK4's serial or IP; empty opens the first OAK4 found")
     link:           Field[CameraLink] = Field(CameraLink.USB, access=Field.INIT, description="Link to the PC; the other one is used when this one is missing")

@@ -125,7 +125,8 @@ class LightSettings(BaseSettings):
     motor_simulate: Field[bool] = Field(False, description="Simulate the motor + fall sensor; while on, nothing is sent to the fixture", pinned=Pinned.MAIN)
 
     avg_fps:     Field[int]   = Field(0, access=Field.DISPLAY, label="Light frames", block=True, description="Light frame rate, average (fps)")
-    output:      Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps,
+    output_reason: Field[str] = Field("", access=Field.DISPLAY, visible=False, description="Why the light frame rate is off: its low against light_rate")
+    output:      Field[Verdict] = Field(Verdict.GREY, access=Field.DISPLAY, pinned=Pinned.MAIN, widget=Widget.status, options=avg_fps, reason=output_reason,
                                       description="Light frame rate, average (fps); amber and red by its lows against light_rate")
 
     clock:        Group[ClockSettings]        = Group(ClockSettings)

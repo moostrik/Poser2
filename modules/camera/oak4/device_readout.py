@@ -47,4 +47,5 @@ class Oak4DeviceReadout:
             self.health, self.reason = Verdict.AMBER, f'on {link_used}, not {self.link.name}'
         else:
             self.health, self.reason = Verdict.GREEN, ''
+        self.settings.reason = self.reason
         self.settings.health = self.health
