@@ -9,8 +9,11 @@ from .runtime import Runtime
 
 
 class Engine(ABC):
-    def __init__(self, model_file: str) -> None:
+    """`max_batch`: the largest batch its model sends, None where the model gives none."""
+
+    def __init__(self, model_file: str, max_batch: int | None = None) -> None:
         self.model_file: str = model_file
+        self.max_batch: int | None = max_batch
         self.input_names: list[str] = []
         self.output_names: list[str] = []
 
@@ -33,10 +36,10 @@ class Engine(ABC):
 
 
 def make_engine(runtime: Runtime, model_file: str, max_batch: int | None = None) -> Engine:
-    """The engine for a runtime; TensorRT is imported only when it is used. `max_batch`: ONNX Runtime's batch
-    padded to it, the size it is warmed up at (TensorRT needs none)."""
+    """The engine for a runtime; TensorRT is imported only when it is used. `max_batch`: the largest batch its model
+    sends; ONNX Runtime pads every batch to it, TensorRT refuses at load an engine whose batch range lacks it."""
     if runtime is Runtime.ONNX:
         from .onnx_engine import OnnxEngine
         return OnnxEngine(model_file, max_batch)
     from .trt_engine import TrtEngine
-    return TrtEngine(model_file)
+    return TrtEngine(model_file, max_batch)

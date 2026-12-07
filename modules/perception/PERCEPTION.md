@@ -232,7 +232,9 @@ execution context on the runner's thread, which needs no lock between contexts (
 [`runner/trt_engine.py`](runner/trt_engine.py)), so the models run side by side. `OnnxEngine` runs ONNX Runtime's CUDA provider on the runner's stream
 (`user_compute_stream`), so it waits no more than TensorRT; its outputs come out as torch tensors without a copy
 (DLPack). ONNX Runtime plans its kernels per shape, so the ONNX engine pads every batch to the size it was warmed up
-at and cuts the outputs back.
+at and cuts the outputs back. Each model hands its engine its largest batch (`max_batch`); a TensorRT engine whose
+batch range lacks it is refused at load, and a batch outside its range at run, each naming the engine file, so an
+engine built for another app's batch is found at start.
 
 | Model               | Worker                 | Input (width x height)  | Precision  | Batch, ONNX / TensorRT |
 |---------------------|------------------------|-------------------------|------------|------------------------|

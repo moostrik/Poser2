@@ -23,8 +23,7 @@ TYPES: dict[str, tuple[type, torch.dtype]] = {
 
 class OnnxEngine(Engine):
     def __init__(self, model_file: str, max_batch: int | None = None) -> None:
-        super().__init__(model_file)
-        self.max_batch: int | None = max_batch
+        super().__init__(model_file, max_batch)
         self._session: ort.InferenceSession | None = None
         self._types: dict[str, str] = {}
         self._shapes: dict[str, tuple[int, ...]] = {}
