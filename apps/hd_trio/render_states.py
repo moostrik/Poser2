@@ -43,6 +43,9 @@ def _fade_out(progress: float, start: float = 0.0, end: float = 1.0,
     return 1.0 - _fade_in(progress, start, end, ease)
 
 
+PREMULTIPLIED: frozenset[ChainLayers] = frozenset({ChainLayers.fluid})     # the layers whose picture is its color times its alpha
+
+
 # ---------------------------------------------------------------------------
 #  Base class
 # ---------------------------------------------------------------------------
@@ -72,14 +75,10 @@ class StateLayer:
     # -- convenience ----------------------------------------------------------
 
     def compose(self, entries: list[tuple[ChainLayers, float]]) -> None:
-        """Compose layers into this camera's LayerCompositor.
-
-        Args:
-            entries: List of (layer_enum, opacity) pairs.
-        """
+        """Compose (layer, opacity) entries into this camera's LayerCompositor, the fluid's picture as premultiplied."""
         composite = cast(render.LayerCompositor, self.layers[ChainLayers.composite])
         composite.compose([
-            (self.layers[layer].texture, alpha)
+            (self.layers[layer].texture, alpha, layer in PREMULTIPLIED)
             for layer, alpha in entries
             if layer in self.layers
         ])

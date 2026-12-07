@@ -45,9 +45,9 @@ class Texture(TextureBase):
             pixels = np.flipud(pixels)
         return pixels
 
-    def draw(self, dst: Rect | None = None, src: Rect | Quad | None = None, opacity: float = 1.0) -> None:
+    def draw(self, dst: Rect | None = None, src: Rect | Quad | None = None, opacity: float = 1.0, premultiplied: bool = False) -> None:
         """This texture's `src` drawn at `dst` in the bound target, both 0..1 with the origin top-left (all of it
         over all of the target without them); a `src` `Rect` with a negative width or height draws it mirrored on
-        that axis, a `src` `Quad` of four corners draws that part turned. Through the current context's `Blit`, with
-        the blend state as set."""
-        context().blit.use(self, dst, src, opacity)
+        that axis, a `src` `Quad` of four corners draws that part turned. `opacity` scales its alpha, or all four
+        channels of a `premultiplied` texture. Through the current context's `Blit`, with the blend state as set."""
+        context().blit.use(self, dst, src, opacity, premultiplied)

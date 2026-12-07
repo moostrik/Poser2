@@ -52,12 +52,10 @@ class LayerCompositor(LayerBase):
         self._composite_fbo.deallocate()
         self._grade.deallocate()
 
-    def compose(self, entries: list[tuple[Texture, float]]) -> None:
-        """Composite textures with per-entry opacity to internal FBO.
-
-        Args:
-            entries: List of (texture, opacity) pairs to composite.
-        """
+    def compose(self, entries: list[tuple[Texture, float, bool]]) -> None:
+        """Composite (texture, opacity, premultiplied) entries to the internal FBO, in order, each by the blend; a
+        premultiplied texture, its color already times its alpha, by the blend's premultiplied form, its opacity on
+        all four channels."""
         if not self._composite_fbo.allocated:
             return
 
@@ -67,11 +65,10 @@ class LayerCompositor(LayerBase):
         glClear(GL_COLOR_BUFFER_BIT)
 
         BlendState.push()
-        BlendState.set_blend_mode(self._blend_mode)
-
-        for tex, opacity in entries:
+        for tex, opacity, premultiplied in entries:
             if tex.allocated and opacity > 0:
-                tex.draw(opacity=opacity)
+                BlendState.set_blend_mode(self._blend_mode.premultiplied if premultiplied else self._blend_mode)
+                tex.draw(opacity=opacity, premultiplied=premultiplied)
 
         self._composite_fbo.end()
         BlendState.pop()
@@ -81,7 +78,7 @@ class LayerCompositor(LayerBase):
 
     def update(self) -> None:
         """Composite all layer textures to internal FBO."""
-        self.compose([(layer.texture, 1.0) for layer in self._layers if layer.texture.allocated])
+        self.compose([(layer.texture, 1.0, False) for layer in self._layers if layer.texture.allocated])
 
     def draw(self) -> None:
         """Draw the composited result with LUT applied."""
