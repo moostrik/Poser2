@@ -19,7 +19,8 @@ from modules.utils import PerformanceTimer
 from .artnet_bars import ArtNetBars
 from .board import RenderBoard
 from .pose.pipeline import pipeline_spec
-from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGroup, SessionGroup
+from .session import Session
+from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGroup
 from .show_sequencer import ShowSequencer
 from .sound_extras import SoundExtras
 from .render import HDTrioRender
@@ -30,13 +31,6 @@ logger = logging.getLogger(__name__)
 DATA_PATH = 'apps/hd_trio/data'
 PROJECTION: Projection = Projection.PERSPECTIVE     # each camera's straight image
 SQUARE: bool = True                                 # each camera's frame square, with the detector made for it
-
-
-def connect_recorders(video_recorder: Recorder, pose_recorder: PoseRecorder) -> None:
-    """The session's poses recorded with its video: into its folder, cut at its cuts, stopped at its stop."""
-    video_recorder.add_start_callback(pose_recorder.start)
-    video_recorder.add_cut_callback(pose_recorder.cut)
-    video_recorder.add_stop_callback(pose_recorder.stop)
 
 
 class HDTrioMain:
@@ -61,12 +55,7 @@ class HDTrioMain:
         # BLACKBOARD
         self.board = RenderBoard()
 
-        # SESSION — the user's commands by OSC; its start and stop start and stop the show too (settings.py)
-        self.session_osc = OscReceiver(self.settings.setup.session.osc)
-        self.session_osc.bind('/start/recording', self._on_osc_start_recording)
-        self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
-        self.session_osc.bind('/group/id',        self._on_osc_group_id)
-        # What the app records: the camera's color, the PC's tracklets and the poses; it plays the color, which the
+        # RECORDERS — what the app records: the camera's color, the PC's tracklets and the poses; it plays the color, which the
         # PC's perception finds the players in again
         self.camera_codec = CameraTrackCodec(depth=False)
         self.tracklet_codec = TrackletTrackCodec(players=True)
@@ -77,7 +66,6 @@ class HDTrioMain:
                                       chunks=self.settings.setup.session.video.chunks)
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
                                           called=lambda: self.settings.setup.session.video.enabled)
-        connect_recorders(self.video_recorder, self.pose_recorder)
 
         # CAMERA
         self.cameras: list[Camera | replay.Camera] = []
@@ -186,13 +174,19 @@ class HDTrioMain:
         show = self.settings.setup.show
         self.sequencer = ShowSequencer(show.sequencer)
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
-        self.sequencer.add_end_callback(self.video_recorder.end_recording)     # the session's recording ends with the show; the poses' follow
         self.intro_recorder = PoseRecorder(show.intro_sequence.recorder, data_path=DATA_PATH)
         self._prev_in_record_window: bool = False
         self.sequencer.add_state_callback(self._on_show_state)
         show.intro_sequence.bind(IntroSequenceSettings.arm_record, self._on_arm_record)
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self._submit_intro_frames, stage))
+
+        # SESSION — one run of the show, recorded or not: its card, OSC's commands and the show's end start and end it
+        self.session = Session(self.settings.setup.session, self.sequencer, self.video_recorder, self.pose_recorder)
+        self.session_osc = OscReceiver(self.settings.setup.session.osc)
+        self.session_osc.bind('/start/recording', self._on_osc_start_recording)
+        self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
+        self.session_osc.bind('/group/id',        self._on_osc_group_id)
 
         # CAMERA HEALTH — the worst camera's verdict, as one pinned light
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
@@ -319,6 +313,7 @@ class HDTrioMain:
         PerformanceTimer.remove_sample_callback(self._on_timer_sample)
         self.panel_server.stop()
         self.settings.setup.show.intro_sequence.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
+        self.session.close()
         self.sequencer.stop()
 
         self.render.stop()
@@ -384,10 +379,10 @@ class HDTrioMain:
             intro.arm_record = False
 
     def _on_osc_start_recording(self, *_) -> None:
-        SessionGroup.start.fire(self.settings.setup.session)
+        self.session.start()
 
     def _on_osc_stop_recording(self, *_) -> None:
-        SessionGroup.stop.fire(self.settings.setup.session)
+        self.session.end()
 
     def _on_osc_group_id(self, gid: str, *_) -> None:
         self.settings.setup.session.name = gid

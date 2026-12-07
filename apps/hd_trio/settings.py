@@ -70,16 +70,14 @@ _STATE_DURATIONS: dict[ShowState, float] = {
 
 
 class ShowSequencerSettings(BaseSettings):
-    """The show's playlist: which states, how long each, and the panel's controls."""
+    """The show's playlist: which states, how long each, and its skip; the session starts and ends it."""
     states:         Field[list[ShowState]] = Field(_SHOW_STATES, widget=Widget.checklist, description="States to play")
     # Indexed by ShowState value, not by playlist position — must cover every member.
     durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in ShowState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
     state:          Field[ShowState]   = Field(ShowState.OUTRO, access=Field.DISPLAY, description="Current state", block=True)
     state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="State progress")
     progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="Overall progress")
-    start:          Field[bool]        = Field(False, widget=Widget.button, description="Start show", block=True)
-    stop:           Field[bool]        = Field(False, widget=Widget.button, description="Stop show")
-    skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state")
+    skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state", block=True)
     loop:           Field[bool]        = Field(False, description="Loop show back to start")
 
 
@@ -239,18 +237,17 @@ class _ChunkedRecorderSettings(RecorderSettings):
 
 
 class SessionGroup(BaseSettings):
-    """App session group: its start, stop and split go to the video recorder, which splits its chunks, and to the pose recorder."""
-    start:         Field[bool]  = Field(False, widget=Widget.button, description="Start session", pinned=Pinned.MAIN)
-    stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop session")
-    output_path:   Field[str]   = Field("recordings", access=Field.INIT, description="Recordings output directory")
+    """The session, one run of the sequencer, recorded or not, and its recorders."""
+    start:         Field[bool]  = Field(False, widget=Widget.button, description="Start the session", pinned=Pinned.MAIN)
+    stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop the session")
+    recording:     Field[bool]  = Field(False, access=Field.DISPLAY, description="Whether the video recorder records")
     name:          Field[str]   = Field("", widget=Widget.input, description="Recording group ID")
+    record:        Field[bool]  = Field(True, description="Record the session")
     split:         Field[bool]  = Field(False, widget=Widget.button, description="Split chunk", visible=False)
 
-    _recorder_share: list = [start, stop, split, name, output_path]
-
     osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
-    video:      Group[_ChunkedRecorderSettings] = Group(_ChunkedRecorderSettings, share=[start, stop, split.as_('chunks.split'), name, output_path])
-    pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings, share=_recorder_share)
+    video:      Group[_ChunkedRecorderSettings] = Group(_ChunkedRecorderSettings, share=[recording])
+    pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings)
 
 
 # ---------------------------------------------------------------------------
@@ -461,24 +458,22 @@ class FlowSettings(BaseSettings):
 
 
 class SetupSettings(BaseSettings):
-    """The machine and the site, in the data's order: the cameras, the perception, the pose, the show, the flow, the
-    render with its windows, the panel, the session and, last, what goes out to the sound and the lights. The session's
-    start and stop start and stop the show too."""
+    """The machine and the site, in the data's order: the cameras, the perception, the pose, the show and the session
+    that runs it, the flow, the render with its windows, the panel and, last, what goes out to the sound and the
+    lights."""
     max_players: Field[int]   = Field(3, access=Field.INIT)
     num_cams   : Field[int]   = Field(3, access=Field.INIT, description="Number of cameras")
     input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT)
-    start      : Field[bool]  = Field(False, widget=Widget.button, visible=False, description="Start the session and the show")
-    stop       : Field[bool]  = Field(False, widget=Widget.button, visible=False, description="Stop the session and the show")
 
     camera : Group[OakGroup]     = Group(OakGroup, share=[input_fps.as_('requested_fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, description="The perception on the PC")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
-    show   : Group[ShowGroup]    = Group(ShowGroup, share=[start.as_('sequencer.start'), stop.as_('sequencer.stop')])
+    show   : Group[ShowGroup]    = Group(ShowGroup)
+    session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('video.fps')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)
-    session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('video.fps'), start, stop])
     inout  : Group[InOutGroup]   = Group(InOutGroup)
 
 

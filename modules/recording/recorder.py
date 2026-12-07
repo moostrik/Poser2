@@ -146,6 +146,7 @@ class Recorder(Thread):
         self._infos: dict[int, dict[str, dict[str, Any]]] = {}  # and its fixed info
         self.chunks: dict[int, int] = {}                # each camera's chunk
         self.folder_path: Path | None = None
+        self._name: str = ''                            # the name the recording that starts takes for its folder
 
         for c in range(num_cams):
             self.frames[c] = Queue()
@@ -277,7 +278,7 @@ class Recorder(Thread):
                                     name='RecorderUnmerged')
             self._unmerged.start()
 
-        self.folder_name = make_folder_name(self.settings.name, output_path)
+        self.folder_name = make_folder_name(self._name, output_path)
         self.folder_path = self.temp_path / self.folder_name
         self.folder_path.mkdir(parents=True, exist_ok=True)
 
@@ -606,9 +607,11 @@ class Recorder(Thread):
         self.frames[capture.cam_id].put(capture)
         self._waker.set()
 
-    def start_recording(self) -> None:
-        """Start a recording, as the start button does; the recorder's thread opens it at its next pass."""
+    def start_recording(self, name: str = '') -> None:
+        """Start a recording in a folder named after `name`, as the start button does with the settings' name; the
+        recorder's thread opens it at its next pass."""
         if self.settings.enabled and self._get_state() == RecState.IDLE:
+            self._name = name
             self._set_state(RecState.START)
             self.settings.recording = True
             self._waker.set()
@@ -625,16 +628,19 @@ class Recorder(Thread):
         if not value:
             self.end_recording()
 
-    def _on_start(self, _=None) -> None:
-        self.start_recording()
-
-    def _on_stop(self, _=None) -> None:
-        self.end_recording()
-
-    def _on_split(self, _=None) -> None:
-        """A split cuts after the newest capture any camera handed in by now: what came before it ends its chunk."""
+    def split_chunk(self) -> None:
+        """Cut the chunks after the newest capture any camera handed in by now: what came before it ends its chunk."""
         if self._get_state() == RecState.REC:
             with self._held_lock:
                 self._split_request_time = max(self._newest.values(), default=float('-inf'))
             self.split_requested.set()
             self._waker.set()
+
+    def _on_start(self, _=None) -> None:
+        self.start_recording(self.settings.name)
+
+    def _on_stop(self, _=None) -> None:
+        self.end_recording()
+
+    def _on_split(self, _=None) -> None:
+        self.split_chunk()

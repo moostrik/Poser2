@@ -163,8 +163,9 @@ recording without poses gets them by being fed once. The recorder sits behind th
 frames to the uploader first, and the recorder takes the tracklets from the uploader, straightened, the camera's or
 the PC detector's, whichever the app uses. The app hands the recorder the headers of the producers it built
 (`Recorder(settings, num_cams, codecs, …)`), so a recording holds the app's tracks only. A recording starts and ends
-by the settings' start and stop buttons or by `start_recording()` and `end_recording()`, which the buttons call;
-`start()` and `stop()` are the recorder's thread's.
+by the settings' start and stop buttons or by `start_recording(name)` and `end_recording()`, which the buttons call,
+the start with the settings' `name`, its folder's; `split_chunk()` is the split button's. `start()` and `stop()` are
+the recorder's thread's.
 
 The rules the recorder keeps, each with its reason:
 

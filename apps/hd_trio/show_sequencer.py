@@ -1,4 +1,4 @@
-"""ShowSequencer: hd_trio's show, a `Playlist` of its states that the panel starts, stops and skips."""
+"""ShowSequencer: hd_trio's show, a `Playlist` of its states that the session starts and ends and the panel skips."""
 
 import logging
 from collections.abc import Callable
@@ -12,8 +12,8 @@ logger = logging.getLogger(__name__)
 
 
 class ShowSequencer:
-    """Plays the panel's `states` for their `durations`, ticked by the render loop. The panel's start, stop and skip
-    go to the playlist; its read-only fields follow each tick. When the show ends it calls its end callbacks."""
+    """Plays the panel's `states` for their `durations`, ticked by the render loop. Its start and end, and the panel's
+    skip, go to the playlist; its read-only fields follow each tick. When the show ends it calls its end callbacks."""
 
     def __init__(self, settings: ShowSequencerSettings) -> None:
         self.settings = settings
@@ -22,15 +22,19 @@ class ShowSequencer:
         self._end_callbacks: Broadcast[[]] = Broadcast(name='ShowSequencer end')
 
         self.playlist.add_state_callback(self._on_state)
-        settings.bind(ShowSequencerSettings.start, self._on_start)
-        settings.bind(ShowSequencerSettings.stop, self._on_stop)
         settings.bind(ShowSequencerSettings.skip, self._on_skip)
 
     def stop(self) -> None:
         """Teardown: the settings bindings go."""
-        self.settings.unbind(ShowSequencerSettings.start, self._on_start)
-        self.settings.unbind(ShowSequencerSettings.stop, self._on_stop)
         self.settings.unbind(ShowSequencerSettings.skip, self._on_skip)
+
+    def start_show(self) -> None:
+        """Start the show at the next tick, from any thread; a running show goes on."""
+        self.playlist.start()
+
+    def end_show(self) -> None:
+        """End the show at the next tick, from any thread, as if it had run out; an ended show stays."""
+        self.playlist.stop()
 
     def update(self, timestamp: float) -> None:
         """One tick of the show at `timestamp` (`perf_counter`)."""
@@ -53,12 +57,6 @@ class ShowSequencer:
     def _seconds(self, state: int) -> float:
         durations = self.settings.durations
         return float(durations[state]) if 0 <= state < len(durations) else 0.0
-
-    def _on_start(self, _=None) -> None:
-        self.playlist.start()
-
-    def _on_stop(self, _=None) -> None:
-        self.playlist.stop()
 
     def _on_skip(self, value: bool) -> None:
         if value:

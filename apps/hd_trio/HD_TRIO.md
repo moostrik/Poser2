@@ -81,11 +81,10 @@ perspective, so the recordings are straight as delivered and nothing straightens
 ([CAMERA.md](../../modules/camera/CAMERA.md#the-contract)).
 
 The session's two recorders make one recording: the video recorder starts, cuts and stops the pose recorder
-(`connect_recorders`), so a `pose_<chunk>.h5` is in the video's folder and holds the entries captured up to that
+(`connect_recorders`, `session.py`), so a `pose_<chunk>.h5` is in the video's folder and holds the entries captured up to that
 chunk's cut. An entry is the poses of one set of the three cameras, with each pose's own capture time; the cameras run
 unsynced, so at a cut one pose of an entry can belong to the video chunk on the other side, at most one frame
-**(deduction)**, which its capture time says. With the video recorder switched off the poses record alone, by the same
-buttons; a video recorder that fails to start records no poses.
+**(deduction)**, which its capture time says. A video recorder that fails to start records no poses.
 
 A recording holds per camera the video, the poses and the camera's tracklets as the tracker hands them on, each named
 with its player's slot, with the camera's players, as a camera that picks its players records them. `-sim` plays a recording on the PC (`camera.replay`
@@ -97,11 +96,15 @@ too. The replay hands the frames on as stored.
 The show is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) of the states of `ShowState`, each
 for its duration (`show_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
 plays `state<value>.wav`. OUTRO is the show's last cue: the show ends on the playlist's last entry, at the end of its
-time or on stop, so OUTRO stays last. The panel's start, stop and skip are requests the playlist carries out at the
+time or on stop, so OUTRO stays last. Its start, end and the panel's skip are requests the playlist carries out at the
 render's next tick, so the show changes on the render's thread only. The show has its tab after the pose (`show`: the
-sequencer and the intro figure). Its start and stop are shared with the session's, through the root's `start` and
-`stop`, so the user's press starts and stops both. When the show ends, the sequencer's end callback
-(`add_end_callback`) has main end the session's recording (`Recorder.end_recording`), and the poses' follow it. `/global/progress`, the show's
+sequencer and the intro figure).
+
+The session (`Session`, `session.py`) is one run of the show, recorded or not. Its start, on its card or by OSC's
+`/start/recording`, starts the show and, with `record` on, the video recording, in a folder named after its `name`
+(OSC's `/group/id`); its stop, `/stop/recording` or the show's end (the sequencer's `add_end_callback`) ends both. Its
+tab follows the show's and holds its card, then the video and the pose recorders' cards, whose own start and stop
+record by hand; the card's `recording` is the video recorder's own lamp. `/global/progress`, the show's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
 Each state composes the layers, picks the pose stage the view follows (`ViewWindow.set_stage`, shown in

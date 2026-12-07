@@ -652,7 +652,7 @@
       "browser_height": 1100
     },
     "session": {
-      "output_path": "recordings",
+      "record": false,
       "name": "test_01",
       "osc": {
         "port_in": 9001,

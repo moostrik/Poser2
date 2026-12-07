@@ -655,7 +655,7 @@
       "browser_height": 1100
     },
     "session": {
-      "output_path": "recordings",
+      "record": true,
       "name": "UMU260815-3T2O",
       "osc": {
         "port_in": 8601,
