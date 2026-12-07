@@ -48,7 +48,8 @@ unsynced, so at a cut one pose of an entry can belong to the video chunk on the 
 **(deduction)**, which its capture time says. With the video recorder switched off the poses record alone, by the same
 buttons; a video recorder that fails to start records no poses.
 
-A recording holds the video, the poses and the PC's tracklets. `-sim` plays a recording on the PC (`camera.replay`
+A recording holds per camera the video, the poses and the camera's tracklets as the tracker hands them on, each named
+with its player's slot, with the camera's players, as a camera that picks its players records them. `-sim` plays a recording on the PC (`camera.replay`
 on) and plays only its video: the PC's perception finds the players in it again, so every recording plays, an old one
 too. The replay hands the frames on as stored.
 

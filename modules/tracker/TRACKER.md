@@ -35,7 +35,8 @@ camera's: the device's YOLO live and the recorded tracklets in playback. The PC 
 camera, not measured live.
 
 Both host trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
-it. A tick takes the queued messages through the intake, expires, and emits a `TrackletDict` keyed by player slot.
+it. A tick takes the queued messages through the intake, expires (the per-camera tracker expires per message instead), and
+emits a `TrackletDict` keyed by player slot.
 `Tracklet` (`modules/camera`'s contract, as a camera that picks its players hands them on the same message) has the slot as `track_id`. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
 reports it and in the per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
 channels; perception takes either, reading only the `TrackerAnnotation` protocol.
@@ -45,7 +46,11 @@ channels; perception takes either, reading only the `TrackerAnnotation` protocol
 `PerCamTracker` (`per_cam_tracker.py`) holds up to `max_players` players per camera, each on a slot of its own: the
 slots of a camera follow those of the camera before, so with one player a slot is its camera's id. The app passes
 `num_cams` and `max_players`. Which tracks are the players is the picker's, a plain function without state
-(`pick_players` in `player_picker.py`). Each camera message is handled whole, slot by slot:
+(`pick_players` in `player_picker.py`). Each camera message is handled whole, slot by slot, then expires the camera's
+players at the message's time, and goes on at once (`add_cam_tracklets_callback`) as a camera that picks its players
+hands it on: its tracklets named with their player's slot (`track_id`, None for nobody's) and the camera's players, a
+REMOVED one once. hd_trio records it as the camera's truth. A message without tracks is handled too, so a camera that
+sees nobody expires its player; a camera that sends no messages keeps it **(deduction)**:
 
 | the message                                        | result                                               |
 |----------------------------------------------------|------------------------------------------------------|

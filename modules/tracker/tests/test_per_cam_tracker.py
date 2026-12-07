@@ -1,6 +1,6 @@
 """Tests for the per-camera tracker: adding a player per camera, the add filters, updating,
-losing and retiring them, and expiry; with one player and with several. hd_trio decides with this tracker, so these pin
-what it decides."""
+losing and retiring them, and expiry; with one player and with several; and each camera message as it hands it on.
+hd_trio decides with this tracker, so these pin what it decides."""
 
 import threading
 import time
@@ -14,19 +14,18 @@ from modules.utils import Rect
 
 def make_tracklet(cam_id: int, device_id: int, *, center_x: float = 0.5, height: float = 0.7,
                   bottom: float = 0.95, age: int = 10, seconds_ago: float = 0.0,
-                  status: TrackingStatus = TrackingStatus.TRACKED) -> Tracklet[None]:
+                  status: TrackingStatus = TrackingStatus.TRACKED) -> CameraTracklet:
     """A device track as the camera reports it; by default one every add filter accepts."""
     width: float = 0.2
     t: float = time.perf_counter() - seconds_ago
     roi = Rect(x=center_x - width / 2.0, y=bottom - height, width=width, height=height)
-    return Tracklet(cam_id=cam_id, status=status, roi=roi,
-                    device_id=device_id, device_age=age,
-                    timestamp=t, created_at=t, last_active=t)
+    return CameraTracklet(cam_id=cam_id, id=device_id, status=status, roi=roi, age=age, timestamp=t)
 
 
 class PerCamTrackerCase(unittest.TestCase):
     """Drives the tracker synchronously via _add_tracklet/_update_and_notify; the background thread
-    is never started. A track enters in its first frame, without a delay."""
+    is never started. A track enters in its first frame, without a delay. `sent` holds each camera message it handed
+    on."""
 
     NUM_CAMS: int = 3
     MAX_PLAYERS: int = 1
@@ -37,12 +36,20 @@ class PerCamTrackerCase(unittest.TestCase):
         self.tracker = PerCamTracker(self.settings, self.NUM_CAMS, self.MAX_PLAYERS)
         self.emitted: list[TrackletDict[None]] = []
         self.tracker.add_tracklet_callback(self.emitted.append)
+        self.sent: list[CameraTracklets] = []
+        self.tracker.add_cam_tracklets_callback(self.sent.append)
 
-    def submit(self, *messages: list[Tracklet[None]], now: float | None = None) -> TrackletDict[None]:
-        """One tick: each camera message through the intake, then the expiry and the emission."""
+    def submit(self, *messages: list[CameraTracklet], now: float | None = None) -> TrackletDict[None]:
+        """One tick: each camera message, at its first tracklet's time, through the intake, then the emission."""
         for message in messages:
-            self.tracker._add_tracklet(message)
+            self.tracker._add_tracklet(CameraTracklets(message[0].cam_id, message[0].timestamp, message, straightened=True))
         self.tracker._update_and_notify(time.perf_counter() if now is None else now)
+        return self.emitted[-1]
+
+    def frame(self, cam_id: int, t: float) -> TrackletDict[None]:
+        """One tick after a camera message without tracks at `t`."""
+        self.tracker._add_tracklet(CameraTracklets(cam_id, t, [], straightened=True))
+        self.tracker._update_and_notify(t)
         return self.emitted[-1]
 
 
@@ -130,9 +137,9 @@ class TestEnterDelay(PerCamTrackerCase):
         super().setUp()
         self.settings.enter.delay = 0.06
 
-    def at(self, t: float, *tracklets: Tracklet[None]) -> set[int]:
+    def at(self, t: float, *tracklets: CameraTracklet) -> set[int]:
         """The device ids of the players after a message at `t`."""
-        message = [replace(each, timestamp=t, last_active=t) for each in tracklets]
+        message = [replace(each, timestamp=t) for each in tracklets]
         return {each.device_id for each in self.submit(message, now=t).values()}
 
     def test_a_track_waits_for_the_delay(self) -> None:
@@ -224,7 +231,7 @@ class TestUpdate(PerCamTrackerCase):
 
 
 class TestLose(PerCamTrackerCase):
-    def assert_lost(self, update: Tracklet[None]) -> None:
+    def assert_lost(self, update: CameraTracklet) -> None:
         first = self.submit([make_tracklet(0, 1)])[0]
         out = self.submit([update])[0]
         self.assertEqual(out.status, TrackingStatus.LOST)
@@ -271,21 +278,27 @@ class TestRetire(PerCamTrackerCase):
     def test_a_player_expires_after_the_timeout(self) -> None:
         first = self.submit([make_tracklet(0, 1)])[0]
         timeout: float = self.settings.stay.timeout
-        self.assertEqual(self.submit(now=first.last_active + timeout - 0.1)[0].status, TrackingStatus.NEW)
-        out = self.submit(now=first.last_active + timeout + 0.1)
+        self.assertEqual(self.frame(0, first.last_active + timeout - 0.1)[0].status, TrackingStatus.NEW)
+        out = self.frame(0, first.last_active + timeout + 0.1)
         self.assertEqual(out[0].status, TrackingStatus.REMOVED)
-        self.assertEqual(self.submit(now=first.last_active + timeout + 0.2), {})
+        self.assertEqual(self.frame(0, first.last_active + timeout + 0.2), {})
 
     def test_a_lost_player_expires_from_its_last_detection(self) -> None:
         first = self.submit([make_tracklet(0, 1)])[0]
         timeout: float = self.settings.stay.timeout
-        self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)], now=first.last_active + 0.5)
-        out = self.submit(now=first.last_active + timeout + 0.1)
+        self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)])
+        out = self.frame(0, first.last_active + timeout + 0.1)
         self.assertEqual(out[0].status, TrackingStatus.REMOVED)
 
+    def test_a_player_expires_at_its_camera_s_message_only(self) -> None:
+        first = self.submit([make_tracklet(0, 1)])[0]
+        late: float = first.last_active + self.settings.stay.timeout + 0.1
+        self.assertEqual(self.frame(1, late)[0].status, TrackingStatus.NEW)       # another camera's message
+        self.assertEqual(self.frame(0, late)[0].status, TrackingStatus.REMOVED)
+
     def test_one_camera_expiring_leaves_the_others(self) -> None:
-        old = self.submit([make_tracklet(0, 1, seconds_ago=self.settings.stay.timeout + 1.0)])[0]
-        self.assertEqual(old.status, TrackingStatus.REMOVED)     # already past the timeout on its first tick
+        old = self.submit([make_tracklet(0, 1)])[0]
+        self.frame(0, old.last_active + self.settings.stay.timeout + 0.1)
         out = self.submit([make_tracklet(1, 1)])
         self.assertEqual(set(out), {1})
 
@@ -300,7 +313,7 @@ class TestSeveralPlayers(PerCamTrackerCase):
     NUM_CAMS = 2
     MAX_PLAYERS = 3
 
-    def ids(self, *messages: list[Tracklet[None]]) -> dict[int, int]:
+    def ids(self, *messages: list[CameraTracklet]) -> dict[int, int]:
         """Each player's device id by track id, after a tick."""
         return {track_id: t.device_id for track_id, t in self.submit(*messages).items()}
 
@@ -339,6 +352,51 @@ class TestSeveralPlayers(PerCamTrackerCase):
 
     def test_each_camera_has_its_own_slots(self) -> None:
         self.assertEqual(self.ids([make_tracklet(0, 1)], [make_tracklet(1, 1), make_tracklet(1, 2)]), {0: 1, 3: 1, 4: 2})
+
+
+class TestCameraMessage(PerCamTrackerCase):
+    """Each camera message as the tracker hands it on, as a camera that picks its players does."""
+
+    def test_its_tracklets_are_named_with_their_slots(self) -> None:
+        self.submit([make_tracklet(0, 1), make_tracklet(0, 2, center_x=0.9)])
+        [message] = self.sent
+        self.assertEqual({t.id: t.track_id for t in message.tracklets}, {1: 0, 2: None})
+        assert message.players is not None
+        self.assertEqual({track_id: (p.device_id, p.status) for track_id, p in message.players.items()},
+                         {0: (1, TrackingStatus.NEW)})
+
+    def test_it_keeps_the_camera_message_s_own(self) -> None:
+        tracklet = make_tracklet(1, 7)
+        self.tracker._add_tracklet(CameraTracklets(1, tracklet.timestamp, [tracklet], 99.0, straightened=True))
+        [message] = self.sent
+        self.assertEqual((message.cam_id, message.timestamp, message.arrival, message.straightened),
+                         (1, tracklet.timestamp, 99.0, True))
+
+    def test_it_holds_its_camera_s_players_only(self) -> None:
+        self.submit([make_tracklet(0, 1)], [make_tracklet(1, 1)])
+        assert self.sent[1].players is not None
+        self.assertEqual(set(self.sent[1].players), {1})
+
+    def test_an_empty_frame_expires_its_player_and_is_handed_on(self) -> None:
+        first = self.submit([make_tracklet(0, 1)])[0]
+        self.frame(0, first.last_active + self.settings.stay.timeout + 0.1)
+        message = self.sent[-1]
+        self.assertEqual(message.tracklets, [])
+        assert message.players is not None
+        self.assertEqual(message.players[0].status, TrackingStatus.REMOVED)
+
+    def test_a_removed_player_shows_once_in_its_camera_s_messages_and_once_in_the_tick(self) -> None:
+        self.submit([make_tracklet(0, 1)])
+        out = self.submit([make_tracklet(0, 1, status=TrackingStatus.REMOVED)], [make_tracklet(0, 2, center_x=0.9)])
+        removed, after = self.sent[-2:]
+        assert removed.players is not None and after.players is not None
+        self.assertEqual(removed.players[0].status, TrackingStatus.REMOVED)
+        self.assertEqual(after.players, {})
+        self.assertEqual([t.track_id for t in removed.tracklets], [None])
+        self.assertEqual(out[0].status, TrackingStatus.REMOVED)
+        self.assertEqual(self.submit([make_tracklet(0, 2, center_x=0.9)]), {})
+        assert self.sent[-1].players is not None
+        self.assertEqual(self.sent[-1].players, {})
 
 
 if __name__ == '__main__':

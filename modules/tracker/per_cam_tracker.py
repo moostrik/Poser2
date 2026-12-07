@@ -1,10 +1,11 @@
 # Standard library imports
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import replace
 
 # Local application imports
-from modules.camera import CameraTracklets, TrackingStatus, Tracklet, TrackletDict, TrackletDictCallback
+from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict, TrackletDictCallback
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Broadcast, PerformanceTimer, Rect, Stage
 from .oc_sort_tracker import LOST_TIME
@@ -52,7 +53,8 @@ def player_gates(settings: PerCamTrackerSettings) -> PlayerGates:
 class PerCamTracker:
     """Up to `max_players` players per camera, as the picker picks them (`pick_players`); on its own thread (`utils.Stage`, unbounded: a tracker needs every
     message): each wake takes every waiting message into the intake, and ticks at the newest bang's time when a bang
-    came."""
+    came. Each camera message goes on at once, as a camera that picks its players hands it on: its tracklets named with
+    their slots and the camera's players (`add_cam_tracklets_callback`)."""
 
     def __init__(self, settings: PerCamTrackerSettings, num_cams: int, max_players: int) -> None:
         # each camera's messages as they came, and the bangs (their time), converted on this thread
@@ -60,6 +62,7 @@ class PerCamTracker:
         # One tick: the intake, the expiry and the emission (its callbacks only store)
         self._timer: PerformanceTimer = PerformanceTimer(name="PerCamTracker", sample_count=200)
         self._tracklet_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='PerCamTracker tracklets')
+        self._cam_tracklets_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='PerCamTracker camera tracklets')
 
         self._num_cams: int = num_cams
         self._max_players: int = max_players
@@ -69,12 +72,15 @@ class PerCamTracker:
         self._tracklets: TrackletDict[None] = {}
         # Each camera's tracks' first stamps, by device id; touched only on the tracker thread.
         self._first_stamps: dict[int, dict[int, float]] = {}
+        # The REMOVED players a camera message has handed on, kept until the tick deletes them; the tracker thread's.
+        self._removed_sent: set[int] = set()
 
     def start(self) -> None:
         self._stage.start()
 
     def stop(self) -> None:
         self._tracklet_callbacks.clear()
+        self._cam_tracklets_callbacks.clear()
         self._stage.stop()
 
     def update(self, timestamp: float) -> None:
@@ -87,29 +93,29 @@ class PerCamTracker:
         tick: float | None = None
         for item in items:
             if isinstance(item, CameraTracklets):
-                if not item.tracklets:      # a frame without tracks
-                    self._first_stamps.pop(item.cam_id, None)
-                self._add_tracklet([Tracklet.from_camera(t) for t in item.tracklets])
+                self._add_tracklet(item)
             else:
                 tick = item
         if tick is not None:
             self._update_and_notify(tick)
         self._timer.add_time((time.perf_counter() - start) * 1000.0, report=False)
 
-    def _add_tracklet(self, tracklets: list[Tracklet[None]]) -> None:
-        """One message of one camera, into its slots."""
-        if not tracklets:
-            return
-        cam_id: int = tracklets[0].cam_id
+    def _add_tracklet(self, message: CameraTracklets) -> None:
+        """One message of one camera: its tracks into the camera's slots, the camera's expiry at the message's time, and
+        the message on (`_hand_on`)."""
+        cam_id: int = message.cam_id
         if cam_id >= self._num_cams:
             logger.warning(f"Tracklets of camera {cam_id}, beyond the {self._num_cams} cameras. Skipping them.")
             return
+        now: float = message.timestamp
+        if not message.tracklets:       # a frame without tracks
+            self._first_stamps.pop(cam_id, None)
+        tracklets: list[Tracklet[None]] = [Tracklet.from_camera(t) for t in message.tracklets]
         # a removed player's slot stays its own until the tick that says so
         slots = {track_id: held for track_id, held in self._slots(cam_id).items()
                  if track_id not in self._tracklets or not self._tracklets[track_id].is_removed}
         by_id: dict[int, Tracklet[None]] = {t.device_id: t for t in tracklets}
         tracks: list[TrackValues] = [_track(t) for t in tracklets]
-        now: float = tracklets[0].timestamp
         stamps: dict[int, float] = first_stamps(self._first_stamps.get(cam_id, {}), tracks, now)
         self._first_stamps[cam_id] = stamps
         picked, found = pick_players(slots, tracks, stamps, player_gates(self.settings), now)
@@ -120,6 +126,22 @@ class PerCamTracker:
                 self._set_status(track_id, TrackingStatus.REMOVED)
             elif held is not None and held[0] in by_id:         # lost by the device, or outside the stay area
                 self._set_status(track_id, TrackingStatus.LOST)
+        held_now: dict[int, tuple[int, float] | None] = {track_id: (player.device_id, player.last_active)
+                                                         for track_id, player in self._tracklets.items()
+                                                         if player.cam_id == cam_id and not player.is_removed}
+        for track_id in expired_slots(held_now, now, self.settings.stay.timeout):
+            self._set_status(track_id, TrackingStatus.REMOVED)
+        self._hand_on(message)
+
+    def _hand_on(self, message: CameraTracklets) -> None:
+        """The camera message with its tracklets named with their player's slot (None for nobody's) and the camera's
+        players by slot, a REMOVED one once, as a camera that picks its players hands it on."""
+        players: TrackletDict[None] = {track_id: player for track_id, player in self._tracklets.items()
+                                       if player.cam_id == message.cam_id and track_id not in self._removed_sent}
+        slots: dict[int, int] = {player.device_id: track_id for track_id, player in players.items() if not player.is_removed}
+        tracklets: list[CameraTracklet] = [replace(t, track_id=slots.get(t.id)) for t in message.tracklets]
+        self._removed_sent.update(track_id for track_id, player in players.items() if player.is_removed)
+        self._cam_tracklets_callbacks(replace(message, tracklets=tracklets, players=players))
 
     def _slots(self, cam_id: int) -> dict[int, tuple[int, float] | None]:
         """The camera's slots as the picker takes them."""
@@ -144,20 +166,20 @@ class PerCamTracker:
         self._tracklets[track_id] = replace(self._tracklets[track_id], status=status)
 
     def _update_and_notify(self, now: float) -> None:
-        # retire expired tracklets
-        slots = {track_id: (t.device_id, t.last_active) for track_id, t in self._tracklets.items()}
-        for track_id in expired_slots(slots, now, self.settings.stay.timeout):
-            self._set_status(track_id, TrackingStatus.REMOVED)
-
-        # Notify callbacks
+        """The tick: every camera's players to the callbacks, a REMOVED one once, then deleted. Expiry runs per camera
+        message (`_add_tracklet`)."""
         self._tracklet_callbacks(dict(self._tracklets))
-
-        # Remove expired tracklets
         for track_id in [k for k, t in self._tracklets.items() if t.is_removed]:
             del self._tracklets[track_id]
+            self._removed_sent.discard(track_id)
 
     def add_tracklet_callback(self, callback: TrackletDictCallback[None]) -> None:
         self._tracklet_callbacks.add_callback(callback)
+
+    def add_cam_tracklets_callback(self, callback: Callable[[CameraTracklets], None]) -> None:
+        """Each camera message as handed on, on the tracker's thread: its tracklets named with their slots, and the
+        camera's players."""
+        self._cam_tracklets_callbacks.add_callback(callback)
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's tracklet message, queued as it came; the tracker's thread converts it."""

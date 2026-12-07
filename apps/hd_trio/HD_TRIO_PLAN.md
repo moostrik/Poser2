@@ -44,7 +44,12 @@ makes stale.
   the camera's OC-SORT tracks, each named with its player slot (`track_id`, None when not picked), and that camera's
   players (`CameraTracklets.players`); the player's expiry (REMOVED) runs per camera message, as the camera's
   `expired_slots` does each frame, not once per tick for all cameras **(seen)**; the recorder records that in place
-  of the uploader's, with `players=True`. A replay plays only the video, as
+  of the uploader's, with `players=True`, no recorder change. The message keeps the camera message's `cam_id`,
+  `timestamp`, arrival and `straightened` (the codec refuses `straightened=False`; the join matches by timestamp). An
+  empty frame still runs the expiry and sends its message: `_add_tracklet` today returns at once on an empty message
+  and takes `cam_id` and the time from `tracklets[0]` **(seen)**, so both come from the `CameraTracklets` itself. A
+  REMOVED player shows once in that camera's players (as `CameraPlayers` does) and still reaches the tick's dict once
+  before it is deleted (Video and Camera's review, 2026-12-07). A replay plays only the video, as
   the live camera now gives only images; the tracklets are the record. An old show recording plays through the PC
   detector.
   The session's `.h5` pose recorder and the intro recorder stay, their format unchanged.

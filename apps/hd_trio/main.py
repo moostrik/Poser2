@@ -72,7 +72,7 @@ class HDTrioMain:
         # What the app records: the camera's color, the PC's tracklets and the poses; it plays the color, which the
         # PC's perception finds the players in again
         self.camera_codec = CameraTrackCodec(depth=False)
-        self.tracklet_codec = TrackletTrackCodec(players=False)
+        self.tracklet_codec = TrackletTrackCodec(players=True)
         self.pose_codec = PoseTrackCodec()
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
         played: list[TrackHeader] = [*self.camera_codec.headers]
@@ -150,9 +150,12 @@ class HDTrioMain:
         self.tracker.add_tracklet_callback(self.perception.set_tracklets)
 
         # THE FRAMES' SYNC hands its set to the uploader, on its own thread; the OC-SORT trackers' tracklets come back
-        # through the uploader, straightened as the images are, to the tracker, the board and the recorder
+        # through the uploader, straightened as the images are, to the tracker and the board
         self.frame_sync.add_set_callback(self.uploader.submit_set)
         self.uploader.add_tracklet_callback(self._on_camera_tracklets)
+        # Each camera message as the tracker hands it on, its tracklets named with their player and the camera's
+        # players, to the recorder: the camera's truth, as a camera that picks its players records it
+        self.tracker.add_cam_tracklets_callback(partial(self.video_recorder.submit, self.tracklet_codec))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join, then the
         # set's snapshot to perception
@@ -237,11 +240,10 @@ class HDTrioMain:
 
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's OC-SORT tracklets, straightened as the images are, on the uploader's thread, to the tracker, which
-        updates at their capture time once they have reached its queue, the board and the recorder."""
+        updates at their capture time once they have reached its queue, and the board."""
         self.tracker.submit_cam_tracklets(cam_tracklets)
         self.tracker.update(cam_tracklets.timestamp)
         self.board.set_camera_tracklets(cam_tracklets)
-        self.video_recorder.submit(self.tracklet_codec, cam_tracklets)
 
     def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """Each image set's poses, on the pose model's thread, to the perception frame join, one result a camera."""
