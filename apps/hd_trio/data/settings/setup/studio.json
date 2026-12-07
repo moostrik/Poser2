@@ -443,7 +443,6 @@
     },
     "render": {
       "stage": "LERP",
-      "similarity_scale": 1.0,
       "freeze_frame": false,
       "viewports": {
         "viewport_0": [

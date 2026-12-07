@@ -12,7 +12,7 @@ from modules.pose import Frame, Points2D, PointLandmark, BBox
 from modules.render import LayerBase, DataCache
 from modules.utils import Rect, Point2f, Quad
 from modules.gl import Texture
-from ....settings import CenterGeometrySettings, SnapPoint
+from ....settings import CenterGeometrySettings, SnapPoint, Stage
 
 
 @dataclass
@@ -42,6 +42,7 @@ class CenterGeometry(LayerBase):
 
         # Configuration
         self.settings: CenterGeometrySettings = settings or CenterGeometrySettings()
+        self._stage: Stage | None = None     # the stage the show hands; None: the user's
 
         # Geometry results
         self._cam_geometry: CamGeometry = CamGeometry(
@@ -119,10 +120,16 @@ class CenterGeometry(LayerBase):
         """No resources to deallocate."""
         pass
 
+    def set_stage(self, stage: Stage) -> None:
+        """Store the pose stage the view follows, in place of the user's `stage`, and show it in `stage_used`."""
+        self._stage = stage
+        if self.settings.stage_used != stage:
+            self.settings.stage_used = stage
+
     def update(self) -> None:
         """Calculate anchor points and derived geometry from current pose."""
-        # Get pose data
-        pose: Frame | None = self._board.get_frame(self.settings.stage, self._cam_id)
+        stage: Stage = self._stage if self._stage is not None else self.settings.stage
+        pose: Frame | None = self._board.get_frame(stage, self._cam_id)
         self._data_cache.set(pose)
         if not self.settings.follow_pose:
             self._update_fixed(pose)

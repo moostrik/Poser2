@@ -15,21 +15,7 @@ makes stale.
 
 ## A. Flow and render
 
-- **A1.** The fluid's per-player values are inputs, not settings. Today the three fluids share one settings object
-  and the render writes `fluid.density.fade_time` once per camera each tick, `FADE_TIME_STILL - motion² ×
-  FADE_TIME_RANGE` (18 s still, 4 s at full motion), before any fluid steps, so every screen fades with the last
-  camera's player **(seen; the effect: deduction)**; the show's states write `similarity_scale` and the center
-  geometry's `stage` **(seen)**. The fade that quickens with the player's motion is hd_trio's alone and stays in
-  hd_trio (Matthias, 2026-12-07): `MotionFadeFluid2D(Fluid2D)` fades the density by its own fade time, set per tick,
-  and `MotionFadeFluid2DLayer(Fluid2DLayer)` builds it in place of the module's fluid and takes the fade time from the render, from its player's
-  motion; the modules stay as they are. `Fluid2D` reads the density's fade only in `_advect_density`, from
-  `settings.density.fade_time` **(seen)**, so the subclass overrides that method. Each injection's weight (the own
-  player's motion, another player's similarity × the show's scale) is set per tick on `Injection.weight` **(seen:
-  it exists)**; no setting is written. `render_states` hands the scale and the stage to the layers by a method.
-  `similarity_scale` is no setting any more (nor `CenterGroup`'s and the silhouette layer's, which only share it
-  down); the user's `stage` keeps a `DISPLAY` `stage_used` beside it. The settings stay the user's, one for all
-  three screens.
-- **A2.** The copy goes. Today `apps/hd_trio/flow` (~1900 lines) copies or forks the modules' flow, and nothing
+- **A1.** The copy goes. Today `apps/hd_trio/flow` (~1900 lines) copies or forks the modules' flow, and nothing
   imports it **(seen)**. The folder is deleted, with the injection channel limit (4 per fluid).
 
 ## B. Pose
@@ -63,7 +49,7 @@ makes stale.
   `num_cams` stay once, at the root.
 - **C3.** The last `Field.READWRITE` fields that only the user writes become `EDIT`: `ArtNetBarsSettings.bar`,
   `SessionGroup.name` (or the OSC group id, the user's controller), `IntroSequenceSettings.source_track` (repaired
-  when the recording lacks it) and `arm_record` (cleared when its recording stops). With A1 and B3, none is left.
+  when the recording lacks it) and `arm_record` (cleared when its recording stops). With B3, none is left.
 
 ## D. Checks
 
@@ -101,11 +87,9 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Settings connect the user and a component, not two components: A1, B3
-- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: A1, B3
+- Settings connect the user and a component, not two components: B3
+- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B3
 - When a panel's groups or their order read wrong, fix the classes they come from, not the panel: B1, C1
-- Remove obsolete pathways instead of leaving parallel legacy ones: A2
-- Prefer composition over inheritance for runtime assembly: A1, a subclass, as the fade is hd_trio's alone and
-  the modules stay unchanged
+- Remove obsolete pathways instead of leaving parallel legacy ones: A1
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: D, E1

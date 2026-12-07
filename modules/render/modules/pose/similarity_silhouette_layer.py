@@ -23,7 +23,6 @@ class SimilaritySilhouetteLayerSettings(BaseSettings):
     blend_mode:             Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ALPHA, description="How the silhouettes are drawn over the layers before them")
     similarity_threshold:   Field[float] = Field(0.1, min=0.0, max=1.0, description="Similarity below this contributes nothing")
     motion_exponent:        Field[float] = Field(1.0, min=0.0, max=5.0, description="Similarity response curve")
-    similarity_scale:       Field[float] = Field(1.0, min=0.0, max=1.0, description="0 = own silhouette only, 1 = full cross-camera response", access=Field.READWRITE)
     foreground_threshold:   Field[float] = Field(0.2, min=0.0, max=0.95, description="The players' lowest similarity below which the foreground does not show")
     # LayerComposite parameters
     layered:                Field[float] = Field(0.8, min=0.0, max=1.0, description="0 = additive, 1 = own in front")
@@ -48,6 +47,7 @@ class SimilaritySilhouetteLayer(LayerBase):
         self.settings: SimilaritySilhouetteLayerSettings = settings
         self._color_settings: ColorSettings = color_settings
         self._max_players: int = max_players
+        self._similarity_scale: float = 1.0     # 0: the own silhouette only, 1: the full cross-camera response
 
         self._tint_fbos: list[Fbo] = [Fbo() for _ in range(max_players)]
         self._blend_fbo: SwapFbo = SwapFbo()
@@ -57,6 +57,10 @@ class SimilaritySilhouetteLayer(LayerBase):
         self._color_fill: shaders.ColorFill = shaders.ColorFill()
         self._add_mix: AddMix = AddMix()
         self._shader: LayerComposite = LayerComposite()
+
+    def set_similarity_scale(self, value: float) -> None:
+        """Store the cross-camera response for the next update: 0 the own silhouette only, 1 the full response."""
+        self._similarity_scale = value
 
     # ========== Output Access ==========
 
@@ -115,7 +119,7 @@ class SimilaritySilhouetteLayer(LayerBase):
         exponent = self.settings.motion_exponent
         similarities = np.clip((similarities - threshold) / (1.0 - threshold), 0.0, 1.0)
         similarities = np.power(similarities, exponent)
-        motion_similarities = similarities * self.settings.similarity_scale
+        motion_similarities = similarities * self._similarity_scale
 
         # Foreground blend: 0 if single person, otherwise Nth highest similarity
         lowest_similarity: float = 0.0

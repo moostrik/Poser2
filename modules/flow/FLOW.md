@@ -271,7 +271,7 @@ runs. With two frames in one tick the 3D bridge hands the fluid, per pixel, the 
 temperature of the frame with the larger amount (`FrameMax`), the rest the newest's. Which
 layers feed the inputs is app policy: hd_trio measures on its centered image, gated by its centered mask, gives
 each bridge its camera's track color as the density's color, and weights the own camera's injection by the player's
-motion and another's by the cross-camera similarity times `similarity_scale`; deep_flow measures on the
+motion and another's by the cross-camera similarity times the show's response; deep_flow measures on the
 view's image, gives the bridge the color stage's color, made from the view's image and mask, and takes the mask
 from the view stage, its own layer (`apps/deep_flow/render/layers/view/`), every injection at full weight. Each of
 its stages (capture, view, color, motion, bridge, fluid) has two monitors, their settings the render's

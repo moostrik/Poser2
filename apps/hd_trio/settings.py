@@ -327,7 +327,8 @@ class SnapPoint(IntEnum):
 
 class CenterGeometrySettings(BaseSettings):
     """Configuration for CenterGeometry anchor point positioning."""
-    stage:              Field[Stage] = Field(Stage.SMOOTH, description="Pose data pipeline stage", access=Field.READWRITE)
+    stage:              Field[Stage] = Field(Stage.SMOOTH, description="The pose stage the view follows, until the show hands one")
+    stage_used:         Field[Stage] = Field(Stage.SMOOTH, access=Field.DISPLAY, description="The pose stage the show has the view follow")
     target_x:           Field[float] = Field(0.5, min=0.0, max=1.0, description="Horizontal position of the pinned point in the output")
     target_y:           Field[float] = Field(0.33, min=0.0, max=1.0, description="Vertical position of the pinned point in the output")
     target_size:        Field[float] = Field(0.27, min=0.01, max=1.0, description="Torso height as a fraction of output height (zoom)")
@@ -377,15 +378,12 @@ class CenterForegroundLayerSettings(BaseSettings):
 
 
 class CenterGroup(BaseSettings):
-    # Received from RenderSettings and passed on to the color mask.
-    similarity_scale: Field[float] = Field(1.0, min=0.0, max=1.0, visible=False, description="Cross-camera response")
-
     geometry: Group[CenterGeometrySettings]                 = Group(CenterGeometrySettings)
     mask    : Group[CenterMaskLayerSettings]                = Group(CenterMaskLayerSettings)
     cam     : Group[CenterCamLayerSettings]                 = Group(CenterCamLayerSettings)
     foreground: Group[CenterForegroundLayerSettings]        = Group(CenterForegroundLayerSettings)
     pose    : Group[render.ViewPoseLayerSettings]           = Group(render.ViewPoseLayerSettings)
-    color   : Group[render.SimilaritySilhouetteLayerSettings]        = Group(render.SimilaritySilhouetteLayerSettings, share=[similarity_scale])
+    color   : Group[render.SimilaritySilhouetteLayerSettings]        = Group(render.SimilaritySilhouetteLayerSettings)
 
 class IntroSequenceSettings(BaseSettings):
     """Settings for prerecorded pose overlay during the show's intro states."""
@@ -467,12 +465,11 @@ class RenderSettings(BaseSettings):
     """The render: the freeze, the viewports, the center, the intro figure, the show, the colors, the monitors, whose
     cards open in the viewports' lists, and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
-    similarity_scale: Field[float] = Field(1.0, min=0.0, max=1.0, description="Cross-camera response for fluid and color mask (driven per show state)", access=Field.READWRITE)
     num_cams:    Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of cameras")
     max_players: Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of players")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings]       = Group(ViewportsSettings, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
-    center : Group[CenterGroup]               = Group(CenterGroup, share=[similarity_scale])
+    center : Group[CenterGroup]               = Group(CenterGroup)
     intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
     show   : Group[render.LayerCompositorSettings] = Group(render.LayerCompositorSettings, description="The show: the layers each show state composes")
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)

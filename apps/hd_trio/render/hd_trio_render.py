@@ -1,6 +1,7 @@
 """HD Trio render — the chain for the 3-camera fluid installation: the center, the 2D flow, the show and its monitors."""
 
 from collections.abc import Callable, Sequence
+from functools import partial
 from threading import Event
 from typing import cast
 
@@ -22,7 +23,7 @@ from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
-from .layers import CenterGeometry, CenterCamLayer, CenterMaskLayer, CenterForegroundLayer, BoxImageLayer
+from .layers import CenterGeometry, CenterCamLayer, CenterMaskLayer, CenterForegroundLayer, BoxImageLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, Size, CHAIN, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -53,6 +54,7 @@ class HDTrioRender(Render):
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
         self._states: dict[ShowState, list[StateLayer]] = {state: [] for state in STATES}
+        self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the show's
 
         # intro sequence overlay — shared objects must exist before the per-camera loop
         self._intro_proxy = SequenceDataProxy()
@@ -85,14 +87,14 @@ class HDTrioRender(Render):
             # The flow's stages, on the center's view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
             self.L[ChainLayers.bridge][i] =                         render.Bridge2DLayer(flow.bridge, DOMAIN)
-            fluid =         self.L[ChainLayers.fluid][i] =          render.Fluid2DLayer(flow.fluid, DOMAIN)
+            fluid =         self.L[ChainLayers.fluid][i] =          MotionFadeFluid2DLayer(flow.fluid, DOMAIN)
 
             # The show, which the show's states compose
             self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, color_mask], settings.show)
 
             cam_layers = {layer: cam_dict[i] for layer, cam_dict in self.L.items() if i in cam_dict}
             for state, cls in STATES.items():
-                self._states[state].append(cls(i, board, settings, cam_layers))
+                self._states[state].append(cls(i, board, settings, cam_layers, partial(self._set_similarity_scale, i)))
 
         # Each camera's density color, its track's, as the bridge's picture of it
         self._track_colors: dict[int, Fbo] = {i: Fbo() for i in range(self.num_cams)}
@@ -307,18 +309,23 @@ class HDTrioRender(Render):
             bridge.set_input(render.BridgeInput(motion.output.velocity, interval, self._track_colors[i], mask=center_mask.texture))
             bridge.update()
 
+    def _set_similarity_scale(self, cam_id: int, value: float) -> None:
+        """The show's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""
+        self._similarity_scales[cam_id] = value
+        cast(render.SimilaritySilhouetteLayer, self.L[ChainLayers.color_mask][cam_id]).set_similarity_scale(value)
+
     def _run_fluids(self) -> None:
         """Each screen's fluid, a step a tick: one injection per camera's bridge, the own camera's at the player's
-        motion, another's at the cross-camera similarity times `similarity_scale`."""
+        motion, another's at the cross-camera similarity times the show's response; the density fades faster the more
+        the own player moves."""
         bridges: dict[int, render.Bridge2DLayer] = {i: cast(render.Bridge2DLayer, layer) for i, layer in self.L[ChainLayers.bridge].items()}
         for i, _fluid in self.L[ChainLayers.fluid].items():
-            fluid = cast(render.Fluid2DLayer, _fluid)
+            fluid = cast(MotionFadeFluid2DLayer, _fluid)
             pose: Frame | None = self.frozen_board.get_frame(self.settings.stage, i)
             motion_value: float = float(pose[AngleMotion].value) if pose is not None and AngleMotion in pose else 0.0
             similarities: np.ndarray = (np.nan_to_num(pose[Similarity].values) if pose is not None and Similarity in pose
-                                        else np.zeros(self.max_players)) * self.settings.similarity_scale
-            # More motion, a faster fade
-            self.flow.fluid.density.fade_time = FADE_TIME_STILL - motion_value ** 2 * FADE_TIME_RANGE
+                                        else np.zeros(self.max_players)) * self._similarity_scales[i]
+            fluid.set_fade_time(FADE_TIME_STILL - motion_value ** 2 * FADE_TIME_RANGE)
             injections: list[render.Injection] = []
             for j, bridge in bridges.items():
                 output: render.BridgeOutput = bridge.output

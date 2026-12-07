@@ -51,11 +51,13 @@ class StateLayer:
     """Base for per-state orchestration — settings control + composition."""
 
     def __init__(self, cam_id: int, board: HasFrames, settings: RenderSettings,
-                 layers: dict[ChainLayers, render.LayerBase]) -> None:
+                 layers: dict[ChainLayers, render.LayerBase], similarity_scale: Callable[[float], None]) -> None:
+        """`similarity_scale` hands the camera's cross-camera response to the render."""
         self.cam_id = cam_id
         self.board: HasFrames = board
         self.settings = settings
         self.layers = layers
+        self._similarity_scale: Callable[[float], None] = similarity_scale
         self._start_mt: float = 0.0
 
     def enter(self) -> None:
@@ -84,15 +86,12 @@ class StateLayer:
 
     def set_geometry_stage(self, stage: Stage) -> None:
         """Select which pipeline stage the center geometry reads poses from."""
-        cast('CenterGeometry',self.layers[ChainLayers.center_geometry]).settings.stage = stage
+        cast('CenterGeometry', self.layers[ChainLayers.center_geometry]).set_stage(stage)
 
     def set_similarity_scale(self, value: float) -> None:
-        """Set how strongly other cameras contribute to the fluid and the color mask.
-
-        Shared from RenderSettings, so both layers follow one write. Settings values
-        persist across states, so every state sets its own.
-        """
-        self.settings.similarity_scale = value
+        """Set how strongly other cameras contribute to the fluid and the color mask; it holds until a state sets
+        another."""
+        self._similarity_scale(value)
 
     # -- motion time ----------------------------------------------------------
 

@@ -78,9 +78,13 @@ render's next tick, so the show changes on the render's thread only. The show's 
 session's, so the session's recorders run with the show and stop when it ends. `/global/progress`, the show's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
-Each state composes the layers and sets the cross-camera response (`similarity_scale`): none while the player
-learns the movement, rising in ENJOY, full in PLAY (`render_states.py`). The density fades faster the more the
-player moves (`FADE_TIME_STILL`, `FADE_TIME_RANGE` in `render/hd_trio_render.py`).
+Each state composes the layers, picks the pose stage the center view follows (`CenterGeometry.set_stage`, shown in
+`stage_used`) and hands the render the cross-camera response: none while the player learns the movement, rising in
+ENJOY, full in PLAY (`render_states.py`). The render weights each fluid's injections by it, the own camera's by the
+player's motion, and gives it to the silhouette. Each screen's density fades faster the more its own player moves,
+18 s still to 4 s at full motion (`FADE_TIME_STILL`, `FADE_TIME_RANGE` in `render/hd_trio_render.py`): the fluid is
+hd_trio's `MotionFadeFluid2D`, which fades its density by the time its layer (`MotionFadeFluid2DLayer`) is handed
+each tick in place of `density.fade_time`, so the modules' fluid stays as it is.
 
 ## The intro figure
 
