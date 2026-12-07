@@ -15,9 +15,8 @@ from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, Runtime, \
     PersonDetectorSettings, PoseDetectorSettings, PersonSegmenterSettings
-from modules.gl import BlendState
+from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
-from .flow import GradientFlowSettings, Fluid2DSettings, bridge_2d
 from .artnet_bars import ArtNetBarsSettings
 
 
@@ -83,51 +82,6 @@ class ShowSequencerSettings(BaseSettings):
     stop:           Field[bool]        = Field(False, widget=Widget.button, description="Stop show")
     skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state")
     loop:           Field[bool]        = Field(False, description="Loop show back to start")
-
-
-# ---------------------------------------------------------------------------
-#  Layers enum  (defines which render layers this app uses)
-# ---------------------------------------------------------------------------
-
-class Layers(IntEnum):
-    # source layers
-    cam_image =     0
-    cam_mask =      auto()
-    cam_foreground = auto()
-    cam_crop =      auto()
-    # composite layers
-    tracker =       auto()
-    pose =          auto()
-    cam_readings =  auto()   # each camera's frame rate, tilt and roll error, over its own view
-    # center layers
-    center_geometry = auto()
-    center_cam =    auto()
-    center_mask =   auto()
-    center_foreground = auto()
-    center_pose =   auto()
-    # intro overlay
-    intro_pose =    auto()
-    # data layers
-    data_B_W =      auto()
-    data_B_F =      auto()
-    data_A_W =      auto()
-    data_A_F =      auto()
-    data_time =     auto()
-    # composition layers
-    color_mask =    auto()
-    motion =        auto()
-    bridge =        auto()
-    fluid =         auto()
-    composite =     auto()
-
-
-# ---------------------------------------------------------------------------
-#  Layer selection settings
-# ---------------------------------------------------------------------------
-
-class LayerSettings(BaseSettings):
-    preview: Field[list[Layers]] = Field([Layers.composite], description="Layers drawn in the preview viewports", widget=Widget.playlist)
-    final:   Field[list[Layers]] = Field([Layers.composite], description="Layers drawn on the output monitors", widget=Widget.playlist)
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +289,7 @@ class SessionGroup(BaseSettings):
 
 
 # ---------------------------------------------------------------------------
-#  Render settings (layer settings, center, flow, fluid, colors, window)
+#  Flow and render settings (the flow chain; the center, the show, the monitors, the colors, the windows)
 # ---------------------------------------------------------------------------
 
 # Stage-aware subclasses — override Field[int] with Field[Stage] for dropdown UI
@@ -345,15 +299,24 @@ class _DataLayerSettings(render.DataLayerSettings):
 class _MotionTimeDrawSettings(render.MotionTimeDrawSettings):
     stage: Field[Stage] = Field(Stage.RAW, description="Pipeline stage for pose data")
 
-class _TrackerCompositorSettings(render.TrackerCompositorSettings):
-    stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage for pose data")
-    box_stage: Field[Stage] = Field(Stage.RAW, description="Pipeline stage of the bounding boxes")
+class PerceptionMonitorPose(IntEnum):
+    """The pose stage the perception monitor draws, or off."""
+    OFF =       render.POSE_OFF
+    RAW =       Stage.RAW
+    CLEAN =     Stage.CLEAN
+    SMOOTH =    Stage.SMOOTH
+    PREDICT =   Stage.PREDICT
+    LERP =      Stage.LERP
 
-class _PoseCompositorSettings(render.PoseCompositorSettings):
-    stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage for camera crop")
-    back_stage: Field[Stage] = Field(Stage.CLEAN, description="Pipeline stage of the back line (black, 3x wide)")
-    middle_stage: Field[Stage] = Field(Stage.SMOOTH, description="Pipeline stage of the middle line (white, 2x wide)")
-    front_stage: Field[Stage] = Field(Stage.PREDICT, description="Pipeline stage of the front line (track color)")
+class _PerceptionMonitorSettings(render.PerceptionMonitorSettings):
+    """The perception monitor, without a depth: it shows the color."""
+    show:     Field[render.PerceptionMonitorView] = Field(render.PerceptionMonitorView.COLOR, visible=False, saved=False)
+    colormap: Field[Colormap] = Field(Colormap.JET, visible=False, saved=False)
+    pose:     Field[PerceptionMonitorPose] = Field(PerceptionMonitorPose.RAW, description="The pose stage drawn, or off")
+
+class _PoseMonitorSettings(render.PoseMonitorSettings):
+    stage: Field[Stage] = Field(Stage.LERP, description="The pose stage drawn")
+    data:  Group[_DataLayerSettings] = Group(_DataLayerSettings, share=[stage], description="The features over the pose")
 
 class SnapPoint(IntEnum):
     """Body landmark that stays pinned in the output frame."""
@@ -413,62 +376,6 @@ class CenterForegroundLayerSettings(BaseSettings):
     use_mask:       Field[bool]  = Field(True, description="Apply mask to foreground")
 
 
-# The flow's stage layers' settings, hd_trio's copy (render/layers/flow)
-class StageLayerSettings(BaseSettings):
-    """What every stage layer's settings hold, first on its panel: the reset. Each stage declares its
-    working size itself (`width`, `height`, the 3D fluid's `depth`), after the switches it puts first."""
-    reset: Field[bool] =    Field(False, widget=Widget.button, description="Start the stage from rest")
-
-
-class MotionLayerSettings(StageLayerSettings):
-    """What the 2D and the 3D motion layer share; each adds its optical flow's group."""
-    guard: Field[bool] =                    Field(True, description="Set non-finite values to 0, count and log them; off once the motion is stable")
-    width: Field[int] =                     Field(512, min=32, max=4096, step=32, description="Optical flow processing width")
-    height: Field[int] =                    Field(288, min=32, max=4096, step=32, description="Optical flow processing height")
-    fps: Field[float] =                     Field(30.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate the capture gaps are held around")
-
-
-class BridgeLayerSettings(StageLayerSettings):
-    """What the 2D and the 3D bridge layer share; each adds its bridges' groups."""
-    width: Field[int] =     Field(2160, min=32, max=4096, step=32, description="Width the bridge writes its outputs at")
-    height: Field[int] =    Field(3840, min=32, max=4096, step=32, description="Height the bridge writes its outputs at")
-
-
-class FluidLayerSettings(StageLayerSettings):
-    """What the 2D and the 3D fluid layer share; each adds its fluid's group, and its `blend_mode` where its
-    panel puts the drawing."""
-
-
-class Motion2DLayerSettings(GradientFlowSettings, MotionLayerSettings):
-    """Configuration for Motion2DLayer: the stage's settings and its flow's own, one panel, the stage's first."""
-    guard: Field[bool] = Field(False, visible=False, description="The 2D flow has no guard")
-
-
-class Bridge2DLayerSettings(BridgeLayerSettings):
-    """Configuration for Bridge2DLayer: each bridge's group."""
-    trail       = Group(bridge_2d.SmoothTrailSettings)
-    density     = Group(bridge_2d.DensityBridgeSettings)
-    temperature = Group(bridge_2d.TemperatureBridgeSettings)
-
-
-class Fluid2DLayerSettings(Fluid2DSettings, FluidLayerSettings):
-    """Configuration for Fluid2DLayer: the stage's settings and its fluid's own, one panel, the stage's
-    first; the stage's width and height are the fluid's simulation grid."""
-    blend_mode: Field[BlendState.BlendMode] =    Field(BlendState.BlendMode.ADD, block=True, description="How the show is drawn over the layers before it")
-
-
-class LayerGroup(BaseSettings):
-    select: Group[LayerSettings]                 = Group(LayerSettings)
-    composite: Group[render.LayerCompositorSettings] = Group(render.LayerCompositorSettings)
-
-class DataGroup(BaseSettings):
-    a: Group[_DataLayerSettings] = Group(_DataLayerSettings)
-    b: Group[_DataLayerSettings] = Group(_DataLayerSettings)
-
-class PreviewGroup(BaseSettings):
-    tracker: Group[_TrackerCompositorSettings] = Group(_TrackerCompositorSettings)
-    pose   : Group[_PoseCompositorSettings]    = Group(_PoseCompositorSettings)
-
 class CenterGroup(BaseSettings):
     # Received from RenderSettings and passed on to the color mask.
     similarity_scale: Field[float] = Field(1.0, min=0.0, max=1.0, visible=False, description="Cross-camera response")
@@ -510,23 +417,74 @@ class HdTrioWindowManagerSettings(WindowManagerSettings):
     window_3: Group[WindowSettings]        = Group(WindowSettings)
 
 
+class Monitor(IntEnum):
+    """The monitors, in the chain's order: the perception's with the cameras' readings, the centered image, each flow
+    stage's two, the show, the timings, and the pose's with the motion time. Each one's settings are `MonitorsSettings`'
+    group of its name in lower case; the readings, the centered image and the show have none."""
+    PERCEPTION_0 =      0
+    PERCEPTION_1 =      auto()
+    CAMERA_READINGS =   auto()
+    CENTER =            auto()
+    MOTION_0 =          auto()
+    MOTION_1 =          auto()
+    BRIDGE_0 =          auto()
+    BRIDGE_1 =          auto()
+    SHOW =              auto()
+    FLUID_0 =           auto()
+    FLUID_1 =           auto()
+    TIME_SERIES =       auto()
+    POSE_0 =            auto()
+    POSE_1 =            auto()
+    MOTION_TIME =       auto()
+
+
+class MonitorsSettings(BaseSettings):
+    """Each monitor's settings, named after it (`Monitor`), in the chain's order."""
+    perception_0: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's first monitor, what the camera delivered")
+    perception_1: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's second monitor, what the camera delivered")
+    motion_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's first monitor")
+    motion_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's second monitor")
+    bridge_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's first monitor")
+    bridge_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's second monitor")
+    fluid_0:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The fluid stage's first monitor")
+    fluid_1:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The fluid stage's second monitor")
+    time_series:  Group[render.TimeSeriesLayerSettings] = Group(render.TimeSeriesLayerSettings, description="The timings over time")
+    pose_0:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's first monitor, the pose after the pipeline")
+    pose_1:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's second monitor, the pose after the pipeline")
+    motion_time:  Group[_MotionTimeDrawSettings]       = Group(_MotionTimeDrawSettings, description="Each player's motion time, as text")
+
+
+class ViewportsSettings(render.ViewportsSettings):
+    """The viewports in the operator's window, each a row of the cameras with its monitors, the bottom layer first;
+    viewport 0 is the output, which windows 1-3 show, a camera each."""
+    viewport_0: Field[list[Monitor]] = Field([Monitor.SHOW], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
+    viewport_1: Field[list[Monitor]] = Field([Monitor.PERCEPTION_0, Monitor.CAMERA_READINGS], widget=Widget.layer_list, description="Viewport 1's monitors, the bottom layer first")
+    viewport_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 2's monitors, the bottom layer first")
+    viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")
+
+
 class RenderSettings(BaseSettings):
+    """The render: the freeze, the viewports, the center, the intro figure, the show, the colors, the monitors, whose
+    cards open in the viewports' lists, and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     similarity_scale: Field[float] = Field(1.0, min=0.0, max=1.0, description="Cross-camera response for fluid and color mask (driven per show state)", access=Field.READWRITE)
     num_cams:    Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of cameras")
     max_players: Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of players")
-    input_fps:   Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, visible=False, description="Camera frame rate")
-    layer  : Group[LayerGroup]                = Group(LayerGroup)
-    data   : Group[DataGroup]                 = Group(DataGroup)
-    data_time: Group[_MotionTimeDrawSettings] = Group(_MotionTimeDrawSettings, description="Each player's motion time, as text")
-    preview: Group[PreviewGroup]              = Group(PreviewGroup)
+    freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
+    viewports: Group[ViewportsSettings]       = Group(ViewportsSettings, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
     center : Group[CenterGroup]               = Group(CenterGroup, share=[similarity_scale])
     intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
-    motion : Group[Motion2DLayerSettings]     = Group(Motion2DLayerSettings, share=[input_fps.as_('fps')])
-    bridge : Group[Bridge2DLayerSettings]     = Group(Bridge2DLayerSettings)
-    fluid  : Group[Fluid2DLayerSettings]      = Group(Fluid2DLayerSettings)
+    show   : Group[render.LayerCompositorSettings] = Group(render.LayerCompositorSettings, description="The show: the layers each show state composes")
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
+    monitors: Group[MonitorsSettings]         = Group(MonitorsSettings, layers=True)
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
+
+
+class FlowSettings(BaseSettings):
+    """The flow chain, in its order: the motion, the bridge and the fluid, on the center's view."""
+    motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
+    bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
+    fluid  : Group[render.Fluid2DLayerSettings]  = Group(render.Fluid2DLayerSettings)
 
 
 # ---------------------------------------------------------------------------
@@ -535,7 +493,7 @@ class RenderSettings(BaseSettings):
 
 
 class SetupSettings(BaseSettings):
-    """The machine and the site: the cameras, the pose, the render with its windows and the links."""
+    """The machine and the site: the cameras, the pose, the flow, the render with its windows and the links."""
     max_players: Field[int]   = Field(3, access=Field.INIT)
     num_cams   : Field[int]   = Field(3, access=Field.INIT, description="Number of cameras")
     input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT)
@@ -545,7 +503,8 @@ class SetupSettings(BaseSettings):
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players], description="The perception on the PC")
     inout  : Group[InOutGroup]   = Group(InOutGroup)
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), render_fps.as_('output_frequency')])
-    render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams, input_fps])
+    flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
+    render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams])
     panel : Group[PanelSettings] = Group(PanelSettings)
     session: Group[SessionGroup] = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
 

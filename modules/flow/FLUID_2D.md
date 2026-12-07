@@ -7,7 +7,7 @@ fragment shaders. What each law is, and why, is in [FLUID_3D.md](FLUID_3D.md); t
 differently. How the stages fit together is in [FLOW.md](FLOW.md), what is next in low_flow's plan
 ([LOW_FLOW_PLAN.md](../../apps/low_flow/LOW_FLOW_PLAN.md)). The fluid is `Fluid2D`
 (`fluid_2d/fluid_2d.py`), its layer `Fluid2DLayer` (`modules/render/modules/flow/fluid_2d_layer.py`), run by
-low_flow; hd_trio runs its own copy (`apps/hd_trio/flow/`).
+low_flow and hd_trio.
 
 ## What it is
 

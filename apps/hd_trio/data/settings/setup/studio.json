@@ -3,7 +3,7 @@
     "max_players": 3,
     "num_cams": 3,
     "input_fps": 30.0,
-    "render_fps": 33.0,
+    "render_fps": 54.0,
     "camera": {
       "resolution": "P720",
       "sim_enabled": false,
@@ -55,8 +55,8 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 0.0,
-          "roll_calibrated": 0.0
+          "tilt_calibrated": 20.809098280452197,
+          "roll_calibrated": -1.9708793402459273
         }
       },
       "cam_1": {
@@ -106,8 +106,8 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": -3.9575420978416704,
-          "roll_calibrated": 2.715617307202434
+          "tilt_calibrated": -3.8527937552177733,
+          "roll_calibrated": 2.760063062440144
         }
       },
       "cam_2": {
@@ -157,8 +157,8 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 21.878359698946777,
-          "roll_calibrated": -7.458478239917631
+          "tilt_calibrated": 21.757567608260974,
+          "roll_calibrated": -7.240182967014392
         }
       },
       "camera_health": {},
@@ -444,68 +444,17 @@
     "render": {
       "stage": "LERP",
       "similarity_scale": 1.0,
-      "layer": {
-        "select": {
-          "preview": [
-            "fluid",
-            "data_B_W"
-          ],
-          "final": [
-            "composite"
-          ]
-        },
-        "composite": {
-          "blend_mode": "ALPHA",
-          "lut": {
-            "folder": "data/luts",
-            "file": "",
-            "strength": 1.0
-          }
-        }
-      },
-      "data": {
-        "a": {
-          "mode": "WINDOW",
-          "feature_field": "AngleMotion",
-          "stage": "SMOOTH",
-          "line_width": 3.0,
-          "line_smooth": 1.0,
-          "use_scores": false,
-          "render_labels": true,
-          "use_history_color": false,
-          "angle_offset": "NONE"
-        },
-        "b": {
-          "mode": "WINDOW",
-          "feature_field": "Similarity",
-          "stage": "SMOOTH",
-          "line_width": 6.0,
-          "line_smooth": 6.0,
-          "use_scores": false,
-          "render_labels": true,
-          "use_history_color": true,
-          "angle_offset": "NONE"
-        }
-      },
-      "data_time": {
-        "stage": "RAW"
-      },
-      "preview": {
-        "tracker": {
-          "stage": "LERP",
-          "box_stage": "RAW",
-          "pose_line_width": 2.0,
-          "bbox_line_width": 2
-        },
-        "pose": {
-          "stage": "LERP",
-          "back_stage": "CLEAN",
-          "middle_stage": "SMOOTH",
-          "front_stage": "PREDICT",
-          "line_width": 2.0,
-          "line_smooth": 0.0,
-          "use_gpu_crop": true
-        }
+      "freeze_frame": false,
+      "viewports": {
+        "viewport_0": [
+          "SHOW"
+        ],
+        "viewport_1": [
+          "PERCEPTION_0",
+          "CAMERA_READINGS"
+        ],
+        "viewport_2": [],
+        "viewport_3": []
       },
       "center": {
         "geometry": {
@@ -595,74 +544,12 @@
           "draw_anchors": false
         }
       },
-      "motion": {
-        "guard": false,
-        "width": 512,
-        "height": 288,
-        "offset": 3,
-        "threshold": 0.0,
-        "strength_x": 3.3,
-        "strength_y": 3.3,
-        "boost": 0.0
-      },
-      "bridge": {
-        "width": 2160,
-        "height": 3840,
-        "trail": {
-          "scale": 1.54,
-          "trail_weight": 0.9,
-          "blur_sigma": 1.7,
-          "blur_steps": 4
-        },
-        "density": {
-          "saturation": 1.2,
-          "brightness": 2.0
-        },
-        "temperature": {
-          "scale": 0.5
-        }
-      },
-      "fluid": {
-        "width": 1088,
-        "height": 1920,
-        "time_step": "MEASURED",
-        "fixed_fps": 60.0,
-        "fps_smoothing": 1.0,
-        "speed": 1.0,
-        "blend_mode": "ADD",
-        "velocity": {
-          "gain": 0.73,
-          "self_advection": 0.01,
-          "fade_time": 31.77,
-          "dampen_threshold": 14.91,
-          "dampen_time": 3.0,
-          "vorticity": 0.0,
-          "vorticity_radius": 8.98,
-          "viscosity": 0.0,
-          "viscosity_iter": 20
-        },
-        "density": {
-          "gain": 10.0,
-          "speed_offset": 0.0,
-          "fade_time": 4.0000000000000036,
-          "dampen_threshold": 1.47,
-          "dampen_time": 3.63,
-          "wall": "OPEN"
-        },
-        "temperature": {
-          "gain": 0.0,
-          "speed_offset": 0.0,
-          "fade_time": 3.0,
-          "buoyancy": 0.0,
-          "sink": 0.0,
-          "ambient": 0.2,
-          "wall": "CLOSED"
-        },
-        "pressure": {
-          "speed": 0.0,
-          "fade_time": 8.0,
-          "iterations": 40,
-          "wall": "OPEN"
+      "show": {
+        "blend_mode": "ALPHA",
+        "lut": {
+          "folder": "data/luts",
+          "file": "",
+          "strength": 1.0
         }
       },
       "colors": {
@@ -737,6 +624,138 @@
           "g": 0.5,
           "b": 0.5,
           "a": 1.0
+        }
+      },
+      "monitors": {
+        "perception_0": {
+          "tracklets": true,
+          "areas": true,
+          "pose": "RAW"
+        },
+        "perception_1": {
+          "tracklets": true,
+          "areas": true,
+          "pose": "RAW"
+        },
+        "motion_0": {
+          "texture": "output.velocity",
+          "view": "COLORMAP",
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
+        },
+        "motion_1": {
+          "texture": "output.velocity",
+          "view": "COLORMAP",
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
+        },
+        "bridge_0": {
+          "texture": "output.velocity",
+          "view": "COLORMAP",
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
+        },
+        "bridge_1": {
+          "texture": "output.velocity",
+          "view": "COLORMAP",
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
+        },
+        "fluid_0": {
+          "texture": "output.velocity",
+          "view": "COLORMAP",
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
+        },
+        "fluid_1": {
+          "texture": "output.velocity",
+          "view": "COLORMAP",
+          "advanced": {
+            "channel": "ALL",
+            "scale": 1.0,
+            "blend_mode": "ADD",
+            "glyph_spacing": "SPACING_32",
+            "colormap": "JET",
+            "legend": true
+          }
+        },
+        "time_series": {
+          "window": 10.0,
+          "max_values": [
+            0.0
+          ],
+          "line_width": 2.0
+        },
+        "pose_0": {
+          "stage": "LERP",
+          "features": "NONE",
+          "lines": {
+            "use_scores": false,
+            "line_width": 3.0,
+            "line_smooth": 0.0
+          },
+          "data": {
+            "mode": "WINDOW",
+            "feature_field": "AngleMotion",
+            "line_width": 3.0,
+            "line_smooth": 1.0,
+            "use_scores": false,
+            "render_labels": true,
+            "use_history_color": false,
+            "angle_offset": "NONE"
+          }
+        },
+        "pose_1": {
+          "stage": "LERP",
+          "features": "NONE",
+          "lines": {
+            "use_scores": false,
+            "line_width": 3.0,
+            "line_smooth": 0.0
+          },
+          "data": {
+            "mode": "WINDOW",
+            "feature_field": "AngleMotion",
+            "line_width": 3.0,
+            "line_smooth": 1.0,
+            "use_scores": false,
+            "render_labels": true,
+            "use_history_color": false,
+            "angle_offset": "NONE"
+          }
+        },
+        "motion_time": {
+          "stage": "RAW"
         }
       },
       "window": {

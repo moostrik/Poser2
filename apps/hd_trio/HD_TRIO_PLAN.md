@@ -15,33 +15,7 @@ makes stale.
 
 ## A. Flow and render
 
-- **A1.** The flow and the render are low_flow's, built in one step, the render's chain with the flow in it
-  (Matthias, 2026-12-07). The flow is the modules' 2D flow, run as low_flow runs it: view, motion (`render.Motion2DLayer`,
-  `LucasKanadeFlow2D`), bridge (`render.Bridge2DLayer`), fluid (`render.Fluid2DLayer`), one chain per camera and one
-  fluid per screen. Today hd_trio runs its own copies from `render/layers/flow`: `GradientFlow` on the centered mask,
-  per frame, no time step, no gate; `SmoothTrail`, which decays per frame ("delta_time unused") so the trail's length
-  follows the frame rate; its own density and temperature bridges and `DensityColorize` **(seen)**. The center
-  system stays as it is, apart from the refactor (Matthias, 2026-12-07): the center layers are the flow's view, the
-  motion takes the centered image, gated by the centered mask, and the bridge the centered mask, as today's flow
-  takes the centered mask **(seen)**; the center settings stay in render.
-  hd_trio keeps its color system, one color per player, the track's (Matthias, 2026-12-07): no color stage; the bridge copies
-  its `image` as the density's color, white without one **(seen)**, so each camera's bridge takes a texture filled
-  with its track color, made by the render and filled again when the colors change; no module changes. The
-  temperature from the image's colors goes. The stages run per perception frame, the fluid once a tick, as
-  low_flow's `_run_perception_frame` and `_wire_fluid` do.
-  The render is the flow apps'. Today hd_trio's render picks its layers from one `Layers` enum through
-  two playlists (`LayerSettings.preview`, `final`), draws window 0 as a track row and a preview row per camera and
-  windows 1–3 as the cameras' shows, and holds the flow's settings in its own tab (`RenderSettings.motion`,
-  `bridge`, `fluid`) **(seen)**. As low_flow: a chain (`render/chain.py`: `ChainLayers`, `CHAIN`, each layer's size,
-  tick and per-frame run) in the stages' order; `render.Viewports` of `render.Monitor`s named by a `Monitor` enum:
-  the perception monitor (in place of the tracker and pose compositors), each stage's two `Monitor2DLayer`s, the
-  show, the time series and the pose monitor (in place of the data layers), the cameras' readings
-  (`cam_readings`) in the perception monitor and the motion time (`MotionTimeDraw`) in the pose monitor; `freeze_frame` and `reset_flow`; no
-  screen recorder (Matthias, 2026-12-07). Two tabs: `flow` (`FlowSettings`: `motion`, `bridge`, `fluid`), in files of its own; `render` (`RenderSettings`: freeze, viewports,
-  colors, monitors, window). hd_trio's own stays in `render/layers/`: the center layers, the view; the show, a compositor of the fluid, the silhouette, the center pose and the intro pose, which `render_states`
-  composes per state, its settings in `render`. Window 0 holds the viewports; windows 1–3 each draw their camera's
-  show (Matthias, 2026-12-07).
-- **A2.** The fluid's per-player values are inputs, not settings. Today the three fluids share one settings object
+- **A1.** The fluid's per-player values are inputs, not settings. Today the three fluids share one settings object
   and the render writes `fluid.density.fade_time` once per camera each tick, `FADE_TIME_STILL - motion² ×
   FADE_TIME_RANGE` (18 s still, 4 s at full motion), before any fluid steps, so every screen fades with the last
   camera's player **(seen; the effect: deduction)**; the show's states write `similarity_scale` and the center
@@ -55,9 +29,8 @@ makes stale.
   `similarity_scale` is no setting any more (nor `CenterGroup`'s and the silhouette layer's, which only share it
   down); the user's `stage` keeps a `DISPLAY` `stage_used` beside it. The settings stay the user's, one for all
   three screens.
-- **A3.** The copies go. Today `apps/hd_trio/flow` (~1900 lines) and `render/layers/flow` (~720) copy or fork the
-  modules' flow and its layers; `time_step.py` and `wall_mode.py` are byte-identical to `modules/flow`'s **(seen)**.
-  Both folders are deleted, with `DensityColorize` and the injection channel limit (4 per fluid).
+- **A2.** The copy goes. Today `apps/hd_trio/flow` (~1900 lines) copies or forks the modules' flow, and nothing
+  imports it **(seen)**. The folder is deleted, with the injection channel limit (4 per fluid).
 
 ## B. Pose
 
@@ -90,7 +63,7 @@ makes stale.
   `num_cams` stay once, at the root.
 - **C3.** The last `Field.READWRITE` fields that only the user writes become `EDIT`: `ArtNetBarsSettings.bar`,
   `SessionGroup.name` (or the OSC group id, the user's controller), `IntroSequenceSettings.source_track` (repaired
-  when the recording lacks it) and `arm_record` (cleared when its recording stops). With A2 and B3, none is left.
+  when the recording lacks it) and `arm_record` (cleared when its recording stops). With A1 and B3, none is left.
 
 ## D. Checks
 
@@ -128,11 +101,11 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Settings connect the user and a component, not two components: A2, B3
-- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: A2, B3
-- When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1, B1, C1
-- Remove obsolete pathways instead of leaving parallel legacy ones: A1, A3
-- Prefer composition over inheritance for runtime assembly: A2, a subclass, as the fade is hd_trio's alone and
+- Settings connect the user and a component, not two components: A1, B3
+- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: A1, B3
+- When a panel's groups or their order read wrong, fix the classes they come from, not the panel: B1, C1
+- Remove obsolete pathways instead of leaving parallel legacy ones: A2
+- Prefer composition over inheritance for runtime assembly: A1, a subclass, as the fade is hd_trio's alone and
   the modules stay unchanged
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: D, E1

@@ -27,10 +27,25 @@ cover one region.
 The render reads the perception frame join: per camera one frame a capture, its image with the crop, the mask and the
 pose made from it, so what is on screen is one capture. The center view is cut from that image at the lerp pose's
 box; the mask and the foreground are drawn at the box their crop was cut at (`BoxImageLayer`), so they line up with
-the image whatever box the model had. A result that did not run keeps the last. Its motion is the 2D flow on the
-centered mask.
+the image whatever box the model had. A result that did not run keeps the last.
 
 The panel pins what all stages dropped over the last 10 s, and each stage's drops in its `Drops` row ([PANEL.md](../../modules/panel/PANEL.md#the-pinned-bar)).
+
+## The flow and the render
+
+Each camera runs the modules' 2D flow ([FLOW.md](../../modules/flow/FLOW.md)): the motion on the centered image, gated
+by the centered mask, the bridge and one fluid per screen, the motion and the bridge once per perception frame, the
+fluid once a tick. The center layers are the flow's view. Each bridge takes its camera's track color
+(`render.colors.track_colors`) as the density's color, a 1×1 texture the render fills again when the colors change,
+so each player's fluid has the player's color. The flow's settings, one for all three screens, are the `flow` tab, in
+files of their own (`data/settings/flow/`).
+
+The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
+viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
+monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's two, the show, the
+time series and the pose monitor with the motion time. Windows 1–3 each draw their camera's show, a compositor of
+the fluid, the silhouette, the center pose and the intro pose that the show's states compose. `freeze_frame` holds
+the board; every loop of a `-sim` recording starts the flow from rest.
 
 ## Recordings
 

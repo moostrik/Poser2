@@ -9,11 +9,12 @@ from modules.recording import Player, Recorder, TrackCodec, TrackHeader
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
-from modules.tracker import OcSortTracker, PerCamTracker
+from modules.tracker import OcSortTracker, PerCamTracker, player_gates
 from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
-from modules.perception import person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, Masks, \
+from modules.perception import GpuImage, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, Masks, \
     PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Poses, PoseTrackCodec
 from modules.sequencer import SequencerState
+from modules.utils import PerformanceTimer
 from modules.window import WindowManagerSettings
 
 from .artnet_bars import ArtNetBars
@@ -23,6 +24,7 @@ from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGrou
 from .show_sequencer import ShowSequencer
 from .sound_extras import SoundExtras
 from .render import HDTrioRender
+from .series import Series, TIMER_SERIES
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +150,7 @@ class HDTrioMain:
 
         # The tracker's players to perception
         self.tracker.add_tracklet_callback(self.perception.set_tracklets)
+        self.tracker.add_tracklet_callback(self.board.set_tracklets)        # for the perception monitor
 
         # THE FRAMES' SYNC hands its set to the uploader, on its own thread; the OC-SORT trackers' tracklets come back
         # through the uploader, straightened as the images are, to the tracker and the board
@@ -160,6 +163,7 @@ class HDTrioMain:
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join, then the
         # set's snapshot to perception
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
+        self.uploader.add_finished_gpu_image_callback(self._on_image)
         self.uploader.add_snapshot_callback(self.perception.submit)
         # The segmentation and the perception frame join read the segmentation's crops, cut from the same images and
         # boxes as the pose model's; every set, so each answers every image
@@ -168,6 +172,7 @@ class HDTrioMain:
         self.segmenter.add_segmentation_callback(self._on_masks)
         # The join's frames, each camera's image with its crops, masks and poses of one capture, to the render's board
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
+        self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
         # the render tick drives the output domain (LERP). Every stage's
@@ -182,6 +187,8 @@ class HDTrioMain:
             self.pipeline.add_frames_callback(stage, partial(self._submit_intro_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
+        self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
+        self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
         self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         self.perception.add_pose_set_callback(self._on_pose_set)
 
@@ -197,8 +204,8 @@ class HDTrioMain:
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
-        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.cameras,
-                                   data_path=DATA_PATH)
+        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window,
+                                   self.cameras, lambda: player_gates(pc.tracker), data_path=DATA_PATH)
         self.settings.setup.render.window.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
@@ -207,6 +214,14 @@ class HDTrioMain:
         self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self._update_poses)
         self.render.add_exit_callback(self.stop)
+
+        # Every loop of a recording starts the flow from rest, so two runs of one clip compare
+        if self.player:
+            self.player.add_loop_callback(self.render.reset_flow)
+
+        # TIME SERIES — the timings the time series layer plots
+        self._last_camera_frame: dict[int, float] = {}
+        PerformanceTimer.add_sample_callback(self._on_timer_sample)
 
     def start(self) -> None:
         self.panel_server.start()
@@ -249,6 +264,18 @@ class HDTrioMain:
         self.tracker.update(cam_tracklets.timestamp)
         self.board.set_camera_tracklets(cam_tracklets)
 
+    def _on_image(self, image: GpuImage) -> None:
+        """An uploaded image, on the uploader's thread: the camera's interval."""
+        last: float | None = self._last_camera_frame.get(image.cam_id)
+        self._last_camera_frame[image.cam_id] = image.timestamp
+        if last is not None:
+            self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
+
+    def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
+        series: Series | None = TIMER_SERIES.get(name)
+        if series is not None:
+            self.board.set_time_sample(series, time_ms, timestamp)
+
     def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """Each image set's poses, on the pose model's thread, to the perception frame join, one result a camera."""
         self.perception_frame_join.submit(*Poses.by_camera(poses, timestamps))
@@ -280,6 +307,7 @@ class HDTrioMain:
             return
         self.is_running = False
 
+        PerformanceTimer.remove_sample_callback(self._on_timer_sample)
         self.panel_server.stop()
         self.settings.setup.render.intro_sequence.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
         self.settings.setup.render.window.unbind(WindowManagerSettings.avg_fps, self._on_render_fps)

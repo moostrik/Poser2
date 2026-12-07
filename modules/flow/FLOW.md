@@ -27,9 +27,7 @@ next is in the one plan:
 | [MONITOR.md](MONITOR.md)             | the monitors' views                                                                         |
 | [TIMING.md](TIMING.md)               | every stage's GPU time in deep_flow                                                         |
 
-hd_trio runs its own copy of the 2D system (`apps/hd_trio/flow/`) and of its layers
-(`apps/hd_trio/render/layers/flow/`), taken as they were; the 2D in `modules/flow` and `render/modules/flow` is
-low_flow's.
+The 2D in `modules/flow` and `render/modules/flow` is low_flow's and hd_trio's.
 
 ## The goals
 
@@ -264,19 +262,16 @@ then one per output, each with its mix: `velocity`, `acceleration`, `density`, `
 `dt` from their input.
 
 The apps' render is a layer graph of `LayerBase` layers updated by one loop calling `update()`
-on each (`apps/deep_flow/render/deep_flow_render.py`, `apps/hd_trio/render/hd_trio_render.py`). hd_trio builds a motion and a
-bridge input per camera and a fluid input per fluid layer in a wiring pass before the loop
-(`_wire_flow`), which `UPDATE_LAYERS` orders motion, bridge, fluid. deep_flow runs its stages per
-perception frame: each tick it takes the frames that came since the last (`take_perception_frames`) and runs each,
+on each (`apps/deep_flow/render/deep_flow_render.py`, `apps/hd_trio/render/hd_trio_render.py`). The apps run their
+stages per perception frame: each tick it takes the frames that came since the last (`take_perception_frames`) and runs each,
 in order, through the view stage, the color stage, the motion and the bridge, each input built right before its
 stage (`_run_perception_frame`), the bridge stepping over the time since the frame before; a tick without
 a frame runs none of them, and the fluid, which steps every tick, gets its input right before it
 runs. With two frames in one tick the 3D bridge hands the fluid, per pixel, the density, its color and the
 temperature of the frame with the larger amount (`FrameMax`), the rest the newest's. Which
-layers feed the inputs is app policy: hd_trio wires fixed layers, measures on its centered mask,
-gives each bridge the centered foreground as the picture behind its density and temperature, each
-injection the camera's track color, and weights the own camera's injection by the player's motion
-and another's by the cross-camera similarity times `similarity_scale`; deep_flow measures on the
+layers feed the inputs is app policy: hd_trio measures on its centered image, gated by its centered mask, gives
+each bridge its camera's track color as the density's color, and weights the own camera's injection by the player's
+motion and another's by the cross-camera similarity times `similarity_scale`; deep_flow measures on the
 view's image, gives the bridge the color stage's color, made from the view's image and mask, and takes the mask
 from the view stage, its own layer (`apps/deep_flow/render/layers/view/`), every injection at full weight. Each of
 its stages (capture, view, color, motion, bridge, fluid) has two monitors, their settings the render's
@@ -325,9 +320,9 @@ frame; the motion's `avg_fps` shows it. How a frame gets there, thread by thread
   side inside the package. Nothing is grouped by app or by camera.
 - The 2D system measures on the Lucas–Kanade solve as the 3D does (`LucasKanadeFlow2D`), its velocity in L/s,
   gated by the mask, bridges on its own kernels as the 3D does (`Bridge2D`), and its fluid takes the 3D's inputs,
-  its velocity in L/s, its advection and projection in L (`Fluid2D`). hd_trio runs its own copy of the gradient flow (`apps/hd_trio/flow`).
+  its velocity in L/s, its advection and projection in L (`Fluid2D`).
 - The fluid knows injections, not cameras. Both fluids take the density colored by the bridge, any number of
-  injections; hd_trio runs its own copy of the 2D fluid, its injections apart in the density's channels.
+  injections.
 - The inputs and outputs are the contract and the base classes hold the two kinds to one shape;
   there are no `Protocol`s for the boundaries. Shared code lives in the base, never in a shared
   concrete class.
