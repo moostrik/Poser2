@@ -75,7 +75,17 @@ if __name__ == '__main__':
         parser.error(f"unrecognized arguments: {' '.join(app_args)} ({args.app} takes none of its own)")
     else:
         app = AppClass(simulation=args.simulation, interface=not args.no_interface)
-    app.start()
+    try:
+        app.start()
+    except Exception:
+        # a model that cannot load, among others: the app stops as at its end, its cameras closed
+        logging.exception("The app cannot start")
+        try:
+            app.stop()
+        except Exception:
+            logging.exception("The app did not stop cleanly")
+        finally:
+            os._exit(1)
 
     shutdown_event = Event()
     start_time = time.monotonic()

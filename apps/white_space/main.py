@@ -237,6 +237,8 @@ class WhiteSpaceMain:
         self.tracker_journal.start()
 
         self.is_running = True
+        # last: the model loads beside the cameras; if it cannot load it raises, and the launcher stops the app
+        self.pose_detector.wait_ready()
 
     def _on_sound_level_left(self, level: float = 0.0, *_rest: object) -> None:
         """OSC callback for /WS/idle/blue/left — store the Max soundscape's left level."""

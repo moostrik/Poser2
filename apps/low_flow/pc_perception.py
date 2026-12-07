@@ -96,6 +96,11 @@ class PcPerception:
         self.perception.start()
         self.tracker.start()
 
+    def wait_ready(self) -> None:
+        self.person_detector.wait_ready()
+        self.pose_detector.wait_ready()
+        self.segmenter.wait_ready()
+
     def stop(self) -> None:
         self.perception.stop()
         self.tracker.stop()

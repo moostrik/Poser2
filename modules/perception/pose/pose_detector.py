@@ -64,6 +64,9 @@ class PoseDetector(PoseSetCallbackMixin):
     def start(self) -> None:
         self.runner.start()
 
+    def wait_ready(self) -> None:
+        self.runner.wait_ready()
+
     def stop(self) -> None:
         self.runner.stop()
 

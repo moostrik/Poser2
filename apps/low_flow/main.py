@@ -200,6 +200,8 @@ class LowFlowMain:
         self.recorder.start()
 
         self.is_running = True
+        # last: the models load beside the cameras; one that cannot load raises, and the launcher stops the app
+        self.perception.wait_ready()
 
     def _on_image(self, image: GpuImage) -> None:
         """An uploaded image, on the uploader's thread: the camera's interval."""

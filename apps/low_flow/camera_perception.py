@@ -99,6 +99,9 @@ class CameraPerception:
     def stop(self) -> None:
         self.pose_producer.stop()
 
+    def wait_ready(self) -> None:
+        """Its models run on the camera: none to wait for on the PC."""
+
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's tracklets in the straight image, on the uploader's thread: the players it holds, with every other
         camera's newest; none of a replay whose recording holds no players."""

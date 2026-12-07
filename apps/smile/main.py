@@ -195,6 +195,8 @@ class SmileMain():
             logger.info('No wall window shown in the settings file (render.window.window_1, window_2): the clip player stays off')
 
         self.is_running = True
+        # last: the model loads beside the camera; if it cannot load it raises, and the launcher stops the app
+        self.face_detector.wait_ready()
 
     def stop(self) -> None:
         # called from the render window (Esc), the settings panel (Exit) and Ctrl+C; run once

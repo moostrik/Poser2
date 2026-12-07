@@ -166,13 +166,16 @@ class MissingModelTest(unittest.TestCase):
         settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=tempfile.mkdtemp())
         settings.initialize()
         detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), settings)
-        with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
-            detector.start()
-            thread = detector.runner._stage._thread
-            assert thread is not None
-            thread.join(timeout=5.0)
+        try:
+            with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
+                detector.start()
+                with self.assertRaises(RuntimeError) as raised:
+                    detector.wait_ready()
+        finally:
+            detector.stop()
         self.assertFalse(detector.is_ready)
         self.assertIn(MODEL_FILE, logs.output[0])
+        self.assertIn(MODEL_FILE, str(raised.exception))
 
 
 if __name__ == '__main__':

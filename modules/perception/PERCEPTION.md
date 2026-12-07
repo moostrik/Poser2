@@ -210,7 +210,9 @@ stays in capture order and a failed run goes on as missing. A run hands its resu
 detector and the segmenter keep one key, the batch of players; the person and face detectors one per camera, each
 camera's newest image. The thread loads its model on its stream, runs it once at its largest batch so no kernel is
 made while running (the model's `setup`), and then runs every waiting item (`process`); items that come meanwhile
-wait. Each model class keeps its model's
+wait. `start` returns at once, so the models load side by side and beside the cameras; an app calls each model's
+`wait_ready` last in its start, which raises when the model cannot load (its file missing, its engine refused), and
+the launcher then stops the app and exits with code 1. Each model class keeps its model's
 own steps (the pose's ImageNet normalization and SimCC decode, the segmentation's recurrent states) and its callbacks.
 
 A player past the crop step's `max_players` or past a crop's model's largest batch is left out by the crop step:

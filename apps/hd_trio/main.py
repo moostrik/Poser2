@@ -237,6 +237,10 @@ class HDTrioMain:
         self.video_recorder.start()
 
         self.is_running = True
+        # last: the models load beside the cameras; one that cannot load raises, and the launcher stops the app
+        self.person_detector.wait_ready()
+        self.pose_detector.wait_ready()
+        self.segmenter.wait_ready()
 
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
         """A camera's OC-SORT tracklets, straightened as the images are, on the uploader's thread, to the tracker, which

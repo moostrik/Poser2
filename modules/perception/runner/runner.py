@@ -39,7 +39,8 @@ class Runner(Generic[Item]):
     items; they are counted, and the dropped one goes to the model's `drop` in its place, which hands on its result
     with its data None or NaN, so what the model hands on stays in capture order. The thread makes the stream and sets
     the model up on it first (`setup`), then takes every waiting item and runs them (`process`, which hands its
-    results on last).
+    results on last). `start` returns at once, so models load side by side; `wait_ready` waits for the setup's end and
+    raises its error, so an app that cannot load a model stops at start.
     """
 
     def __init__(self, model: RunnerModel[Item], settings: RunnerSettings, name: str) -> None:
@@ -48,6 +49,8 @@ class Runner(Generic[Item]):
         self._model: RunnerModel[Item] = model
         self._stream: torch.cuda.Stream | None = None      # made on the thread that runs the model, in `prepare`
         self._ready: Event = Event()
+        self._setup_ended: Event = Event()                 # set or failed: `_setup_error` says which
+        self._setup_error: Exception | None = None
         self._stage: Stage[tuple[int, Item]] = Stage(name, batch=self._run, drop=self._dropped, key=lambda entry: entry[0],
                                                      size=1, setup=self.prepare)
 
@@ -72,6 +75,15 @@ class Runner(Generic[Item]):
     def stop(self) -> None:
         self._stage.stop()
         self._ready.clear()
+        self._setup_ended.clear()
+        self._setup_error = None
+
+    def wait_ready(self) -> None:
+        """Wait until the model is set up, after `start`; a setup that failed raises its error here (the stage has
+        logged it)."""
+        self._setup_ended.wait()
+        if self._setup_error is not None:
+            raise RuntimeError(f"{self.name} cannot load its model: {self._setup_error}") from self._setup_error
 
     def settle(self) -> bool:
         """Wait until every item put so far is run or dropped; whether it settled."""
@@ -84,9 +96,15 @@ class Runner(Generic[Item]):
     def prepare(self) -> None:
         """The stream made and the model set up on it, on the calling thread: the runner's, or a caller's that runs
         the model itself without starting the thread."""
-        self._stream = torch.cuda.Stream()
-        self._model.setup(self._stream)
-        self._ready.set()
+        try:
+            self._stream = torch.cuda.Stream()
+            self._model.setup(self._stream)
+            self._ready.set()
+        except Exception as error:
+            self._setup_error = error
+            raise
+        finally:
+            self._setup_ended.set()
 
     def _run(self, entries: list[tuple[int, Item]]) -> None:
         self._model.process(dict(entries))
