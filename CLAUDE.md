@@ -100,7 +100,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - A stage hands on its items in capture order
 - A stage that drops an item hands on its result as missing
 - A stage treats a missing value the same whatever its cause
-- Only the tracker ends a player
+- Only the stage that chooses the players ends a player
 
 ## Time
 
