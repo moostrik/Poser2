@@ -36,10 +36,17 @@ makes stale.
   store replaces `set_crop_images` and `set_segmentation_images`; the center layers cut their own steady view from
   the camera image at the LERP box and map the mask from the model's crop space by a GPU resample (the cost: a GPU
   cut per player and the resample **(deduction)**; "a clean pipeline is worth more", Matthias, 2026-11-25).
-- **A3.** The recording holds the tracker's players. Today hd_trio's tracklet track is `TrackletTrackCodec(players=False)`
-  **(seen)**, so a recording keeps the boxes but not which player each is. After A1 every uploader tracklet is already
-  recorded through `_on_camera_tracklets` **(seen)**; the codec gets `players=True`, as low_flow's PC route. An old
-  show recording plays through the PC detector.
+- **A3.** Each camera's recording holds that camera's truth: its tracklets with its players, and their poses, as
+  the flow apps' camera pipeline records them; nothing that spans cameras goes in (Matthias, 2026-12-07). Today it
+  records the uploader's OC-SORT tracklets, which carry no players, with `TrackletTrackCodec(players=False)`
+  **(seen)**; the player is picked later, per camera message, in `PerCamTracker._add_tracklet` **(seen)**.
+  `PerCamTracker` hands on each camera message as the OAK4 camera's (`SlotJoin`, `CameraPlayers`) does: every box
+  the camera's OC-SORT tracks, each named with its player slot (`track_id`, None when not picked), and that camera's
+  players (`CameraTracklets.players`); the player's expiry (REMOVED) runs per camera message, as the camera's
+  `expired_slots` does each frame, not once per tick for all cameras **(seen)**; the recorder records that in place
+  of the uploader's, with `players=True`. A replay plays only the video, as
+  the live camera now gives only images; the tracklets are the record. An old show recording plays through the PC
+  detector.
   The session's `.h5` pose recorder and the intro recorder stay, their format unchanged.
 
 ## B. Flow and render
