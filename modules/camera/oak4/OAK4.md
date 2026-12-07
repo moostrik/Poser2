@@ -95,7 +95,7 @@ Auto exposure is on by default, and these settings in `sensor.exposure` shape it
 
 ### Tilt
 
-`tilt_correction` straightens color and depth for the camera's own tilt and roll, read from its IMU, and `view_tilt` is where the straight image looks; both are in the camera's reprojection group (`Oak4ReprojectionSettings`, with `rotation` and `mirror`), as on the OAK-D ([CAMERA.md](../CAMERA.md#the-tilt-correction)), and fixed at the start. The OAK4 has no Straighten: its color frame follows its IMU.
+`tilt_correction` straightens color and depth for the camera's own tilt and roll, read from its IMU, to a level view; it is in the camera's reprojection group (`Oak4ReprojectionSettings`, with `rotation` and `mirror`), as on the OAK-D ([CAMERA.md](../CAMERA.md#the-tilt-correction)), and fixed at the start. The OAK4 has no Straighten: its color frame follows its IMU.
 
 ### Recording
 

@@ -56,7 +56,7 @@ def corrected_keypoints(keypoints: np.ndarray | None, reprojection: Reprojection
 class TiltCorrection:
     """The current reprojection of a camera's frames from its flat lens through its `rotation` (°), in its `projection`:
     perspective fitted to the frame (`PerspectiveReprojection.fitted`) or cylindrical (`cylindrical_view`), looking at
-    `view_tilt` (°); with `enabled` off, the rotation alone. A new one only for a real change, so a consumer rebuilds what
+    `view_tilt` (°), level when not given; with `enabled` off, the rotation alone. A new one only for a real change, so a consumer rebuilds what
     it derives only then. `tilt` and `roll` are the reading it was made for, the roll less the rotation
     (`correction_roll`); NaN for the rotation alone."""
 

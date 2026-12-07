@@ -119,9 +119,9 @@ class PcTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         at_pc = settings()
-        at_pc_reprojection = reprojection(mirror=True, reprojection_placement=ReprojectionPlacement.PC, view_tilt=16.0,
+        at_pc_reprojection = reprojection(mirror=True, reprojection_placement=ReprojectionPlacement.PC,
                                           frame_height=1152)
-        self.camera = Camera(at_pc, projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=at_pc_reprojection)
+        self.camera = Camera(at_pc, projection=Projection.CYLINDRICAL, fov=127.0, view_tilt=16.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=at_pc_reprojection)
         self.assertTrue(self.camera._open())
         self.addCleanup(self.camera._close)
 
@@ -227,8 +227,8 @@ class OrientationAtOpenTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def camera(self, rotation: Rotation = Rotation.DEG_0, clips: MagicMock | None = None, tilt: float = 0.0, roll: float = 0.0) -> Camera:
-        camera_settings_reprojection = reprojection(rotation=rotation, view_tilt=16.0)
-        camera = Camera(settings(), clips=clips, warp=WarpSettings(tilt_calibrated=tilt, roll_calibrated=roll), projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings('A'), imu=ImuSettings(zero_tilt=1.0, zero_roll=0.5), sensor=OakSensorSettings(), reprojection=camera_settings_reprojection)
+        camera_settings_reprojection = reprojection(rotation=rotation)
+        camera = Camera(settings(), clips=clips, warp=WarpSettings(tilt_calibrated=tilt, roll_calibrated=roll), projection=Projection.CYLINDRICAL, fov=127.0, view_tilt=16.0, device=device_settings('A'), imu=ImuSettings(zero_tilt=1.0, zero_roll=0.5), sensor=OakSensorSettings(), reprojection=camera_settings_reprojection)
         self.assertTrue(camera._open())
         self.addCleanup(camera._close)
         return camera
@@ -273,8 +273,8 @@ class OrientationAtOpenTest(unittest.TestCase):
 
     def clip_camera(self, info: Capture, rotation: Rotation = Rotation.DEG_0) -> Camera:
         camera_settings = settings()
-        camera_settings_reprojection = reprojection(rotation=rotation, view_tilt=16.0)
-        camera = Camera(camera_settings, clips=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=camera_settings_reprojection)
+        camera_settings_reprojection = reprojection(rotation=rotation)
+        camera = Camera(camera_settings, clips=MagicMock(), projection=Projection.CYLINDRICAL, fov=127.0, view_tilt=16.0, device=device_settings('A'), imu=ImuSettings(), sensor=OakSensorSettings(), reprojection=camera_settings_reprojection)
         camera._info_callback(info)
         self.assertTrue(camera._wake.wait(time.perf_counter() + 0.1))     # the info woke the first open
         self.assertTrue(camera._open())

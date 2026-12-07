@@ -96,8 +96,8 @@ class LowFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                correction = TiltCorrection(cam.reprojection.tilt_correction, cam.reprojection.view_tilt,
-                                            int(cam.reprojection.rotation))
+                correction = TiltCorrection(cam.reprojection.tilt_correction,
+                                            rotation=int(cam.reprojection.rotation))
                 self.cameras.append(replay.Camera(self.player, self.camera_codec, self.tracklet_codec, cam, cam.sensor, cam.imu, None, i, correction,
                                                   requested_fps=cam.requested_fps))
             if camera_perception is not None and self.masks_codec is not None:

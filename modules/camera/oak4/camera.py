@@ -124,8 +124,8 @@ class Camera(Thread):
 
         # TILT CORRECTION — the color frame's lens, the camera's own or the recording's, read at the open.
         self._intrinsics: list[list[float]] | None = None
-        self.tilt_correction: TiltCorrection = TiltCorrection(reprojection.tilt_correction, reprojection.view_tilt,
-                                                              int(reprojection.rotation), projection)
+        self.tilt_correction: TiltCorrection = TiltCorrection(reprojection.tilt_correction,
+                                                              rotation=int(reprojection.rotation), projection=projection)
 
         # The delivered frame's transformation, off the first frame of an open, for the depth's alignment.
         self._transformation: dai.ImgTransformation | None = None

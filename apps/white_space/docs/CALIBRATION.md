@@ -268,7 +268,8 @@ changed by editing the settings file and relaunching:
   direction: too many rows give a flat black bar of dead pixels across the top (113 rows at tilt 0
   with 960); too few cut the center of the top, the raised-arm zone on each camera's axis (4.5°,
   45 sensor rows, at tilt 15 with 848), while the sides, which never reach that high, lose nothing.
-- **`view_tilt`** — where the straight image looks, in degrees, positive = up, shared by all four: the
+- **`view_tilt`** — where the straight image looks, in degrees, positive = up, the app's own, handed to
+  all four cameras as they are made: the
   window and the frame height follow it. The warp undoes each camera's own tilt and roll, its IMU's
   (*The mount readout*), so a tripod a degree off still gives the window `view_tilt` names.
 

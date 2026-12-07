@@ -1,7 +1,7 @@
 """The OAK4 bring-up: the real backend on one device for a few seconds, reporting what arrives.
 
     .venv/Scripts/python scripts/oak4_probe.py [device_id] [-s SECONDS] [--fps FPS] [--resolution P720|P800|P1080|P2160]
-        [--link USB|ETHERNET] [--mirror] [--view-tilt T]
+        [--link USB|ETHERNET] [--mirror] [--tilt-correction]
         [--no-model | --two-models] [--depth NEURAL_288|NEURAL_384|NEURAL_480 | --no-depth]
         [--projector I] [--flood-light I] [--rotation R]
         [--pose-model RTMPOSE_L|RTMPOSE_M]
@@ -184,7 +184,7 @@ class StraightOnPc:
     def __init__(self, clips: RecordingClips, reprojection: Oak4ReprojectionSettings) -> None:
         self._clips: RecordingClips = clips
         assert clips.info.size is not None
-        correction = TiltCorrection(reprojection.tilt_correction, reprojection.view_tilt, int(reprojection.rotation))
+        correction = TiltCorrection(reprojection.tilt_correction, rotation=int(reprojection.rotation))
         correction.update(math.nan, math.nan, clips.info.intrinsics, clips.info.size)
         self.reprojections = []
         for readings in clips.readings[:len(clips.images)]:     # in order, as a reading within TILT_STEP keeps the last's
@@ -998,7 +998,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--projector', type=float, default=0.0, help='dot projector brightness, 0 to 1')
     parser.add_argument('--flood-light', type=float, default=0.0, help='IR flood light brightness, 0 to 1')
     parser.add_argument('--mirror', action='store_true')
-    parser.add_argument('--view-tilt', type=float, default=None, help='turn the tilt correction on, the view at this tilt (°)')
+    parser.add_argument('--tilt-correction', action='store_true', help="straighten the frames for the IMU's tilt and roll")
     parser.add_argument('--rotation', type=int, choices=[int(r) for r in Rotation], default=int(Rotation.DEG_0))
     parser.add_argument('--start', type=int, default=None, help='with --recording, the first frame fed; left out, the in marker\'s')
     parser.add_argument('--swing', type=float, default=0.0, help='with --recording, added to every second frame\'s tilt (°)')
@@ -1037,8 +1037,7 @@ def main(argv: list[str] | None = None) -> int:
     settings.ir_lights.flood_light = args.flood_light
     settings.reprojection.mirror = args.mirror
     settings.reprojection.rotation = Rotation(args.rotation)
-    settings.reprojection.tilt_correction = args.view_tilt is not None
-    settings.reprojection.view_tilt = args.view_tilt or 0.0
+    settings.reprojection.tilt_correction = args.tilt_correction
     settings.initialize()
     pose_model = PoseDetectorModel[args.pose_model]
     probed: ProbedCameraPipeline = ProbedCameraPipeline[args.camera_pipeline]

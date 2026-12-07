@@ -77,8 +77,8 @@ class DeepFlowMain:
             # the recordings on the host, without a device
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
-                correction = TiltCorrection(cam.reprojection.tilt_correction, cam.reprojection.view_tilt,
-                                            int(cam.reprojection.rotation))
+                correction = TiltCorrection(cam.reprojection.tilt_correction,
+                                            rotation=int(cam.reprojection.rotation))
                 self.cameras.append(replay.Camera(self.player, self.camera_codec, self.tracklet_codec, cam, cam.sensor, cam.imu, cam.depth, i, correction,
                                                   requested_fps=cam.requested_fps))
             # the recorded poses, to perception as the camera pipelines hand them live

@@ -5,7 +5,7 @@ delivers with them and plays nothing itself.
 
 A frame goes on as the camera delivered it: the mirror as recorded, depth frames with the recorded alignment, and the
 reprojection in the app's `projection` through its `rotation` (the recording keeps neither), with the app's
-`tilt_correction` of the recorded tilt past the app's `view_tilt` and the recorded roll on the recorded lens, for a
+`tilt_correction` of the recorded tilt past its `view_tilt` and the recorded roll on the recorded lens, for a
 chunk whose video was not straightened when delivered (`CameraTrackInfo.straightened`). It carries the recorded
 readings and lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a
 replay plays what was recorded. Its parts write what the recording says of them, its video's and depth's rates and its

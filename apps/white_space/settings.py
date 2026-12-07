@@ -103,14 +103,13 @@ class OakGroup(BaseSettings):
     sim_enabled       : Field[bool]            = Field(False, access=Field.INIT, description="Enable simulation mode")
     replay            : Field[bool]            = Field(False, access=Field.INIT, description="Play on the host without an OAK device: the recording's tracklets")
     flood_light    : Field[float]           = Field(0.8, min=0.0, max=1.0, widget=Widget.slider, description="IR flood light")
-    view_tilt         : Field[float]           = Field(0.0, access=Field.INIT, description="Where all four straight images look (°), positive = up")
     frame_height      : Field[int]             = Field(0, min=0, step=16, access=Field.INIT, description="Rows of all four frames (px); 0 = the sensor mode's rows")
     auto_exposure    : Field[bool]            = Field(True, description="Auto exposure, all four cameras")
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
     _cam_share: list = [resolution.as_('sensor.resolution'), flood_light.as_('ir_lights.flood_light'),
-                        view_tilt.as_('reprojection.view_tilt'), frame_height.as_('reprojection.frame_height'),
+                        frame_height.as_('reprojection.frame_height'),
                         auto_exposure.as_('sensor.exposure.auto_exposure')]
 
     cam_0     : Group[WhiteSpaceCameraSettings]     = Group(WhiteSpaceCameraSettings, share=_cam_share)
@@ -391,7 +390,7 @@ class SetupSettings(BaseSettings):
     inout  : Group[InOutGroup]      = Group(InOutGroup, share=[light_resolution.as_('resolution')])
     camera : Group[OakGroup]        = Group(OakGroup, share=[input_fps.as_('cam_0.requested_fps'), input_fps.as_('cam_1.requested_fps'), input_fps.as_('cam_2.requested_fps'), input_fps.as_('cam_3.requested_fps'),
                                                              input_fps.as_('simulator.fps'), input_fps.as_('frame_sync.fps'),
-                                                             input_fps.as_('tracklet_sync.fps'), view_tilt, frame_height, resolution])
+                                                             input_fps.as_('tracklet_sync.fps'), frame_height, resolution])
     # Its own group, not under `camera`: the tracker fuses the cameras' output, as `pose` does, and
     # nothing in it is a camera setting. The frame's shape is shared in straight from the root.
     tracker: Group[PanoramicTrackerSettings] = Group(PanoramicTrackerSettings, share=[fov, resolution, view_tilt, frame_height])

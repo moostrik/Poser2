@@ -50,7 +50,7 @@ class Camera(Thread):
                  device: OakDeviceSettings, imu: ImuSettings, sensor: OakSensorSettings | OakColorSensorSettings,
                  ir_lights: IrLightSettings | None = None,
                  reprojection: OakReprojectionSettings, projection: Projection,
-                 fov: float | None = None, square: bool = False,
+                 fov: float | None = None, view_tilt: float = 0.0, square: bool = False,
                  warp: WarpSettings | None = None,
                  model_pipeline: ModelPipeline = ModelPipeline.OFF,
                  detector: CameraPersonDetectorSettings | None = None) -> None:
@@ -60,9 +60,9 @@ class Camera(Thread):
         color one, with its color, else the mono one. `ir_lights`: the device's IR lights; None, the camera leaves
         them as they are.
         `reprojection`: how its frame is straightened, read at construction.
-        `projection`: the straight image's, the app's; `fov`: the strip (°) a
-        CYLINDRICAL frame spans, quoted for the full sensor width, which a PERSPECTIVE frame does not use; `square`:
-        a square frame, with the detector made for it, else a wide one.
+        `projection`: the straight image's, the app's; `fov`: the strip (°) a CYLINDRICAL frame spans, quoted for the
+        full sensor width, and `view_tilt` (°) where it looks, which a PERSPECTIVE frame does not use; `square`: a
+        square frame, with the detector made for it, else a wide one.
         `warp`: the app's device warp calibration and Straighten, at CAMERA; None, the warp at 0 and 0 with no Straighten.
         `model_pipeline`: the models that run on the camera, its detector with the thresholds of `detector`, read at
         each open."""
@@ -113,8 +113,8 @@ class Camera(Thread):
             mirror=reprojection.mirror,
             fov=fov if fov is not None else 0.0,
             projection=projection,
-            view_tilt=reprojection.view_tilt,
-            tilt=reprojection.view_tilt,
+            view_tilt=view_tilt,
+            tilt=view_tilt,
         )
         self._corrected: bool = False
         self.frame_height: int = reprojection.frame_height

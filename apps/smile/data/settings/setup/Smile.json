@@ -61,7 +61,6 @@
         },
         "reprojection": {
           "rotation": "DEG_0",
-          "view_tilt": 0.0,
           "tilt_correction": false,
           "mirror": false
         }

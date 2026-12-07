@@ -91,14 +91,14 @@ class WhiteSpaceMain:
                 for i in range(num_cams):
                     cam = self.settings.setup.camera.cameras[i]
                     self.cameras.append(Camera(cam, i, clips=self.player, device=cam.device, imu=cam.imu, sensor=cam.sensor, ir_lights=cam.ir_lights,
-                                               reprojection=cam.reprojection, projection=PROJECTION, fov=self.settings.setup.fov,
+                                               reprojection=cam.reprojection, projection=PROJECTION, fov=self.settings.setup.fov, view_tilt=self.settings.setup.view_tilt,
                                                warp=cam.warp, model_pipeline=ModelPipeline.PERSONS,
                                                detector=self.settings.setup.camera.camera_person_detector))
         else:
             for i in range(num_cams):
                 cam = self.settings.setup.camera.cameras[i]
                 self.cameras.append(Camera(cam, i, device=cam.device, imu=cam.imu, sensor=cam.sensor, ir_lights=cam.ir_lights,
-                                           reprojection=cam.reprojection, projection=PROJECTION, fov=self.settings.setup.fov, warp=cam.warp,
+                                           reprojection=cam.reprojection, projection=PROJECTION, fov=self.settings.setup.fov, view_tilt=self.settings.setup.view_tilt, warp=cam.warp,
                                            model_pipeline=ModelPipeline.PERSONS,
                                            detector=self.settings.setup.camera.camera_person_detector))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')

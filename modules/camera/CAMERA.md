@@ -133,7 +133,8 @@ tilt the warp undoes (`warp_window`), where the sensor looks, so the sensor cove
 a level camera's horizon is the center row; `fov` is not in it. A unit
 without a factory lens hands its frame on as it is, and its open logs an error (`missing_lens_report`).
 
-A `CYLINDRICAL` frame is a virtual camera of its own: its field (`fov`), where it looks (`view_tilt`) and its rows
+A `CYLINDRICAL` frame is a virtual camera of its own: its field (`fov`), where it looks (`view_tilt`, both handed to
+the OAK-D's constructor by the app, fixed structure of its installation) and its rows
 (`frame_height`, the OAK-D's reprojection group's, shared from an app's camera group; 0 the sensor mode's rows) are set, and each unit's own lens
 only says where an output pixel reads the sensor ([the lens](#the-lens)). Its rows are tangents of elevation
 ([the rows](#the-rows)), which spend rows at the top, so a tilted camera's full reach needs more rows than the
@@ -195,7 +196,7 @@ locally a level pinhole camera panned to each column's bearing. That keeps a bod
 for the pose model, which was trained on pinhole photographs; rows linear in elevation shrink a meter at 40°
 elevation by 41 % and at 55° by 67 % against eye level.
 
-The window is the virtual camera's: `view_tilt` (°, INIT) is where it looks, and the measured orientation moves
+The window is the virtual camera's: `view_tilt` (°) is where it looks, and the measured orientation moves
 only the map, never the window or the frame's size. It is pinned at the bottom: the last row is the sensor's lowest
 reach on the center column of a camera aimed at `view_tilt`, and the rows run up from there, because the feet are
 what the tilt rule pins (the distance reads off the feet) and the tangent spends rows at the top: 800 rows at
@@ -280,10 +281,11 @@ A tilt and a roll are rotations about the camera, so where a pixel lands does no
 reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it,
 from the frame's flat lens, so an undistorted frame, for the IMU's tilt past `view_tilt` and its roll less the
 rotation; its `tilt` and `roll` are the reading it was made for, which the camera measures its mount against
-([The cameras' health](#the-cameras-health)). Every rig camera has the two settings in its reprojection group, fixed at the start: `view_tilt`, where
-the straight image looks, and `tilt_correction`; off, the view is at `view_tilt` with roll 0 and nothing is
-corrected. The OAK-D's warp undoes its IMU's tilt and looks, as a panorama, at `view_tilt`, in perspective where the
-camera looks ([the warp](#the-warp)); the OAK4's color is turned by its tilt less `view_tilt`. In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
+([The cameras' health](#the-cameras-health)). `view_tilt` is fixed structure an app hands by constructor, 0 when not
+given: only a panorama looks somewhere set, so only white_space hands one. Every rig camera has `tilt_correction` in
+its reprojection group, fixed at the start; off, the view is at `view_tilt` with roll 0 and nothing is corrected. The
+OAK-D's warp undoes its IMU's tilt and looks, as a panorama, at `view_tilt`, in perspective where the camera looks
+([the warp](#the-warp)); the OAK4's color is turned by its tilt less `view_tilt`. In `PERSPECTIVE` it is a `PerspectiveReprojection.fitted`: the picture scaled
 so its height fills the frame's and centered across it, tilt 0 the identity. In `CYLINDRICAL` it is a panorama at
 the lens's focal, its center row where the camera looks (`cylindrical_view`), its depth the radius. Its depth scale
 turns a distance along the tilted axis into the one the straight image keeps. Boxes and keypoints move by the map's

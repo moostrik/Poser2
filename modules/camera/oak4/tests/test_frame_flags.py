@@ -48,9 +48,9 @@ class FrameFlagsTest(unittest.TestCase):
         assert reprojection is not None
         self.assertEqual((reprojection.size, reprojection.tilt), ((480, 640), 20.0))
 
-    def test_the_view_tilt_is_the_correction_s(self) -> None:
-        camera = Camera(CameraSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings(view_tilt=12.0, tilt_correction=False))
-        self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (12.0, False))
+    def test_the_correction_is_the_settings_and_looks_level(self) -> None:
+        camera = Camera(CameraSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings(tilt_correction=False))
+        self.assertEqual((camera.tilt_correction.view_tilt, camera.tilt_correction.enabled), (0.0, False))
 
     def test_the_color_is_delivered_alike_with_models_or_without(self) -> None:
         for camera in (Camera(CameraSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings(mirror=True, tilt_correction=True)), with_models(mirror=True, tilt_correction=True)):

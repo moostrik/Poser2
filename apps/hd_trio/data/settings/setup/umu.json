@@ -34,7 +34,6 @@
         },
         "reprojection": {
           "rotation": "DEG_180",
-          "view_tilt": 0.0,
           "mirror": true,
           "reprojection_placement": "CAMERA"
         }
@@ -65,7 +64,6 @@
         },
         "reprojection": {
           "rotation": "DEG_180",
-          "view_tilt": 0.0,
           "mirror": true,
           "reprojection_placement": "CAMERA"
         }
@@ -96,7 +94,6 @@
         },
         "reprojection": {
           "rotation": "DEG_180",
-          "view_tilt": 0.0,
           "mirror": true,
           "reprojection_placement": "CAMERA"
         }

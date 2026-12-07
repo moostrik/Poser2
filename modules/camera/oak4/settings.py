@@ -52,12 +52,11 @@ class Oak4DeviceSettings(BaseSettings):
 
 
 class Oak4ReprojectionSettings(BaseSettings):
-    """How the OAK4's color frame is straightened, in the order the frame takes them: turned, aimed, corrected for the
+    """How the OAK4's color frame is straightened, in the order the frame takes them: turned, corrected for the
     IMU's tilt and roll, and the straight image mirrored."""
     rotation:       Field[Rotation] = Field(Rotation.DEG_0, access=Field.INIT, description="Camera turned about its lens axis (°)")
-    view_tilt:      Field[float] = Field(0.0, access=Field.INIT, description="Where the straight image looks (°), positive = up")
     tilt_correction: Field[bool] = Field(True, access=Field.INIT,
-                                         description="Straighten the frames for the IMU's tilt and roll; off: the view at view_tilt, roll 0")
+                                         description="Straighten the frames for the IMU's tilt and roll; off: nothing undone")
     mirror:         Field[bool]  = Field(False, access=Field.INIT, description="Mirror the straight image left to right")
 
 
