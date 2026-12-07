@@ -162,7 +162,9 @@ recording's poses. Fed to the OAK4 (`replay` off) it is recorded with the camera
 recording without poses gets them by being fed once. The recorder sits behind the live path: the app hands a camera's
 frames to the uploader first, and the recorder takes the tracklets from the uploader, straightened, the camera's or
 the PC detector's, whichever the app uses. The app hands the recorder the headers of the producers it built
-(`Recorder(settings, num_cams, codecs, …)`), so a recording holds the app's tracks only.
+(`Recorder(settings, num_cams, codecs, …)`), so a recording holds the app's tracks only. A recording starts and ends
+by the settings' start and stop buttons or by `start_recording()` and `end_recording()`, which the buttons call;
+`start()` and `stop()` are the recorder's thread's.
 
 The rules the recorder keeps, each with its reason:
 

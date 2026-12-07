@@ -199,7 +199,7 @@ class Recorder(Thread):
         while not self.stop_event.is_set():
             try:
                 if self._get_state() == RecState.STOP:
-                    self._stop_recording()
+                    self._close_recording()
                     self._set_state(RecState.IDLE)
                 if self._get_state() == RecState.REC:
                     self._update_recording()
@@ -215,14 +215,14 @@ class Recorder(Thread):
 
         if self._get_state() in (RecState.REC, RecState.STOP):
             self._set_state(RecState.STOP)
-            self._stop_recording()
+            self._close_recording()
         self.recording_join.stop()
         self._set_state(RecState.IDLE)
 
     def _begin(self) -> None:
         """Start a recording; one that fails to start is given up once, and says why."""
         try:
-            self._start_recording()
+            self._open_recording()
         except Exception:
             logger.exception("Recording could not start")
             for writers in self.writers.values():
@@ -269,7 +269,7 @@ class Recorder(Thread):
             for file in self.files.pop(c, {}).values():
                 file.close()
 
-    def _start_recording(self) -> None:
+    def _open_recording(self) -> None:
         output_path: Path = Path(self.data_path) / self.settings.output_path
         if self._unmerged is None or not self._unmerged.is_alive():        # what a crash left, beside the recording
             left: list[Path] = [entry for entry in self.temp_path.iterdir() if entry.is_dir()] if self.temp_path.is_dir() else []
@@ -311,7 +311,7 @@ class Recorder(Thread):
 
         logger.info("Recorder started to %s", self.output_folder_path)
 
-    def _stop_recording(self) -> None:
+    def _close_recording(self) -> None:
         """No completing sample is taken any more; the captures waiting are settled by the samples that still come,
         for at most `STOP_WAIT`, which only a track that stopped with the recording runs out. A split still waiting
         is dropped: every camera's held capture goes into its current chunk, before its queue."""
@@ -606,22 +606,30 @@ class Recorder(Thread):
         self.frames[capture.cam_id].put(capture)
         self._waker.set()
 
-    # SETTINGS CALLBACKS
-    def _on_enabled(self, value: bool) -> None:
-        if not value:
-            self._on_stop()
-
-    def _on_start(self, _=None) -> None:
+    def start_recording(self) -> None:
+        """Start a recording, as the start button does; the recorder's thread opens it at its next pass."""
         if self.settings.enabled and self._get_state() == RecState.IDLE:
             self._set_state(RecState.START)
             self.settings.recording = True
             self._waker.set()
 
-    def _on_stop(self, _=None) -> None:
+    def end_recording(self) -> None:
+        """End the recording, as the stop button does; the recorder's thread closes it at its next pass."""
         if self._get_state() in (RecState.START, RecState.REC):
             self._set_state(RecState.STOP)
             self.settings.recording = False
             self._waker.set()
+
+    # SETTINGS CALLBACKS
+    def _on_enabled(self, value: bool) -> None:
+        if not value:
+            self.end_recording()
+
+    def _on_start(self, _=None) -> None:
+        self.start_recording()
+
+    def _on_stop(self, _=None) -> None:
+        self.end_recording()
 
     def _on_split(self, _=None) -> None:
         """A split cuts after the newest capture any camera handed in by now: what came before it ends its chunk."""

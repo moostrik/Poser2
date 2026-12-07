@@ -15,7 +15,8 @@ from modules.recording import ChunkSettings, Recorder, read_captures
 from modules.utils import Rect
 
 from apps.hd_trio.main import connect_recorders
-from apps.hd_trio.settings import SessionGroup, Settings, Stage
+from apps.hd_trio.settings import SessionGroup, Settings, ShowState, Stage
+from apps.hd_trio.show_sequencer import ShowSequencer
 
 CAMS: int = 3
 FPS: float = 23.0
@@ -112,7 +113,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertEqual(self.pose_captures(folders[0], 0), [100.0])
 
     def test_a_video_recorder_that_does_not_start_records_no_poses(self) -> None:
-        with patch.object(self.video_recorder, '_start_recording', side_effect=OSError('no disk')), \
+        with patch.object(self.video_recorder, '_open_recording', side_effect=OSError('no disk')), \
                 self.assertLogs('modules.recording.recorder', 'ERROR'):
             SessionGroup.start.fire(self.session)
             self.assertTrue(self.wait(lambda: not self.session.video.recording))
@@ -129,6 +130,24 @@ class SessionRecordersTest(unittest.TestCase):
         self.video_recorder.stop()
         self.assertFalse(self.session.pose.recording)
         self.assertFalse(any(p.suffix == '.h5' for p in self.folders()[0].iterdir()))
+
+    def test_the_show_s_end_ends_the_recording(self) -> None:
+        """The session's start starts the show; the show's end, by its callback as main wires it, ends both recorders."""
+        show = self.settings.setup.show.sequencer
+        show.states = [ShowState.WELCOME, ShowState.OUTRO]
+        show.durations = [1.0 if state in (ShowState.WELCOME, ShowState.OUTRO) else 0.0 for state in ShowState]
+        sequencer = ShowSequencer(show)
+        self.addCleanup(sequencer.stop)
+        sequencer.add_end_callback(self.video_recorder.end_recording)
+        sequencer.update(0.0)
+        SessionGroup.start.fire(self.session)
+        self.assertTrue(self.wait(lambda: self.session.pose.recording))
+        self.video_set(100.0)
+        self.pose_set(100.0)
+        for tick in range(1, 30):
+            sequencer.update(0.1 * tick)
+        self.assertEqual(show.state, ShowState.OUTRO)
+        self.assertTrue(self.wait(lambda: not self.session.video.recording and not self.session.pose.recording))
 
 
 class SessionSplitTest(unittest.TestCase):

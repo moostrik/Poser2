@@ -100,7 +100,8 @@ plays `state<value>.wav`. OUTRO is the show's last cue: the show ends on the pla
 time or on stop, so OUTRO stays last. The panel's start, stop and skip are requests the playlist carries out at the
 render's next tick, so the show changes on the render's thread only. The show has its tab after the pose (`show`: the
 sequencer and the intro figure). Its start and stop are shared with the session's, through the root's `start` and
-`stop`, so the session's recorders run with the show and stop when it ends. `/global/progress`, the show's
+`stop`, so the user's press starts and stops both. When the show ends, the sequencer's end callback
+(`add_end_callback`) has main end the session's recording (`Recorder.end_recording`), and the poses' follow it. `/global/progress`, the show's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
 Each state composes the layers, picks the pose stage the view follows (`ViewWindow.set_stage`, shown in

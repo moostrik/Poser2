@@ -185,6 +185,7 @@ class HDTrioMain:
         show = self.settings.setup.show
         self.sequencer = ShowSequencer(show.sequencer)
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
+        self.sequencer.add_end_callback(self.video_recorder.end_recording)     # the session's recording ends with the show; the poses' follow
         self.intro_recorder = PoseRecorder(show.intro_sequence.recorder, data_path=DATA_PATH)
         self._prev_in_record_window: bool = False
         self.sequencer.add_state_callback(self._on_show_state)

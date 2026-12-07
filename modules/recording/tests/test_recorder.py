@@ -54,12 +54,12 @@ class QueueTest(unittest.TestCase):
             self.recorder.temp_path = Path(folder) / 'temp'
             self.recorder.data_path = folder
             self.recorder.submit(CAMERA, video_frame(0))          # came after the last write
-            self.recorder._start_recording()
+            self.recorder._open_recording()
             try:
                 self.assertTrue(self.recorder.frames[0].empty())
             finally:
                 self.recorder.state = RecState.STOP
-                self.recorder._stop_recording()
+                self.recorder._close_recording()
 
     def test_the_cleanup_of_a_crash_leaves_the_new_recording_alone(self) -> None:
         made = threading.Event()
@@ -82,19 +82,19 @@ class QueueTest(unittest.TestCase):
             left.mkdir(parents=True)
             with patch('modules.recording.recorder.finish_unmerged', held), \
                     patch.object(self.recorder.recording_join, 'reset', after_the_cleanup):
-                self.recorder._start_recording()
+                self.recorder._open_recording()
             try:
                 self.assertFalse(left.exists())
                 assert self.recorder.folder_path is not None
                 self.assertTrue(self.recorder.folder_path.is_dir())
             finally:
                 self.recorder.state = RecState.STOP
-                self.recorder._stop_recording()
+                self.recorder._close_recording()
 
     def test_a_start_that_fails_is_given_up_once(self) -> None:
         self.recorder.state = RecState.START
         self.recorder.settings.recording = True
-        self.recorder._start_recording = lambda: (_ for _ in ()).throw(OSError('no disk'))  # pyright: ignore[reportAttributeAccessIssue]
+        self.recorder._open_recording = lambda: (_ for _ in ()).throw(OSError('no disk'))  # pyright: ignore[reportAttributeAccessIssue]
         with self.assertLogs('modules.recording.recorder', 'ERROR'):
             self.recorder._begin()
         self.assertEqual(self.recorder.state, RecState.IDLE)

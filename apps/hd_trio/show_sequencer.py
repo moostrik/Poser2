@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 
 from modules.sequencer import Playlist, SequencerState
+from modules.utils import Broadcast
 
 from .settings import ShowSequencerSettings, ShowState
 
@@ -12,13 +13,13 @@ logger = logging.getLogger(__name__)
 
 class ShowSequencer:
     """Plays the panel's `states` for their `durations`, ticked by the render loop. The panel's start, stop and skip
-    go to the playlist; its read-only fields follow each tick. When the show runs out it fires its own `stop`,
-    which the session shares, so the recording ends with the show."""
+    go to the playlist; its read-only fields follow each tick. When the show ends it calls its end callbacks."""
 
     def __init__(self, settings: ShowSequencerSettings) -> None:
         self.settings = settings
         self.playlist = Playlist(ShowState, lambda: self.settings.states, self._seconds, lambda: self.settings.loop)
         self._done = True
+        self._end_callbacks: Broadcast[[]] = Broadcast(name='ShowSequencer end')
 
         self.playlist.add_state_callback(self._on_state)
         settings.bind(ShowSequencerSettings.start, self._on_start)
@@ -40,6 +41,10 @@ class ShowSequencer:
 
     def remove_state_callback(self, callback: Callable[[SequencerState], None]) -> None:
         self.playlist.remove_state_callback(callback)
+
+    def add_end_callback(self, callback: Callable[[], None]) -> None:
+        """Called on the render's tick when the show has ended: run out or stopped."""
+        self._end_callbacks.add_callback(callback)
 
     def progress(self, snapshot: SequencerState) -> float:
         """The show's progress, 0 to 1."""
@@ -64,5 +69,5 @@ class ShowSequencer:
         self.settings.state_progress = snapshot.state_progress
         self.settings.progress = self.playlist.progress(snapshot)
         if snapshot.done and not self._done:
-            ShowSequencerSettings.stop.fire(self.settings)      # the shared stop: the session's recorders stop with the show
+            self._end_callbacks()
         self._done = snapshot.done

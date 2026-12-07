@@ -1,4 +1,4 @@
-"""The show: the panel's start, stop and skip on the playlist, the read-only fields, and the shared stop at the end."""
+"""The show: the panel's start, stop and skip on the playlist, the read-only fields, and the end callback."""
 
 import threading
 import unittest
@@ -24,8 +24,8 @@ class ShowSequencerTest(unittest.TestCase):
         self.sequencer = ShowSequencer(self.settings)
         self.states: list[SequencerState] = []
         self.sequencer.add_state_callback(self.states.append)
-        self.stops: list[bool] = []
-        self.settings.bind(ShowSequencerSettings.stop, self.stops.append)
+        self.ends: list[None] = []
+        self.sequencer.add_end_callback(lambda: self.ends.append(None))
 
     def tearDown(self) -> None:
         self.sequencer.stop()
@@ -35,7 +35,7 @@ class ShowSequencerTest(unittest.TestCase):
         self.assertEqual(self.settings.state, ShowState.OUTRO)
         self.assertTrue(self.states[-1].done)
         self.assertEqual(self.settings.progress, 1.0)
-        self.assertEqual(self.stops, [])                                  # no stop at boot
+        self.assertEqual(self.ends, [])                                   # no end at boot
 
     def test_a_start_from_another_thread_begins_at_the_next_tick(self) -> None:
         self.sequencer.update(0.0)
@@ -57,14 +57,14 @@ class ShowSequencerTest(unittest.TestCase):
         self.sequencer.update(0.2)
         self.assertEqual(self.settings.state, ShowState.WELCOME)
 
-    def test_the_end_of_outro_ends_the_show_and_fires_the_shared_stop(self) -> None:
+    def test_the_end_of_outro_ends_the_show_and_calls_the_end_callback(self) -> None:
         self.sequencer.update(0.0)
         ShowSequencerSettings.start.fire(self.settings)
         for tick in range(1, 40):
             self.sequencer.update(0.1 * tick)
         self.assertTrue(self.states[-1].done)
         self.assertEqual(self.settings.state, ShowState.OUTRO)
-        self.assertEqual(len(self.stops), 1)
+        self.assertEqual(len(self.ends), 1)
 
     def test_stop_ends_the_show_on_outro(self) -> None:
         self.sequencer.update(0.0)
@@ -75,6 +75,7 @@ class ShowSequencerTest(unittest.TestCase):
         self.assertEqual(self.settings.state, ShowState.OUTRO)
         self.assertTrue(self.states[-1].done)
         self.assertEqual(self.settings.progress, 1.0)
+        self.assertEqual(len(self.ends), 1)
 
     def test_stop_unbinds_the_settings(self) -> None:
         self.sequencer.stop()
