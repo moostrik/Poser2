@@ -7,7 +7,7 @@ from modules.pose import PoseRecorder
 from modules.recording import Recorder
 
 from .settings import SessionGroup
-from .show_sequencer import ShowSequencer
+from .hd_trio_sequencer import HdTrioSequencer
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ class Session:
     end ends it too. Its buttons, `start`, `stop` and `split`, are its card's; `recording` is the video recorder's
     own lamp."""
 
-    def __init__(self, settings: SessionGroup, sequencer: ShowSequencer, video_recorder: Recorder,
+    def __init__(self, settings: SessionGroup, sequencer: HdTrioSequencer, video_recorder: Recorder,
                  pose_recorder: PoseRecorder) -> None:
         self.settings = settings
         self._sequencer = sequencer

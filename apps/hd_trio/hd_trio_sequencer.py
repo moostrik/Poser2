@@ -1,4 +1,4 @@
-"""ShowSequencer: hd_trio's show, a `Playlist` of its states that the session starts and ends and the panel skips."""
+"""HdTrioSequencer: hd_trio's show, a `Playlist` of its states that the session starts and ends and the panel skips."""
 
 import logging
 from collections.abc import Callable
@@ -6,27 +6,27 @@ from collections.abc import Callable
 from modules.sequencer import Playlist, SequencerState
 from modules.utils import Broadcast
 
-from .settings import ShowSequencerSettings, ShowState
+from .settings import HdTrioSequencerSettings, HdTrioState
 
 logger = logging.getLogger(__name__)
 
 
-class ShowSequencer:
+class HdTrioSequencer:
     """Plays the panel's `states` for their `durations`, ticked by the render loop. Its start and end, and the panel's
     skip, go to the playlist; its read-only fields follow each tick. When the show ends it calls its end callbacks."""
 
-    def __init__(self, settings: ShowSequencerSettings) -> None:
+    def __init__(self, settings: HdTrioSequencerSettings) -> None:
         self.settings = settings
-        self.playlist = Playlist(ShowState, lambda: self.settings.states, self._seconds, lambda: self.settings.loop)
+        self.playlist = Playlist(HdTrioState, lambda: self.settings.states, self._seconds, lambda: self.settings.loop)
         self._done = True
-        self._end_callbacks: Broadcast[[]] = Broadcast(name='ShowSequencer end')
+        self._end_callbacks: Broadcast[[]] = Broadcast(name='HdTrioSequencer end')
 
         self.playlist.add_state_callback(self._on_state)
-        settings.bind(ShowSequencerSettings.skip, self._on_skip)
+        settings.bind(HdTrioSequencerSettings.skip, self._on_skip)
 
     def stop(self) -> None:
         """Teardown: the settings bindings go."""
-        self.settings.unbind(ShowSequencerSettings.skip, self._on_skip)
+        self.settings.unbind(HdTrioSequencerSettings.skip, self._on_skip)
 
     def start_show(self) -> None:
         """Start the show at the next tick, from any thread; a running show goes on."""
@@ -63,7 +63,7 @@ class ShowSequencer:
             self.playlist.next()
 
     def _on_state(self, snapshot: SequencerState) -> None:
-        self.settings.state = ShowState(snapshot.state)
+        self.settings.state = HdTrioState(snapshot.state)
         self.settings.state_progress = snapshot.state_progress
         self.settings.progress = self.playlist.progress(snapshot)
         if snapshot.done and not self._done:

@@ -16,8 +16,8 @@ from modules.recording import Recorder, RecorderSettings, read_captures
 from modules.utils import Rect
 
 from apps.hd_trio.session import Session
-from apps.hd_trio.settings import SessionGroup, Settings, ShowState, Stage
-from apps.hd_trio.show_sequencer import ShowSequencer
+from apps.hd_trio.settings import SessionGroup, Settings, HdTrioState, Stage
+from apps.hd_trio.hd_trio_sequencer import HdTrioSequencer
 
 CAMS: int = 3
 FPS: float = 23.0
@@ -40,10 +40,10 @@ class SessionRecordersTest(unittest.TestCase):
         self.camera_codec = CameraTrackCodec(depth=False)
         self.video_recorder = Recorder(self.session.video, CAMS, [self.camera_codec], data_path=str(self.root), chunks=self.session.video.chunks)
         self.pose_recorder = PoseRecorder(self.session.pose, data_path=str(self.root))
-        self.show = self.settings.setup.show.sequencer
-        self.show.states = [ShowState.WELCOME, ShowState.OUTRO]
-        self.show.durations = [1.0 if state in (ShowState.WELCOME, ShowState.OUTRO) else 0.0 for state in ShowState]
-        self.sequencer = ShowSequencer(self.show)
+        self.states = self.settings.setup.sequencer.states
+        self.states.states = [HdTrioState.WELCOME, HdTrioState.OUTRO]
+        self.states.durations = [1.0 if state in (HdTrioState.WELCOME, HdTrioState.OUTRO) else 0.0 for state in HdTrioState]
+        self.sequencer = HdTrioSequencer(self.states)
         self.sequencer.update(0.0)
         self.session_runner = Session(self.session, self.sequencer, self.video_recorder, self.pose_recorder)
         self.video_recorder.start()
@@ -141,7 +141,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.session.record = False
         SessionGroup.start.fire(self.session)
         self.sequencer.update(0.1)
-        self.assertEqual(self.show.state, ShowState.WELCOME)
+        self.assertEqual(self.states.state, HdTrioState.WELCOME)
         self.assertFalse(self.session.video.recording)
         self.assertEqual(self.folders(), [])
 
@@ -155,10 +155,10 @@ class SessionRecordersTest(unittest.TestCase):
     def test_the_session_starts_the_show_and_its_stop_ends_it(self) -> None:
         SessionGroup.start.fire(self.session)
         self.sequencer.update(0.1)
-        self.assertEqual(self.show.state, ShowState.WELCOME)
+        self.assertEqual(self.states.state, HdTrioState.WELCOME)
         SessionGroup.stop.fire(self.session)
         self.sequencer.update(0.2)
-        self.assertEqual(self.show.state, ShowState.OUTRO)
+        self.assertEqual(self.states.state, HdTrioState.OUTRO)
         self.assertTrue(self.wait(lambda: not self.session.video.recording))
 
     def test_the_show_s_end_ends_the_recording(self) -> None:
@@ -169,7 +169,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.pose_set(100.0)
         for tick in range(1, 30):
             self.sequencer.update(0.1 * tick)
-        self.assertEqual(self.show.state, ShowState.OUTRO)
+        self.assertEqual(self.states.state, HdTrioState.OUTRO)
         self.assertTrue(self.wait(lambda: not self.session.video.recording and not self.session.pose.recording))
 
 

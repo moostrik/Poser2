@@ -19,7 +19,7 @@ from modules import render
 from modules.utils import Rect, Point2f, Color, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, IntroSequenceSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
+from ..settings import FlowSettings, IntroSequenceSettings, Monitor, MonitorsSettings, RenderSettings, HdTrioState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
 from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
@@ -30,14 +30,14 @@ OUTPUT_WIDTH: int = 1080
 OUTPUT_HEIGHT: int = 1920
 DOMAIN: Domain = Domain(OUTPUT_WIDTH / OUTPUT_HEIGHT)   # the area the flow simulates, the centered view's; every stage is a grid on it
 
-INTRO_STATES: tuple[ShowState, ...] = (ShowState.WHITE_POSE, ShowState.FLUID, ShowState.PRACTICE, ShowState.ENJOY_IN)    # the white example figure plays
+INTRO_STATES: tuple[HdTrioState, ...] = (HdTrioState.WHITE_POSE, HdTrioState.FLUID, HdTrioState.PRACTICE, HdTrioState.ENJOY_IN)    # the white example figure plays
 FADE_TIME_STILL: float = 18.0   # s: the density's fade while the player stands still
 FADE_TIME_RANGE: float = 14.0   # s: how much faster it fades at full motion
 BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each panel in the operator's window, so a black layer shows
 BORDER_WIDTH: float = 2.0       # px
 
 
-class HDTrioRender(Render):
+class HdTrioRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: IntroSequenceSettings,
                  window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
                  gates: Callable[[], PlayerGates], data_path: str = "") -> None:
@@ -53,7 +53,7 @@ class HDTrioRender(Render):
         self.frozen_board: render.FrozenBoard = render.FrozenBoard(board, Stage, SCALAR_FEATURES, self.num_cams)     # what the layers read the board through
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
-        self._states: dict[ShowState, list[StateLayer]] = {state: [] for state in STATES}
+        self._states: dict[HdTrioState, list[StateLayer]] = {state: [] for state in STATES}
         self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the show's
 
         # intro sequence overlay — shared objects must exist before the per-camera loop
@@ -121,7 +121,7 @@ class HDTrioRender(Render):
         # The border around each panel in the operator's window
         self._border: shaders.StrokeRect = shaders.StrokeRect()
 
-        self._prev_state: ShowState | None = None
+        self._prev_state: HdTrioState | None = None
         self._active_states: list[StateLayer] = []
 
     def _make_monitors(self, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
@@ -347,7 +347,7 @@ class HDTrioRender(Render):
 
         # State transitions — enter/exit before layer updates so settings writes take effect
         sequencer_state = self.board.get_sequencer_state()
-        state = ShowState(sequencer_state.state)
+        state = HdTrioState(sequencer_state.state)
         progress = sequencer_state.state_progress
         prev_state = self._prev_state
         if state != prev_state:

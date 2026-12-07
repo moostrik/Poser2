@@ -302,8 +302,8 @@
         }
       }
     },
-    "show": {
-      "sequencer": {
+    "sequencer": {
+      "states": {
         "states": [
           "WHITE_POSE",
           "FLUID",
@@ -331,7 +331,7 @@
         ],
         "loop": false
       },
-      "intro_sequence": {
+      "intro": {
         "verbose": false,
         "loop": true,
         "intro_path": "intro",

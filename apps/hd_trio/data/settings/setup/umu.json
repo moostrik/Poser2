@@ -302,8 +302,8 @@
         }
       }
     },
-    "show": {
-      "sequencer": {
+    "sequencer": {
+      "states": {
         "states": [
           "WELCOME_IN",
           "WELCOME",
@@ -334,7 +334,7 @@
         ],
         "loop": false
       },
-      "intro_sequence": {
+      "intro": {
         "verbose": true,
         "loop": true,
         "intro_path": "intro",

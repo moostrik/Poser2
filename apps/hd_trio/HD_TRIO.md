@@ -94,17 +94,17 @@ too. The replay hands the frames on as stored.
 
 ## The show
 
-The show is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) of the states of `ShowState`, each
-for its duration (`show_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
+The show is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) of the states of `HdTrioState`, each
+for its duration (`hd_trio_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
 plays `state<value>.wav`. OUTRO is the show's last cue: the show ends on the playlist's last entry, at the end of its
 time or on stop, so OUTRO stays last. Its start, end and the panel's skip are requests the playlist carries out at the
-render's next tick, so the show changes on the render's thread only. The show has its tab after the pose (`show`: the
-sequencer and the intro figure).
+render's next tick, so the show changes on the render's thread only. The show has its tab after the pose (`sequencer`: the
+states card, `states`, and the intro figure's, `intro`).
 
 The session (`Session`, `session.py`) is one run of the show, recorded or not. Its start, on its card or by OSC's
 `/start/recording`, starts the show and, with `record` on, the video recording, in a folder named after its `name`
 (OSC's `/group/id`); its stop, `/stop/recording` or the show's end (the sequencer's `add_end_callback`) ends both. Its
-tab follows the show's and holds its card, then the video and the pose recorders' cards, whose own start and stop
+tab follows the sequencer's and holds its card, then the video and the pose recorders' cards, whose own start and stop
 record by hand; the card's `recording` is the video recorder's own lamp. `/global/progress`, the show's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 

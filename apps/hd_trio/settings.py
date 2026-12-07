@@ -31,7 +31,7 @@ class Stage(IntEnum):
     LERP =      auto()
 
 
-class ShowState(IntEnum):
+class HdTrioState(IntEnum):
     """Show states, in play order.
 
     The integer value is also the audio cue: it is sent verbatim on
@@ -52,29 +52,29 @@ class ShowState(IntEnum):
     OUTRO =         auto()
 
 # OUTRO is the show's last cue: the show ends on the playlist's last entry, so it stays last.
-_SHOW_STATES = list(ShowState)
-_STATE_DURATIONS: dict[ShowState, float] = {
-    ShowState.WELCOME_IN: 3.0,
-    ShowState.WELCOME: 5.0,
-    ShowState.MOVEMENT: 24.0,
-    ShowState.WHITE_POSE: 3.0,
-    ShowState.FLUID: 3.0,
-    ShowState.PRACTICE: 10.0,
-    ShowState.ENJOY_IN: 3.0,
-    ShowState.ENJOY: 10.0,
-    ShowState.PLAY: 170.0,
-    ShowState.CONCLUSION: 6.0,
-    ShowState.BLACKOUT: 12.0,
-    ShowState.OUTRO: 6.0,
+_HD_TRIO_STATES = list(HdTrioState)
+_STATE_DURATIONS: dict[HdTrioState, float] = {
+    HdTrioState.WELCOME_IN: 3.0,
+    HdTrioState.WELCOME: 5.0,
+    HdTrioState.MOVEMENT: 24.0,
+    HdTrioState.WHITE_POSE: 3.0,
+    HdTrioState.FLUID: 3.0,
+    HdTrioState.PRACTICE: 10.0,
+    HdTrioState.ENJOY_IN: 3.0,
+    HdTrioState.ENJOY: 10.0,
+    HdTrioState.PLAY: 170.0,
+    HdTrioState.CONCLUSION: 6.0,
+    HdTrioState.BLACKOUT: 12.0,
+    HdTrioState.OUTRO: 6.0,
 }
 
 
-class ShowSequencerSettings(BaseSettings):
+class HdTrioSequencerSettings(BaseSettings):
     """The show's playlist: which states, how long each, and its skip; the session starts and ends it."""
-    states:         Field[list[ShowState]] = Field(_SHOW_STATES, widget=Widget.checklist, description="States to play")
-    # Indexed by ShowState value, not by playlist position — must cover every member.
-    durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in ShowState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
-    state:          Field[ShowState]   = Field(ShowState.OUTRO, access=Field.DISPLAY, description="Current state", block=True)
+    states:         Field[list[HdTrioState]] = Field(_HD_TRIO_STATES, widget=Widget.checklist, description="States to play")
+    # Indexed by HdTrioState value, not by playlist position — must cover every member.
+    durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in HdTrioState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
+    state:          Field[HdTrioState]   = Field(HdTrioState.OUTRO, access=Field.DISPLAY, description="Current state", block=True)
     state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="State progress")
     progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="Overall progress")
     skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state", block=True)
@@ -348,8 +348,8 @@ class IntroSequenceSettings(BaseSettings):
 
     # -- authoring a new intro recording --
     record_track:      Field[int]       = Field(1, min=0, max=7, description="Camera to record the intro from — set source_track to match when playing it back")
-    record_start:      Field[ShowState] = Field(ShowState.WHITE_POSE, block=True, description="Show state where recording begins")
-    record_end:        Field[ShowState] = Field(ShowState.ENJOY_IN, description="Last show state recorded (inclusive)")
+    record_start:      Field[HdTrioState] = Field(HdTrioState.WHITE_POSE, block=True, description="Show state where recording begins")
+    record_end:        Field[HdTrioState] = Field(HdTrioState.ENJOY_IN, description="Last show state recorded (inclusive)")
     arm_record:        Field[bool]      = Field(False, description="Record the next show's window into a new intro folder", saved=False)
     recorder:          Group[_IntroRecorderSettings]     = Group(_IntroRecorderSettings)
 
@@ -357,10 +357,10 @@ class IntroSequenceSettings(BaseSettings):
     pose:              Group[render.ViewPoseLayerSettings]  = Group(render.ViewPoseLayerSettings)
 
 
-class ShowGroup(BaseSettings):
-    """The show: its playlist of states and the intro figure that plays in it."""
-    sequencer:      Group[ShowSequencerSettings] = Group(ShowSequencerSettings)
-    intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
+class SequencerGroup(BaseSettings):
+    """The sequencer: its playlist of states and the intro figure that plays in it."""
+    states: Group[HdTrioSequencerSettings] = Group(HdTrioSequencerSettings)
+    intro:  Group[IntroSequenceSettings]   = Group(IntroSequenceSettings)
 
 
 class HdTrioWindowManagerSettings(WindowManagerSettings):
@@ -469,7 +469,7 @@ class SetupSettings(BaseSettings):
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, description="The perception on the PC")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
-    show   : Group[ShowGroup]    = Group(ShowGroup)
+    sequencer: Group[SequencerGroup] = Group(SequencerGroup)
     session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('video.fps')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings)

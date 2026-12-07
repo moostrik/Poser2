@@ -6,13 +6,13 @@ from modules.inout import OscMessage
 from modules.pose import Angles, Frame, FrameDict
 from modules.sequencer import SequencerState
 
-from .show_sequencer import ShowSequencer
+from .hd_trio_sequencer import HdTrioSequencer
 
 
 class SoundExtras:
     """Adds `/global/progress`, the show's progress from its playlist; 0 in the blackout."""
 
-    def __init__(self, sequencer: ShowSequencer) -> None:
+    def __init__(self, sequencer: HdTrioSequencer) -> None:
         self._sequencer = sequencer
 
     def global_messages(self, frames: FrameDict, seq_state: SequencerState | None) -> list[OscMessage]:

@@ -10,7 +10,7 @@ from modules.board import HasFrames
 from modules.pose import MotionTime
 from modules import render
 
-from .settings import RenderSettings, ShowState, Stage
+from .settings import RenderSettings, HdTrioState, Stage
 from .render.chain import ChainLayers
 
 if TYPE_CHECKING:
@@ -307,19 +307,19 @@ class OutroState(StateLayer):
 #  State registry
 # ---------------------------------------------------------------------------
 
-# Must stay total over ShowState — render.py falls back to composing nothing
+# Must stay total over HdTrioState — render.py falls back to composing nothing
 # for a state with no entry here.
-STATES: dict[ShowState, type[StateLayer]] = {
-    ShowState.WELCOME_IN: WelcomeInState,
-    ShowState.WELCOME:    WelcomeState,
-    ShowState.MOVEMENT:   MovementState,
-    ShowState.WHITE_POSE: WhitePoseState,
-    ShowState.FLUID:      FluidState,
-    ShowState.PRACTICE:   PracticeState,
-    ShowState.ENJOY_IN:   EnjoyInState,
-    ShowState.ENJOY:      EnjoyState,
-    ShowState.PLAY:       PlayState,
-    ShowState.CONCLUSION: ConclusionState,
-    ShowState.BLACKOUT:   BlackoutState,
-    ShowState.OUTRO:      OutroState,
+STATES: dict[HdTrioState, type[StateLayer]] = {
+    HdTrioState.WELCOME_IN: WelcomeInState,
+    HdTrioState.WELCOME:    WelcomeState,
+    HdTrioState.MOVEMENT:   MovementState,
+    HdTrioState.WHITE_POSE: WhitePoseState,
+    HdTrioState.FLUID:      FluidState,
+    HdTrioState.PRACTICE:   PracticeState,
+    HdTrioState.ENJOY_IN:   EnjoyInState,
+    HdTrioState.ENJOY:      EnjoyState,
+    HdTrioState.PLAY:       PlayState,
+    HdTrioState.CONCLUSION: ConclusionState,
+    HdTrioState.BLACKOUT:   BlackoutState,
+    HdTrioState.OUTRO:      OutroState,
 }

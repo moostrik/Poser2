@@ -20,10 +20,10 @@ from .artnet_bars import ArtNetBars
 from .board import RenderBoard
 from .pose.pipeline import pipeline_spec
 from .session import Session
-from .settings import Settings, Stage, ShowState, IntroSequenceSettings, OakGroup
-from .show_sequencer import ShowSequencer
+from .settings import Settings, Stage, HdTrioState, IntroSequenceSettings, OakGroup
+from .hd_trio_sequencer import HdTrioSequencer
 from .sound_extras import SoundExtras
-from .render import HDTrioRender
+from .render import HdTrioRender
 from .series import Series, TIMER_SERIES
 
 logger = logging.getLogger(__name__)
@@ -170,13 +170,13 @@ class HDTrioMain:
         # SHOW — the sequencer plays the states, ticked by the render, to the board; the intro figure's recorder records
         # each stage's performer in its state window, outside the session's shared start and stop (HD_TRIO.md, The
         # intro figure)
-        show = self.settings.setup.show
-        self.sequencer = ShowSequencer(show.sequencer)
+        seq = self.settings.setup.sequencer
+        self.sequencer = HdTrioSequencer(seq.states)
         self.sequencer.add_state_callback(self.board.set_sequencer_state)
-        self.intro_recorder = PoseRecorder(show.intro_sequence.recorder, data_path=DATA_PATH)
+        self.intro_recorder = PoseRecorder(seq.intro.recorder, data_path=DATA_PATH)
         self._prev_in_record_window: bool = False
-        self.sequencer.add_state_callback(self._on_show_state)
-        show.intro_sequence.bind(IntroSequenceSettings.arm_record, self._on_arm_record)
+        self.sequencer.add_state_callback(self._on_hd_trio_state)
+        seq.intro.bind(IntroSequenceSettings.arm_record, self._on_arm_record)
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self._submit_intro_frames, stage))
 
@@ -194,7 +194,7 @@ class HDTrioMain:
                                                    self.perception_frame_join.meters], pc.perception_health)
 
         # RENDER
-        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, show.intro_sequence,
+        self.render = HdTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, seq.intro,
                                    self.settings.setup.render.window, num_cams, max_players, self.cameras, lambda: player_gates(pc.player_selector),
                                    data_path=DATA_PATH)
         for camera in self.cameras:
@@ -311,7 +311,7 @@ class HDTrioMain:
 
         PerformanceTimer.remove_sample_callback(self._on_timer_sample)
         self.panel_server.stop()
-        self.settings.setup.show.intro_sequence.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
+        self.settings.setup.sequencer.intro.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
         self.session.close()
         self.sequencer.stop()
 
@@ -351,22 +351,22 @@ class HDTrioMain:
 
     def _on_arm_record(self, armed: bool) -> None:
         """Warn at arm time if the configured window can never open."""
-        intro = self.settings.setup.show.intro_sequence
+        intro = self.settings.setup.sequencer.intro
         if armed and intro.record_end < intro.record_start:
             logger.warning("intro record window is empty: record_end (%s) is before record_start (%s)",
                            intro.record_end.name, intro.record_start.name)
 
     def _submit_intro_frames(self, stage: Stage, frames: FrameDict) -> None:
         """Submit only the performer's track, so the intro file holds one figure."""
-        track_id: int = self.settings.setup.show.intro_sequence.record_track
+        track_id: int = self.settings.setup.sequencer.intro.record_track
         frame = frames.get(track_id)
         self.intro_recorder.submit_frames(stage, {track_id: frame} if frame is not None else {})
 
-    def _on_show_state(self, state: SequencerState) -> None:
+    def _on_hd_trio_state(self, state: SequencerState) -> None:
         """Start and stop the intro recording on its state window, `record_start` to `record_end` in show order."""
-        intro = self.settings.setup.show.intro_sequence
-        show_state = ShowState(state.state)
-        in_window: bool = intro.record_start <= show_state <= intro.record_end
+        intro = self.settings.setup.sequencer.intro
+        hd_trio_state = HdTrioState(state.state)
+        in_window: bool = intro.record_start <= hd_trio_state <= intro.record_end
         entering: bool = in_window and not self._prev_in_record_window
         leaving: bool = self._prev_in_record_window and not in_window
         self._prev_in_record_window = in_window
