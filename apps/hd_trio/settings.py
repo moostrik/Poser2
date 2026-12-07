@@ -438,8 +438,6 @@ class RenderSettings(BaseSettings):
     """The render: the freeze, the viewports, the colors, the center pose and the silhouette, the monitors, whose
     cards open in the viewports' lists, and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
-    num_cams:    Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of cameras")
-    max_players: Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of players")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings]       = Group(ViewportsSettings, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
@@ -481,7 +479,7 @@ class SetupSettings(BaseSettings):
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
     show   : Group[ShowGroup]    = Group(ShowGroup, share=[start.as_('sequencer.start'), stop.as_('sequencer.stop')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
-    render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams])
+    render : Group[RenderSettings]  = Group(RenderSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)
     session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('fps'), start, stop])
     inout  : Group[InOutGroup]   = Group(InOutGroup)

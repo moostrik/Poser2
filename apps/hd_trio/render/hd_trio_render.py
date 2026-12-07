@@ -40,13 +40,13 @@ BORDER_WIDTH: float = 2.0       # px
 
 class HDTrioRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: IntroSequenceSettings,
-                 window: HdTrioWindowManagerSettings, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates],
-                 data_path: str = "") -> None:
-        """`flow` is the flow chain's settings; `intro` the show's intro figure's; `sources` the cameras, whose readings a monitor shows; `gates` the
+                 window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
+                 gates: Callable[[], PlayerGates], data_path: str = "") -> None:
+        """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the show's intro figure's; `sources` the cameras, whose readings a monitor shows; `gates` the
         picker's, whose areas the perception monitor shows."""
         super().__init__(window)
-        self.max_players: int = settings.max_players
-        self.num_cams: int = settings.num_cams
+        self.max_players: int = max_players
+        self.num_cams: int = num_cams
         self.settings: RenderSettings = settings
         self.flow: FlowSettings = flow
 

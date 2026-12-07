@@ -197,7 +197,7 @@ class HDTrioMain:
 
         # RENDER
         self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, show.intro_sequence,
-                                   self.settings.setup.render.window, self.cameras, lambda: player_gates(pc.tracker),
+                                   self.settings.setup.render.window, num_cams, max_players, self.cameras, lambda: player_gates(pc.tracker),
                                    data_path=DATA_PATH)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
