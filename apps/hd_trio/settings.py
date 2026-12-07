@@ -21,7 +21,7 @@ from .artnet_bars import ArtNetBarsSettings
 
 
 # ---------------------------------------------------------------------------
-#  Pipeline stages, show states & sequencer settings
+#  Pipeline stages, the sequencer's states & settings
 # ---------------------------------------------------------------------------
 
 class Stage(IntEnum):
@@ -32,7 +32,7 @@ class Stage(IntEnum):
 
 
 class HdTrioState(IntEnum):
-    """Show states, in play order.
+    """The sequencer's states, in play order.
 
     The integer value is also the audio cue: it is sent verbatim on
     ``/global/state`` and the Max patch plays ``state{value}.wav``.
@@ -51,7 +51,7 @@ class HdTrioState(IntEnum):
     BLACKOUT =      auto()
     OUTRO =         auto()
 
-# OUTRO is the show's last cue: the show ends on the playlist's last entry, so it stays last.
+# OUTRO is the sequencer's last cue: it ends on the playlist's last entry, so it stays last.
 _HD_TRIO_STATES = list(HdTrioState)
 _STATE_DURATIONS: dict[HdTrioState, float] = {
     HdTrioState.WELCOME_IN: 3.0,
@@ -70,7 +70,7 @@ _STATE_DURATIONS: dict[HdTrioState, float] = {
 
 
 class HdTrioSequencerSettings(BaseSettings):
-    """The show's playlist: which states, how long each, and its skip; the session starts and ends it."""
+    """The sequencer's playlist: which states, how long each, and its skip; the session starts and ends it."""
     states:         Field[list[HdTrioState]] = Field(_HD_TRIO_STATES, widget=Widget.checklist, description="States to play")
     # Indexed by HdTrioState value, not by playlist position — must cover every member.
     durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in HdTrioState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
@@ -78,7 +78,7 @@ class HdTrioSequencerSettings(BaseSettings):
     state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="State progress")
     progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="Overall progress")
     skip:           Field[bool]        = Field(False, widget=Widget.button, description="Skip to next state", block=True)
-    loop:           Field[bool]        = Field(False, description="Loop show back to start")
+    loop:           Field[bool]        = Field(False, description="Loop the playlist back to its start")
 
 
 # ---------------------------------------------------------------------------
@@ -251,7 +251,7 @@ class SessionGroup(BaseSettings):
 
 
 # ---------------------------------------------------------------------------
-#  Flow and render settings (the flow chain; the center, the show, the monitors, the colors, the windows)
+#  Flow and render settings (the flow chain; the center, the final picture, the monitors, the colors, the windows)
 # ---------------------------------------------------------------------------
 
 # Stage-aware subclasses — override Field[int] with Field[Stage] for dropdown UI
@@ -292,8 +292,8 @@ class SnapPoint(IntEnum):
 class ViewWindowSettings(BaseSettings):
     """ViewWindow, the window the view cuts from the camera image: the player's pose pinned, sized and turned in it,
     or a fixed window."""
-    stage:              Field[Stage] = Field(Stage.SMOOTH, description="The pose stage the view follows, until the show hands one")
-    stage_used:         Field[Stage] = Field(Stage.SMOOTH, access=Field.DISPLAY, description="The pose stage the show has the view follow")
+    stage:              Field[Stage] = Field(Stage.SMOOTH, description="The pose stage the view follows, until the sequencer hands one")
+    stage_used:         Field[Stage] = Field(Stage.SMOOTH, access=Field.DISPLAY, description="The pose stage the sequencer has the view follow")
     target_x:           Field[float] = Field(0.5, min=0.0, max=1.0, description="Horizontal position of the pinned point in the output")
     target_y:           Field[float] = Field(0.33, min=0.0, max=1.0, description="Vertical position of the pinned point in the output")
     target_size:        Field[float] = Field(0.27, min=0.01, max=1.0, description="Torso height as a fraction of output height (zoom)")
@@ -337,7 +337,7 @@ class TrackColorLayerSettings(ForegroundSettings, render.StageLayerSettings):
 
 
 class IntroSequenceSettings(BaseSettings):
-    """Settings for prerecorded pose overlay during the show's intro states."""
+    """Settings for prerecorded pose overlay during the sequencer's intro states."""
     verbose:           Field[bool]      = Field(False, description="Log start/stop events")
     loop:              Field[bool]      = Field(False, description="Loop recording continuously")
     intro_path:        Field[str]       = Field("intro", access=Field.INIT, description="Path to intro recordings folder")
@@ -374,8 +374,8 @@ class HdTrioWindowManagerSettings(WindowManagerSettings):
 
 class Monitor(IntEnum):
     """The monitors, in the chain's order: the perception's with the cameras' readings, each flow stage's two, the
-    show's layers on the view (the center pose, the silhouette), the show, the timings, and the pose's with the motion
-    time. Each one's settings are `MonitorsSettings`' group of its name in lower case; the readings and the show's
+    final picture's layers on the view (the center pose, the silhouette), the final picture, the timings, and the pose's with the motion
+    time. Each one's settings are `MonitorsSettings`' group of its name in lower case; the readings and the final picture's
     layers have none."""
     PERCEPTION_0 =      0
     PERCEPTION_1 =      auto()
@@ -442,14 +442,14 @@ class RenderSettings(BaseSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the show is
+    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the final picture is
     drawn through."""
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[TrackColorLayerSettings]      = Group(TrackColorLayerSettings, description="The color system: the player's foreground colorized, the density in the track color")
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[render.Fluid2DLayerSettings]  = Group(render.Fluid2DLayerSettings)
-    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the show, the fluid and the silhouette, is drawn through")
+    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the final picture, the fluid and the silhouette, is drawn through")
 
 
 # ---------------------------------------------------------------------------
@@ -458,7 +458,7 @@ class FlowSettings(BaseSettings):
 
 
 class SetupSettings(BaseSettings):
-    """The machine and the site, in the data's order: the cameras, the perception, the pose, the show and the session
+    """The machine and the site, in the data's order: the cameras, the perception, the pose, the sequencer and the session
     that runs it, the flow, the render with its windows, the panel and, last, what goes out to the sound and the
     lights."""
     max_players: Field[int]   = Field(3, access=Field.INIT)

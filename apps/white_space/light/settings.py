@@ -34,7 +34,7 @@ class LayerId(IntEnum):
     beam_test           = auto()   # beam: direct levels for the four physical beam lights (debug)
     # projection mode — the projection
     pose_instrument     = auto()   # projection: the pose instrument — each person's pose-patched line pattern (see LAYERS.md)
-    projection_playhead = auto()   # projection: the content playhead's marker alone (debug; the show's is the instrument's)
+    projection_playhead = auto()   # projection: the content playhead's marker alone (debug; the state machine's is the instrument's)
     flood               = auto()   # projection: the whole projection constant white (S8's wall)
     test_player_lines   = auto()
     test_calibration    = auto()
@@ -48,7 +48,7 @@ class LayerId(IntEnum):
 
 
 class DebugLayer(IntEnum):
-    """The debug select: OFF = debug disarmed (the show runs); any other member = debug on,
+    """The debug select: OFF = debug disarmed (the state machine runs); any other member = debug on,
     showing exactly that layer solo while the motor auto-follows its mode.
 
     Mirrors `LayerId` member for member (same names, same values, same order) with OFF = 0
@@ -119,9 +119,9 @@ class LightSettings(BaseSettings):
     # Debug override — a first-class select ABOVE the state machine: choosing a layer IS
     # turning debug on. The Compositor draws that one layer solo (full weight) and the
     # motor auto-follows its mode (ProjectionLayer → PROJECTION, BeamLayer → BEAM); OFF returns the
-    # show where it would have been. Comes back as saved: a projection layer saved with a real
+    # state machine where it would have been. Comes back as saved: a projection layer saved with a real
     # motor spins the fixture up at power-on, and the Conductor warns about it in the log.
-    debug: Field[DebugLayer] = Field(DebugLayer.OFF, description="Layer shown solo, the motor following its mode (OFF = show runs)", pinned=Pinned.MAIN)
+    debug: Field[DebugLayer] = Field(DebugLayer.OFF, description="Layer shown solo, the motor following its mode (OFF = state machine runs)", pinned=Pinned.MAIN)
     motor_simulate: Field[bool] = Field(False, description="Simulate the motor + fall sensor; while on, nothing is sent to the fixture", pinned=Pinned.MAIN)
 
     avg_fps:     Field[int]   = Field(0, access=Field.DISPLAY, label="Light frames", block=True, description="Light frame rate, average (fps)")

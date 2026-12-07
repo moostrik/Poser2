@@ -167,7 +167,7 @@ class HDTrioMain:
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlation.submit)
         self.window_correlation.add_similarity_callback(self.similarity_hold.set)
 
-        # SHOW — the sequencer plays the states, ticked by the render, to the board; the intro figure's recorder records
+        # SEQUENCER — the sequencer plays the states, ticked by the render, to the board; the intro figure's recorder records
         # each stage's performer in its state window, outside the session's shared start and stop (HD_TRIO.md, The
         # intro figure)
         seq = self.settings.setup.sequencer
@@ -180,7 +180,7 @@ class HDTrioMain:
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self._submit_intro_frames, stage))
 
-        # SESSION — one run of the show, recorded or not: its card, OSC's commands and the show's end start and end it
+        # SESSION — one run of the sequencer, recorded or not: its card, OSC's commands and the sequencer's end start and end it
         self.session = Session(self.settings.setup.session, self.sequencer, self.video_recorder, self.pose_recorder)
         self.session_osc = OscReceiver(self.settings.setup.session.osc)
         self.session_osc.bind('/start/recording', self._on_osc_start_recording)
@@ -213,7 +213,7 @@ class HDTrioMain:
         if self.player:
             self.player.add_loop_callback(self.render.reset_flow)
 
-        # INOUT — last, as it only receives: the pose stages and the show to the OSC sound to Max; the Art-Net bars
+        # INOUT — last, as it only receives: the pose stages and the sequencer to the OSC sound to Max; the Art-Net bars
         self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players, extras=SoundExtras(self.sequencer))
         self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
         for stage in Stage:

@@ -97,15 +97,15 @@ long.
 
 The bar above the tabs holds the pinned fields of the whole tree (`Pinned.MAIN`), in the order of the panel's cards; a pinned
 field that is not `visible` is in the bar alone. The controls come first, then the read-only ones, the lights before the
-rest. Beside its controls and its show's own readouts every app pins the same lights: `Camera` (but smile), `Output` and
-`Drops`. `Output` is the rate of what the show puts out. It shows the average over the last 10 s (`utils.FPS`) and is judged by its lows, as the average hides a missed refresh
+rest. Beside its controls and its own readouts every app pins the same lights: `Camera` (but smile), `Output` and
+`Drops`. `Output` is the rate of what the installation puts out. It shows the average over the last 10 s (`utils.FPS`) and is judged by its lows, as the average hides a missed refresh
 (`output_verdict`): amber when the 1% low is under three quarters of the target, red when the 5% low is, grey for 10 s from its
 first swap or light frame, and without a target. `Drops` is what all stages
 dropped over the last 10 s: green without any, amber with one, red with one in each of those seconds, grey until 10 s after
 the first picture (white_space: the first light frame); its hover and the log name the stages
 ([UTILS.md](../utils/UTILS.md#stage)). `Output`'s hover names the low that made it amber or red, against the target.
 
-Each way to the show has one latency, the average of 10 s from the capture (`utils.Latency`), in whole ms; in -sim it
+Each way through the app has one latency, the average of 10 s from the capture (`utils.Latency`), in whole ms; in -sim it
 counts from the playback. With no item in those 10 s, as `Poses` without a player, it has no value (NaN) and the chip
 shows a dash. An app names the render's, to the swap that first shows the image, after what the image carries:
 `RGB-D` in deep_flow, `Segmentations` in low_flow and hd_trio, `Image` in smile. `Poses`, in every app with a pose
@@ -113,7 +113,7 @@ pipeline, is to the pipeline's last frame stage, before the prediction and the i
 its group.
 
 A light (`Widget.status`) shows its label in the color of its `Verdict`: grey, it cannot judge yet; green; amber, something is
-off and the show goes on; red, it does not. With `options` it shows the value of the field it names. With `reason`
+off and the installation goes on; red, it does not. With `options` it shows the value of the field it names. With `reason`
 it names the `Field[str]` in which whoever sets the light says why, the text it logs: the light's hover, over its word
 and lamp, is that reason while it is not empty, else its description. A reason field is `Field.DISPLAY` and not
 `visible`, so it has no box of its own.
@@ -255,7 +255,7 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewp
   touch alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`,
   `Order`) move their rows the same way.
 - The rows' bodies are the children of the group beside the list's settings declared `Group(..., layers=True)`, one
-  per member, named after it in lower case. That group has no box of its own. A member without a child (the show) is
+  per member, named after it in lower case. That group has no box of its own. A member without a child (the final picture) is
   its row alone (not foldable): the same row, its fold arrow's place kept empty, so every row's name and icons line
   up.
 - The page passes its row builder in (`Layers`), so the controls import nothing of the page; the list unbinds its

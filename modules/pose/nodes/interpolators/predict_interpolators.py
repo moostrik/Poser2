@@ -34,7 +34,7 @@ class PredictInterpolatorSettings(InterpolatorSettingsBase):
     """Configuration for the predict interpolator."""
     method:       Field[PredictionMethod] = Field(PredictionMethod.LINEAR, description="The fit: none, linear or quadratic")
     fit_frames:   Field[int]       = Field(3, min=2, max=10, description="Frames the fit spans")
-    output_delay: Field[float]     = Field(0.0, min=0.0, max=0.5, step=0.001, description="Seconds from the tick to the show, aimed past the tick's time")
+    output_delay: Field[float]     = Field(0.0, min=0.0, max=0.5, step=0.001, description="Seconds from the tick to the consumer, aimed past the tick's time")
     blend_mode:   Field[BlendMode] = Field(BlendMode.RAMP, description="How a frame's correction is eased in")
     blend:        Field[float]     = Field(0.0, min=0.0, max=1.0, step=0.001, description="Seconds a correction is spread over (ramp) or its time constant (dampen); 0 = one camera interval")
     max_horizon:  Field[float]     = Field(0.1, min=0.0, max=1.0, step=0.001, description="Farthest the fit is evaluated past the newest frame (s)")

@@ -6,7 +6,7 @@ START_TIME: float = 10.0        # s: how long a light is grey from the start of 
 
 
 class Verdict(IntEnum):
-    """Grey, it cannot judge yet; green; amber, something is off and the show goes on; red, it does not."""
+    """Grey, it cannot judge yet; green; amber, something is off and the installation goes on; red, it does not."""
     GREY = 0
     GREEN = auto()
     AMBER = auto()

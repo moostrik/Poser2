@@ -1,4 +1,4 @@
-"""HD Trio render — the chain for the 3-camera fluid installation: the 2D flow from the view on, the show and its monitors."""
+"""HD Trio render — the chain for the 3-camera fluid installation: the 2D flow from the view on, the final picture and its monitors."""
 
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -41,7 +41,7 @@ class HdTrioRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: IntroSequenceSettings,
                  window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
                  gates: Callable[[], PlayerGates], data_path: str = "") -> None:
-        """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the show's intro figure's; `sources` the cameras, whose readings a monitor shows; `gates` the
+        """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the sequencer's intro figure's; `sources` the cameras, whose readings a monitor shows; `gates` the
         player selector's, whose areas the perception monitor shows."""
         super().__init__(window)
         self.max_players: int = max_players
@@ -54,7 +54,7 @@ class HdTrioRender(Render):
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
         self._states: dict[HdTrioState, list[StateLayer]] = {state: [] for state in STATES}
-        self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the show's
+        self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the sequencer's
 
         # intro sequence overlay — shared objects must exist before the per-camera loop
         self._intro_proxy = SequenceDataProxy()
@@ -75,7 +75,7 @@ class HdTrioRender(Render):
             # The color: the view's image colorized and the density's track color
             color =         self.L[ChainLayers.color][i] =          TrackColorLayer(i, flow.color, settings.colors)
 
-            # The show's layers on the view
+            # The final picture's layers on the view
             self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(i, view.window,                               settings.view_pose, settings.colors)
 
             intro_geometry = self._intro_geometries[i] =            ViewWindow(i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.view.window)
@@ -88,7 +88,7 @@ class HdTrioRender(Render):
             self.L[ChainLayers.bridge][i] =                         render.Bridge2DLayer(flow.bridge, DOMAIN)
             fluid =         self.L[ChainLayers.fluid][i] =          MotionFadeFluid2DLayer(flow.fluid, DOMAIN)
 
-            # The show, which the show's states compose
+            # The final picture, which the sequencer's states compose
             self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, silhouette], flow.lut)
 
             cam_layers = {layer: cam_dict[i] for layer, cam_dict in self.L.items() if i in cam_dict}
@@ -126,7 +126,7 @@ class HdTrioRender(Render):
 
     def _make_monitors(self, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
         """What the viewports can show, by its name, in the chain's order: the perception's monitors and the cameras'
-        readings, each stage's two, the show, the timings, and the pose's with the motion time."""
+        readings, each stage's two, the final picture, the timings, and the pose's with the motion time."""
         looks: MonitorsSettings = self.settings.monitors
         cams: range = range(self.num_cams)
 
@@ -157,7 +157,7 @@ class HdTrioRender(Render):
         return monitors
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
-        """The monitors' own layers with their places; the show's and its layers' on the view are the chain's."""
+        """The monitors' own layers with their places; the final picture's and its layers' on the view are the chain's."""
         return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in CHAIN_MONITORS
                 for layer in monitor.layers.values()]
 
@@ -303,13 +303,13 @@ class HdTrioRender(Render):
             bridge.update()
 
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
-        """The show's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""
+        """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""
         self._similarity_scales[cam_id] = value
         cast(render.SimilaritySilhouetteLayer, self.L[ChainLayers.silhouette][cam_id]).set_similarity_scale(value)
 
     def _run_fluids(self) -> None:
         """Each screen's fluid, a step a tick: one injection per camera's bridge, the own camera's at the player's
-        motion, another's at the cross-camera similarity times the show's response; the density fades faster the more
+        motion, another's at the cross-camera similarity times the sequencer's response; the density fades faster the more
         the own player moves."""
         bridges: dict[int, render.Bridge2DLayer] = {i: cast(render.Bridge2DLayer, layer) for i, layer in self.L[ChainLayers.bridge].items()}
         for i, _fluid in self.L[ChainLayers.fluid].items():

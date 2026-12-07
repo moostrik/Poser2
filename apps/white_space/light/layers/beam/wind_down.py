@@ -12,7 +12,7 @@ Fade level: ``f = 1 − ease(elapsed / spin_down_seconds)``, hand-tuned to ride 
 spin-down — its visible slider is ``states.spin_down_seconds`` (next to
 ``spin_up_seconds``, its mirror), shared into this layer's hidden field via the root. The
 states put the landing look (the playhead line, the sound visuals) underneath at constant
-weight; this layer fades the wall to nothing and thereby reveals it. ``reset()`` (a show
+weight; this layer fades the wall to nothing and thereby reveals it. ``reset()`` (a
 state's entry) restarts at the full wall. ``progress`` is the read-only fade readout the
 states' exit and stage_progress (and S10's sound-visual reveal) ride.
 

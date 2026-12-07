@@ -1,4 +1,4 @@
-"""The show: its start and end, the panel's skip on the playlist, the read-only fields, and the end callback."""
+"""The sequencer: its start and end, the panel's skip on the playlist, the read-only fields, and the end callback."""
 
 import threading
 import unittest
@@ -57,7 +57,7 @@ class HdTrioSequencerTest(unittest.TestCase):
         self.sequencer.update(0.2)
         self.assertEqual(self.settings.state, HdTrioState.WELCOME)
 
-    def test_the_end_of_outro_ends_the_show_and_calls_the_end_callback(self) -> None:
+    def test_the_end_of_outro_ends_the_sequencer_and_calls_the_end_callback(self) -> None:
         self.sequencer.update(0.0)
         self.sequencer.start_show()
         for tick in range(1, 40):
@@ -66,7 +66,7 @@ class HdTrioSequencerTest(unittest.TestCase):
         self.assertEqual(self.settings.state, HdTrioState.OUTRO)
         self.assertEqual(len(self.ends), 1)
 
-    def test_stop_ends_the_show_on_outro(self) -> None:
+    def test_stop_ends_the_sequencer_on_outro(self) -> None:
         self.sequencer.update(0.0)
         self.sequencer.start_show()
         self.sequencer.update(0.1)

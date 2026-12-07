@@ -1,6 +1,6 @@
 # HD Trio
 
-Three color OAK-D cameras, one player per camera, a show of stages narrated from Max, and per screen the player's
+Three color OAK-D cameras, one player per camera, a sequencer of states narrated from Max, and per screen the player's
 centered figure, RVM's mask and the 2D fluid. Each player's screen also answers the other players, as far as they
 move alike (the similarity).
 
@@ -55,25 +55,25 @@ one texel it fills again when the color changes, which the bridge takes, so each
 color. It runs every tick, as the view, before the silhouette that reads it, and makes its foreground once per view;
 its settings are `flow.color`. The flow's
 settings, one for all three screens, are the `flow` tab, in files of their own (`data/settings/flow/`), in the chain's
-order: the view, the color, the motion, the bridge, the fluid, and the LUT the show is drawn through.
+order: the view, the color, the motion, the bridge, the fluid, and the LUT the final picture is drawn through.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
-monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's two, the show's
-layers on the view, the show, the time series and the pose monitor, drawn on the centered view, with the motion time.
-The show's layers on the view
+monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's two, the final
+picture's layers on the view, the final picture, the time series and the pose monitor, drawn on the centered view, with the motion time.
+The final picture's layers on the view
 are the center pose and the silhouette, which takes the color stage's foreground and the other cameras' view masks;
 they are render layers with their settings in the render tab (`render.view_pose`, `render.silhouette`), and their
-monitors have none. They run every tick in the chain, the silhouette after every camera's color, since the show
-composes them whether a viewport shows them or not. Windows 1–3 each
-draw their camera's show, a compositor of the fluid, the silhouette, the center pose and the intro pose that the
-show's states compose, drawn over each other by alpha, the fluid and the silhouette as premultiplied (their color
+monitors have none. They run every tick in the chain, the silhouette after every camera's color, since the final
+picture composes them whether a viewport shows them or not. Windows 1–3 each
+draw their camera's final picture, a compositor of the fluid, the silhouette, the center pose and the intro pose that the
+sequencer's states compose, drawn over each other by alpha, the fluid and the silhouette as premultiplied (their color
 times their alpha), and through the flow tab's LUT. `freeze_frame` holds
 the board; every loop of a `-sim` recording starts the flow from rest.
 
 ## Recordings
 
-The recordings are research data: their video and their poses are in one image, the image as the show sees it,
+The recordings are research data: their video and their poses are in one image, the image as the final picture has it,
 mirrored, as mp4 chunks any player plays. The OAK-D's warp bakes the mirror in
 ([RECORDING.md](../../modules/recording/RECORDING.md#what-is-recorded)), so every hd_trio recording, old and new, is
 mirrored in the file and needs no flag read to match its poses. Each OAK-D straightens its frames on the device, in
@@ -92,20 +92,20 @@ with its player's slot, with the camera's players, as a camera that picks its pl
 on) and plays only its video: the PC's perception finds the players in it again, so every recording plays, an old one
 too. The replay hands the frames on as stored.
 
-## The show
+## The sequencer
 
-The show is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) of the states of `HdTrioState`, each
+The sequencer is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) of the states of `HdTrioState`, each
 for its duration (`hd_trio_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
-plays `state<value>.wav`. OUTRO is the show's last cue: the show ends on the playlist's last entry, at the end of its
+plays `state<value>.wav`. OUTRO is the sequencer's last cue: it ends on the playlist's last entry, at the end of its
 time or on stop, so OUTRO stays last. Its start, end and the panel's skip are requests the playlist carries out at the
-render's next tick, so the show changes on the render's thread only. The show has its tab after the pose (`sequencer`: the
+render's next tick, so the sequencer changes on the render's thread only. It has its tab after the pose (`sequencer`: the
 states card, `states`, and the intro figure's, `intro`).
 
-The session (`Session`, `session.py`) is one run of the show, recorded or not. Its start, on its card or by OSC's
-`/start/recording`, starts the show and, with `record` on, the video recording, in a folder named after its `name`
-(OSC's `/group/id`); its stop, `/stop/recording` or the show's end (the sequencer's `add_end_callback`) ends both. Its
+The session (`Session`, `session.py`) is one run of the sequencer, recorded or not. Its start, on its card or by OSC's
+`/start/recording`, starts the sequencer and, with `record` on, the video recording, in a folder named after its `name`
+(OSC's `/group/id`); its stop, `/stop/recording` or the sequencer's end (its `add_end_callback`) ends both. Its
 tab follows the sequencer's and holds its card, then the video and the pose recorders' cards, whose own start and stop
-record by hand; the card's `recording` is the video recorder's own lamp. `/global/progress`, the show's
+record by hand; the card's `recording` is the video recorder's own lamp. `/global/progress`, the sequencer's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
 Each state composes the layers, picks the pose stage the view follows (`ViewWindow.set_stage`, shown in

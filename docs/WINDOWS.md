@@ -1,4 +1,4 @@
-# Windows show machine
+# Windows installation machine
 
 How to freeze a Windows 11 machine for an unattended installation run: no updates, no notifications, no forced reboots, minimal background activity. Each step is a PowerShell block pasted into one elevated window (Start > `powershell` > Run as administrator, as the logged-in account). The final section restores normal operation after the run.
 
@@ -53,7 +53,7 @@ if ($sm.Services | Where-Object ServiceID -eq '7971f918-a847-4430-9279-4a52d1efe
 if (-not (Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore')) { New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore' -Force | Out-Null }
 Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore' AutoDownload 2 -Type DWord
 
-# Active hours covering the show's daily window (second guard against restarts)
+# Active hours covering the installation's daily window (second guard against restarts)
 Set-ItemProperty $ux ActiveHoursStart 9 -Type DWord
 Set-ItemProperty $ux ActiveHoursEnd   3 -Type DWord
 Set-ItemProperty $ux SmartActiveHoursState 0 -Type DWord
@@ -124,7 +124,7 @@ winget list          # desktop apps
 Get-AppxPackage | Where-Object { -not $_.IsFramework -and -not $_.NonRemovable } | Select-Object Name   # Store apps
 ```
 
-Never remove: anything named driver, runtime, or redistributable; Python versions the show uses; GPU software; camera and audio vendor packages; remote-access tools. A missing runtime crashes the show; a kept app costs nothing once its startup entry is off. When in doubt, keep it.
+Never remove: anything named driver, runtime, or redistributable; Python versions the installation uses; GPU software; camera and audio vendor packages; remote-access tools. A missing runtime crashes the installation; a kept app costs nothing once its startup entry is off. When in doubt, keep it.
 
 Always suspect: vendor update services, game overlays, Store consumer apps, and anything whose service already fails at boot (check the System log).
 
@@ -157,7 +157,7 @@ sc.exe delete "<orphaned service name>"
 
 ## Clean caches
 
-Clean early, so the show's first full run rebuilds shader and model caches long before opening.
+Clean early, so the installation's first full run rebuilds shader and model caches long before opening.
 
 ```powershell
 # User and system temp (locked files skip harmlessly), DirectX shader cache
@@ -169,7 +169,7 @@ Remove-Item "$env:LOCALAPPDATA\D3DSCache\*" -Recurse -Force -ErrorAction Silentl
 Delete-DeliveryOptimizationCache -Force
 Dism.exe /Online /Cleanup-Image /StartComponentCleanup
 
-# Storage Sense off, so no automatic cleanup runs mid-show
+# Storage Sense off, so no automatic cleanup runs mid-run
 Set-ItemProperty 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy' '01' 0 -Type DWord
 ```
 
@@ -195,7 +195,7 @@ powercfg /h off
 
 ## Verify
 
-Reboot twice. The first boot does one-time work: pending file deletions from uninstalls, Store package cleanup, policy application. The second boot is what every show-day boot looks like; judge that one.
+Reboot twice. The first boot does one-time work: pending file deletions from uninstalls, Store package cleanup, policy application. The second boot is what every boot of the run looks like; judge that one.
 
 After the second boot:
 
@@ -212,7 +212,7 @@ Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2; StartTime=$boot} |
     Select-Object TimeCreated, Id, ProviderName, @{n='Msg';e={$_.Message.Split("`n")[0]}}
 ```
 
-Then run the show at full load for a long soak, days before opening: temperatures, camera stability, frame timing. The soak doubles as the cache warm-up and as the check that any earlier one-off crash stays a one-off.
+Then run the installation at full load for a long soak, days before opening: temperatures, camera stability, frame timing. The soak doubles as the cache warm-up and as the check that any earlier one-off crash stays a one-off.
 
 During the run: a short reboot before opening hours once a week.
 
@@ -245,7 +245,7 @@ Optional, only to restore the previous behavior: `powercfg /h on`, and `Set-Item
 
 ## Machine health between runs
 
-Do these after resuming updates, not during a run; firmware and drivers stay frozen while a show is live.
+Do these after resuming updates, not during a run; firmware and drivers stay frozen while the installation runs.
 
 | Task                                | When                      | Why |
 | ----------------------------------- | ------------------------- | --- |

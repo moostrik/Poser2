@@ -5,4 +5,4 @@ from enum import IntEnum
 
 class Pinned(IntEnum):
     """The panel's pinned bar."""
-    MAIN = 0        # the controls, the lights, the latencies and the show's readouts
+    MAIN = 0        # the controls, the lights, the latencies and the app's own readouts

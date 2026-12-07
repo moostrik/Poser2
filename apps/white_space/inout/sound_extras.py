@@ -23,7 +23,7 @@ class SoundExtras:
     /global/speaker/offset), and the panoramic-only per-pose azimuth, distance and
     playhead-offset messages.
 
-    ``/global/state`` carries the show state (``StateId``, 0–11) from the state machine, and
+    ``/global/state`` carries the state (``StateId``, 0–11) from the state machine, and
     −1 in the shutdown blackout. The motor mode goes out on ``/global/motor``.
 
     ``/global/speaker/offset`` is the one number Max needs of its own: where speaker 0 stands
@@ -69,11 +69,11 @@ class SoundExtras:
             # Group sync's envelope (0..1): the gate through the strobe's envelope, 0 while the pose instrument is
             # not drawn — the compositor only carries it out of a rendered frame.
             ("/global/sync", (0.0 if idle or light_frame is None else float(light_frame.sync),)),
-            # Presence, not show state, so never zeroed on idle: the count of live players,
+            # Presence, not the state machine's state, so never zeroed on idle: the count of live players,
             # the dummy excluded — the same frames the active flags are built from.
             ("/global/players", (sum(1 for track_id in range(self.max_players) if track_id in frames),)),
-            # Operator settings, not show state, so they are never zeroed on idle: the fader and
-            # the speaker placement must read true whenever they are turned, show or no show.
+            # Operator settings, not the state machine's state, so they are never zeroed on idle: the
+            # fader and the speaker placement must read true whenever they are turned, run or no run.
             ("/global/volume", (float(self.settings.volume),)),
             # Degrees in the panel, radians on the wire — the contract every azimuth here keeps.
             ("/global/speaker/offset", (math.radians(self.settings.speaker_offset),)),

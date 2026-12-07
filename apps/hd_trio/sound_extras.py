@@ -1,4 +1,4 @@
-"""SoundExtras: hd_trio's own messages in the sound's bundle, the show's progress."""
+"""SoundExtras: hd_trio's own messages in the sound's bundle, the sequencer's progress."""
 
 import numpy as np
 
@@ -10,7 +10,7 @@ from .hd_trio_sequencer import HdTrioSequencer
 
 
 class SoundExtras:
-    """Adds `/global/progress`, the show's progress from its playlist; 0 in the blackout."""
+    """Adds `/global/progress`, the sequencer's progress from its playlist; 0 in the blackout."""
 
     def __init__(self, sequencer: HdTrioSequencer) -> None:
         self._sequencer = sequencer

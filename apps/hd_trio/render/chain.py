@@ -7,7 +7,7 @@ from enum import IntEnum, auto
 
 class ChainLayers(IntEnum):
     """Every layer the renderer runs, in the chain's order: the perception frame's image, the flow's stages with their
-    monitors, the show's layers on the view after the color, the show, then the monitors beside the chain."""
+    monitors, the final picture's layers on the view after the color, the final picture, then the monitors beside the chain."""
     # the perception: its frame's image
     perception_image =  0
     perception_monitor = auto()
@@ -18,7 +18,7 @@ class ChainLayers(IntEnum):
     # the color: the player's foreground colorized and the density's track color
     color =             auto()
     color_monitor =     auto()
-    # the show's layers on the view
+    # the final picture's layers on the view
     view_pose =         auto()
     intro_pose =        auto()
     silhouette =        auto()
@@ -31,7 +31,7 @@ class ChainLayers(IntEnum):
     # the fluid
     fluid =             auto()
     fluid_monitor =     auto()
-    # the show, which the show's states compose
+    # the final picture, which the sequencer's states compose
     composite =         auto()
     # the app's timings
     time_series =       auto()
@@ -69,7 +69,7 @@ CHAIN: tuple[ChainLayer, ...] = (
     # the color, every tick, as the view: the silhouette takes its foreground
     ChainLayer(ChainLayers.color,               Size.VIEW, ChainLayers.view, tick=True),
     ChainLayer(ChainLayers.color_monitor,       Size.VIEW, ChainLayers.view),
-    # the show's layers on the view, every tick, the silhouette after every camera's color
+    # the final picture's layers on the view, every tick, the silhouette after every camera's color
     ChainLayer(ChainLayers.view_pose,           tick=True),
     ChainLayer(ChainLayers.intro_pose),         # ticked by the intro figure, while it plays
     ChainLayer(ChainLayers.silhouette,          tick=True),
@@ -80,7 +80,7 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.bridge_monitor,      Size.LARGE),
     ChainLayer(ChainLayers.fluid,               Size.LARGE),
     ChainLayer(ChainLayers.fluid_monitor,       Size.LARGE),
-    # the show, composed by the show's states
+    # the final picture, composed by the sequencer's states
     ChainLayer(ChainLayers.composite,           Size.LARGE),
     # beside the chain
     ChainLayer(ChainLayers.time_series),

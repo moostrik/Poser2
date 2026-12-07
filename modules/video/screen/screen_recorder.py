@@ -83,7 +83,7 @@ class ScreenRecorderTakeSettings(BaseSettings):
     seek:         Field[float]               = Field(-1.0, visible=False, saved=False, description="Where the bar was pressed, as a fraction of the length; -1 otherwise")
     in_out:       Field[list[float]]         = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False,
                                                      label="In / Out", description="The part of the held take that save writes")
-    play:         Field[bool]                = Field(False, saved=False, description="Play the held take between in and out, looped, over the main window; the show waits")
+    play:         Field[bool]                = Field(False, saved=False, description="Play the held take between in and out, looped, over the main window; the final picture waits")
     save:         Field[bool]                = Field(False, widget=Widget.button, description="Write the held take between in and out")
     discard:      Field[bool]                = Field(False, widget=Widget.button, description="Let the held take go")
     name:         Field[str]                 = Field("", widget=Widget.input, description="Added to the file name")

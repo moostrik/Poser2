@@ -1,4 +1,4 @@
-"""Session: one run of the show, recorded or not, and the link between the session's two recorders."""
+"""Session: one run of the sequencer, recorded or not, and the link between the session's two recorders."""
 
 import logging
 from threading import Lock
@@ -20,7 +20,7 @@ def connect_recorders(video_recorder: Recorder, pose_recorder: PoseRecorder) -> 
 
 
 class Session:
-    """Starts the show and, with `record` on, the video recording, which the poses' follows; ends both. The show's
+    """Starts the sequencer and, with `record` on, the video recording, which the poses' follows; ends both. The sequencer's
     end ends it too. Its buttons, `start`, `stop` and `split`, are its card's; `recording` is the video recorder's
     own lamp."""
 
@@ -45,7 +45,7 @@ class Session:
         self.settings.unbind(SessionGroup.split, self._on_split)
 
     def start(self) -> None:
-        """Start the show and, with `record` on, the recording named after `name`; a running session goes on."""
+        """Start the sequencer and, with `record` on, the recording named after `name`; a running session goes on."""
         with self._lock:
             if self._running:
                 return
@@ -55,7 +55,7 @@ class Session:
             self._video_recorder.start_recording(self.settings.name)
 
     def end(self) -> None:
-        """End the show and the recording; an ended session stays."""
+        """End the sequencer and the recording; an ended session stays."""
         with self._lock:
             if not self._running:
                 return

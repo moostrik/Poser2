@@ -15,8 +15,8 @@ from .osc_encoder import OscMessage, encode_message
 import logging
 logger = logging.getLogger(__name__)
 
-# Sent as /global/state when there is no show running (shutdown blackout). Shutdown is
-# not a show state, and receivers key scenes off this integer — an out-of-band value
+# Sent as /global/state when there is no sequence running (shutdown blackout). Shutdown is
+# not a sequencer state, and receivers key scenes off this integer — an out-of-band value
 # keeps them from firing a cue for whichever state happens to be numbered 0.
 _NO_STATE = -1
 

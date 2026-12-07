@@ -23,7 +23,7 @@ class ChainLayers(IntEnum):
     # the bridge
     bridge =        auto()
     bridge_monitor = auto()
-    # the fluid, its picture the show
+    # the fluid, whose picture is the final picture
     fluid =         auto()
     fluid_monitor = auto()
     # the app's timings

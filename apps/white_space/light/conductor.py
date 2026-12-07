@@ -143,7 +143,7 @@ class Conductor(Thread):
         self._compositor.set_mix(entries)
 
     def reset_layers(self, ids: list[LayerId]) -> None:
-        """Forward an explicit layer reset (a show state's ``enter()``) to the Compositor."""
+        """Forward an explicit layer reset (a state's ``enter()``) to the Compositor."""
         self._compositor.reset_layers(ids)
 
     def set_motor_mode(self, mode: MotorMode | None) -> None:

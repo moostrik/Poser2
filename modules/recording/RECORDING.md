@@ -185,7 +185,7 @@ The rules the recorder keeps, each with its reason:
 | One bound for what waits for the encoders, in bytes, for all cameras   | a bound per queue grows with the cameras                                              |
 | A split cuts every camera at one capture time, in one pass             | the cameras' chunks start and end at one recorded moment, so a play runs through it   |
 | The recorder splits its own chunks, every `split_seconds`              | one recorder writes every camera and track; a recorder it shares `split` with cuts too |
-| Chunks only with `ChunkSettings`, which an app hands the recorder      | a measurement of a minute or two is one file; a show's long recordings are chunked    |
+| Chunks only with `ChunkSettings`, which an app hands the recorder      | a measurement of a minute or two is one file; a run's long recordings are chunked     |
 | A stop drops a split still waiting                                     | every camera ends at the same chunk: the player plays chunk `n` of all together       |
 | On stop, the captures waiting are settled by the items after it        | their tracklets and poses still come, after the last frame taken                      |
 
@@ -316,7 +316,7 @@ tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (lo
   tracklets, have the same ones, as it is the same tracker on the same messages as live **(deduction)**.
 
 The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
-a stage's features, for the show to play or as data. In hd_trio it records with the video: the recorder hands it the
+a stage's features, for the installation to play or as data. In hd_trio it records with the video: the recorder hands it the
 folder, each cut's capture time once the cut is made, and the stop (`add_start_callback`, `add_cut_callback`,
 `add_stop_callback`), so `pose_003.h5` is of `0_C_003.mp4`'s captures.
 

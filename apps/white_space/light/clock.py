@@ -5,7 +5,7 @@ until `_SPIN_MARGIN` before the next frame deadline on `perf_counter`, busy-spin
 measures `dt` and returns the `Tick`; `wake()` ends the wait at once, for a stop. Why it spins:
 `docs/LAYERS.md`, *The light clock*.
 
-Deliberately carries no musical time: the show's musical clock is the playhead bar (one
+Deliberately carries no musical time: the state machine's musical clock is the playhead bar (one
 revolution at `beam_rpm`) — states count bars, the sound side rides them. Debug patterns
 animate on plain seconds (`tick.time`) with their own rate knobs.
 

@@ -1,4 +1,4 @@
-"""HdTrioSequencer: hd_trio's show, a `Playlist` of its states that the session starts and ends and the panel skips."""
+"""HdTrioSequencer: hd_trio's sequencer, a `Playlist` of its states that the session starts and ends and the panel skips."""
 
 import logging
 from collections.abc import Callable
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 class HdTrioSequencer:
     """Plays the panel's `states` for their `durations`, ticked by the render loop. Its start and end, and the panel's
-    skip, go to the playlist; its read-only fields follow each tick. When the show ends it calls its end callbacks."""
+    skip, go to the playlist; its read-only fields follow each tick. When it ends it calls its end callbacks."""
 
     def __init__(self, settings: HdTrioSequencerSettings) -> None:
         self.settings = settings
@@ -29,15 +29,15 @@ class HdTrioSequencer:
         self.settings.unbind(HdTrioSequencerSettings.skip, self._on_skip)
 
     def start_show(self) -> None:
-        """Start the show at the next tick, from any thread; a running show goes on."""
+        """Start at the next tick, from any thread; a running sequencer goes on."""
         self.playlist.start()
 
     def end_show(self) -> None:
-        """End the show at the next tick, from any thread, as if it had run out; an ended show stays."""
+        """End at the next tick, from any thread, as if it had run out; an ended sequencer stays."""
         self.playlist.stop()
 
     def update(self, timestamp: float) -> None:
-        """One tick of the show at `timestamp` (`perf_counter`)."""
+        """One tick at `timestamp` (`perf_counter`)."""
         self.playlist.update(timestamp)
 
     def add_state_callback(self, callback: Callable[[SequencerState], None]) -> None:
@@ -47,11 +47,11 @@ class HdTrioSequencer:
         self.playlist.remove_state_callback(callback)
 
     def add_end_callback(self, callback: Callable[[], None]) -> None:
-        """Called on the render's tick when the show has ended: run out or stopped."""
+        """Called on the render's tick when the sequencer has ended: run out or stopped."""
         self._end_callbacks.add_callback(callback)
 
     def progress(self, snapshot: SequencerState) -> float:
-        """The show's progress, 0 to 1."""
+        """The sequencer's progress, 0 to 1."""
         return self.playlist.progress(snapshot)
 
     def _seconds(self, state: int) -> float:

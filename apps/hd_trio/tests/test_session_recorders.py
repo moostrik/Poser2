@@ -1,4 +1,4 @@
-"""The session: the show and, with `record` on, one recording of its two recorders, the video's and the poses', in one
+"""The session: the sequencer and, with `record` on, one recording of its two recorders, the video's and the poses', in one
 folder, cut at one time."""
 
 import tempfile
@@ -137,7 +137,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertEqual(len(folders), 1)
         self.assertEqual(sorted(p.name for p in folders[0].iterdir()), ['pose_000.h5'])
 
-    def test_with_record_off_the_show_runs_and_nothing_records(self) -> None:
+    def test_with_record_off_the_sequencer_runs_and_nothing_records(self) -> None:
         self.session.record = False
         SessionGroup.start.fire(self.session)
         self.sequencer.update(0.1)
@@ -152,7 +152,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertFalse(self.session.recording)
         self.assertTrue(self.wait(lambda: not self.session.pose.recording))
 
-    def test_the_session_starts_the_show_and_its_stop_ends_it(self) -> None:
+    def test_the_session_starts_the_sequencer_and_its_stop_ends_it(self) -> None:
         SessionGroup.start.fire(self.session)
         self.sequencer.update(0.1)
         self.assertEqual(self.states.state, HdTrioState.WELCOME)
@@ -161,8 +161,8 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertEqual(self.states.state, HdTrioState.OUTRO)
         self.assertTrue(self.wait(lambda: not self.session.video.recording))
 
-    def test_the_show_s_end_ends_the_recording(self) -> None:
-        """The session's start starts the show; the show's end ends the session and both recorders."""
+    def test_the_sequencer_s_end_ends_the_recording(self) -> None:
+        """The session's start starts the sequencer; the sequencer's end ends the session and both recorders."""
         SessionGroup.start.fire(self.session)
         self.assertTrue(self.wait(lambda: self.session.pose.recording))
         self.video_set(100.0)

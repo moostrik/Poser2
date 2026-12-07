@@ -105,7 +105,7 @@ not use the measured distance*.
 
 A person's bearing leaves the tracker as their world azimuth (at a seam, a blend of both cameras'
 views: `modules/tracker/TRACKER.md`, *Each tick*) and becomes the pose's `BBoxAzimuth`; `AzimuthExtractor` derives
-from it the pose's `Azimuth`, at the eyes, which is what the show places a person at. The playhead is
+from it the pose's `Azimuth`, at the eyes, which is what the installation places a person at. The playhead is
 an azimuth; every layer draws at a normalized azimuth (`normalize_azimuth`: azimuth / 360, × 3600
 gives the pixel); every angle Max receives is an azimuth.
 
@@ -180,7 +180,7 @@ on the white. Projection mode only: below 200 rpm `loop1` writes pixels 0 and 18
 
 Every position Max is sent is already an azimuth, so Max cannot disagree with the cameras through
 anything in this repository; the only question is where speaker 0 stands, which the layout settles.
-Max inherits the show's timing from the playhead offset: the hit that starts INTRO is the beam
+Max inherits the state machine's timing from the playhead offset: the hit that starts INTRO is the beam
 crossing a person.
 
 ---
@@ -438,7 +438,7 @@ degree at the horizon is the same size either way; the grid's elevation lines sp
 owns the strip's own rows.) The four images are drawn on top of each other at the azimuth each camera
 claims, and the tracker's own view of the same people is drawn over them on the same vertical scale:
 image right and marks wrong means the distance model, not the camera. The marks are the unfused
-observations, one per camera that sees a player, not the fused tracklets the show reads: the fusion
+observations, one per camera that sees a player, not the fused tracklets the installation reads: the fusion
 hides camera error, while a player on a seam has two observations whose world angles disagree when
 the geometry is wrong.
 
@@ -459,7 +459,7 @@ tick at the reported distance, inside a field as wide as the rule that governs i
 **A mark is the tracker's view, not the picture, and its two axes use two depths.** Its x is that
 camera's own world azimuth (`world_angle`), at `rig.parallax_radius`, never at a person's measured
 distance; its field follows x onto that cylinder. What the tracker emits for a person seen by two
-cameras is a blend of their views, which lies between their two lines; the show's azimuth is drawn by
+cameras is a blend of their views, which lies between their two lines; the installation's azimuth is drawn by
 the azimuth overlay. A mark's rows go through the person's own distance instead, which is what makes
 the foot tick exact against the zone band (*Two axes, and the depth that varies*). The image is
 stitched at `focus_radius`, set to the same R 2.1, so a line sits on its own pixels.
@@ -498,10 +498,10 @@ free player slot is drawn in white with no lane, labelled `#- … waiting` at th
 - A line fading to grey, its field fading out, is an identity the tracker holds but no longer counts —
   a LOST observation: the device missed them, or a filter stopped counting them (the label then ends
   in the rejection, `past R3.5` or `small`). How far it has faded says how close it is to being
-  forgotten: their pose loses its points after `box_predictor.max_age`, and leaves the show
+  forgotten: their pose loses its points after `box_predictor.max_age`, and leaves the state machine
   with the identity at `lost_timeout`, the moment the line is fully grey and the field gone.
 - A white line with its field is a person tracked while every player slot is in use, labelled
-  `waiting` at its top: they enter the show when a slot frees, oldest waiter first (`max_players`;
+  `waiting` at its top: they enter the state machine when a slot frees, oldest waiter first (`max_players`;
   `modules/tracker/TRACKER.md`, *Observations and worlds*).
 - A grey line with no field is a detection the tracker rejected, labelled with the rejection at its
   top:
@@ -753,7 +753,7 @@ truth about the feet is wanted.
 The sensor pulses once per revolution when the reflective line on the head passes it; the firmware
 forwards it as `/WS/sensor/fall` (only while commanded below 200 rpm) and restarts its sample counter on
 it. `MotorController` measures phase and rpm from consecutive pulses (`light/motor.py`); the phase is
-raw, 0 = the pulse, offset-agnostic by design. Above 200 rpm the sensor is silent: the show anchors the
+raw, 0 = the pulse, offset-agnostic by design. Above 200 rpm the sensor is silent: the state machine anchors the
 spin-up on that silence (`is_projecting`) and the spin-down on the playhead lock (`is_locked`) — see `STATES.md`.
 Where the sensor or the line sit is not a calibration input; the playhead offset absorbs it.
 
@@ -792,7 +792,7 @@ Across a spin-up and a spin-down the playhead is never reset; only its rate sour
 - *Spin-down:* the bar lands at an angle unrelated to the content clock. The playhead keeps
   free-running until a current sensor reading sits near `beam_rpm`, then `tracking`
   eases it onto the bar over roughly 1 / `tracking` ticks. Up to half a turn of re-alignment is
-  physics, not calibration; the show hides it by exiting S9–S11 only once the lock is in.
+  physics, not calibration; the state machine hides it by exiting S9–S11 only once the lock is in.
 
 ---
 
@@ -847,8 +847,8 @@ Two settings of our own, in `inout.osc_sound_sender`, sent in every bundle:
   constant in its panner. Placed by the layout it is 0.
 - **`volume`** — main volume, 0–1 (`/global/volume`).
 
-Neither is show state, so neither is zeroed on a blackout: a fader must read true whenever it is turned,
-and a calibration must not snap to 0 between shows.
+Neither is the state machine's state, so neither is zeroed on a blackout: a fader must read true whenever
+it is turned, and a calibration must not snap to 0 between runs of the state machine.
 
 **The return path:** `/WS/idle/blue/left` and `/WS/idle/blue/right` → `beam_blue_sound` → the left and right blue
 beam lights (named after the fixture's blue-left / blue-right; nothing to do with stereo). No alignment; the
@@ -872,7 +872,7 @@ the room's angles; only the wall shows what the fixture makes of them.
 ## Simulation
 
 Nothing here applies to a simulated session, and no separate settings file is needed: the offsets describe
-the physical build, and a recording carries its own frame. The show compares a person's `Azimuth` from
+the physical build, and a recording carries its own frame. The installation compares a person's `Azimuth` from
 the recording with the playhead from the simulated motor, both in one frame, so the flash, the hit, the
 sound and both screen views are self-consistent.
 

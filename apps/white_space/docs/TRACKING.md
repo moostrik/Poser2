@@ -28,7 +28,7 @@ Two clocks follow a player the cameras lose:
 | after                                 | studio | what ends                                          |
 |---------------------------------------|--------|----------------------------------------------------|
 | `box_predictor.max_age`               | 1.0 s  | the pose's points: it goes on without them         |
-| `lost_timeout`                        | 2.0 s  | the identity and its pose, so the player leaves the show; no more seam links or re-acquisition |
+| `lost_timeout`                        | 2.0 s  | the identity and its pose, so the player leaves the state machine; no more seam links or re-acquisition |
 
 ## Seam settings
 
@@ -86,7 +86,7 @@ The far edge's precision, on a camera's axis:
 
 The far edge is the weak side and angle errors dominate; roll doubles at the seams, so the cameras are levelled
 (`CALIBRATION.md`, *The horizon check*, *The mount readout*) before this is trusted. A player near the far edge
-whose feet stay hidden for longer than `lost_timeout` drops out of the show while still in view (their pose without
+whose feet stay hidden for longer than `lost_timeout` drops out of the state machine while still in view (their pose without
 points from `max_age`), and at a seam
 a second camera's view of someone jumping is not linked until they land; the first camera still carries them.
 
@@ -100,4 +100,4 @@ light's rate (`pose.distance.interpolator`), as it does the azimuth.
 
 The height is accurate to the distance's relative error: a pixel of box noise is a centimetre, a degree of horizon
 error is 9 cm at 1.5 m and 35 cm at 7 m. It rides on the annotation, prints on the label, and is the one thing
-`seam.link_height` gates on; nothing in the show consumes it.
+`seam.link_height` gates on; nothing in the installation consumes it.

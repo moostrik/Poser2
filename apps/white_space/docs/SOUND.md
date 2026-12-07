@@ -129,7 +129,7 @@ Sent once per bundle.
 
 | Address                   | Value   | Range    | What it is                                                   |
 |---------------------------|---------|----------|--------------------------------------------------------------|
-| `/global/state`           | int     | −1..11   | the show state (`STATES.md`); −1 in the shutdown blackout    |
+| `/global/state`           | int     | −1..11   | the state machine's state (`STATES.md`); −1 in the shutdown blackout |
 | `/global/state/progress`  | float   | 0..1     | the state's progress (`STATES.md`)                           |
 | `/global/playhead`        | float   | −π..π    | the playhead as an azimuth (`CALIBRATION.md`, *Playhead*)    |
 | `/global/motor`           | int     | mode     | the motor command's mode                                     |
@@ -138,10 +138,10 @@ Sent once per bundle.
 | `/global/volume`          | float   | 0..1     | the operator's fader (`CALIBRATION.md`, *Sound (Max)*)       |
 | `/global/speaker/offset`  | float   | radians  | where speaker 0 stands (`CALIBRATION.md`, *Sound (Max)*)     |
 
-The playhead, the motor mode and the sync are 0 while no show runs; the sync is also 0 whenever
+The playhead, the motor mode and the sync are 0 while the state machine does not run; the sync is also 0 whenever
 the pose instrument layer is not drawn — the compositor carries it out of a rendered frame only.
 The player count is presence data like the per-pose `active` flags: it reads true whenever the
-app runs, show or no show, and 0 in the shutdown blackout. The volume and the speaker offset
+app runs, whether the state machine runs or not, and 0 in the shutdown blackout. The volume and the speaker offset
 are operator settings and are never zeroed.
 
 ## The return path

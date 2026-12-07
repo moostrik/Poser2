@@ -86,7 +86,7 @@ class Monitor3DLayer(Monitor2DLayer):
 
     def scroll(self, steps: float, layers: int) -> None:
         """A turn of the wheel: the slice one of `layers` further back per step away from the user,
-        `layers` the show's density's, the same for every monitor, so they stay on one place."""
+        `layers` the final picture's density's, the same for every monitor, so they stay on one place."""
         if layers <= 0:
             return
         advanced: Monitor3DAdvancedSettings = self.settings.advanced

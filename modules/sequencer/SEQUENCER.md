@@ -1,10 +1,10 @@
 # Sequencer
 
-A show's states and when it moves between them, as one flat state machine its app ticks. The model is textbook: the
-State pattern for what a state does, the UML state machine for its transitions, and the show-control cue list for a
-timed show. Hierarchy adds no power over a flat machine, so there is none.
+A sequence's states and when it moves between them, as one flat state machine its app ticks. The model is textbook:
+the State pattern for what a state does, the UML state machine for its transitions, and the show-control cue list for
+a timed sequence. Hierarchy adds no power over a flat machine, so there is none.
 
-## Building a show on it
+## Building a sequence on it
 
 1. Give each state an id from the app's `IntEnum` and subclass `State[I]`, `I` the app's tick inputs, for what it
    does: `enter`, `update` each tick (abstract), `exit`, and `progress` (0 to 1) when its default does not fit.
@@ -13,7 +13,7 @@ timed show. Hierarchy adds no power over a flat machine, so there is none.
 3. Build `Sequencer[I](states, initial, shared)` and call `update(timestamp, inputs)` on the app's tick.
 4. Send `goto`, `submit_event` and `set_pause` from any thread; listen with `add_state_callback`.
 
-A timed show of fixed lengths needs no states of its own: a `Playlist` builds them.
+A timed sequence of fixed lengths needs no states of its own: a `Playlist` builds them.
 
 ## The model
 
@@ -55,11 +55,11 @@ thread.
 used, so a change in the panel counts from the next transition. Its states only wait their seconds: each goes to the
 next, the last to `FINAL`, or with `loop()` back to the first. It starts done on the last state.
 
-| Request  | What it does                                                    |
-|----------|-----------------------------------------------------------------|
-| `start`  | from done, to the first state; running, nothing                 |
-| `next`   | to the next state, as if this one had run out                   |
-| `stop`   | running, to the last state and done, as if the show had run out |
+| Request  | What it does                                                        |
+|----------|---------------------------------------------------------------------|
+| `start`  | from done, to the first state; running, nothing                     |
+| `next`   | to the next state, as if this one had run out                       |
+| `stop`   | running, to the last state and done, as if the playlist had run out |
 
-`progress(snapshot)` is the show's progress: the seconds of the states before this one plus its elapsed, over the
+`progress(snapshot)` is the playlist's progress: the seconds of the states before this one plus its elapsed, over the
 total, and 1 when done. A machine that branches or waits has no total, so the `Sequencer` has no overall progress.

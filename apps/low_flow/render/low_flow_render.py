@@ -90,7 +90,7 @@ class LowFlowRender(Render):
 
     def _make_monitors(self, gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
         """What the viewports can show, by its name, in the chain's order: the perception's monitors, each stage's two,
-        the show, the timings and the pose's."""
+        the final picture, the timings and the pose's."""
         flow: FlowSettings = self.flow
         looks: MonitorsSettings = self.settings.monitors
         cams: range = range(self.num_cams)
@@ -119,7 +119,7 @@ class LowFlowRender(Render):
         return monitors
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
-        """The monitors' own layers with their places; the show's layer is the chain's."""
+        """The monitors' own layers with their places; the final picture's layer is the chain's."""
         return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in TICK_LAYERS
                 for layer in monitor.layers.values()]
 

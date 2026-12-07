@@ -30,7 +30,7 @@ FIRMWARE_NUM_CHUNKS: int = 3
 # (lines 266-295). So a slot carries the beam light's level in beam mode and the projection otherwise.
 FIRMWARE_LIGHT_SLOT_AZIMUTHS: np.ndarray = np.array([0.0, 0.5, 0.0, 0.5])
 
-# Interlace and rpm are constant for a whole show, so they are sent on change only. This keepalive
+# Interlace and rpm are constant through the state machine's run, so they are sent on change only. This keepalive
 # re-sends them anyway at a low rate so a lost config packet self-heals; the firmware ignores a
 # repeat of the value it already holds.
 _CONFIG_KEEPALIVE_S: float = 1.0
@@ -402,7 +402,7 @@ class OscLightSender:
 
     @staticmethod
     def _build_config_messages(settings: OscLightSenderSettings, motor_rpm: int) -> OscMessageList:
-        """The four interlace shifts plus the motor speed — constant for a whole show."""
+        """The four interlace shifts plus the motor speed — constant through the state machine's run."""
         message_list: OscMessageList = []
         for addr, val in (
             ("/WS/o/0", settings.interlace.white_0),

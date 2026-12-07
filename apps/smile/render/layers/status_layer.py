@@ -10,7 +10,7 @@ BOX_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 
 
 class StatusLayer(LayerBase):
-    """The operator's status line: the show's image with one line of text in the bottom left corner."""
+    """The operator's status line: the final picture with one line of text in the bottom left corner."""
 
     def __init__(self) -> None:
         self._fbo: Fbo = Fbo()

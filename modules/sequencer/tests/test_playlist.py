@@ -1,4 +1,4 @@
-"""Playlist: the order, loop, next, stop, a change during a show, and its progress."""
+"""Playlist: the order, loop, next, stop, a change while it plays, and its progress."""
 
 import unittest
 

@@ -110,7 +110,7 @@ class PoseInstrumentTest(unittest.TestCase):
         B.pulse_width, B.pulse_width_amount, B.phase = 1.0, -1.0, -0.5 + self.QUARTER
         self.board = InstrumentBoard(frames={}, group_sync=False)
         self.layer = PoseInstrument(IRES, LayerSettings(), self.settings, self.board, pose_stage=4)
-        self.dt = TICK                                    # the tick's interval, the show's 32 fps
+        self.dt = TICK                                    # the tick's interval, the installation's 32 fps
         self.tick = 0                                     # the clock's tick index, counted by _render
 
     def _people(self, poses: dict[int, FakePose]) -> None:

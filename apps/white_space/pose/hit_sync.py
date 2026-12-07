@@ -1,7 +1,7 @@
-"""HitSync — the show's sync condition on the hits: how many of the last hits struck alike poses.
+"""HitSync — the sync condition on the hits: how many of the last hits struck alike poses.
 
 The playhead crosses each player once per round and plays that pose's sound; that crossing is the hit
-(``Hit`` on the pose, stamped by ``HitExtractor``, the one rule the flash, the instrument and the show share).
+(``Hit`` on the pose, stamped by ``HitExtractor``, the one rule the flash, the instrument and the state machine share).
 This LERP group step records the hit player's pose at that tick and compares the most recent hits with the
 pipeline's own posture module on its own settings (``posture_distance`` / ``posture_similarity``,
 ``pose.similarity.posture``). A hit is recorded only on a pose at least ``min_age_seconds`` old (its ``Age``,
@@ -13,10 +13,10 @@ weight is enabled, every one of them is fully out of neutral (``ArmDeviation`` 1
 extractor's ``max_degrees``), so a neutral hit — the glass ping — is alike to nothing. The streak is the
 longest such run of the most recent hits spanning less than one round (bar). A hit that does not match
 becomes the newest hit and the count restarts from it at once. The tolerance, in degrees, is the sync's knob,
-and the sync is the test of it: too strict and the show never spins up; the age is the gate in front of it.
+and the sync is the test of it: too strict and the state machine never spins up; the age is the gate in front of it.
 
 Written to the LERP group record every tick as ``HitStreak`` (``hits``, ``distance``): the state machine spins
-the show up at ``min_players`` alike hits in a row, and anything else may read the tension building. The
+up at ``min_players`` alike hits in a row, and anything else may read the tension building. The
 readout is in degrees: the largest distance between the hits in the streak. The dummy's hits count like a
 player's when it is enabled. The playhead's bar count, not the tick's time, is the clock here.
 """

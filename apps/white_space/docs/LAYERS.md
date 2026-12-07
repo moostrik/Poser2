@@ -80,7 +80,7 @@ spinning. See its section below.
 
 Debug layers (never in a state's mix; reached via the `light.debug` select — choosing a
 layer turns debug on: it shows solo at full weight and the motor follows its
-mode, OFF returns the show): the beam tool `beam_test` (direct
+mode, OFF returns the state machine): the beam tool `beam_test` (direct
 levels for the four physical beam lights: front/back white, left/right blue — beam mode's
 hardware check), the projection `projection_playhead` (the playhead's marker alone, with the
 instrument's `pose_instrument.playhead` settings, for looking at the playhead by itself: `CALIBRATION.md`),

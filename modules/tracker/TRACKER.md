@@ -119,7 +119,7 @@ Each device track becomes an observation with a host-owned `obs_id` that is neve
 immutable and always carries its own camera's box and angles. Observations are grouped into worlds, one per
 player; a `world_id` is handed out in order and never reused, so identity never runs out.
 
-Which worlds reach the show is the player slots: up to `max_players` concurrent worlds hold a slot
+Which worlds reach the consumers is the player slots: up to `max_players` concurrent worlds hold a slot
 0..`max_players`−1, the `track_id` everything downstream uses. A world gets a slot at birth if one is free and
 keeps it for life, LOST included. A freed slot goes to the back of the queue, so it is reused as late as possible
 and a new player never inherits a just-departed player's downstream state. A player beyond capacity is tracked,
@@ -347,7 +347,7 @@ missed detection:
 |---------------------------------------------------|--------------------------------------------------------|
 | someone first seen past the edge                  | never started: not born, re-acquired or linked         |
 | a tracked player steps past briefly (jump, feet)  | nothing visible: posed from their last box             |
-| a tracked player walks out                        | leaves the show, then is forgotten                     |
+| a tracked player walks out                        | leaves the installation, then is forgotten             |
 | they step back inside before `lost_timeout`       | the same player, the same slot                         |
 
 It tests a radius from the fixture, not a camera distance (`Rig.beyond_zone`): a camera sits `camera_radius`

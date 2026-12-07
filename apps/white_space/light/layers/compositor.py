@@ -10,7 +10,7 @@ screen see the room's own angles. The fixture's projection offset is applied in 
 sender, next to the interlace, on the way out.
 
 The Compositor holds no timing, easing, transition, or reset logic: weight curves live in
-the show state classes, and layer resets are explicit (``reset_layers``). The one policy it
+the state classes, and layer resets are explicit (``reset_layers``). The one policy it
 owns is its half of the debug override: while ``light.debug`` selects a layer, that one
 layer (solo, full weight) replaces the state's entries (the Conductor owns the other half —
 the motor auto-following the selected layer's mode).
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # The mix: which layers to draw this tick, at which weight. A plain float weighs both
-# channels; a (white, blue) tuple weighs them independently (the show specifies white
+# channels; a (white, blue) tuple weighs them independently (the state machine specifies white
 # and blue light separately per state).
 MixWeight = 'float | tuple[float, float]'
 Mix = list[tuple['LayerId', 'float | tuple[float, float]']]
@@ -73,7 +73,7 @@ class Compositor:
         self._entries = entries
 
     def reset_layers(self, ids: list[LayerId]) -> None:
-        """Reset the named layers' internal state — called by a show state in ``enter()``
+        """Reset the named layers' internal state — called by a state in ``enter()``
         when it wants a fresh start (resets are never automatic)."""
         for id in ids:
             layer = self._layers.get(id)

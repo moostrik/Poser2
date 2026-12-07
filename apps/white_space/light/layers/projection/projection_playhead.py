@@ -1,6 +1,6 @@
 """ProjectionPlayhead — the playhead's marker alone (debug-only, never in a state's mix).
 
-The show's marker is drawn by the pose instrument over its masks (``pose_instrument.py``); this
+The state machine's marker is drawn by the pose instrument over its masks (``pose_instrument.py``); this
 layer draws the same ``PlayheadMarker``, with the same ``pose_instrument.playhead`` settings, on an otherwise
 dark projection, so the playhead can be looked at by itself (``docs/CALIBRATION.md``: the
 spin-up hands the beam over to it). It finds the masks from the LERP poses' azimuth and the mask

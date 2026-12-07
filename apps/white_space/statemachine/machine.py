@@ -52,7 +52,7 @@ class StateContext:
 
 
 class StateMachine:
-    """Plays the show; see the module docstring. ``update()`` is ticked from
+    """Runs the installation's states; see the module docstring. ``update()`` is ticked from
     ``conductor.add_update_callback`` — everything runs on the light thread and every input is
     read from the board there, so composing needs no locking."""
 
@@ -64,11 +64,11 @@ class StateMachine:
         self._settings = settings
         self._board = board
         self._pose_stage = pose_stage
-        self._current: StateId = StateId.OFF     # the show state last written
+        self._current: StateId = StateId.OFF     # the state last written
 
         from .states import STATES   # local import: states.py imports from this module
         states = [cls(id, settings, light, reset_layers, set_mix, set_motor) for id, cls in STATES.items()]
-        # The show always starts in OFF (dark, motor BEAM) and wakes through OFF_IDLE once the
+        # The state machine always starts in OFF (dark, motor BEAM) and wakes through OFF_IDLE once the
         # playhead has locked. `manual.select` is only the goto target, entered on `goto`, never
         # at start. Nothing in the settings file is forced: a saved hold or blackout comes back as saved.
         # Pinning blackout is OFF's entry door: from anywhere, beating hold and goto. Leaving OFF is a
@@ -124,7 +124,7 @@ class StateMachine:
 
     def _on_state(self, state: SequencerState) -> None:
         if self._current != state.state:
-            logger.debug("show state %s → %s", self._current.name, StateId(state.state).name)
+            logger.debug("state %s → %s", self._current.name, StateId(state.state).name)
         self._current = StateId(state.state)
         self._settings.current = self._current
         self._settings.progress = state.state_progress

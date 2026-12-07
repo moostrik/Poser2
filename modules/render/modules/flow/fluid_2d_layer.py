@@ -2,8 +2,8 @@
 
 Each injection goes in as the 3D fluid takes it: the boundary's velocity dragged toward, the body force added × dt,
 the density with its color by the blend, the temperature dragged toward, the expansion into the projection. The
-density is held as its color times its coverage, and drawn, its picture, at the panel's blend; the app grades its
-show.
+density is held as its color times its coverage, and drawn, its picture, at the panel's blend; the app grades it
+into the final picture.
 """
 
 # Local application imports

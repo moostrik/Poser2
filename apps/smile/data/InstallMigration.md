@@ -305,7 +305,7 @@ new pins, a fresh build next to the old one, the proof, then the switch. `script
    packs' `pyproject.toml`), `requirements.lock` the new `pip freeze --all` (minus the plain `onnxruntime`), the
    stamp file is written, and `ComfyUI-previous\` can be deleted. On a failure `ComfyUI-next` stays for a look,
    and `-Rollback` renames `ComfyUI-previous\` back; nothing of the locks changed.
-5. First on the dev PC, never on the ICK PC during the show; the ICK PC then gets the new locks with `git pull`
+5. First on the dev PC, never on the ICK PC while the installation runs; the ICK PC then gets the new locks with `git pull`
    and `install.bat` (a changed lock rebuilds the venv, a changed commit or version re-clones).
 
 Order of work: 4.1 (the mask, the one that matters), 4.2, 4.3, 4.4, then 5. Each step keeps `install.bat` passing.
@@ -400,7 +400,7 @@ with `--no-deps` (facenet-pytorch's `numpy<2` metadata contradicts the numpy 2.5
    and iCloud Drive (set to "Always keep on this device").
 2. Section 4 (patches to none) and section 5 (`-Update`), later rounds.
 3. The ICK PC, on site: `py -3.12 comfy\inventory.py` as the check of what it runs against the locks, `git pull`,
-   `scripts\install.bat` (its `ComfyUI\models` is moved into `..\smile-models` by the junction step; never during the show),
+   `scripts\install.bat` (its `ComfyUI\models` is moved into `..\smile-models` by the junction step; never while the installation runs),
    delete `comfy\models\` (27 GiB) by hand, drop the `comfy/models/` line from `.gitignore`.
 4. The `online` branch: merge `main` into it and run it on the dev PC.
 

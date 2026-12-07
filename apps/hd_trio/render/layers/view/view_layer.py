@@ -73,7 +73,7 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
 
     @property
     def window(self) -> ViewWindow:
-        """The window the view shows, which the show's layers on the view read too."""
+        """The window the view shows, which the final picture's layers on the view read too."""
         return self._window
 
     @property

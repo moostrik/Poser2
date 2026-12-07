@@ -2,7 +2,7 @@
 
 ``Hit`` is a White Space pose feature: 1 on the one tick per pass the playhead is closest to the pose, 0 on
 every other tick; ``on`` reads it as the flag, and a pose without it reads off. ``HitExtractor`` is the LERP
-group step that writes it, the show's one ``PlayheadCrossing``: the flash, the instrument and the hit sync
+group step that writes it, the consumers' one ``PlayheadCrossing``: the flash, the instrument and the hit sync
 read the pose's ``Hit`` instead of running a detector each, so they agree by construction. The crossing is
 measured in playhead steps at ``beam_rpm`` and the light rate (``playhead_step``), from this tick's
 ``PlayheadOffset``; a pose absent from the frame forgets its pass. Runs on the light tick, inside LERP.

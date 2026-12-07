@@ -59,7 +59,7 @@ class WhiteSpaceMain:
         # BLACKBOARD
         self.board = RenderBoard()
 
-        # RECORDING (independent of the show — works stand-alone and during session mode)
+        # RECORDING (independent of the state machine — works stand-alone and during session mode)
         self.sound_extras = SoundExtras(self.settings.setup.inout.osc_sound_sender, max_players)
         self.osc_sound_sender = OscSound(self.settings.setup.inout.osc_sound_sender, max_players, self.sound_extras.slot_count, self.sound_extras)
         # The dummy has its own id above the live players: a source of the LERP stage, polled on the light
@@ -166,7 +166,7 @@ class WhiteSpaceMain:
         self.pipeline.add_frames_callback(Stage.LERP, partial(self.osc_sound_sender.submit_frames, int(Stage.LERP)))
         self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         # WS PIPELINE — light output
-        # The show reads LERP poses: the stable eye azimuth, and the only stage with PlayheadOffset.
+        # The light reads LERP poses: the stable eye azimuth, and the only stage with PlayheadOffset.
         self.conductor = Conductor(self.settings.setup.light, max_players, num_cams, self.settings.setup.pose_instrument, board=self.board,
                                    pose_stage=int(Stage.LERP))
         # One receiver per domain, matching each source's actual transport: the fixture
@@ -183,7 +183,7 @@ class WhiteSpaceMain:
         self.conductor.add_light_frame_callback(self.osc_light_sender.submit_light_frame)
         self.conductor.add_light_frame_callback(self.sound_extras.set_light_frame)
 
-        # STATE MACHINE — the show's single decision maker; commands the Conductor through
+        # STATE MACHINE — the installation's single decision maker; commands the Conductor through
         # its three channels (look, layer resets, motor) and emits state to board + OSC.
         self.state_machine = StateMachine(
             self.settings.setup.states, self.settings.setup.light, board=self.board,

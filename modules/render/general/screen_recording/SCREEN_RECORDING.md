@@ -84,7 +84,7 @@ deep_flow `-sim`, UHD portrait at 4:2:0, 60 Hz with v_sync, commit 7e32c69a **(m
 - The planes are made in a fragment shader, not a compute shader: GLSL has no byte arrays, and packing four pixels
   per integer would force widths to multiples of 4.
 - 4:4:4 at 10 bits is packed in one plane, not three 16-bit planes: the read-back runs on the GPU's graphics queue
-  at about 12 GB/s, so its time follows its bytes, and three 16-bit planes slow the show.
+  at about 12 GB/s, so its time follows its bytes, and three 16-bit planes slow the render.
 
 | 4:4:4 read-back at UHD       | Bytes a frame | GPU a frame (ms) | Mean tick (ms) | Dropped in 15 s |
 |------------------------------|---------------|------------------|----------------|-----------------|

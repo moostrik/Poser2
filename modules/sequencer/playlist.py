@@ -23,7 +23,7 @@ class PlaylistState(State[None]):
 class Playlist:
     """The app's states played in `order()`, each for `seconds(state)`, all read when used, so a change counts from
     the next transition. Start goes to the first, each state's time to the next, the last's to `FINAL`, or with
-    `loop()` back to the first. Next skips; stop ends the show as if it had run out, on the last state. It starts
+    `loop()` back to the first. Next skips; stop ends the playlist as if it had run out, on the last state. It starts
     done, on the last state."""
 
     def __init__(self, states: Iterable[int], order: Callable[[], Sequence[int]],
@@ -69,7 +69,7 @@ class Playlist:
         self._sequencer.remove_state_callback(callback)
 
     def progress(self, snapshot: SequencerState) -> float:
-        """The show's progress, 0 to 1: the seconds of the states before this one plus its elapsed, over the total;
+        """The playlist's progress, 0 to 1: the seconds of the states before this one plus its elapsed, over the total;
         1 when done."""
         if snapshot.done:
             return 1.0

@@ -187,8 +187,9 @@ class _PoseMonitorSettings(render.PoseMonitorSettings):
 
 
 class Monitor(IntEnum):
-    """The monitors, in the chain's order: the perception's, each flow stage's two, the show (the fluid's picture), the
-    timings and the pose's. Each one's settings are `MonitorsSettings`' group of its name in lower case; the show has none."""
+    """The monitors, in the chain's order: the perception's, each flow stage's two, the final picture (the fluid's), the
+    timings and the pose's. Each one's settings are `MonitorsSettings`' group of its name in lower case; the final picture
+    has none."""
     PERCEPTION_0 =  0
     PERCEPTION_1 =  auto()
     VIEW_0 =        auto()

@@ -207,7 +207,7 @@ class SimilarityFeature(BaseSettings):
     neutral_weight       : Group[NeutralWeightSettings]               = Group(NeutralWeightSettings)
     smoother             : Group[nodes.EuroSmootherSettings]          = Group(nodes.EuroSmootherSettings)
     # LERP: interpolated to the output rate (the motion gate has no settings), then the group sync: the group's
-    # level by its mode and the gate on it, with hysteresis, written to the LERP group record for the show.
+    # level by its mode and the gate on it, with hysteresis, written to the LERP group record for the consumers.
     interpolator         : Group[nodes.ChaseInterpolatorSettings]     = Group(nodes.ChaseInterpolatorSettings)
     group_sync           : Group[nodes.GroupSyncSettings]             = Group(nodes.GroupSyncSettings)
 
@@ -256,7 +256,7 @@ class PoseGroup(BaseSettings):
 
 
 # ---------------------------------------------------------------------------
-#  Session group (recording lifecycle — independent of the show state machine)
+#  Session group (recording lifecycle — independent of the state machine)
 # ---------------------------------------------------------------------------
 
 class _ChunkedRecorderSettings(RecorderSettings):
@@ -266,7 +266,7 @@ class _ChunkedRecorderSettings(RecorderSettings):
 
 class SessionGroup(BaseSettings):
     """App session group: its start and stop go to the video recorder, which splits its chunks.
-    Recording is decoupled from the show: it works stand-alone and during session mode,
+    Recording is decoupled from the state machine: it works stand-alone and during session mode,
     and nothing here touches the state machine."""
     start:         Field[bool]  = Field(False, widget=Widget.button, description="Start recording")
     stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop recording")
@@ -384,7 +384,7 @@ class SetupSettings(BaseSettings):
     spin_down_seconds: Field[float] = Field(10.0, min=1.0, max=60.0, step=0.5, visible=False, description="S9–S11 wall fade (s), tying the states slider to the wind_down layer")
 
     # In panel order: what you look at, what you capture, the wires out, the sensors, what is made of
-    # them, and what the show does with it.
+    # them, and what the consumer does with it.
     render : Group[RenderSettings]  = Group(RenderSettings, share=[view_tilt])
     session: Group[SessionGroup]    = Group(SessionGroup, share=[input_fps.as_('video.fps')])
     inout  : Group[InOutGroup]      = Group(InOutGroup, share=[light_resolution.as_('resolution')])

@@ -127,7 +127,7 @@ class Playhead:
         self._settings.playhead = _to_degrees(self._internal + math.radians(self._settings.pulse_offset))
 
     def _update_regime_signals(self, motor: MotorMeasurement, command: MotorCommand) -> None:
-        """The physical mode-flip signals the show anchors on (the playhead owns them:
+        """The physical mode-flip signals the state machine anchors on (the playhead owns them:
         it holds all the sync/resync/stale-reading knowledge).
 
         ``is_projecting`` (spin-up): commanded PROJECTION and the falls have gone silent — the sensor
@@ -143,7 +143,7 @@ class Playhead:
 
         The bar counter accumulates alongside: at the sweep's own rate while it advances, and at
         the commanded content rate while unmeasured (IDLE/BEAM with no falls) — so bar-denominated
-        show durations never stall on a missing sensor. Only STOPPED holds the count."""
+        state durations never stall on a missing sensor. Only STOPPED holds the count."""
         if command.mode == MotorMode.STOPPED:
             self._tracking_prev = False                       # hold last position (frozen)
         elif command.mode == MotorMode.PROJECTION or self._resyncing:
@@ -183,7 +183,7 @@ class Playhead:
     @property
     def bars(self) -> float:
         """Monotonic bar counter (float, fractional): 1 bar = 1 full playhead cycle. The
-        show's content clock — musical-timeline vocabulary, deliberately distinct from the
+        state machine's content clock — musical-timeline vocabulary, deliberately distinct from the
         machine's physical rotation. Never NaN; only STOPPED holds it."""
         return self._bars
 

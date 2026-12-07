@@ -89,7 +89,7 @@ One job: hand an app a camera. That is three things.
   placement ([RECORDING.md](../recording/RECORDING.md#what-is-recorded)). A backend refuses at open, with an error that
   names it, a reprojection it cannot run: the OAK4's models not on a panorama (`check_projection`), and the PC builds
   no map from an equidistant lens. A camera without a lens and an IMU (the webcam, the Vimba) has its rotation alone.
-- Nothing in the show reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
+- No consumer reads a camera's readings: they are for setting the rig up. Each part of a camera carries its
   own, `Field.DISPLAY`, in its own group: the camera its `health` and `running` (`SourceSettings`, which `CameraSettings`
   extends); each stream its `health`, `fps` and `latency` (`StreamSettings`, which the sensor's and the depth's groups
   extend); the IMU its `health`, `tilt_measured` and `roll_measured` (`ImuSettings`, the `imu` group its app's camera class

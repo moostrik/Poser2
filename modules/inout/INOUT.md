@@ -1,7 +1,7 @@
 # Inout
 
-The network output and input the apps share: OSC out to the sound and the show's other programs, OSC in from
-them, and Art-Net out to the lights.
+The network output and input the apps share: OSC out to the sound and the installation's other programs, OSC in
+from them, and Art-Net out to the lights.
 
 ## The parts
 
@@ -42,7 +42,7 @@ app sends it as an int.
 the app passes more); the per-player rows stay `max_players` wide. An app adds its own messages through
 `OscSoundExtras`: globals, a present player's messages, an empty slot's messages and the angle values. Switched off
 (`enabled`), it sends one blackout and then nothing; stop sends a blackout too. The blackout is every global at 0
-(`/global/state` −1, so no state's cue fires) and every slot's reset. The show's progress, `/global/progress`, is a
+(`/global/state` −1, so no state's cue fires) and every slot's reset. The progress, `/global/progress`, is a
 playlist's, so an app with one sends it through its extras.
 
 | Address                         | Arguments              | Value                                                   |

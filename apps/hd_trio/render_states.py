@@ -1,4 +1,4 @@
-"""HD Trio show states — per-state composition and settings control."""
+"""HD Trio's sequencer states — per-state composition and settings control."""
 
 import math
 from collections.abc import Callable
@@ -288,7 +288,7 @@ class BlackoutState(StateLayer):
 
 
 class OutroState(StateLayer):
-    """The show's last cue; the show ends on it, also when it is stopped."""
+    """The sequencer's last cue; the sequencer ends on it, also when it is stopped."""
 
     def enter(self) -> None:
         self.set_geometry_stage(Stage.SMOOTH)

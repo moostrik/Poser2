@@ -41,7 +41,7 @@ class ViewWindow:
 
         # Configuration
         self.settings: ViewWindowSettings = settings or ViewWindowSettings()
-        self._stage: Stage | None = None     # the stage the show hands; None: the user's
+        self._stage: Stage | None = None     # the stage the sequencer hands; None: the user's
 
         # Geometry results
         self._cam_geometry: CamGeometry = CamGeometry(

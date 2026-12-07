@@ -1,8 +1,8 @@
-"""StateMachine settings — the show's identity enums and configuration tree.
+"""StateMachine settings — the state machine's identity enums and configuration tree.
 
 Pure data (fields, groups, enums), mirroring ``light/settings.py``'s role for its
 package: ``StateId`` is the state vocabulary of ``docs/STATES.md`` and ``StateMachineSettings`` the
-panel — telemetry first, then the show timings, with the manual / session corners as nested groups. The
+panel — telemetry first, then the state timings, with the manual / session corners as nested groups. The
 sync condition on the hits (the streak, ``pose.hit_sync``) is the pipeline's; the states only compare it
 with ``min_players``.
 """
@@ -34,10 +34,10 @@ class StateId(IntEnum):
 
 
 class ManualSettings(BaseSettings):
-    """The operator's manual corner: jump the show anywhere, freeze it in place."""
+    """The operator's manual corner: jump the state machine anywhere, freeze it in place."""
     select: Field[StateId] = Field(StateId.IDLE, description="State to jump to with the goto button")
     goto:   Field[bool]    = Field(False, widget=Widget.button, description="Jump to the selected state now")
-    hold:   Field[bool]    = Field(False, description="Pause the show: transitions wait and the state's time stops; its look keeps updating")
+    hold:   Field[bool]    = Field(False, description="Pause the state machine: transitions wait and the state's time stops; its look keeps updating")
 
 
 class SessionModeSettings(BaseSettings):
@@ -49,7 +49,7 @@ class SessionModeSettings(BaseSettings):
 
 
 class StateMachineSettings(BaseSettings):
-    """Configuration for the show StateMachine. Every timing is named for the state it
+    """Configuration for the StateMachine. Every timing is named for the state it
     times, unit in the name (seconds = the light tick's clock, bars = playhead bars)."""
 
     # Blackout — the installation's big switch. Pinning it is OFF's entry door (from any
@@ -57,8 +57,8 @@ class StateMachineSettings(BaseSettings):
     # the playhead lock holds, OffState wakes through OFF_IDLE.
     blackout: Field[bool] = Field(False, pinned=Pinned.MAIN, description="Switch the installation OFF: dark and silent, still sweeping at BEAM")
 
-    # Telemetry (read-only) — the show at a glance
-    current:      Field[StateId] = Field(StateId.OFF, access=Field.DISPLAY, description="Current show state", pinned=Pinned.MAIN)
+    # Telemetry (read-only) — the state machine at a glance
+    current:      Field[StateId] = Field(StateId.OFF, access=Field.DISPLAY, description="Current state", pinned=Pinned.MAIN)
     progress:     Field[float]     = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="Active state progress")
     players: Field[int]       = Field(0, access=Field.DISPLAY, pinned=Pinned.MAIN, description="Live player count")
 
@@ -75,7 +75,7 @@ class StateMachineSettings(BaseSettings):
     dim_level: Field[float] = Field(0.4, min=0.0, max=1.0, step=0.01, description="DIM line level of the front white beam light in INTRO and its transitions", block=True)
 
     # Condition tunables
-    min_players:        Field[int]   = Field(3, min=2, max=16, description="Players the show needs at least: present to play, alike hits in a row to start", block=True)
+    min_players:        Field[int]   = Field(3, min=2, max=16, description="Players the state machine needs at least: present to play, alike hits in a row to start", block=True)
     play_group_sync_seconds: Field[float] = Field(20.0, min=0.0, max=600.0, step=1.0, description="PLAY → PLAY_INTRO once the group-sync hold has built over this long (s); 0 never")
     play_group_sync_release_seconds: Field[float] = Field(5.0, min=0.0, max=60.0, step=0.5, description="PLAY: a break in group sync drains the hold over this (s); 0 restarts it at once")
     intro_grace_seconds:    Field[float] = Field(20.0, min=0.0, max=300.0, step=1.0, description="Hits out of sync this long before INTRO spins up after PLAY_INTRO (s)")

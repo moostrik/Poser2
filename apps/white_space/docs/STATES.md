@@ -10,7 +10,7 @@ Vocabulary:
 - **P** — the live player count: the LERP poses on the board (`LAYERS.md`, *Inputs*). Presence is the
   pose itself; the tracker ends a player, and so their pose, `tracker.lost_timeout` after their last detection
   (`statemachine/machine.py`)
-- **min_players** — `states.min_players`, the players the show needs (`studio.json`: 2): that many alike hits
+- **min_players** — `states.min_players`, the players the state machine needs (`studio.json`: 2): that many alike hits
   in a row spin it up, fewer present end it, and END winds back to PLAY once they are back
 - **in sync** — the most recent hits, within one round, whose poses are alike: every pair of them fully
   alike (`SIMILARITY.md`: the arm postures within `angle_tolerance` of each other) and every one fully out of
@@ -28,7 +28,7 @@ Vocabulary:
 - **neutral** — arms hanging: the arm joint furthest from neutral within
   `pose.arm_deviation_extractor.min_degrees` of it (`ArmDeviation` 0; 1 from `max_degrees`, linear between).
   For the hit sync it is a gate: a hit counts only fully out of neutral (`ArmDeviation` 1), so pings never
-  spin the show up. On the `Similarity` feature it is a ramp: a pair is weighted by the deviation of its
+  spin the state machine up. On the `Similarity` feature it is a ramp: a pair is weighted by the deviation of its
   member closer to neutral (`pose/neutral_weight.py`), so a pose leaving neutral never jumps a level
 - **bar** — one full playhead cycle, the content clock
 - **hit** — the tick the playhead is closest to a player, once per pass (`Hit` on the LERP pose, stamped by
@@ -72,7 +72,7 @@ Durations name settings in the `states` group; `studio.json` sets `off_idle_bars
 has built over `play_group_sync_seconds` (20; 0 never), breaks draining it over
 `play_group_sync_release_seconds` (5), and S4 reached from S11 arms only after the hits have been out of
 sync for `intro_grace_seconds` (20). `open` cells are listed under *Open*. The
-P column is the stand-alone show; in session mode S6 is entered with any P > 0 and S7 and S8 run on time
+P column is the state machine's stand-alone run; in session mode S6 is entered with any P > 0 and S7 and S8 run on time
 whatever the count (see below).
 
 ## Transition graph
@@ -128,7 +128,7 @@ stateDiagram-v2
     PLAY_INTRO --> INTRO      : fade done, playhead locked
 ```
 
-The graph is the stand-alone show; the exact conditions and their settings are in each state's
+The graph is the state machine's stand-alone run; the exact conditions and their settings are in each state's
 *Transitions* list.
 
 **A hit starts the intro, from every lit idle state.** S1 OFF_IDLE, S2 IDLE, S3 IDLE_INTRO and S5
@@ -173,7 +173,7 @@ and its packet watchdog stops the motor without recording that stop — so after
 enough that the watchdog may have fired (leaving motor simulation, a host stall), the sender repeats the
 hold for `resync_hold` seconds; a stopped motor would otherwise never restart
 (`inout/osc_light_sender.py` `FixtureSpeedLatch`). With the site settings file, PROJECTION is reachable only
-through an explicit runtime action: the show's own sync into INTRO_PLAY, an operator goto to a PROJECTION
+through an explicit runtime action: the state machine's own sync into INTRO_PLAY, an operator goto to a PROJECTION
 state, or selecting a projection layer in the debug select.
 
 **Hardware failsafe**: if the machine does not rotate, it turns the lights off **(site fact)**, so a
@@ -193,14 +193,14 @@ Each state composes its **mix**: a weighted list of layers, returned every tick 
 progress; weights may differ per channel). The layers' modes, inputs and settings are indexed in
 `LAYERS.md` (*Index — show layers*). The playhead is `beam_playhead` in beam mode and the pose instrument's
 marker in projection mode, since the light data protocol differs between the two. Debug layers are never in a state's
-mix; they are reached through the `light.debug` select, and OFF there returns the show where it would
+mix; they are reached through the `light.debug` select, and OFF there returns the state machine where it would
 have been (see `LAYERS.md`).
 
 ---
 
 ## S0 — OFF
 
-The installation is off: dark and silent. An operational state, not a show beat — end of day, before
+The installation is off: dark and silent. An operational state, not a beat of the state machine's run — end of day, before
 opening, and the state the machine boots into. On the wire, `/global/state` 0 means off.
 
 The rotor keeps sweeping at BEAM: OFF is "dark and silent", not "powered down". Stopping would silence the
@@ -275,14 +275,14 @@ stops.
 
 The pose instrument is introduced. Neutral poses give a glass ping; arms raised gives a heavy bass; all
 other arm positions give unique sounds. The dim playhead flashes bright as it crosses each player, and each
-crossing is a hit the players hear as that pose's sound: the show advances when they have heard the same
+crossing is a hit the players hear as that pose's sound: the state machine advances when they have heard the same
 sound `min_players` times in a row.
 
 - **Players**: > 0 · **Duration**: ∞ · **Motor**: BEAM
 - **Transitions**
   1. P == 0 → S5 INTRO_IDLE
   2. armed, `pose.hit_sync.hits` ≥ min_players (the last min_players hits **in sync**, *Vocabulary*) and P ≥ min_players →
-     S6 INTRO_PLAY. A neutral hit is alike to nothing, so pings never spin the show up; a hit that does not
+     S6 INTRO_PLAY. A neutral hit is alike to nothing, so pings never spin the state machine up; a hit that does not
      match restarts the count at once, a hit on a pose younger than `pose.hit_sync.min_age_seconds` is not recorded
      (*Vocabulary*: in sync), and the count is visible on the panel as it builds. Entered from
      S11 PLAY_INTRO the intro is **disarmed**: the room is still posing, so it arms only once the streak has
@@ -324,7 +324,7 @@ line during the spin-up, and the sound enhances the accelerating chaos.
      200 rpm, so time approximates it)*
 - **Mix**: `beam_playhead` DIM until **projecting**, then `pose_instrument` white 1.0 (hard) / blue
   ease-in — per-channel weights. `pose_instrument` is reset on entry, so each
-  show cycle starts a fresh instrument; PLAY does not reset it, because END's wind-back re-enters PLAY with
+  cycle of the state machine starts a fresh instrument; PLAY does not reset it, because END's wind-back re-enters PLAY with
   the running instrument.
 - **White**: dark until projecting — the fixture is in projection mode from the first packet, so the
   `beam_playhead` beam light in the mix is not read. Once projecting, the instrument and the playhead line
@@ -435,7 +435,7 @@ across: on the beam lights, on the strobes' shared tick grid at the top rung, in
 (`pose_instrument.sync_strobe.mode`: INVERT swaps the wall to the blue beam lights, BLACK blanks it), until the fade has
 taken the wall. The instrument is reset on entry: it is done until S6 starts the next one (the gate is the
 pipeline's and keeps reading the room; PLAY's hold starts fresh at its next entry). The intro it lands in is disarmed (S4): the room is still posing, and the
-show spins up again only once the hits have been out of sync for `intro_grace_seconds`.
+state machine spins up again only once the hits have been out of sync for `intro_grace_seconds`.
 
 - **Players**: ≥ min_players · **Duration**: the spin-down (fade complete, then the lock) · **Motor**: BEAM
 - **Transitions**

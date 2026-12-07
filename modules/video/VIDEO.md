@@ -205,8 +205,8 @@ The same run at the default format, 4:4:4, with the encode in [Encode](#encode-o
 | Idle                  | 179   | 16.68     | 25.1     | 37.9     | 6 %        |         |
 | Recording 30 s        | 1803  | 16.85     | 26.3     | 43.4     | 7 %        | 0       |
 
-The 30 s take, 1782 frames at 59.34 fps (worst gap 36.1 ms), encoded in 48.7 s: 36.6 frames/s, under the show's
-58, so a take takes about 1.6 times its length to save (120.2 MB).
+The 30 s take, 1782 frames at 59.34 fps (worst gap 36.1 ms), encoded in 48.7 s: 36.6 frames/s, under the final
+picture's 58, so a take takes about 1.6 times its length to save (120.2 MB).
 
 At the heaviest read-back, 4:4:4 at 10 bits (33.2 MB a frame, commit ef3adfa3) **(measured 2026-11-20)**:
 
@@ -231,7 +231,7 @@ as the take needs.
 - `ScreenRecorder.submit_screen_frame` enqueues the frame and returns; a frame no take wants is given back at once.
 - The recorder's thread copies each frame into its slot in the store and gives the buffer back. A full queue (three
   frames) drops its oldest frame and gives its buffer back: waiting for the recorder's thread would stall the render
-  tick and the show, and a drop needs the thread to fall three ticks behind; no measured take dropped a frame.
+  tick and the final picture, and a drop needs the thread to fall three ticks behind; no measured take dropped a frame.
   Frames left out, by the queue, by the capture with no buffer free, or made at a size the take is not, are counted
   for the take (`dropped`), written in the file's comment and the log, and are the stage `Screen recorder frames`.
 - Frames still on their way when a take is held, or from before a take began, are given back unused.
@@ -248,8 +248,8 @@ as the take needs.
   detail at 4K needs fewer bits than h264 for the same quality.
 - Each slot of the store is written to the pipe as it is.
 - After the last frame the pipe is closed and ffmpeg waited for; the store stays held.
-- The thread makes no GL call; it touches only RAM and the pipe. NVENC is its own unit on the card, so the show
-  runs on while it encodes.
+- The thread makes no GL call; it touches only RAM and the pipe. NVENC is its own unit on the card, so the
+  installation runs on while it encodes.
 
 Files go to the folder the app gives, named `<date-time>_<name>.mp4`; a second part saved within the same second
 gets `_2`, and so on.
@@ -270,21 +270,21 @@ A dragged marker shows its frame in the main window through render's preview
 play position by the tick's time, looping between in and out, so the frames show at their recorded times whatever
 the tick rate, and `preview_frame` gives the frame there. A dragged marker shows its own frame, and play goes on from
 it. Only a held take plays: the switch goes off without one and when a save starts, as the save turns the take to
-ENCODING. While it plays the show waits: each app reads `ScreenRecordingCompositor.playing` (the recorder's state,
+ENCODING. While it plays the final picture waits: each app reads `ScreenRecordingCompositor.playing` (the recorder's state,
 not the switch, so a refused play holds nothing), takes and drops its camera frames, and runs and draws no layer.
-The fluid goes on where it stopped, and the other windows keep the show's last picture. This is not
+The fluid goes on where it stopped, and the other windows keep the final picture's last frame. This is not
 `freeze_frame`, the apps' switch that holds the camera frame and what the monitors show while the fluid runs on with it. In deep_flow (`-sim`,
 UHD portrait 4:4:4, 60 Hz with v_sync) **(measured 2026-11-20)**: playing the middle half of a held 3.85 s take for
 6 s, the ticks were 16.66 ms on average (p95 19.3 ms, none over 25 ms; idle 16.89 ms, 8 % over 25 ms), the motion and
 the fluid did no work, and the preview drew 118 different frames; after play the fluid ran on.
 
-The show's first ticks after play are its ordinary ones. Four plays of 2 s, each followed by 3 s of show, against four
-3 s windows of show without play (deep_flow `-sim`, 20261112-130105_show_v2) **(measured 2026-11-20)**:
+The render's first ticks after play are its ordinary ones. Four plays of 2 s, each followed by 3 s of running, against
+four 3 s windows of running without play (deep_flow `-sim`, 20261112-130105_show_v2) **(measured 2026-11-20)**:
 
 | Window                | Resume tick (ms) | Slowest tick (ms) | Fluid's update in it (ms) |
 |-----------------------|------------------|-------------------|---------------------------|
 | 3 s after play        | 16.1–22.1        | 37.6–64.5         | 1.5–35.0                  |
-| 3 s of show, no play  |                  | 33.2–35.7         | 13.9–17.5                 |
+| 3 s running, no play  |                  | 33.2–35.7         | 13.9–17.5                 |
 
 The fluid's update is the CPU time of its GL calls; a long one waits on the GPU **(deduction)**.
 
@@ -315,8 +315,8 @@ mean and the worst gap and the frames dropped go in the log line and the file's 
 | ENCODING  | the thread encodes a part, or frees the store                |
 | ERROR     | a failed capture or encode; only Start retries               |
 
-A failure (no ffmpeg, no NVENC, a capture that cannot be made) is logged once, shown as ERROR, and the show
-runs on. At exit a recording in progress is written up to its last stored frame, a look-back ring is not written,
+A failure (no ffmpeg, no NVENC, a capture that cannot be made) is logged once, shown as ERROR, and the
+installation runs on. At exit a recording in progress is written up to its last stored frame, a look-back ring is not written,
 and a held take none of whose parts is written yet is written whole; the thread is joined, every frame is given back and the store freed, then the
 main thread frees the capture.
 
@@ -337,11 +337,11 @@ main thread frees the capture.
 
 ### Constraints from the alternatives
 
-- The store is RAM, not GL textures or buffers: a GL store would be read back on the main thread while the show
-  runs, and the encode thread cannot touch GL.
+- The store is RAM, not GL textures or buffers: a GL store would be read back on the main thread while the
+  installation runs, and the encode thread cannot touch GL.
 - The store is not pinned (above).
 - The encode runs after the recording, not live: live it would push ~750 MB/s **(deduction)** through a pipe and
-  NVENC while the show runs.
+  NVENC while the installation runs.
 - The store holds YUV planes, not RGBA: 4:4:4 is 3 bytes a pixel against 4, and 4:2:0 gives 2.7× the seconds.
 - The capture's own constraints (a fragment shader, 10 bits packed, no `x2rgb10le`) are in
   [SCREEN_RECORDING.md](../render/general/screen_recording/SCREEN_RECORDING.md#constraints-from-the-alternatives).

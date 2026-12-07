@@ -1,6 +1,6 @@
 # White Space — Similarity
 
-How alike two players' arm postures are, and what the show does with it. The posture module
+How alike two players' arm postures are, and what its consumers do with it. The posture module
 (`modules/pose/analytics/posture_similarity.py`) answers two questions: how far apart two postures are, in
 degrees, and how alike that makes them, 0 to 1. Two consumers use the answers in two ways: the **hit sync**
 (`STATES.md` *Vocabulary*: in sync) compares the poses at the moments the playhead hits them and decides
@@ -25,7 +25,7 @@ In this order; each step's number is read off the data view (`render.layers.data
 3. **Set how alike**: `pose.similarity.posture.angle_tolerance`, in degrees. Two players fully out of
    neutral hold the same arm pose; `pose.hit_sync.distance` reads the degrees between their hits and
    `pose.hit_sync.hits` counts. Too eager, lower the tolerance by 3°; too strict, raise it. The sync is the test
-   of it: too strict and the show never spins up. Two people at different positions are seen from different
+   of it: too strict and the state machine never spins up. Two people at different positions are seen from different
    directions, so the same pose reads some degrees apart for that reason alone; the tolerance absorbs it.
 4. **Set the forgiveness** only if one joint, usually an elbow, keeps breaking matches that look right:
    `pose.similarity.posture.forgiveness`. 1 is none.
@@ -106,9 +106,9 @@ zeros.
 | `pose.similarity.interpolator` (`responsiveness`, `friction`) | feature    | 0.33, 0.05    | the chase at LERP |
 | `states.min_players`                                 | hit sync            | 2             | alike hits in a row to spin up |
 | `pose.hit_sync.min_age_seconds`                      | hit sync            | 2 s           | a pose this old (its `Age`) before its hits are recorded |
-| `states.play_group_sync_seconds`                      | the show (S7)       | 20 s          | PLAY winds down once the group-sync hold has built over this; 0 never |
-| `states.play_group_sync_release_seconds`              | the show (S7)       | 5 s           | a break in group sync drains the hold over this; 0 restarts it |
-| `states.intro_grace_seconds`                         | the show (S4)       | 20 s          | after the sync end, the hits out of sync this long before INTRO can spin up again |
+| `states.play_group_sync_seconds`                      | state machine (S7)  | 20 s          | PLAY winds down once the group-sync hold has built over this; 0 never |
+| `states.play_group_sync_release_seconds`              | state machine (S7)  | 5 s           | a break in group sync drains the hold over this; 0 restarts it |
+| `states.intro_grace_seconds`                         | state machine (S4)  | 20 s          | after the sync end, the hits out of sync this long before INTRO can spin up again |
 | `pose.similarity.group_sync.on_at`, `off_at`         | group sync          | 0.95, 0.9     | the band: the gate opens when the group's level reads `on_at`, closes below `off_at` |
 | `pose.similarity.group_sync.mode`                    | group sync          | ALL           | the group's level: the least alike pair of all, or with the one who drags it down most left out (ALL_BUT_ONE, 3 or more) |
 | `pose_instrument.sync_strobe.threshold`              | the reach growth    | 0.9           | where sync's reach growth begins (bypassed in the settings file) |

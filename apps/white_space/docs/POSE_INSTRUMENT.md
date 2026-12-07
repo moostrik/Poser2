@@ -457,7 +457,7 @@ the pipeline's gate on the group's similarity (`SIMILARITY.md`, *Group sync*; th
 its mode and band in `pose.similarity.group_sync`): the group's level — the least alike present pair, or with
 the one who drags it down most left out — opens the gate at `on_at` and closes it only below `off_at`, the band
 being the hysteresis, so a room hovering at one level never swaps the gate. The gate is written to the LERP
-group record every tick, and the instrument reads it off the board as the show does: in PLAY, group sync held
+group record every tick, and the instrument reads it off the board as the state machine does: in PLAY, group sync held
 long enough is the sync end (`STATES.md`, S7 and S11), and the strobe, the growth and the blend each take it
 through their own bypass into their own envelope. A player at neutral holds the room off (the neutral weight is in the feature,
 `SIMILARITY.md`), as does a pair that cannot be read; below two people there is no pair and
@@ -532,7 +532,7 @@ bypass — are tweaked live in the panel and saved in the settings file. The rou
 tuning of its numbers. Hence the rules:
 
 - The numbers of a connection are its slot's base and amount, settings, never literals in
-  `connect`, so the settings file keeps describing the show and a connection is tuned without a
+  `connect`, so the settings file keeps describing the installation and a connection is tuned without a
   restart.
 - The table of *The connections* is `connect` in words; when one changes, the other follows in
   the same change.

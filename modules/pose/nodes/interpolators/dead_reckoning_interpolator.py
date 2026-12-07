@@ -32,7 +32,7 @@ from modules.settings import Field
 
 class DeadReckoningInterpolatorSettings(InterpolatorSettingsBase):
     """Configuration for the dead-reckoning interpolator."""
-    output_delay: Field[float]     = Field(0.0,   min=0.0, max=0.5, step=0.001, description="Seconds from the tick to the show, aimed past the tick's time")
+    output_delay: Field[float]     = Field(0.0,   min=0.0, max=0.5, step=0.001, description="Seconds from the tick to the consumer, aimed past the tick's time")
     blend_mode:   Field[BlendMode] = Field(BlendMode.RAMP, description="How a frame's correction is eased in")
     blend:        Field[float]     = Field(0.0,   min=0.0, max=1.0, step=0.001, description="Seconds a correction is spread over (ramp) or its time constant (dampen); 0 = one camera interval")
     max_horizon:  Field[float]     = Field(0.1,   min=0.0, max=1.0, step=0.001, description="Limit for outliers: farthest a point is carried past the newest frame, held there (s)")

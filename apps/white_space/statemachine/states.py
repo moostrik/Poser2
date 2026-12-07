@@ -49,7 +49,7 @@ def _ease(t: float) -> float:
 # -- Base -----------------------------------------------------------------------
 
 class StateBase(State[StateContext]):
-    """One show state: commands ``MOTOR`` on entry, sets its look every tick and declares its transitions. The
+    """One state of the state machine: commands ``MOTOR`` on entry, sets its look every tick and declares its transitions. The
     sequencer keeps ``elapsed`` (seconds since entry) and ``prev`` (the state it came from); ``bars`` is the playhead
     bars since entry."""
 
@@ -241,7 +241,7 @@ class IntroIdleState(StateBase):
 
     def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
-        # Ramp from where the show was: DIM line and no sound visuals from INTRO, both
+        # Ramp from where the look was: DIM line and no sound visuals from INTRO, both
         # already full on the IDLE_INTRO pass-through.
         from_intro = self.prev == StateId.INTRO
         self._start_playhead = self._settings.dim_level if from_intro else 1.0
@@ -270,7 +270,7 @@ class IntroPlayState(StateBase):
 
     def enter(self, ctx: StateContext) -> None:
         super().enter(ctx)
-        # A new show cycle's instrument starts clean (patterns and sync fill alike).
+        # A new cycle's instrument starts clean (patterns and sync fill alike).
         # Deliberately NOT in PLAY's enter — PLAY is re-entered from END's wind-back
         # and must inherit the running instrument.
         self._reset_layers([LayerId.pose_instrument])

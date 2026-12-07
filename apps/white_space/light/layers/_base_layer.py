@@ -67,7 +67,7 @@ class BaseLayer(ABC):
         ...
 
     def reset(self) -> None:
-        """Reset internal state. Called explicitly (a show state's ``enter()`` via the
+        """Reset internal state. Called explicitly (a state's ``enter()`` via the
         Compositor) when the layer should start fresh. Default: no-op."""
 
 

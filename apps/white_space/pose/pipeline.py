@@ -4,7 +4,7 @@ The frame domain (the perception stage's poses, one push per image set) runs the
 stages on the pose pipeline's thread. The light tick drives LERP: the interpolated
 players and the dummy meet there, and everything a person has is stamped on both, the hit included; the hit
 streak and the group sync, the gate on the group's similarity, go to the LERP group record. ``docs/POSE_INSTRUMENT.md``
-says what the stages mean to the show and ``docs/SIMILARITY.md`` what the similarity steps compute.
+says what the stages mean to the consumers and ``docs/SIMILARITY.md`` what the similarity steps compute.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Tests for the show StateMachine — the CSV transition graph in both modes,
+"""Tests for the StateMachine — the CSV transition graph in both modes,
 bar-denominated durations, goto/hold, motor commands, and looks. The hits and the
 streak of alike ones come from the LERP poses and group record (the pipeline's, tested in test_hit.py and test_hit_sync.py); the room's
 group sync from the board (the pipeline's gate on the LERP group record, tested in modules/pose/tests/test_group_sync_gate.py)."""
@@ -123,7 +123,7 @@ class StateMachineTest(unittest.TestCase):
     # -- startup ------------------------------------------------------------
 
     def test_first_tick_boots_into_off_and_commands_low(self) -> None:
-        # The show starts dark at BEAM, never in a lit or PROJECTION state.
+        # The state machine starts dark at BEAM, never in a lit or PROJECTION state.
         self.tick()
         self.assertEqual(self.current, StateId.OFF)
         self.assertEqual(self.motors, [MotorMode.BEAM])
@@ -144,8 +144,8 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(self.current, StateId.IDLE)
 
     def test_startup_ignores_persisted_select(self) -> None:
-        # Failsafe: a settings file saved mid-show (select = PLAY) must never boot into a
-        # PROJECTION-motor state — the show always starts in OFF; select is only the goto target.
+        # Failsafe: a settings file saved mid-run (select = PLAY) must never boot into a
+        # PROJECTION-motor state — the state machine always starts in OFF; select is only the goto target.
         self.settings.manual.select = StateId.PLAY
         self.settings.manual.hold = True          # isolate the boot state from conditions
         self.board.is_locked = True
@@ -738,7 +738,7 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(self.current, StateId.INTRO)
 
     def test_min_players_of_two_runs_a_two_person_show(self) -> None:
-        # The min_players is the show's size: two alike hits spin up, PLAY holds with two, and END
+        # The min_players is the state machine's size: two alike hits spin up, PLAY holds with two, and END
         # winds back to PLAY once two are back.
         self.settings.min_players = 2
         self._to_intro(players=2)
@@ -756,7 +756,7 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(self.current, StateId.PLAY)
 
     def test_default_min_players_needs_three_people(self) -> None:
-        # The default min_players of 3 keeps the three-person show: two alike hits with two present never spin up.
+        # The default min_players of 3 keeps the three-player state machine: two alike hits with two present never spin up.
         self._to_intro(players=2)
         self.set_streak(2)
         self.tick()

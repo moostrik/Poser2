@@ -47,7 +47,7 @@ class TestSequencer(unittest.TestCase):
         self.run_camera(1.1, True)
         self.assertEqual(self.sequencer.get_sequence(), SequenceType.FLASH)
 
-    def test_the_charge_drains_slower_than_it_rises_and_ends_in_camera_show(self):
+    def test_the_charge_drains_slower_than_it_rises_and_ends_in_camera_empty(self):
         self.charging()
         self.run_camera(1.0, True)                       # half full
         message = self.run_camera(1.0, False)            # a quarter lost

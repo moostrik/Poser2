@@ -218,8 +218,9 @@ class _PoseMonitorSettings(render.PoseMonitorSettings):
 
 
 class Monitor(IntEnum):
-    """The monitors, in the chain's order: the perception's, each flow stage's two, the show (the fluid's picture), the
-    timings and the pose's. Each one's settings are `MonitorsSettings`' group of its name in lower case; the show has none."""
+    """The monitors, in the chain's order: the perception's, each flow stage's two, the final picture (the fluid's), the
+    timings and the pose's. Each one's settings are `MonitorsSettings`' group of its name in lower case; the final picture
+    has none."""
     PERCEPTION_0 =  0
     PERCEPTION_1 =  auto()
     VIEW_0 =        auto()
@@ -284,14 +285,14 @@ class RenderSettings(BaseSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the show is
-    drawn through."""
+    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the final
+    picture is drawn through."""
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[render.ColorLayerSettings]    = Group(render.ColorLayerSettings)
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[render.Fluid2DLayerSettings]  = Group(render.Fluid2DLayerSettings)
-    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the show, the fluid's picture, is drawn through")
+    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the final picture, the fluid's, is drawn through")
 
 
 # ---------------------------------------------------------------------------

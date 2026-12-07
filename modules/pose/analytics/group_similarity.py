@@ -10,7 +10,7 @@ reads else, NaN where neither does. ``group_similarity_level`` is the group's le
   nobody to leave out and it reads as ALL.
 
 A pair that cannot be read (NaN) reads NaN into every level that needs it; with fewer than two poses there is
-no pair and the level is NaN. Stateless; it knows no stages, frames' timing, board or show.
+no pair and the level is NaN. Stateless; it knows no stages, frames' timing, board or consumer.
 """
 
 from __future__ import annotations

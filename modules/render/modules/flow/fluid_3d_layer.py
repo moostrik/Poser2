@@ -67,7 +67,7 @@ class Fluid3DLayer(FluidLayer):
         super().deallocate()
 
     def draw(self) -> None:
-        """The show, through its LUT where one is picked."""
+        """The final picture, through its LUT where one is picked."""
         BlendState.push()
         BlendState.set_blend_mode(self.blend_mode)
         if self.texture.allocated:

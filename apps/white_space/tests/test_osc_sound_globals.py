@@ -1,11 +1,11 @@
 """The sound sender's global messages.
 
-The show state (playhead, motor) is zeroed when there is no sequencer state — that is the
-blackout. The two operator settings are not show state and are never zeroed: a fader that
-reads 0 while someone is turning it, or a speaker calibration that snaps to 0 between shows,
-would both be wrong. `speaker_offset` is degrees in the panel and radians on the wire, the
+The state machine's state (playhead, motor) is zeroed when there is no sequencer state — that
+is the blackout. The two operator settings are not the state machine's state and are never
+zeroed: a fader that reads 0 while someone is turning it, or a speaker calibration that snaps
+to 0 between runs of the state machine, would both be wrong. `speaker_offset` is degrees in the panel and radians on the wire, the
 contract every azimuth here keeps. The player count is presence data, built from the tick's
-frames: live slots only, true show or no show, 0 only when the frames are gone (the blackout).
+frames: live slots only, true whether the state machine runs or not, 0 only when the frames are gone (the blackout).
 """
 
 import math
@@ -48,18 +48,18 @@ class SoundGlobalsTest(unittest.TestCase):
                                    math.radians(degrees), places=6)
 
     def test_operator_settings_survive_the_blackout(self) -> None:
-        """`seq_state is None` zeroes the show state; the two settings must stand."""
+        """`seq_state is None` zeroes the state machine's state; the two settings must stand."""
         self.settings.volume = 0.8
         self.settings.speaker_offset = 45.0
         messages = _globals(self.sender, seq_state=None)
-        self.assertEqual(messages["/global/playhead"], 0.0)          # show state: zeroed
-        self.assertEqual(messages["/global/motor"], 0)               # show state: zeroed
+        self.assertEqual(messages["/global/playhead"], 0.0)          # state machine's state: zeroed
+        self.assertEqual(messages["/global/motor"], 0)               # state machine's state: zeroed
         self.assertAlmostEqual(messages["/global/volume"], 0.8, places=6)
         self.assertAlmostEqual(messages["/global/speaker/offset"], math.radians(45.0), places=6)
 
     def test_sync_is_the_light_frames_and_zeroed_on_idle(self) -> None:
-        """/global/sync carries the frame's group-sync envelope while a show runs; it is show
-        state, so idle (no sequencer state) zeroes it like the playhead and the motor."""
+        """/global/sync carries the frame's group-sync envelope while the state machine runs; it is
+        the state machine's state, so idle (no sequencer state) zeroes it like the playhead and the motor."""
         light_frame = LightFrame(360, Tick(0.0, 1 / 32, index=0))
         light_frame.sync = 0.7
         self.extras.set_light_frame(light_frame)
@@ -75,7 +75,7 @@ class SoundGlobalsTest(unittest.TestCase):
         self.assertEqual(_globals(self.sender, seq, frames)["/global/players"], 2)
 
     def test_players_is_presence_and_survives_idle(self) -> None:
-        """The count is presence data, not show state: no sequencer state leaves it true."""
+        """The count is presence data, not the state machine's state: no sequencer state leaves it true."""
         frames = {0: Frame(0, 0, 0.0)}
         self.assertEqual(_globals(self.sender, None, frames)["/global/players"], 1)
 
