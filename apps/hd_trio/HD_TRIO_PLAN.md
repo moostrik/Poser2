@@ -78,7 +78,9 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - The centering, done well once the new render runs (Matthias, 2026-12-07): where the flow runs and where it is
   centered, as the center window moves, turns and zooms with the pose **(seen)** and a flow on it measures that as
-  motion **(deduction)**; and which centered image the motion reads, before or after the cam blend.
+  motion **(deduction)**; which centered image the motion reads, before or after the cam blend; and running the
+  center layers per perception frame, as the flow measures at most once per tick on each camera's newest centered
+  frame because they run per tick (20 of 30 frame sets/s in -sim) **(seen)**.
 
 ## The rules it touches
 
