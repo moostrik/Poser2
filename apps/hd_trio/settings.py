@@ -12,7 +12,8 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.tracker import PerCamTrackerSettings
-from modules.pose import nodes, pipeline, trackers, window, analytics, PoseRecorderSettings
+from modules.pose import nodes, pipeline, trackers, analytics, PoseRecorderSettings
+from modules.pose.window import WindowNodeSettings
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, Runtime, \
     PersonDetectorSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import Colormap
@@ -28,7 +29,6 @@ class Stage(IntEnum):
     RAW =       0
     CLEAN =     auto()
     SMOOTH =    auto()
-    PREDICT =   auto()
     LERP =      auto()
 
 
@@ -142,57 +142,40 @@ class InOutGroup(BaseSettings):
 
 
 # ---------------------------------------------------------------------------
-#  Pose feature groups
+#  Pose stages (pose/pipeline.py), each its steps' settings in the order they run, then its window
 # ---------------------------------------------------------------------------
 
-class BboxFeature(BaseSettings):
-    frequency        : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency : Field[float] = Field(60.0)
+class RawStageSettings(BaseSettings):
+    """The raw stage: the poses as perception hands them."""
+    window            : Group[WindowNodeSettings]                = Group(WindowNodeSettings)
 
-    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
 
-class PointFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(60.0)
+class CleanStageSettings(BaseSettings):
+    """The clean stage: the points' confidence filter, then the angles' velocities between frames."""
+    confidence_filter : Group[nodes.DualConfidenceFilterSettings]   = Group(nodes.DualConfidenceFilterSettings)
+    velocity_extractor: Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
+    window            : Group[WindowNodeSettings]                   = Group(WindowNodeSettings)
 
-    confidence_filter: Group[nodes.DualConfidenceFilterSettings] = Group(nodes.DualConfidenceFilterSettings)
-    smoother         : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
-    prediction       : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
-    interpolator     : Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
 
-class AngleFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(60.0)
+class SmoothStageSettings(BaseSettings):
+    """The smooth stage: the points' estimator, the motion and its moving average over the frames, then the group's
+    analytics on its window, their result's sticky filler and its smoother."""
+    point_estimator     : Group[nodes.PointEstimatorSettings]         = Group(nodes.PointEstimatorSettings)
+    motion_extractor    : Group[nodes.AngleMotionExtractorSettings]   = Group(nodes.AngleMotionExtractorSettings)
+    moving_average      : Group[nodes.MovingAverageSmootherSettings]  = Group(nodes.MovingAverageSmootherSettings)
+    window_similarity   : Group[analytics.WindowSimilaritySettings]   = Group(analytics.WindowSimilaritySettings)
+    window_correlation  : Group[analytics.WindowCorrelationSettings]  = Group(analytics.WindowCorrelationSettings)
+    similarity_sticky   : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings)
+    similarity_smoother : Group[nodes.EuroSmootherSettings]           = Group(nodes.EuroSmootherSettings)
+    window              : Group[WindowNodeSettings]                   = Group(WindowNodeSettings)
 
-    smoother    : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
-    prediction  : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
-    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
-    sticky      : Group[nodes.StickyFillerSettings]      = Group(nodes.StickyFillerSettings)
 
-class VelocityFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(60.0)
-
-    extractor   : Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
-    smoother    : Group[nodes.EuroSmootherSettings]      = Group(nodes.EuroSmootherSettings)
-    prediction  : Group[nodes.PredictorSettings]         = Group(nodes.PredictorSettings)
-    interpolator: Group[nodes.ChaseInterpolatorSettings] = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
-    sticky      : Group[nodes.StickyFillerSettings]      = Group(nodes.StickyFillerSettings)
-
-class MotionFeature(BaseSettings):
-    extractor     : Group[nodes.AngleMotionExtractorSettings] = Group(nodes.AngleMotionExtractorSettings)
-    moving_average: Group[nodes.MovingAverageSmootherSettings] = Group(nodes.MovingAverageSmootherSettings)
-
-class SimilarityFeature(BaseSettings):
-    frequency       : Field[float] = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float] = Field(60.0)
-    max_players       : Field[int]   = Field(3, min=1, max=16, access=Field.INIT)
-
-    window_similarity    : Group[analytics.WindowSimilaritySettings]      = Group(analytics.WindowSimilaritySettings)
-    window_correlation   : Group[analytics.WindowCorrelationSettings]     = Group(analytics.WindowCorrelationSettings)
-    smoother             : Group[nodes.EuroSmootherSettings]          = Group(nodes.EuroSmootherSettings)
-    interpolator         : Group[nodes.ChaseInterpolatorSettings]     = Group(nodes.ChaseInterpolatorSettings, share=[frequency.as_('input_frequency'), output_frequency])
-    sticky               : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings)
+class LerpStageSettings(BaseSettings):
+    """The lerp stage, on the tick: the points' interpolator, then the motion's spring follower; its motion extractor
+    is the smooth stage's."""
+    interpolator      : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings)
+    spring_follower   : Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings)
+    window            : Group[WindowNodeSettings]                      = Group(WindowNodeSettings)
 
 
 # ---------------------------------------------------------------------------
@@ -224,24 +207,14 @@ class PerceptionGroup(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class PoseGroup(BaseSettings):
-    max_players       : Field[int]       = Field(3, min=1, max=16, access=Field.INIT)
-    frequency       : Field[float]     = Field(30.0, access=Field.INIT)
-    output_frequency: Field[float]     = Field(60.0)
+    """The processing after the raw pose, by stage in the order they run."""
+    output_frequency:   Field[float]                = Field(60.0)
 
-    _feature_share: list = [frequency, output_frequency]
-
-    pose_pipeline   : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
-    bbox            : Group[BboxFeature]                      = Group(BboxFeature, share=_feature_share)
-    point           : Group[PointFeature]                     = Group(PointFeature, share=_feature_share)
-    angle           : Group[AngleFeature]                     = Group(AngleFeature, share=_feature_share)
-    velocity        : Group[VelocityFeature]                  = Group(VelocityFeature, share=_feature_share)
-    motion          : Group[MotionFeature]                    = Group(MotionFeature)
-    similarity      : Group[SimilarityFeature]                = Group(SimilarityFeature, share=[frequency, output_frequency, max_players])
-    window_raw      : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
-    window_clean    : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
-    window_smooth   : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
-    window_predict  : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
-    window_lerp     : Group[window.WindowNodeSettings]        = Group(window.WindowNodeSettings)
+    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
+    raw            : Group[RawStageSettings]                 = Group(RawStageSettings)
+    clean          : Group[CleanStageSettings]               = Group(CleanStageSettings)
+    smooth         : Group[SmoothStageSettings]              = Group(SmoothStageSettings)
+    lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings, share=[output_frequency.as_('interpolator.output_frequency')])
 
 
 class _StagePoseRecorderSettings(PoseRecorderSettings):
@@ -305,7 +278,6 @@ class PerceptionMonitorPose(IntEnum):
     RAW =       Stage.RAW
     CLEAN =     Stage.CLEAN
     SMOOTH =    Stage.SMOOTH
-    PREDICT =   Stage.PREDICT
     LERP =      Stage.LERP
 
 class _PerceptionMonitorSettings(render.PerceptionMonitorSettings):
@@ -500,7 +472,7 @@ class SetupSettings(BaseSettings):
     camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('requested_fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players], description="The perception on the PC")
     inout  : Group[InOutGroup]   = Group(InOutGroup)
-    pose   : Group[PoseGroup]    = Group(PoseGroup, share=[max_players, input_fps.as_('frequency'), render_fps.as_('output_frequency')])
+    pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'), render_fps.as_('output_frequency')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams])
     panel : Group[PanelSettings] = Group(PanelSettings)

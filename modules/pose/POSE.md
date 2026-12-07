@@ -81,7 +81,7 @@ On the tick nothing is held: a joint the estimator has lost is missing in the po
 angle velocities. The motion level is worked out from the tick's angle velocities and eased by the spring
 follower (`pose.lerp.spring_follower`); the frame stages keep their moving average, so the stages can be compared.
 
-hd_trio and white_space still run the pipeline before the estimator: One Euro smoothers in SMOOTH, a PREDICT
+white_space still runs the pipeline before the estimator: One Euro smoothers in SMOOTH, a PREDICT
 stage, and chase interpolators.
 
 ### A node reads its settings when it uses them
@@ -311,7 +311,7 @@ tick, so the same values follow faster at a higher tick rate.
 ### Sticky fillers
 
 A `StickyFiller` holds the last value for as long as it stays missing, with no time limit. The estimator does
-not do that. hd_trio and white_space use them; deep_flow and low_flow have none.
+not do that. white_space uses them; deep_flow, low_flow and hd_trio have none (hd_trio's similarity has its group filler, `SimilarityStickyFiller`).
 
 ## Windows
 

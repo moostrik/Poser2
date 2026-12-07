@@ -193,8 +193,8 @@ class HDTrioMain:
         self.perception.add_pose_set_callback(self._on_pose_set)
 
         # The threaded analytics read the SMOOTH window and hand their result to the hold.
-        self.window_similarity  = analytics.WindowSimilarity(max_players, ps.similarity.window_similarity)
-        self.window_correlator = analytics.WindowCorrelation(max_players, ps.similarity.window_correlation)
+        self.window_similarity  = analytics.WindowSimilarity(max_players, ps.smooth.window_similarity)
+        self.window_correlator = analytics.WindowCorrelation(max_players, ps.smooth.window_correlation)
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_similarity.submit)
         self.window_similarity.add_similarity_callback(self.similarity_hold.set)
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlator.submit)

@@ -19,6 +19,10 @@ which come back through the uploader, straightened as the images are. Each model
 because its mask is on screen and RVM carries memory from frame to frame, and the pose every other frame, carried to
 the render's tick by the lerp stage.
 
+The pose stages are low_flow's ([POSE.md](../../modules/pose/POSE.md)): SMOOTH estimates the points once, in the image, and
+LERP carries them to the tick by dead reckoning. The window analytics read the SMOOTH window; their result is held,
+bridged by the sticky filler and smoothed in SMOOTH (`pose.smooth`).
+
 The crops are two, cut by the crop step (`CropStep`) in one pass from the same images and boxes: the pose model's (padding in `perception.pose_detector`) at its input
 size (288 × 384), one antialiased resample from the camera frame rather than a larger crop the runner scales down
 again, and the segmentation's (padding in `perception.person_segmenter`) at RVM's size for the cameras' rows (`segmentation.crop_size`), for the segmentation and the render. Both are 3:4, so they

@@ -281,83 +281,34 @@
     },
     "pose": {
       "pose_pipeline": {},
-      "bbox": {
-        "interpolator": {
-          "step": "FIXED",
-          "responsiveness": 0.16,
-          "friction": 0.05
+      "raw": {
+        "window": {
+          "window_size": 180,
+          "emit_partial": true
         }
       },
-      "point": {
+      "clean": {
         "confidence_filter": {
           "threshold_low": 0.5,
           "threshold_high": 0.6,
           "rescale_scores": true,
           "reset_gap": 0.0
         },
-        "smoother": {
-          "min_cutoff": 1.5,
-          "cutoff_rise": 5.0,
-          "d_cutoff": 1.0
-        },
-        "prediction": {
-          "method": "QUADRATIC",
-          "fit_frames": 3,
-          "lead": 0.03333333333333333
-        },
-        "interpolator": {
-          "step": "FIXED",
-          "responsiveness": 0.5,
-          "friction": 0.05
+        "velocity_extractor": {},
+        "window": {
+          "window_size": 180,
+          "emit_partial": true
         }
       },
-      "angle": {
-        "smoother": {
-          "min_cutoff": 0.1,
-          "cutoff_rise": 0.7,
-          "d_cutoff": 1.0
+      "smooth": {
+        "point_estimator": {
+          "adaptation": "NIS",
+          "jitter": 0.005,
+          "rest_level": 0.1,
+          "motion_level": 5.0,
+          "max_deviation": 0.05
         },
-        "prediction": {
-          "method": "QUADRATIC",
-          "fit_frames": 3,
-          "lead": 0.03333333333333333
-        },
-        "interpolator": {
-          "step": "FIXED",
-          "responsiveness": 0.33,
-          "friction": 0.05
-        },
-        "sticky": {
-          "enabled": true,
-          "init_to_zero": false,
-          "hold_scores": true
-        }
-      },
-      "velocity": {
-        "extractor": {},
-        "smoother": {
-          "min_cutoff": 0.5,
-          "cutoff_rise": 2.5,
-          "d_cutoff": 1.0
-        },
-        "prediction": {
-          "method": "QUADRATIC",
-          "fit_frames": 3,
-          "lead": 0.03333333333333333
-        },
-        "interpolator": {
-          "step": "FIXED",
-          "responsiveness": 0.33,
-          "friction": 0.05
-        },
-        "sticky": {
-          "enabled": true,
-          "init_to_zero": true,
-          "hold_scores": false
-        }
-      },
-      "motion": {
-        "extractor": {
+        "motion_extractor": {
           "noise_threshold": 5.7,
           "max_threshold": 28.6,
           "n_top_motions": 1
@@ -365,9 +316,7 @@
         "moving_average": {
           "window_size": 23,
           "window_type": "UNIFORM"
-        }
-      },
-      "similarity": {
+        },
         "window_similarity": {
           "window_length": 11,
           "method": "HARMONIC_MEAN",
@@ -405,40 +354,36 @@
           "enabled": true,
           "verbose": false
         },
-        "smoother": {
+        "similarity_sticky": {
+          "enabled": true,
+          "hold_scores": false
+        },
+        "similarity_smoother": {
           "min_cutoff": 0.01,
           "cutoff_rise": 0.4,
           "d_cutoff": 1.0
         },
-        "interpolator": {
-          "step": "FIXED",
-          "responsiveness": 0.33,
-          "friction": 0.05
-        },
-        "sticky": {
-          "enabled": true,
-          "hold_scores": false
+        "window": {
+          "window_size": 180,
+          "emit_partial": true
         }
       },
-      "window_raw": {
-        "window_size": 180,
-        "emit_partial": true
-      },
-      "window_clean": {
-        "window_size": 180,
-        "emit_partial": true
-      },
-      "window_smooth": {
-        "window_size": 180,
-        "emit_partial": true
-      },
-      "window_predict": {
-        "window_size": 180,
-        "emit_partial": true
-      },
-      "window_lerp": {
-        "window_size": 360,
-        "emit_partial": true
+      "lerp": {
+        "interpolator": {
+          "step": "FIXED",
+          "output_delay": 0.0,
+          "blend_mode": "RAMP",
+          "blend": 0.0,
+          "max_horizon": 0.1,
+          "rest_speed": 0.1
+        },
+        "spring_follower": {
+          "follow_time": 380.0
+        },
+        "window": {
+          "window_size": 360,
+          "emit_partial": true
+        }
       }
     },
     "render": {
