@@ -137,7 +137,7 @@ class HDTrioMain:
         self.crops.add_set_callback(self.pose_detector.submit)
         self.pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
         self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, BoxPredictor(pc.box_predictor))
-        # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic A)
+        # the image, the crops, their masks and their poses of one moment, which the render reads
         self.perception_frame_join = PerceptionFrameJoin(pc.perception_frame_join, (Crops, Masks, Poses))
 
         # The camera's thread only hands its frames over: to the frames' sync and the recorder
