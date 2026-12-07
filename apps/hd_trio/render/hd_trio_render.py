@@ -76,7 +76,7 @@ class HDTrioRender(Render):
             view_masks[i] = view.output.mask
 
             # The color: the player's foreground colorized and the density's track color
-            color =         self.L[ChainLayers.color][i] =          TrackColorLayer(i, view.window, flow.color, settings.colors)
+            color =         self.L[ChainLayers.color][i] =          TrackColorLayer(i, flow.color, settings.colors)
 
             # The show's layers on the view
             self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(i, view.window,                               settings.view_pose, settings.colors)
@@ -299,12 +299,10 @@ class HDTrioRender(Render):
             cast(ViewLayer, _view).set_input(ViewInput(image.texture, image.timestamp, mask.texture, mask.box, mask.timestamp))
 
     def _set_color_inputs(self) -> None:
-        """Each camera's color input: its player's foreground, as the perception's layer holds it, and the view's mask."""
+        """Each camera's color input: its view's image and mask, and what the view was made from."""
         for i, _color in self.L[ChainLayers.color].items():
-            foreground = cast(BoxImageLayer, self.L[ChainLayers.cam_foreground][i])
             view = cast(ViewLayer, self.L[ChainLayers.view][i])
-            cast(TrackColorLayer, _color).set_input(TrackColorInput(foreground.texture, foreground.box, foreground.timestamp,
-                                                                       view.output.mask, view.made))
+            cast(TrackColorLayer, _color).set_input(TrackColorInput(view.output.image, view.output.mask, view.made))
 
     def _run_flow(self) -> None:
         """Each camera's motion on its view's image, gated by its view's mask, and its bridge over the time since the

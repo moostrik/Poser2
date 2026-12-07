@@ -42,12 +42,12 @@ around its box, its edge guided onto the view's image (`guided_radius` in view p
 moves with the pose every tick; the image and the mask are made once per capture, at the window of that tick, so the
 two lie on each other, and the motion and the bridge take the mask beside the image. The motion and the bridge run
 once a tick on each camera's newest view, the fluid once a tick. The color stage (`TrackColorLayer`,
-`render/layers/color/`) is hd_trio's color system. Its part `Foreground` cuts the player's foreground at the view's
-window, grades it, cuts it in bands and colorizes it toward the track color, the view's mask as its alpha; the
-silhouette takes it. Its other output is the density's color, the camera's track color (`render.colors.track_colors`),
+`render/layers/color/`) is hd_trio's color system. Its part `Foreground` takes the view's image, as low_flow's color
+stage does, grades it, cuts it in bands and colorizes it toward the track color, the view's mask as its alpha
+(straight), so its color and its edge come from one picture; the silhouette takes it. Its other output is the density's color, the camera's track color (`render.colors.track_colors`),
 one texel it fills again when the color changes, which the bridge takes, so each player's fluid has the player's flat
-color. It runs every tick, as the view, before the silhouette that reads it, and makes its foreground once per view,
-so it lies on the view's mask; its settings are `flow.color`. The flow's
+color. It runs every tick, as the view, before the silhouette that reads it, and makes its foreground once per view;
+its settings are `flow.color`. The flow's
 settings, one for all three screens, are the `flow` tab, in files of their own (`data/settings/flow/`), in the chain's
 order: the view, the color, the motion, the bridge, the fluid, and the LUT the show is drawn through.
 

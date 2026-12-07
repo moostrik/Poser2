@@ -1,5 +1,5 @@
-"""Colorize, hd_trio's copy: the player's colors blended over time, cel shaded, their hue shifted toward the
-camera's track color, sharpened, and the mask as alpha; `Foreground` runs it on its cut-out."""
+"""Colorize, hd_trio's copy: the view's colors blended over time, cel shaded, their hue shifted toward the
+camera's track color, sharpened, and the mask as alpha; `Foreground` runs it on the view's image."""
 
 # Local application imports
 from modules.gl import SwapFbo, Texture, BlendState, shaders
@@ -55,8 +55,8 @@ class Colorize:
         self._blend_fbo.clear(0.0, 0.0, 0.0, 0.0)
 
     def process(self, source: Texture, mask: Texture | None) -> None:
-        """`source` colorized, the player's colors on black, with `mask` as its alpha where `use_mask`; `source` as
-        it is while not `enabled`."""
+        """`source`, the view's image, colorized, with `mask` as its alpha where `use_mask`; `source` as it is while
+        not `enabled`."""
         s: ForegroundSettings = self.settings
         BlendState.push()
         BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)

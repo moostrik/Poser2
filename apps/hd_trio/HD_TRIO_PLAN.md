@@ -17,13 +17,6 @@ makes stale.
 
 Each step is a difference from low_flow that nobody decided.
 
-- **A1.** The color stage colors the view's image. Today it colorizes RVM's foreground, the crop times the matte
-  (`person_segmenter.py`, `foreground`), so its color is dark where the matte is below 1 **(seen)**. low_flow's
-  color stage takes the view's image and mask **(seen)**. `Foreground` colorizes the view's image.
-- **A2.** The colorized player's alpha. Today `MaskApply` gives that dark color the view's mask as straight alpha, a
-  mask other than the one that darkened it **(seen)**. The colorized player keeps the view image's own color, the
-  view's mask its alpha, as the silhouette takes it (straight, `AddMix`); every picture the show draws is drawn as
-  what it is.
 - **A3.** The show draws the silhouette as premultiplied. Today the silhouette's output is its color times its alpha
   (`LayerComposite`), its docstring says "non-premultiplied", and the show draws it as straight alpha
   (`render_states.PREMULTIPLIED` holds only the fluid) **(seen)**. The show draws it as premultiplied, its docstring
@@ -35,7 +28,7 @@ Each step is a difference from low_flow that nobody decided.
 - **A5.** RVM's mask from the perception frame. Today it is taken into a GL layer of its own (`cam_mask`, a
   `BoxImageLayer`) and drawn again by the view **(seen)**. low_flow's view takes it from the perception frame
   (`segmentation.Image`) **(seen)**; so does hd_trio's, and `cam_mask` goes.
-- **A6.** The unused uploads go. Today `cam_crop` is uploaded every frame and read by nothing, and with A1 nothing
+- **A6.** The unused uploads go. Today `cam_crop` is uploaded every frame and read by nothing, and since the color stage takes the view's image nothing
   reads `cam_foreground` **(seen)**. Both go.
 - **A7.** One LUT. Today the show is drawn through `flow.lut`, one LUT over the whole picture (Matthias's choice), and
   the fluid's own LUT (`flow.fluid.lut`) is in the panel while the show does not use it **(seen)**. It goes from
@@ -112,8 +105,7 @@ Each step is a difference from low_flow that nobody decided.
 | each | hd_trio's tests and pyright; the app started |
 | perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at F1. By eye (Matthias): the figure and the mask aligned on the screens |
 | flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
-| view and color (built) | owed: -sim, the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, by eye against today's (Matthias); the colorized player's blend, now once per capture, by eye |
-| A1, A2 | -sim: the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1` (Matthias) |
+| view and color (built) | owed: -sim, the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, by eye against today's (Matthias); the colorized player's blend, now once per capture, by eye |
 | A3   | -sim: no black rim on the silhouette on the screens (Matthias) |
 | A4, A5 | -sim: the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player (Matthias) |
 | A6   | the app started; nothing reads the layers that went |
@@ -145,7 +137,7 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Fix a problem where it is made, not where it shows: A1, A3, B1
+- Fix a problem where it is made, not where it shows: A3, B1
 - A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: B1, B2
 - Settings connect the user and a component, not two components: D3
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: D3
