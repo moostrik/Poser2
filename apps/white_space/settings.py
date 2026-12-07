@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.perception import CameraSyncSettings, PerceptionSettings, Runtime, PoseDetectorSettings
+from modules.perception import BoxPredictorSettings, CameraSyncSettings, Runtime, PoseDetectorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -230,7 +230,6 @@ class PcGroup(BaseSettings):
 
 
 class PoseGroup(BaseSettings):
-    perception      : Group[PerceptionSettings]              = Group(PerceptionSettings)
     pose_pipeline   : Group[pipeline.PosePipelineSettings]   = Group(pipeline.PosePipelineSettings)
     angle_calibrator: Group[nodes.AngleCalibratorSettings]   = Group(nodes.AngleCalibratorSettings)
     leg_deviation_extractor: Group[nodes.LegDeviationExtractorSettings] = Group(nodes.LegDeviationExtractorSettings)
@@ -393,6 +392,7 @@ class SetupSettings(BaseSettings):
     # Its own group, not under `camera`: the tracker fuses the cameras' output, as `pose` does, and
     # nothing in it is a camera setting. The frame's shape is shared in straight from the root.
     tracker: Group[PanoramicTrackerSettings] = Group(PanoramicTrackerSettings, share=[fov, resolution, view_tilt, frame_height])
+    box_predictor: Group[BoxPredictorSettings] = Group(BoxPredictorSettings, description="The players' boxes: their age and prediction")
     pc     : Group[PcGroup]         = Group(PcGroup, description="What only the PC runs by")
     # The LERP stage is ticked by the light conductor, so its interpolators step at the light rate.
     pose   : Group[PoseGroup]       = Group(PoseGroup, share=[input_fps.as_('bbox.frequency'), light_rate.as_('bbox.output_frequency'),

@@ -195,9 +195,9 @@
           "timeout": 2.0
         }
       },
-      "perception": {
-        "detection_timeout": 2.0,
-        "box_prediction": true,
+      "box_predictor": {
+        "max_age": 2.0,
+        "enabled": true,
         "jitter": 0.005,
         "level": 2.0
       },

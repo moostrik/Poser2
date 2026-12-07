@@ -14,7 +14,7 @@ from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker
 from modules.pose import FrameDict, features, pipeline
-from modules.perception import pose, crop, BatchUploader, CameraSync, Crop, CropStep, Perception, PoseDetectorModel, PoseTrackCodec
+from modules.perception import pose, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Perception, PoseDetectorModel, PoseTrackCodec
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -110,7 +110,7 @@ class WhiteSpaceMain:
         self.pose_detector = pose.PoseDetector(pose_model, self.settings.setup.pc.pose_detector, max_players)
         self.crops = CropStep(Crop(self.settings.setup.pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
-        self.perception = Perception(max_players, self.crops, self.pose_detector, settings=ps.perception)
+        self.perception = Perception(max_players, self.crops, self.pose_detector, box_predictor=BoxPredictor(self.settings.setup.box_predictor))
 
         # The camera's thread only hands its frames and tracklets over: the frames to the recorder and the frames'
         # sync, the tracklets to the uploader, which straightens them and hands them to the tracker, the board, the tracklets' sync, the recorder and the

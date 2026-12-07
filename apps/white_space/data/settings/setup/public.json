@@ -358,6 +358,9 @@
         "zone_max_radius": 6.0
       }
     },
+    "box_predictor": {
+      "max_age": 1.0
+    },
     "pc": {
       "runtime": "TRT",
       "onnx_path": "data/models",
@@ -368,9 +371,6 @@
       }
     },
     "pose": {
-      "perception": {
-        "detection_timeout": 1.0
-      },
       "angle_calibrator": {
         "neutral": true,
         "shoulder_neutral": -20.0,

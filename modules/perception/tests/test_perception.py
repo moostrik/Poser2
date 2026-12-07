@@ -13,7 +13,7 @@ import numpy as np
 
 from modules.pose import Azimuth, BBox, BBoxAzimuth, Distance, Frame, FrameDict, Points2D
 from modules.camera import TrackingStatus, Tracklet
-from modules.perception import Perception, PerceptionSettings
+from modules.perception import BoxPredictor, BoxPredictorSettings, Perception
 from modules.perception.pose.pose_set import PoseSetCallbackMixin
 from modules.tracker import PanoramicAnnotation
 from modules.utils import Rect
@@ -92,10 +92,10 @@ def dropped_upload(t: float) -> tuple:
 
 class PerceptionCase(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = PerceptionSettings()
-        self.settings.detection_timeout = 1.0
+        self.settings = BoxPredictorSettings()
+        self.settings.max_age = 1.0
         self.crops = FakeCrops()
-        self.perception = Perception(4, self.crops, FakePoses(), settings=self.settings)
+        self.perception = Perception(4, self.crops, FakePoses(), box_predictor=BoxPredictor(self.settings))
 
     def frames(self, timestamps: dict[int, float], perception: Perception | None = None) -> FrameDict:
         perception = perception or self.perception
@@ -107,8 +107,8 @@ def boxed(frames: FrameDict) -> set[int]:
     return {track_id for track_id, frame in frames.items() if frame[BBox].valid_count == len(BBox.enum())}
 
 
-class TestDetectionTimeout(PerceptionCase):
-    """A player last detected longer ago than `detection_timeout` goes on with its box NaN, so it is not cropped,
+class TestMaxAge(PerceptionCase):
+    """A player last detected longer ago than the box predictor's `max_age` goes on with its box NaN, so it is not cropped,
     until the tracker ends it."""
 
     def test_a_fresh_box_is_posed(self) -> None:
@@ -138,8 +138,8 @@ class TestDetectionTimeout(PerceptionCase):
         self.assertEqual(set(self.frames({0: 10.0})), {0})
 
 
-class TestWithoutDetectionTimeout(PerceptionCase):
-    """Without settings the tracker's `stay.timeout` is the one timeout."""
+class TestWithoutBoxPredictor(PerceptionCase):
+    """Without a box predictor the tracker's `stay.timeout` is the one timeout."""
 
     def test_a_stale_box_is_still_cropped_until_the_tracker_ends_the_player(self) -> None:
         perception = Perception(4, self.crops, FakePoses())
@@ -181,7 +181,7 @@ class TestFrameContents(PerceptionCase):
 
 
 class TestBoxPrediction(PerceptionCase):
-    """With `box_prediction`, a player's box is predicted to the image's capture time from its tracklets' times."""
+    """With the box predictor `enabled`, a player's box is predicted to the image's capture time from its tracklets' times."""
 
     def walk(self, until: float) -> None:
         """A player walking right at 0.3 of the image a second, its box measured at 30 fps up to `until`."""
@@ -191,14 +191,14 @@ class TestBoxPrediction(PerceptionCase):
             self.frames({0: t})
 
     def test_a_box_is_predicted_to_the_images_capture_time(self) -> None:
-        self.settings.box_prediction = True
+        self.settings.enabled = True
         self.walk(2.0)
         box = self.frames({0: 2.1})[0][BBox].to_rect()       # the image 0.1 s after the last tracklet
         self.assertAlmostEqual(box.x, 0.1 + 0.3 * 2.1, delta=0.005)
         self.assertAlmostEqual(box.width, 0.1, delta=0.005)
 
     def test_nis_is_written_once_a_second_from_the_boxes_the_filter_took(self) -> None:
-        self.settings.box_prediction = True
+        self.settings.enabled = True
         self.walk(0.9)
         self.assertEqual(self.settings.nis, 0.0)             # not before a second has passed
         self.walk(2.0)
@@ -206,7 +206,7 @@ class TestBoxPrediction(PerceptionCase):
         self.assertLess(self.settings.nis, 0.5)              # a box at constant speed, measured without jitter
 
     def test_jitter_and_level_are_read_at_each_box(self) -> None:
-        self.settings.box_prediction = True
+        self.settings.enabled = True
         self.walk(1.0)
         self.settings.jitter = 0.1                           # the boxes are doubted: the filter barely follows a jump
         self.perception.set_tracklets({0: tracklet(0, 1.04, roi=Rect(0.5, 0.2, 0.1, 0.6), created_at=0.0)})
@@ -218,13 +218,13 @@ class TestBoxPrediction(PerceptionCase):
         box = self.frames({0: 2.1})[0][BBox].to_rect()
         self.assertAlmostEqual(box.x, 0.1 + 0.3 * 2.0, places=5)
 
-    def test_settings_without_a_prediction_leave_the_trackers_box(self) -> None:
+    def test_without_a_box_predictor_the_trackers_box_stands(self) -> None:
         self.perception = Perception(4, self.crops, FakePoses())
         self.walk(2.0)
         self.assertAlmostEqual(self.frames({0: 2.1})[0][BBox].to_rect().x, 0.1 + 0.3 * 2.0, places=5)
 
     def test_a_new_player_on_the_slot_starts_a_new_filter(self) -> None:
-        self.settings.box_prediction = True
+        self.settings.enabled = True
         self.walk(2.0)
         self.perception.set_tracklets({0: tracklet(0, 2.1, roi=Rect(0.8, 0.2, 0.1, 0.6))})     # born at 2.1
         box = self.frames({0: 2.2})[0][BBox].to_rect()
@@ -308,7 +308,7 @@ class TestThread(PerceptionCase):
         def fail(_image) -> None:
             raise ValueError("fails")
         detector.submit = fail
-        self.perception = Perception(4, self.crops, FakePoses(), detector, self.settings)
+        self.perception = Perception(4, self.crops, FakePoses(), detector, BoxPredictor(self.settings))
         self.perception.start()
         with self.assertLogs('modules.perception.perception', 'ERROR'):
             self.perception.submit(image_set(10.0))
@@ -318,7 +318,7 @@ class TestThread(PerceptionCase):
     def test_the_detector_gets_each_image_after_the_crops_and_none_for_a_dropped_one(self) -> None:
         self.perception.stop()
         detector = FakeDetector(self.crops)
-        self.perception = Perception(4, self.crops, FakePoses(), detector, self.settings)
+        self.perception = Perception(4, self.crops, FakePoses(), detector, BoxPredictor(self.settings))
         self.perception.set_tracklets({0: tracklet(0, 10.0)})
         self.crops.hold = threading.Event()
         self.perception.start()
@@ -339,7 +339,7 @@ class TestThread(PerceptionCase):
 class TestPoseSets(PerceptionCase):
     def test_the_producer_s_sets_go_on_with_their_captures_and_their_poses_to_the_pipeline(self) -> None:
         producer = FakePoses()
-        perception = Perception(4, self.crops, producer, settings=self.settings)
+        perception = Perception(4, self.crops, producer, box_predictor=BoxPredictor(self.settings))
         heard: list[tuple] = []
         perception.add_pose_set_callback(lambda poses, timestamps: heard.append((poses, timestamps)))
         perception.add_frames_callback(heard.append)

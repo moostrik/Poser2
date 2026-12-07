@@ -206,7 +206,7 @@ class TestDeviceIdReuse(PanoramicTrackerCase):
 
 class TestEmitsWhatItRemembers(PanoramicTrackerCase):
     """The tracker emits every world it still remembers, stale or not, until `lost_timeout`: how old
-    a box may be before it stops counting is the consumer's call (pose's `detection_timeout`)."""
+    a box may be before it stops counting is the consumer's call (the box predictor's `max_age`)."""
 
     def test_a_stale_world_is_still_emitted_and_keeps_anchoring(self) -> None:
         stale = replace(make_tracklet(0, 1, 50.0), last_active=time.perf_counter() - 1.0)
@@ -1198,8 +1198,8 @@ class TestFarEdge(RigTrackerCase):
         self.assertEqual(set(self.seen(3.0).keys()), {0})             # inside: started
 
     def test_a_brief_excursion_changes_nothing_visible(self) -> None:
-        # A jump, or feet hidden for a moment: LOST, but still emitted (and posed, inside pose's
-        # `detection_timeout`).
+        # A jump, or feet hidden for a moment: LOST, but still emitted (and posed, inside the box
+        # predictor's `max_age`).
         self.seen(3.0)
         out = self.seen(4.0)
         self.assertEqual(set(out.keys()), {0})

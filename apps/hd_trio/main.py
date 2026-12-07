@@ -11,7 +11,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import OcSortTracker, PerCamTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
-from modules.perception import person, pose, segmentation, crop, BatchUploader, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, Masks, \
+from modules.perception import person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, Masks, \
     PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Poses, PoseTrackCodec
 from modules.sequencer import SequencerState
 from modules.window import WindowManagerSettings
@@ -134,7 +134,7 @@ class HDTrioMain:
                               Crop(pc.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
         self.pose_detector.add_pose_set_callback(self.crops.set_last_poses)     # a lost player is cut around its last pose
-        self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, settings=pc.perception)
+        self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector, BoxPredictor(pc.box_predictor))
         # the image, the crops, their masks and their poses of one moment (its render reads it: HD_TRIO_PLAN topic A)
         self.perception_frame_join = PerceptionFrameJoin(pc.perception_frame_join, (Crops, Masks, Poses))
 

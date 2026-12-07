@@ -12,4 +12,5 @@ from .person import PersonDetectorSettings
 from .segmentation import PersonSegmenterSettings
 from .perception_frame import Crops, Depth, FrameMasks, PerceptionFrame, PerceptionFrameCallback, PerceptionResult, Masks, Poses
 from .perception_frame_join import PerceptionFrameJoin, PerceptionFrameJoinSettings
-from .perception import Perception, PerceptionSettings, PoseProducer
+from .perception import Perception, PoseProducer
+from .box_predictor import BoxPredictor, BoxPredictorSettings

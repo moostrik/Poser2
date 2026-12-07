@@ -132,9 +132,9 @@
           "timeout": 2.0
         }
       },
-      "perception": {
-        "detection_timeout": 2.0,
-        "box_prediction": true
+      "box_predictor": {
+        "max_age": 2.0,
+        "enabled": true
       },
       "pose_detector": {
         "padding": 0.1,

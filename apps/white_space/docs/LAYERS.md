@@ -30,7 +30,7 @@ instrument does, the group sync on the board's LERP group record (`GroupSync`, t
 *Vocabulary*: group sync); the live `Similarity` feature stays the pipeline's and the sound's.
 A player is present while their pose exists: the tracker ends a player `lost_timeout` (2.0 s)
 after their last detection, and every filter downstream resets a track the moment its pose is gone;
-from `pose.perception.detection_timeout` (1.0 s) until then their pose has no points (NaN). A layer
+from `box_predictor.max_age` (1.0 s) until then their pose has no points (NaN). A layer
 adds no presence test of its own. A player's azimuth is the pose's `Azimuth`, at their eyes: raw from CLEAN, smoothed at SMOOTH, predicted at
 PREDICT and interpolated at LERP. The LERP stage runs inside the light tick at `light_rate`, one live root
 field that the conductor's clock, the layers' playhead step (`Tick.interval`) and the LERP interpolators all

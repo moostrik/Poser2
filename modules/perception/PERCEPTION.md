@@ -37,6 +37,7 @@ frame and its join sit at the root.
 | `ImageUpload`                        | `upload/image_upload.py`                            | the uploader's | the GPU work both uploaders share                                  |
 | `DepthAligner`                       | `upload/depth_align.py`, `cuda_kernels.py`          | the uploader's | the depth moved onto the color's view                              |
 | `Perception`                         | `perception.py`                                     | its own        | each image set and the players: a frame each, their boxes, the crops |
+| `BoxPredictor`                       | `box_predictor.py`                                  | perception's   | each player's box at the image's capture time, and its age         |
 | `CropStep`                           | `crop_step.py`, `crop.py`                           | perception's   | every player's box cut at every size, in one pass                  |
 | `PoseDetector`                       | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
@@ -64,18 +65,19 @@ their results (NaN points, masks and crops None) in capture order.
   logged. The per-camera tracker's apps hold `max_players` = its players per camera × `num_cams`.
 - Only the tracker ends a player: a slot goes on as long as the tracker hands it on. A player the detector dropped keeps
   being cropped at their last box, so a missed detection neither interrupts their pose nor resets the filters
-  downstream. Without settings (low_flow) that lasts until the tracker ends them, its `stay.timeout`
-  the one timeout, as on the camera. `PerceptionSettings` (white_space, hd_trio) judges freshness here too:
-  past `detection_timeout` their box is NaN, so they are cut from
-  nothing and go on with NaN points until then. It is not set below a few frames: a fresh
+  downstream. Without a box predictor (low_flow) that lasts until the tracker ends them, its `stay.timeout`
+  the one timeout, as on the camera. A `BoxPredictor` (white_space, hd_trio) judges a box's age here too: past its
+  `max_age` their box is NaN, so they are cut from nothing and go on with NaN points until then. The age is the
+  consumer's to judge: a tracker's status can stay TRACKED on a stale box (a camera that stops sending), and the
+  panoramic tracker filters nothing on freshness. It is not set below a few frames: a fresh
   detection is already some milliseconds old when its image is cropped, so at 0 nobody would be posed.
 - A player the tracker has lost keeps being posed: the pose crop is cut around all the points of their last pose
   (`pose_box`), or at the tracker's frozen box where there is none, plus the padding, as on the camera
   ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)). The stage tells the crop step who is lost and since when they are a
   player; the producer hands its poses back to it (`set_last_poses`). In low_flow; the segmentation's crop stays at the tracker's box.
 - The tracker's boxes come late: a box is measured on an earlier image than the one it is cut from. An app whose
-  detector falls behind its images takes `PerceptionSettings` (hd_trio, white_space). With its
-  `box_prediction`, each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
+  detector falls behind its images takes a `BoxPredictor` (`box_predictor.py`; hd_trio, white_space). `enabled`,
+  each player's box is predicted to the image's capture time by a Kalman filter on the tracker's
   boxes, each at its own capture time ([`utils.BoxKalmanFilter`](../utils/UTILS.md#box-prediction)), which takes
   the box as it comes, in fractions of the frame. `jitter` and `level` are its noise, counted in the box's size;
   the `nis` readout, the mean over the boxes of the last second, is 1.0 on a still player when `jitter` fits. A
