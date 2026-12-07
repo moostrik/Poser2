@@ -1,9 +1,10 @@
 """Gradient3D - the pressure's gradient subtracted from the velocity on the cells' faces."""
 from __future__ import annotations
 
-from OpenGL.GL import glUniform1i, glUseProgram
+from OpenGL.GL import glUniform1i, glUniform4f, glUseProgram
 
 from modules.gl import Texture3D, ComputeShader
+from ...pressure_wave import WaveStep
 from .face_binding import Cell, bind_cell, bind_face_writes, bind_faces, bind_obstacle, bind_walls, bind_wave
 
 
@@ -16,7 +17,7 @@ class Gradient3D(ComputeShader):
 
     def use(self, source: Texture3D, pressure: Texture3D, obstacle: Texture3D, result: Texture3D,
             cell: Cell, has_obstacles: bool = True, closed: tuple[bool, bool, bool] = (True, True, True),
-            wave_step: float = 0.0, carried: Texture3D | None = None) -> None:
+            wave: WaveStep | None = None, carried: Texture3D | None = None) -> None:
         """v_new = v_old - grad(p) on the faces.
 
         Args:
@@ -27,8 +28,8 @@ class Gradient3D(ComputeShader):
             cell: A cell's sides in L, x, y and z
             has_obstacles: Whether obstacle logic is active
             closed: Per axis, whether the walls are closed
-            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls.glsl); 0 none
-            carried: The pressure wave's carried pressure q_old (R32F), the open wall's known part; None no wave
+            wave: The pressure wave's step, with `carried`: the open wall absorbing (walls.glsl); None none
+            carried: The carried pressures (RGBA32F, pressure_wave.py), the open wall's known part
         """
         if not self.allocated or not self.shader_program:
             return
@@ -40,8 +41,11 @@ class Gradient3D(ComputeShader):
         bind_obstacle(self, obstacle, has_obstacles)
         bind_face_writes(self, result)
         pressure.bind(0)
-        bind_wave(self, wave_step, cell)
-        glUniform1i(self.get_uniform_loc('uWave'), int(carried is not None))
-        if carried is not None:
+        on: bool = wave is not None and carried is not None
+        bind_wave(self, wave.wall_step if wave is not None and on else 0.0, cell)
+        glUniform1i(self.get_uniform_loc('uWave'), int(on))
+        if on:
+            assert wave is not None and carried is not None
             carried.bind(3)
+            glUniform4f(self.get_uniform_loc('uWallWeights'), *wave.wall_weights)
         self.dispatch(cells[0] + 1, cells[1] + 1, cells[2] + 1)

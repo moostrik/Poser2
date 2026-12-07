@@ -1,9 +1,10 @@
 """Divergence3D - the divergence of the velocity on the cells' faces, less the expansion's."""
 from __future__ import annotations
 
-from OpenGL.GL import glUniform1f, glUniform1i, glUseProgram
+from OpenGL.GL import glUniform1f, glUniform1i, glUniform4f, glUseProgram
 
 from modules.gl import StorageBuffer, Texture3D, ComputeShader
+from ...pressure_wave import WaveStep
 from .face_binding import Cell, bind_cell, bind_faces, bind_obstacle, bind_walls, bind_wave
 
 
@@ -17,8 +18,8 @@ class Divergence3D(ComputeShader):
     def use(self, faces: Texture3D, obstacle: Texture3D,
             divergence_out: Texture3D, cell: Cell, has_obstacles: bool = True,
             closed: tuple[bool, bool, bool] = (True, True, True),
-            expansion: tuple[Texture3D, float, StorageBuffer | None] | None = None, wave_step: float = 0.0,
-            divergence_old: Texture3D | None = None, carried: Texture3D | None = None) -> None:
+            expansion: tuple[Texture3D, float, StorageBuffer | None] | None = None, wave: WaveStep | None = None,
+            carried: Texture3D | None = None) -> None:
         """The velocity's divergence into `divergence_out` (R16F at the cells, R32F with the pressure wave).
 
         Args:
@@ -30,10 +31,9 @@ class Divergence3D(ComputeShader):
             closed: Per axis, whether the walls are closed
             expansion: The expansion (R16F at the cells), its rate (1/s at full presence) and the buffer with its
                 mean to take off (a closed box), or None for none; None for no expansion
-            wave_step: The pressure wave's c dt / 2 (L), above 0 with `divergence_old` and `carried`: the wave's
-                right-hand side, + D_old − q_old / (c dt / 2)² and the open wall's known part; 0 none
-            divergence_old: D_old, the last step's projected faces' divergence (R32F)
-            carried: q_old, the carried pressure, advected and rescaled (R32F)
+            wave: The pressure wave's step, with `carried`: its right-hand side, the carried pressures at
+                `wave.rhs_weights` taken off, and the open wall's known part; None none
+            carried: The carried pressures (RGBA32F, pressure_wave.py), advected
         """
         if not self.allocated or not self.shader_program:
             return
@@ -50,14 +50,14 @@ class Divergence3D(ComputeShader):
             glUniform1f(self.get_uniform_loc('uExpansionRate'), rate)
             if mean is not None:
                 mean.bind_base(1)
-        wave: bool = wave_step > 0.0 and divergence_old is not None and carried is not None
+        on: bool = wave is not None and carried is not None
         bind_walls(self, closed)
-        bind_wave(self, wave_step, cell)
-        glUniform1i(self.get_uniform_loc('uWave'), int(wave))
-        if wave:
-            assert divergence_old is not None and carried is not None
-            divergence_old.bind(5)
+        bind_wave(self, wave.wall_step if wave is not None and on else 0.0, cell)
+        glUniform1i(self.get_uniform_loc('uWave'), int(on))
+        if on:
+            assert wave is not None and carried is not None
             carried.bind(6)
-            glUniform1f(self.get_uniform_loc('uCarriedWeight'), 1.0 / (wave_step * wave_step))
+            glUniform4f(self.get_uniform_loc('uRhsWeights'), *wave.rhs_weights)
+            glUniform4f(self.get_uniform_loc('uWallWeights'), *wave.wall_weights)
         self.bind_image_write(0, divergence_out)
         self.dispatch(*cells)

@@ -8,12 +8,13 @@ import math
 from dataclasses import replace
 from typing import TypedDict
 
-from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_CLAMP_TO_EDGE, GL_NEAREST, GL_REPEAT, GL_R16F, GL_R32F, GL_R8, GL_RGBA16F, GL_SHADER_IMAGE_ACCESS_BARRIER_BIT, GL_TEXTURE_FETCH_BARRIER_BIT, glMemoryBarrier
+from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_CLAMP_TO_EDGE, GL_NEAREST, GL_REPEAT, GL_R16F, GL_R32F, GL_R8, GL_RGBA16F, GL_RGBA32F, GL_SHADER_IMAGE_ACCESS_BARRIER_BIT, GL_TEXTURE_FETCH_BARRIER_BIT, glMemoryBarrier
 
 from modules.gl import ComputeShader, StorageBuffer, SwapFbo, Texture, Texture3D, SwapTexture3D, GpuTimer
 from ..wall_mode import WallMode
 from .. import pressure_reach
 from ..domain import Domain
+from ..pressure_wave import WaveStep, wave_step
 from ..density_blend import DensityBlend
 from ..drag import DRAG_FLOOR, drag_share
 from .fluid_settings import Advection, Light, Limiter, PressureSolver, ScatteringModel, Fluid3DSettings, PressureSettings, ParticleSettings, DensitySettings, FineDensitySettings
@@ -121,9 +122,9 @@ class Fluid3D:
         self._cell: Cell = (1.0, 1.0, 1.0)   # a cell's sides in L, x, y and z: the box's over the grid's, stretched in z
 
         self._dt: float = REFERENCE_STEP
-        self._dt_last: float = REFERENCE_STEP     # the last step's, which the carried pressure q = dt × P was made at
+        self._dt_last: float = REFERENCE_STEP     # the last step's, the wave's BDF2 weights' ratio dt / dt_last
         self._time_step: TimeStep = TimeStep()
-        self._wave_running: bool = False          # the pressure wave ran last step: its carried pressure and D_old hold
+        self._wave_running: bool = False          # the pressure wave ran last step: its carried pressures hold
 
         # The slab's thickness in L, `depth_ratio` (advection: uRdx.z = 1/z_extent)
         self._z_extent: float = 1.0
@@ -146,12 +147,11 @@ class Fluid3D:
         self._temperature: SwapTexture3D = SwapTexture3D()
         self._temperature_clear: bool = False      # both buffers 0 since the temperature went off
         self._pressure: SwapTexture3D = SwapTexture3D()
-        # The pressure wave's carried pressure q = dt × P, read beyond the walls as the pressure is, and the last step's
-        # projected faces' divergence D_old, not carried: its mean must stay 0; both allocated while the wave is enabled.
-        # The carried pressure is carried semi-Lagrangian, so its MacCormack predictor is never allocated
+        # The pressure wave's carried pressures P, P_last, Π, Π_last (pressure_wave.py), read beyond the walls as the
+        # pressure is, allocated while the wave is enabled. They are carried semi-Lagrangian, so their MacCormack
+        # predictor is never allocated
         self._carried: SwapTexture3D = SwapTexture3D()
         self._carried_scratch: Texture3D = Texture3D()
-        self._divergence_old: Texture3D = Texture3D()
         # The MacCormack predictors, one per carried field, allocated at its first MacCormack step
         self._temperature_scratch: Texture3D = Texture3D()
         # The density's carriers: the density always, the fine density and the particles by their `enabled`;
@@ -364,7 +364,6 @@ class Fluid3D:
         # Intermediate volumes
         self._divergence_vol.allocate(sim_w, sim_h, d, self._divergence_format)
         self._carried.deallocate()          # made at the new size by `_handle_deferred_actions` while the wave is enabled
-        self._divergence_old.deallocate()
         self._wave_running = False
         self._expansion_vol.allocate(sim_w, sim_h, d, GL_R16F)
         self._expansion_vol.clear()
@@ -392,7 +391,6 @@ class Fluid3D:
         self._temperature.deallocate()
         self._pressure.deallocate()
         self._carried.deallocate()
-        self._divergence_old.deallocate()
         self._obstacle.deallocate()
         self._obstacle_source.deallocate()
         self._divergence_vol.deallocate()
@@ -660,9 +658,9 @@ class Fluid3D:
         of walls, closed or open by `wall`; with this tick's expansion the solve makes the divergence φ, not 0; the
         screened equation (∇² − 1/reach²) p = div while `pressure.reach` is under 1 (`pressure_reach.screening`, the
         box's longest side its scale); with `pressure.enabled` off no pressure, all three skipped. With the pressure
-        wave (`pressure.wave`) the solve finds the Crank–Nicolson mean m of the carried pressure (FLUID_3D.md, "The
-        pressure"): its term on the diagonal beside the screening, the right-hand side + D_old − q_old / (c dt / 2)²,
-        the open walls absorbing; then the carried pressure 2m − q_old and this step's D_old."""
+        wave (`pressure.wave`) the solve finds dt Π of the BDF2 step (FLUID_3D.md, "The pressure wave"): its term on the
+        diagonal beside the screening, the carried pressures taken off the right-hand side, the open walls absorbing;
+        then the new carried pressures."""
         share: float = self.settings.pressure.reach
         if not self.settings.pressure.enabled or share <= 0.0:
             self._expansion_fresh = False
@@ -670,11 +668,11 @@ class Fluid3D:
             return
         closed: tuple[bool, bool, bool] = self._closed
         screening: float = pressure_reach.screening(share, max(self._box))
-        wave: bool = self._wave
-        wave_step: float = 0.0          # c dt / 2, L
-        if wave:
-            wave_step = self._carry_wave_pressure()
-            screening += self._wave_diagonal(wave_step)
+        wave: WaveStep | None = self._carry_wave_pressure() if self._wave else None
+        wall_step: float = 0.0          # c dt / a, L
+        if wave is not None:
+            wall_step = wave.wall_step
+            screening += wave.diagonal
         else:
             self._wave_running = False
         # a. The divergence, per cell from its six faces, less φ; in a closed box at reach 1 with no wave less φ's mean
@@ -691,8 +689,7 @@ class Fluid3D:
         self._expansion_fresh = False
         self._divergence_shader.use(self._faces.volume, self._obstacle, self._divergence_vol,
                                     self._cell, has_obstacles=self._has_obstacles, closed=closed, expansion=expansion,
-                                    wave_step=wave_step, divergence_old=self._divergence_old if wave else None,
-                                    carried=self._carried if wave else None)
+                                    wave=wave, carried=self._carried if wave is not None else None)
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
 
         # b. Solve Poisson equation for pressure, by the solver picked
@@ -701,12 +698,12 @@ class Fluid3D:
         if pressure.solver == PressureSolver.MULTIGRID:
             self._multigrid.solve(self._pressure, self._divergence_vol, self._obstacle, self._cell, pressure.multigrid.cycles,
                                   has_obstacles=self._has_obstacles, closed=closed, screening=screening,
-                                  wave_step=wave_step)
+                                  wave_step=wall_step)
         elif pressure.solver == PressureSolver.SOR:
             self._sor_pressure_shader.solve(self._pressure, self._divergence_vol, self._obstacle, self._cell,
                                             pressure.sor.iterations, pressure.sor.relaxation,
                                             has_obstacles=self._has_obstacles, closed=closed, screening=screening,
-                                            wave_step=wave_step)
+                                            wave_step=wall_step)
         else:
             result = self._jacobi_pressure_shader.solve(
                 self._pressure,
@@ -716,7 +713,7 @@ class Fluid3D:
                 self._cell,
                 total_iterations=iterations,
                 iterations_per_dispatch=5,
-                has_obstacles=self._has_obstacles, closed=closed, screening=screening, wave_step=wave_step
+                has_obstacles=self._has_obstacles, closed=closed, screening=screening, wave_step=wall_step
             )
             if result is not self._pressure:
                 self._pressure.swap()
@@ -726,38 +723,29 @@ class Fluid3D:
         self._faces.swap()
         self._gradient_shader.use(self._faces.back, self._pressure, self._obstacle, self._faces.volume,
                                   self._cell, has_obstacles=self._has_obstacles, closed=closed,
-                                  wave_step=wave_step, carried=self._carried if wave else None)
+                                  wave=wave, carried=self._carried if wave is not None else None)
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
 
-        if wave:
-            self._end_wave_step(closed)
+        if wave is not None:
+            self._end_wave_step(wave)
 
-    def _carry_wave_pressure(self) -> float:
-        """The pressure wave's q_old for this step: the last step's carried pressure carried along the faces and
-        rescaled by dt / dt_last to this step's q = dt × P; cleared, with D_old, where the wave did not run last step.
-        Returns c dt / 2 (L)."""
-        if not self._wave_running:
+    def _carry_wave_pressure(self) -> WaveStep:
+        """The pressure wave's carried pressures for this step: the last step's carried along the faces; cleared where
+        the wave did not run last step. Returns the step's weights (pressure_wave.py)."""
+        running: bool = self._wave_running
+        if not running:
             self._carried.clear_all()
-            self._divergence_old.clear()
         else:
             self._advection.carry(Advection.SEMI_LAGRANGIAN, self._carried, self._carried_scratch, self._velocity,
-                                  self._obstacle, self._box, self._dt, self._dt / max(self._dt_last, 1e-6), GL_R32F,
+                                  self._obstacle, self._box, self._dt, 1.0, GL_RGBA32F,
                                   self._has_obstacles, closed=self._closed, faces=self._faces.volume)
-        return self.settings.pressure.wave.speed * self._dt * 0.5
+        wave = self.settings.pressure.wave
+        return wave_step(self._dt, self._dt_last if running else self._dt, wave.speed, wave.fade_time)
 
-    def _wave_diagonal(self, wave_step: float) -> float:
-        """The pressure wave's term on the diagonal, (1 + dt / (2τ)) / (c dt / 2)², 1/L²; τ = fade_time / ln 100,
-        fade_time 0 never."""
-        fade_time: float = self.settings.pressure.wave.fade_time
-        damping: float = self._dt * math.log(100.0) / (2.0 * fade_time) if fade_time > 0.0 else 0.0
-        return (1.0 + damping) / (wave_step * wave_step)
-
-    def _end_wave_step(self, closed: tuple[bool, bool, bool]) -> None:
-        """The carried pressure 2m − q_old, and this step's projected faces' divergence, the next step's D_old."""
+    def _end_wave_step(self, wave: WaveStep) -> None:
+        """The new carried pressures, from the solve's dt Π."""
         self._carried.swap()
-        self._wave_pressure_shader.use(self._pressure, self._carried.back, self._carried)
-        self._divergence_shader.use(self._faces.volume, self._obstacle, self._divergence_old, self._cell,
-                                    has_obstacles=self._has_obstacles, closed=closed)
+        self._wave_pressure_shader.use(self._pressure, self._carried.back, self._carried, wave)
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
         self._dt_last = self._dt
         self._wave_running = True
@@ -1020,12 +1008,10 @@ class Fluid3D:
         if wave != self._carried.allocated:
             if wave:
                 cells = self._cells
-                self._carried.allocate(*cells, GL_R32F)
-                self._divergence_old.allocate(*cells, GL_R32F)
+                self._carried.allocate(*cells, GL_RGBA32F)
                 self._apply_wall_modes()
             else:
                 self._carried.deallocate()
-                self._divergence_old.deallocate()
             self._wave_running = False
         if self._divergence_vol.allocated and self._divergence_vol.internal_format != self._divergence_format:
             self._divergence_vol.deallocate()

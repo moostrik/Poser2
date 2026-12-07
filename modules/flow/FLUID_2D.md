@@ -127,30 +127,37 @@ at its length, (0, −0.02).
   Jacobi takes about (reach / cell)² iterations to reach the falloff: at 4000 (25.6 cells a reach) it was 39% off on
   average.
 - The pressure wave (`pressure.wave`, off by default) is the 3D's method on the plane, [the pressure
-  wave](FLUID_3D.md#the-pressure-wave): Crank–Nicolson, the wave's term on the solve's diagonal, the carried pressure
-  2m − q_old, the old divergence measured after the projection, the absorbing open wall. On the plane: the carried
-  pressure `_carried_fbo` (R32F), advected by the velocity at the cells, `WavePressure2D`, the old divergence
-  `_divergence_old_fbo`, the absorbing wall in `walls_2d.glsl`'s `wall_pressure`, its known part the old carried
-  pressure at the edge cells. An explicit step would hold only below 0.056 L/s at 60 fps and 1080 wide.
+  wave](FLUID_3D.md#the-pressure-wave): BDF2 with the step's weights from `pressure_wave.wave_step`, the wave's term
+  on the solve's diagonal, the carried pressures, the absorbing open wall. On the plane: the carried pressures
+  `_carried_fbo` (RGBA32F), advected by the velocity at the cells, `WavePressure2D`, the absorbing wall in
+  `walls_2d.glsl`'s `wall_pressure`, its known part from the face's old pressures extrapolated from the two cells
+  inside (`wall_carried`): read at the cell inside, the wall's error grows as h / (c dt) and a slow front comes back
+  off it. An explicit step would hold only below 0.056 L/s at 60 fps and 1080 wide.
 
-  Checked in the GPU harness (`scripts/fluid_2d_check.py --wave`), 2026-12-06, a result: low_flow's 1080 × 1920
-  grid, portrait and landscape, multigrid at 4 cycles, reach 1; one run each:
+  Checked in the GPU harness (`scripts/fluid_2d_check.py --wave`), 2026-12-07, a result, on d93cdc22 with BDF2:
+  low_flow's 1080 × 1920 grid, portrait and landscape, multigrid at 4 cycles, reach 1, 60 fps fixed; the walls at
+  c 0.2 L/s, a pulse of 0.1 c, which BDF2 keeps; one run each:
 
-  | Case                                                          | Result                               |
-  |---------------------------------------------------------------|--------------------------------------|
-  | a point push's front at c 1 L/s, of c t                       | 0.988                                |
-  | the front at c 10 L/s, of c t                                 | 0.828, Crank–Nicolson's speed 0.774  |
-  | the front carried by a flow, of U t                           | 0.90                                 |
-  | a closed wall, the amplitude back, straight on / at 45°       | 1.03 / 1.10                          |
-  | an open wall, the amplitude back, straight on / at 45°        | 0.012 / 0.171                        |
-  | a ripple of 0.1 L at 10 L/s, energy kept over 1 s, por./land. | 0.82 / 0.85                          |
-  | `fade_time` 0.5 s, the energy after 1 s against 0             | 0.00038                              |
-  | dt changing frame to frame, the energy against a fixed dt     | 1.013                                |
-  | c 1000, closed, velocity off the solve without, por./land.    | 0.002 / 0.003                        |
+  | Case                                                               | Result                     |
+  |--------------------------------------------------------------------|----------------------------|
+  | a point push's front at c 1 L/s, of c t                            | 1.012                      |
+  | the front at c 10 L/s, of c t                                      | 0.953                      |
+  | the front carried by a flow, of U t                                | 1.00                       |
+  | a closed wall, the amplitude back, straight on / at 45°            | 0.961 / 0.846              |
+  | an open wall, the amplitude back, straight on / at 45°             | 0.033 / 0.139              |
+  | a ripple of 0.05 L at 0.372 L/s, energy kept over 1 s, por./land.  | 0.023 / 0.015, BDF2 0.013  |
+  | a ripple of 0.1 L at 0.372 L/s, energy kept over 1 s, por./land.   | 0.606 / 0.597, BDF2 0.605  |
+  | `fade_time` 0.5 s, the energy after 1 s against 0                  | 0.00043                    |
+  | dt changing frame to frame, the energy against a fixed dt          | 1.008                      |
+  | c 1000, closed, velocity off the solve without, por./land.         | 0.0087 / 0.0029            |
+  | the flicker at wave.json, velocity's change frame to frame, L/s    | 0.0014 (no wave 0.00049)   |
+  | the same, its share in 8–32 cell waves (frame to next)             | 0.034 (+0.86)              |
 
-  At 1 cycle the energy grows on the harness, and at 2 the portrait's ripple grows 170 times; in low_flow 1 and 4
-  look alike **(site fact)**. A closed wall gives back slightly more than it takes **(deduction: the central
-  divergence and gradient make a wider Laplacian than the compact one the solve inverts)**.
+  The flicker case pushes smoothly every tick at low_flow's `wave.json` (c 0.372 L/s, `fade_time` 6.4 s), so its
+  change is the wave's own; Crank–Nicolson, which damps no wave, makes 0.0131 L/s here, 93% of it in 8–32 cell waves
+  turning faster than a frame can show. At 1 cycle the open wall gives back 0.067 straight on, and the ripples keep
+  more than BDF2 does (0.1 L 0.92 over 1 s): the solve's error lessens the damping. A closed wall gives back less than all of a pulse, as
+  BDF2 damps its shortest parts.
 - MacCormack is the 3D's on the plane, its own kernel (`MacCormack2D`, [FLUID_3D.md](FLUID_3D.md#the-advection)):
   the plain step into a predictor per field (`_velocity_scratch`, `_temperature_scratch`, `_density_scratch`, each
   allocated at its field's first MacCormack step at its size), then half its error traced forward added back,

@@ -16,7 +16,7 @@ class Prolong3D(ComputeShader):
 
     def use(self, coarse: Texture3D, fine: Texture3D, coarse_cell: tuple[float, float, float],
             closed: tuple[bool, bool, bool] = (True, True, True), wave_step: float = 0.0) -> None:
-        """fine += the correction `coarse`, whose cell is `coarse_cell` (L); `wave_step` the pressure wave's c dt / 2
+        """fine += the correction `coarse`, whose cell is `coarse_cell` (L); `wave_step` the pressure wave's c dt / a
         (L) at an open wall, 0 none."""
         if not self.allocated or not self.shader_program:
             return

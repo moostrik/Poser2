@@ -30,7 +30,7 @@ class SorPressure3D(ComputeShader):
             closed: Per axis, whether the domain's walls are closed
             screening: The screened Poisson equation's 1/reach² and the pressure wave's term (1/L²), on the diagonal;
                 0 none
-            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls.glsl); 0 none
+            wave_step: The pressure wave's c dt / a (L) at an open wall (walls.glsl); 0 none
         """
         if not self.allocated or not self.shader_program:
             return

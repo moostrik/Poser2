@@ -25,7 +25,7 @@ class JacobiPressure(Shader):
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed (the pressure beyond them the cell's), else open (its negative beyond them)
             screening: The screened Poisson equation's 1/reach² (1/L²), on the diagonal; 0 none
-            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls_2d.glsl); 0 none
+            wave_step: The pressure wave's c dt / a (L) at an open wall (walls_2d.glsl); 0 none
         """
         if not self.allocated or not self.shader_program:
             logger.warning("JacobiPressure shader not allocated or shader program missing.")

@@ -1,29 +1,32 @@
-"""WavePressure3D - the pressure wave's carried pressure after a step: 2m − q_old, from the solve's mean m."""
+"""WavePressure3D - the pressure wave's carried pressures after a step, from the solve's pressure (pressure_wave.py)."""
 from __future__ import annotations
 
-from OpenGL.GL import GL_R32F, glUseProgram
+from OpenGL.GL import GL_RGBA32F, glUniform1f, glUseProgram
 
 from modules.gl import Texture3D, ComputeShader
+from ...pressure_wave import WaveStep
 from .face_binding import bind_cells
 
 
 class WavePressure3D(ComputeShader):
-    """The carried pressure q_new = 2m − q_old (Crank–Nicolson: m the mean of q_old and q_new), in the code's
-    pressure q = dt × P."""
+    """The carried pressures P, P_last, Π, Π_last after a BDF2 step, from the solve's M = dt Π."""
 
     WORKGROUP_SIZE_X = 8
     WORKGROUP_SIZE_Y = 8
     WORKGROUP_SIZE_Z = 4
 
-    def use(self, mean: Texture3D, carried: Texture3D, carried_out: Texture3D) -> None:
-        """q_new into `carried_out` (R32F) from `mean`, the solve's m (R32F), and `carried`, q_old as the solve took
-        it (R32F)."""
+    def use(self, solved: Texture3D, carried: Texture3D, carried_out: Texture3D, wave: WaveStep) -> None:
+        """The new carried pressures into `carried_out` (RGBA32F) from `solved`, M (R32F), and `carried`, the old as
+        the solve took them (RGBA32F)."""
         if not self.allocated or not self.shader_program:
             return
         glUseProgram(self.shader_program)
         cells = (carried_out.width, carried_out.height, carried_out.depth)
-        mean.bind(0)
+        solved.bind(0)
         carried.bind(1)
-        self.bind_image_write(0, carried_out, GL_R32F)
+        self.bind_image_write(0, carried_out, GL_RGBA32F)
         bind_cells(self, cells)
+        glUniform1f(self.get_uniform_loc('uTimeStep'), wave.time_step)
+        glUniform1f(self.get_uniform_loc('uLead'), wave.lead)
+        glUniform1f(self.get_uniform_loc('uCarry'), wave.carry)
         self.dispatch(*cells)

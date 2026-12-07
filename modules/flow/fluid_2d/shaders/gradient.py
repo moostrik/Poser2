@@ -1,7 +1,8 @@
 """Gradient shader - Subtract pressure gradient from velocity."""
 
-from OpenGL.GL import glUniform1f, glUniform1i, glUniform2f, glUseProgram
+from OpenGL.GL import glUniform1f, glUniform1i, glUniform2f, glUniform4f, glUseProgram
 from modules.gl import Shader, draw_quad, Texture
+from ...pressure_wave import WaveStep
 
 import logging
 logger = logging.getLogger(__name__)
@@ -14,7 +15,7 @@ class Gradient(Shader):
         super().__init__()
 
     def use(self, velocity: Texture, pressure: Texture, obstacle: Texture, cell: tuple[float, float],
-            has_obstacles: bool = True, closed: bool = True, wave_step: float = 0.0,
+            has_obstacles: bool = True, closed: bool = True, wave: WaveStep | None = None,
             carried: Texture | None = None) -> None:
         """Apply pressure gradient subtraction.
 
@@ -25,8 +26,8 @@ class Gradient(Shader):
             cell: A cell's width and height, L
             has_obstacles: When False, skip obstacle texture reads for performance
             closed: The walls closed (the pressure beyond them the cell's), else open (its negative beyond them)
-            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls_2d.glsl); 0 none
-            carried: The pressure wave's carried pressure q_old (R32F), the open wall's known part; None no wave
+            wave: The pressure wave's step, with `carried`: the open wall absorbing (walls_2d.glsl); None none
+            carried: The carried pressures (RGBA32F, pressure_wave.py), the open wall's known part
         """
         if not self.allocated or not self.shader_program:
             logger.warning("Gradient shader not allocated or shader program missing.")
@@ -40,14 +41,17 @@ class Gradient(Shader):
         # Obstacle flag
         glUniform1i(self.get_uniform_loc("uHasObstacles"), int(has_obstacles))
         glUniform1i(self.get_uniform_loc("uClosed"), int(closed))
-        glUniform1f(self.get_uniform_loc("uWaveStep"), wave_step)
-        glUniform1i(self.get_uniform_loc("uWave"), int(carried is not None))
+        on: bool = wave is not None and carried is not None
+        glUniform1f(self.get_uniform_loc("uWaveStep"), wave.wall_step if wave is not None and on else 0.0)
+        glUniform1i(self.get_uniform_loc("uWave"), int(on))
+        if wave is not None and on:
+            glUniform4f(self.get_uniform_loc("uWallWeights"), *wave.wall_weights)
 
         # Bind textures
         velocity.bind(0)
         pressure.bind(1)
         obstacle.bind(2)
-        if carried is not None:
+        if on and carried is not None:
             carried.bind(3)
 
         # 1 / (2 × the cell), L: a central difference over two cells

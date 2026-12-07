@@ -8,9 +8,9 @@ water, stepped at a fixed 60 fps, the fine density and the particles off (they c
 
     front     a point push's front at c 1 L/s along x, y and z, and at 10 L/s along y, against c t
     carried   a point push in a flow of 0.5 L/s along x: the ring's move against the flow's
-    walls     a plane pulse against closed walls and open ones, straight on and at 45°: the amplitude left; the z walls
-              closed, which a wave along them does not see, so the x and y walls are measured alone
-    ripple    a standing ripple 0.1 L long at 10 L/s: its energy kept over 1 s
+    walls     a plane pulse at 0.2 L/s against closed walls and open ones, straight on and at 45°: the amplitude left;
+              the z walls closed, which a wave along them does not see, so the x and y walls are measured alone
+    ripple    standing ripples 0.05 and 0.1 L long at low_flow's 0.372 L/s: their energy kept over 1 s against BDF2's
     fade      `wave.fade_time` 0.5 s: the energy after 1 s against without
     dt        a dt changing frame to frame against a fixed one: the energy's ratio
     large     c 1000 L/s, closed: the velocity against the wave off
@@ -29,7 +29,7 @@ import OpenGL
 OpenGL.ERROR_CHECKING = False   # as launcher.py runs the app
 import glfw
 import numpy as np
-from OpenGL.GL import GL_FLOAT, GL_RED, GL_RGBA, GL_TEXTURE_3D, glBindTexture, glFinish, glTexSubImage3D
+from OpenGL.GL import GL_FLOAT, GL_RGBA, GL_TEXTURE_3D, glBindTexture, glFinish, glTexSubImage3D
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -145,24 +145,28 @@ def cell_velocity(fluid: Fluid3D) -> np.ndarray:
 
 
 def energy(fluid: Fluid3D, c: float, near: np.ndarray | None = None) -> float:
-    """The wave's energy, ½ ∫ |u|² + P² / c², P = q / dt the carried pressure, over `near` (all where None); L⁵/s²."""
+    """The wave's energy, ½ ∫ |u|² + P² / c², P the carried pressure after the last step, over `near` (all where
+    None); L⁵/s²."""
     u = cell_velocity(fluid)
-    p = scalar(fluid._carried) / fluid.dt
+    p = scalar(fluid._carried)
     density = 0.5 * ((u * u).sum(axis=-1) + p * p / (c * c))
     sides = cell()
     return float((density[near] if near is not None else density).sum()) * sides[0] * sides[1] * sides[2]
 
 
 def prime(fluid: Fluid3D, velocity, pressure: np.ndarray) -> None:
-    """Start the wave from `velocity` on the faces and its pressure P (D, H, W, L²/s²): the carried q = dt × P and
-    D_old the faces' divergence, as a step would have left them."""
+    """Start the wave from `velocity` on the faces and its pressure P (D, H, W, L²/s²): the carried pressures as steps
+    of dt would have left them, P changing at −c² × the faces' divergence: P, P one step back, and Π, Π one step back,
+    half a step and one and a half behind P (pressure_wave.py)."""
     set_faces(fluid, velocity)
-    carried = fluid._carried.current
-    glBindTexture(GL_TEXTURE_3D, carried.tex_id)
-    glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, *GRID, GL_RED, GL_FLOAT, (pressure * fluid.dt).astype(np.float32))
-    glBindTexture(GL_TEXTURE_3D, 0)
-    fluid._divergence_shader.use(fluid._faces.volume, fluid._obstacle, fluid._divergence_old, fluid._cell,
+    fluid._divergence_shader.use(fluid._faces.volume, fluid._obstacle, fluid._divergence_vol, fluid._cell,
                                  has_obstacles=False, closed=fluid._closed)
+    c = fluid.settings.pressure.wave.speed
+    change = -c * c * scalar(fluid._divergence_vol) * fluid.dt          # P's change over a step
+    values = np.stack([pressure, pressure - change, pressure - 0.5 * change, pressure - 1.5 * change], axis=-1)
+    glBindTexture(GL_TEXTURE_3D, fluid._carried.current.tex_id)
+    glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, *GRID, GL_RGBA, GL_FLOAT, values.astype(np.float32))
+    glBindTexture(GL_TEXTURE_3D, 0)
     fluid._dt_last = fluid.dt
     fluid._wave_running = True
 
@@ -193,13 +197,9 @@ def ring(fluid: Fluid3D) -> tuple[float, float, float]:
 
 
 FRONT_STEPS: dict[float, tuple[int, int]] = {1.0: (9, 18), 10.0: (1, 3)}     # the two frames the front is read at
-FRONT_SOURCE: dict[float, float] = {1.0: 0.03, 10.0: 0.08}                   # the push's radius, L, as the 2D's
-
-
-def cn_speed(c: float, radius: float) -> float:
-    """Crank–Nicolson's speed for a push of `radius` (k = 1 / radius) at a 60 fps frame, a share of c."""
-    half = c * (1.0 / radius) / (2.0 * FPS)
-    return float(np.arctan(half) / half)
+# The push's radius, L, as the 2D's. BDF2 damps the parts of the push a frame cannot show, so what is left runs at
+# about c.
+FRONT_SOURCE: dict[float, float] = {1.0: 0.03, 10.0: 0.08}
 
 
 def front(c: float, overrides: list[str]) -> tuple[float, float, float]:
@@ -240,11 +240,12 @@ def carried_front(overrides: list[str]) -> tuple[float, float]:
 
 def plane_pulse(fluid: Fluid3D, angle: float, start: float) -> None:
     """A plane pulse in the x-y plane running along `angle` (radians from x), its middle at `start` L from the box's
-    middle along it, 0.1 L/s at its peak, 0.03 L wide: u = f n, P = c f, so it runs one way only."""
+    middle along it, a tenth of c at its peak, 0.03 L wide: u = f n, P = c f, so it runs one way only."""
     n = (np.cos(angle), np.sin(angle))
+    peak = 0.1 * fluid.settings.pressure.wave.speed
 
     def profile(x: np.ndarray, y: np.ndarray) -> np.ndarray:
-        return 0.1 * np.exp(-0.5 * ((x * n[0] + y * n[1] - start) / 0.03) ** 2)
+        return peak * np.exp(-0.5 * ((x * n[0] + y * n[1] - start) / 0.03) ** 2)
 
     def velocity(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         f = profile(x, y)
@@ -253,42 +254,60 @@ def plane_pulse(fluid: Fluid3D, angle: float, start: float) -> None:
     prime(fluid, velocity, fluid.settings.pressure.wave.speed * profile(x, y))
 
 
+WALL_SPEED: float = 0.2     # L/s: the pulse, 0.03 L wide, lasts 9 frames, which BDF2 keeps
+
+
 def wall_return(closed: bool, angle: float, overrides: list[str]) -> float:
-    """A plane pulse at c 1 L/s against the walls, after it has met them: the amplitude left, the square root of its
+    """A plane pulse at WALL_SPEED against the walls, after it has met them: the amplitude left, the square root of its
     energy over the start's. `angle` 0 straight on, along x, read in the band of y the disturbances of the walls it
     grazes have not reached; else that angle from x, read over all."""
-    fluid = fluid_at([*WAVE, 'pressure.wave.speed=1', f'wall={"CLOSED" if closed else "OPEN"}', *overrides], z_closed=True)
+    fluid = fluid_at([*WAVE, f'pressure.wave.speed={WALL_SPEED}', f'wall={"CLOSED" if closed else "OPEN"}',
+                      *overrides], z_closed=True)
     half_x, half_y = box()[0] / 2.0, box()[1] / 2.0
     _, y, _ = centers()
     if angle == 0.0:
         start = half_x - 0.15
-        seconds = 0.35                            # met the wall 0.15 L on and, closed, back 0.2 L
+        seconds = 0.35                            # × 1 / c: met the wall 0.15 L on and, closed, back 0.2 L
         near = np.abs(y) < half_y - 0.45
     else:
         near = np.ones_like(y, dtype=bool)
         start = -0.1
         seconds = (half_x + half_y) / np.sqrt(2.0) + 0.25
     plane_pulse(fluid, angle, start)
-    e0 = energy(fluid, 1.0, near)
-    for _ in range(int(seconds * FPS)):
+    e0 = energy(fluid, WALL_SPEED, near)
+    for _ in range(int(seconds / WALL_SPEED * FPS)):
         fluid.update(1.0 / FPS)
-    e1 = energy(fluid, 1.0, near)
+    e1 = energy(fluid, WALL_SPEED, near)
     fluid.deallocate()
     return float(np.sqrt(e1 / max(e0, 1e-30)))
 
 
-def ripple(overrides: list[str]) -> float:
-    """A standing ripple 0.1 L long at c 10 L/s along x, walls closed: its energy after 1 s over the start's."""
-    fluid = fluid_at([*WAVE, 'pressure.wave.speed=10', 'wall=CLOSED', *overrides])
+RIPPLE_SPEED: float = 0.372    # L/s, low_flow's wave.json
+RIPPLES: tuple[float, ...] = (0.05, 0.1)    # the standing ripples' lengths, L
+
+
+def bdf2_kept(c: float, length: float, seconds: float) -> float:
+    """The energy BDF2 keeps of a wave `length` L long at `c` L/s over `seconds` of even 60 fps frames: the root of
+    (3/2 − i c k dt) ρ² − 2ρ + 1/2 that holds the wave, squared, per frame."""
+    turn = c * 2.0 * np.pi / length / FPS
+    roots = np.roots([1.5 - 1j * turn, -2.0, 0.5])
+    return float(np.abs(roots).max() ** (2.0 * seconds * FPS))
+
+
+def ripple(length: float, overrides: list[str]) -> float:
+    """A standing ripple `length` L long along x at low_flow's c, walls closed, 0.001 L/s so the water's own motion
+    leaves it alone: its energy after 1 s over the start's."""
+    fluid = fluid_at([*WAVE, f'pressure.wave.speed={RIPPLE_SPEED}', 'wall=CLOSED', *overrides])
     half_x = box()[0] / 2.0
 
     def velocity(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        return 0.1 * np.sin(2.0 * np.pi * x / 0.1) * (np.abs(x) < half_x - 0.05), np.zeros_like(x), np.zeros_like(x)
+        return (0.001 * np.sin(2.0 * np.pi * x / length) * (np.abs(x) < half_x - 0.05), np.zeros_like(x),
+                np.zeros_like(x))
     prime(fluid, velocity, np.zeros(GRID[::-1]))
-    e0 = energy(fluid, 10.0)
+    e0 = energy(fluid, RIPPLE_SPEED)
     for _ in range(int(FPS)):
         fluid.update(1.0 / FPS)
-    e1 = energy(fluid, 10.0)
+    e1 = energy(fluid, RIPPLE_SPEED)
     fluid.deallocate()
     return e1 / max(e0, 1e-30)
 
@@ -308,16 +327,22 @@ def fade(overrides: list[str]) -> float:
 
 
 def changing_dt(overrides: list[str]) -> float:
-    """A point push at c 1 L/s stepped 0.5 s at a dt changing frame to frame (1/60, 1/40 s in turn) against at a
-    fixed 1/48 s: the energy's ratio, 1 without a kick."""
+    """A point push at WALL_SPEED, a tenth of it at 0.03 L, stepped 2.5 s at a dt changing frame to frame (1/60, 1/40 s
+    in turn) against at a fixed 1/48 s: the energy's ratio, 1 without a kick."""
     results: list[float] = []
-    for steps in ([1.0 / 60.0, 1.0 / 40.0] * 12, [1.0 / 48.0] * 24):
-        fluid = fluid_at([*WAVE, 'pressure.wave.speed=1', 'wall=CLOSED', 'time.time_step=MEASURED',
+    for steps in ([1.0 / 60.0, 1.0 / 40.0] * 60, [1.0 / 48.0] * 120):
+        fluid = fluid_at([*WAVE, f'pressure.wave.speed={WALL_SPEED}', 'wall=CLOSED', 'time.time_step=MEASURED',
                           'time.fps_smoothing=0', *overrides])
-        set_faces(fluid, point_velocity(0.03))
+        push = point_velocity(0.03)
+
+        def velocity(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+            u, v, w = push(x, y, z)
+            scale = 0.1 * WALL_SPEED / 0.3                  # point_velocity's 0.3 L/s to a tenth of the wave's speed
+            return u * scale, v * scale, w * scale
+        set_faces(fluid, velocity)
         for dt in steps:
             fluid.update(dt)
-        results.append(energy(fluid, 1.0))
+        results.append(energy(fluid, WALL_SPEED))
         fluid.deallocate()
     return results[0] / max(results[1], 1e-30)
 
@@ -347,14 +372,13 @@ def wave_checks(results: mh.Results, overrides: list[str], cases: set[str]) -> N
     for c in ((1.0, 10.0) if 'front' in cases else ()):
         moved = dict(zip('xyz', front(c, overrides)))
         expected = c * (FRONT_STEPS[c][1] - FRONT_STEPS[c][0]) / FPS
-        speed = cn_speed(c, FRONT_SOURCE[c])
-        print(f'front c {c:g}: x {moved["x"]:.4f} y {moved["y"]:.4f} z {moved["z"]:.4f} L, c t {expected:.4f}, '
-              f'Crank–Nicolson {speed:.3f} of it', flush=True)
-        # at 10 L/s a frame moves the front 0.17 L: only the long axis holds two frames; its broad lobe reads up to
-        # 0.15 above Crank–Nicolson's speed at one wavenumber (the 2D's 0.05 above)
+        print(f'front c {c:g}: x {moved["x"]:.4f} y {moved["y"]:.4f} z {moved["z"]:.4f} L, c t {expected:.4f}',
+              flush=True)
+        # at 10 L/s a frame moves the front 0.17 L: only the long axis holds two frames; its broad lobe, read as the
+        # peak of r |P|, reads up to 0.15 off (the 2D's 0.05)
         for axis in ('xyz' if c < 5.0 else 'y'):
-            results.check(f'front c {c:g} {axis}', abs(moved[axis] / expected - speed) <= (0.1 if c < 5.0 else 0.15),
-                          f'{moved[axis] / expected:.3f} of c t, Crank–Nicolson {speed:.3f}')
+            results.check(f'front c {c:g} {axis}', abs(moved[axis] / expected - 1.0) <= (0.1 if c < 5.0 else 0.15),
+                          f'{moved[axis] / expected:.3f} of c t')
     if 'carried' in cases:
         moved_by, expected_by = carried_front(overrides)
         print(f'carried: the ring moved {moved_by:.4f} L, {expected_by:.4f} expected', flush=True)
@@ -370,10 +394,12 @@ def wave_checks(results: mh.Results, overrides: list[str], cases: set[str]) -> N
                 results.check(f'{wall} 0° lets it out', left <= 0.05, f'{left:.3f}')
             else:
                 results.check(f'{wall} 45° returns about 17%', left <= 0.3, f'{left:.3f}')
-    if 'ripple' in cases:
-        kept = ripple(overrides)
-        print(f'ripple 0.1 L at 10 L/s: energy kept {kept:.3f} over 1 s', flush=True)
-        results.check('ripple survives', 0.8 <= kept <= 1.05, f'{kept:.3f}')
+    for length in (RIPPLES if 'ripple' in cases else ()):
+        kept, expected = ripple(length, overrides), bdf2_kept(RIPPLE_SPEED, length, 1.0)
+        print(f'ripple {length:g} L at {RIPPLE_SPEED:g} L/s: energy kept {kept:.3f} over 1 s, BDF2 {expected:.3f}',
+              flush=True)
+        results.check(f'ripple {length:g} L as BDF2 keeps it', abs(kept - expected) <= 0.1,
+                      f'{kept:.3f}, BDF2 {expected:.3f}')
     if 'fade' in cases:
         faded = fade(overrides)
         print(f'fade_time 0.5 s: energy after 1 s {faded:.5f} of without', flush=True)

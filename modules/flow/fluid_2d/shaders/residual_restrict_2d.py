@@ -17,7 +17,7 @@ class ResidualRestrict2D(ComputeShader):
             factor: tuple[int, int], has_obstacles: bool, closed: bool, screening: float = 0.0,
             wave_step: float = 0.0) -> None:
         """The fine level's (`pressure`, `divergence`, `cell`) residual restricted into `coarse` (R32F); `wave_step`
-        the pressure wave's c dt / 2 (L) at an open wall, 0 none."""
+        the pressure wave's c dt / a (L) at an open wall, 0 none."""
         if not self.allocated or not self.shader_program:
             return
         glUseProgram(self.shader_program)

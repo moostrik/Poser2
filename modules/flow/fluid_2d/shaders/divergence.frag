@@ -19,12 +19,12 @@ uniform bool uSubtractMean;    // The expansion's mean (uMean) taken off first
 layout(std430, binding = 1) readonly buffer Mean { float uMean; };
 
 uniform vec2 uHalfRdxInv;  // 1 / (2 × the cell), L, on x and y
-// The pressure wave's right-hand side (Fluid2D): + D_old − q_old / (c dt / 2)², and beyond an open wall the absorbing
-// wall's known part moved over from the Laplacian
+// The pressure wave's right-hand side (Fluid2D, pressure_wave.py): the carried pressures at uRhsWeights taken off, and
+// beyond an open wall the absorbing wall's known part moved over from the Laplacian
 uniform bool uWave;
-layout(binding = 3) uniform sampler2D uDivergenceOld;  // D_old: the last step's projected velocity's divergence (R32F)
-layout(binding = 4) uniform sampler2D uCarried;        // q_old: the carried pressure, advected and rescaled (R32F)
-uniform float uCarriedWeight;  // 1 / (c dt / 2)², 1/L²
+layout(binding = 4) uniform sampler2D uCarried;   // the carried pressures P, P_last, Π, Π_last (RGBA32F), advected
+uniform vec4 uRhsWeights;      // on the carried pressures, s/L² (WaveStep.rhs_weights)
+uniform vec4 uWallWeights;     // on the carried pressures, the open wall's old face values (WaveStep.wall_weights)
 
 #include "walls_2d.glsl"
 
@@ -77,15 +77,18 @@ void main() {
         divergence -= uRate * expansion;
     }
     if (uWave) {
-        float carried = texture(uCarried, st).x;
-        divergence += texture(uDivergenceOld, st).x - uCarriedWeight * carried;
+        vec4 pressures = texture(uCarried, st);
+        divergence -= dot(uRhsWeights, pressures);
         vec2 side = 0.5 / uHalfRdxInv;
-        float known_x = wall_pressure_known(carried, side.x) / (side.x * side.x);
-        float known_y = wall_pressure_known(carried, side.y) / (side.y * side.y);
-        if (cell.x - 1 < 0)       divergence -= known_x;
-        if (cell.x + 1 >= size.x) divergence -= known_x;
-        if (cell.y - 1 < 0)       divergence -= known_y;
-        if (cell.y + 1 >= size.y) divergence -= known_y;
+        vec2 area = side * side;
+        if (cell.x - 1 < 0)
+            divergence -= wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(1, 0)), side.x) / area.x;
+        if (cell.x + 1 >= size.x)
+            divergence -= wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(-1, 0)), side.x) / area.x;
+        if (cell.y - 1 < 0)
+            divergence -= wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(0, 1)), side.y) / area.y;
+        if (cell.y + 1 >= size.y)
+            divergence -= wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(0, -1)), side.y) / area.y;
     }
     fragColor = divergence;
 }

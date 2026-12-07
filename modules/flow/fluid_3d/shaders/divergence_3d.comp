@@ -13,8 +13,8 @@
  * (Feldman et al. 2003), so φ is taken off here; in a closed box (uSubtractMean) less its mean over the water's
  * cells (uMean, ExpansionMean3D's), as the water cannot swell there.
  *
- * With the pressure wave (uWave, Fluid3D) its right-hand side: + D_old − q_old / (c dt / 2)², and beyond an open
- * wall the absorbing wall's known part moved over from the Laplacian. The target is R32F while the wave is on, R16F
+ * With the pressure wave (uWave, Fluid3D, pressure_wave.py) its right-hand side: the carried pressures at uRhsWeights
+ * taken off, and beyond an open wall the absorbing wall's known part moved over from the Laplacian. The target is R32F while the wave is on, R16F
  * otherwise: the image takes the texture's format.
  */
 
@@ -22,8 +22,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;     // a brick 
 
 layout(binding = 2) uniform sampler3D uObstacle;   // R8 at the cells
 layout(binding = 3) uniform sampler3D uExpansion;  // R16F at the cells, a presence
-layout(binding = 5) uniform sampler3D uDivergenceOld;  // D_old: the last step's projected faces' divergence (R32F)
-layout(binding = 6) uniform sampler3D uCarried;        // q_old: the carried pressure, advected and rescaled (R32F)
+layout(binding = 6) uniform sampler3D uCarried;   // the carried pressures P, P_last, Π, Π_last (RGBA32F), advected
 layout(binding = 0) writeonly uniform image3D uDivergence;     // R16F, R32F with the wave
 layout(std430, binding = 1) readonly buffer Mean { float uMean; };
 
@@ -35,7 +34,8 @@ uniform bool  uHasExpansion;
 uniform bool  uSubtractMean;
 uniform float uExpansionRate;   // 1/s at full presence, signed
 uniform bool  uWave;
-uniform float uCarriedWeight;   // 1 / (c dt / 2)², 1/L²
+uniform vec4  uRhsWeights;     // on the carried pressures, s/L² (WaveStep.rhs_weights)
+uniform vec4  uWallWeights;    // on the carried pressures, the open wall's old face values (WaveStep.wall_weights)
 
 #include "walls.glsl"
 #include "faces.glsl"
@@ -55,16 +55,19 @@ void main() {
         div -= uExpansionRate * expansion;
     }
     if (uWave) {
-        float carried = texelFetch(uCarried, i, 0).r;
-        div += texelFetch(uDivergenceOld, i, 0).r - uCarriedWeight * carried;
+        vec4 pressures = texelFetch(uCarried, i, 0);
+        div -= dot(uRhsWeights, pressures);
+        float carried = dot(uWallWeights, pressures);
         for (int axis = 0; axis < 3; axis++) {
             ivec3 step = ivec3(0);
             step[axis] = 1;
             float h2 = uCell[axis] * uCell[axis];
             if (i[axis] == 0)
-                div -= wall_pressure_known(wall_carried(carried, texelFetch(uCarried, i + step, 0).r), axis) / h2;
+                div -= wall_pressure_known(wall_carried(carried, dot(uWallWeights, texelFetch(uCarried, i + step, 0))),
+                                           axis) / h2;
             if (i[axis] == uCells[axis] - 1)
-                div -= wall_pressure_known(wall_carried(carried, texelFetch(uCarried, i - step, 0).r), axis) / h2;
+                div -= wall_pressure_known(wall_carried(carried, dot(uWallWeights, texelFetch(uCarried, i - step, 0))),
+                                           axis) / h2;
         }
     }
     imageStore(uDivergence, i, vec4(div, 0.0, 0.0, 0.0));

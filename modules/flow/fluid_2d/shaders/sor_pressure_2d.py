@@ -28,7 +28,7 @@ class SorPressure2D(ComputeShader):
             has_obstacles: Whether obstacle logic is active
             closed: The walls closed, else open
             screening: The screened Poisson equation's 1/reach² (1/L²), on the diagonal; 0 none
-            wave_step: The pressure wave's c dt / 2 (L) at an open wall (walls_2d.glsl); 0 none
+            wave_step: The pressure wave's c dt / a (L) at an open wall (walls_2d.glsl); 0 none
         """
         if not self.allocated or not self.shader_program:
             return

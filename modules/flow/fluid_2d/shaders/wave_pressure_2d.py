@@ -1,18 +1,22 @@
-"""WavePressure2D - the pressure wave's carried pressure after a step: 2m − q_old, from the solve's mean m."""
+"""WavePressure2D - the pressure wave's carried pressures after a step, from the solve's pressure (pressure_wave.py)."""
 
-from OpenGL.GL import glUseProgram
+from OpenGL.GL import glUniform1f, glUseProgram
 from modules.gl import Shader, draw_quad, Texture
+from ...pressure_wave import WaveStep
 
 
 class WavePressure2D(Shader):
-    """The carried pressure q_new = 2m − q_old (Crank–Nicolson: m the mean of q_old and q_new), in the code's
-    pressure q = dt × P."""
+    """The carried pressures P, P_last, Π, Π_last after a BDF2 step, from the solve's M = dt Π."""
 
-    def use(self, mean: Texture, carried: Texture) -> None:
-        """Draw q_new from `mean`, the solve's m (R32F), and `carried`, q_old as the solve took it (R32F)."""
+    def use(self, solved: Texture, carried: Texture, wave: WaveStep) -> None:
+        """Draw the new carried pressures from `solved`, M (R32F), and `carried`, the old as the solve took them
+        (RGBA32F)."""
         if not self.allocated or not self.shader_program:
             return
         glUseProgram(self.shader_program)
-        mean.bind(0)
+        solved.bind(0)
         carried.bind(1)
+        glUniform1f(self.get_uniform_loc("uTimeStep"), wave.time_step)
+        glUniform1f(self.get_uniform_loc("uLead"), wave.lead)
+        glUniform1f(self.get_uniform_loc("uCarry"), wave.carry)
         draw_quad()

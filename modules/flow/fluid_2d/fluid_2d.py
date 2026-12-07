@@ -1,8 +1,7 @@
 """Fluid2D - the 2D Navier-Stokes fluid, its passes and its fields on the plane, as the 3D's for what a plane has.
 How and why: modules/flow/FLUID_2D.md."""
-import math
 
-from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_CLAMP_TO_EDGE, GL_R16F, GL_R32F, GL_R8, GL_RG16F, GL_RGBA16F, \
+from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_CLAMP_TO_EDGE, GL_R16F, GL_R32F, GL_R8, GL_RG16F, GL_RGBA16F, GL_RGBA32F, \
     GL_SHADER_IMAGE_ACCESS_BARRIER_BIT, GL_TEXTURE_FETCH_BARRIER_BIT, glMemoryBarrier
 
 from modules.gl import Texture, SwapFbo, Fbo, GpuTimer, StorageBuffer
@@ -14,6 +13,7 @@ from ..advection import Advection, Limiter
 from ..port import ColorSpace
 from ..pressure_solver import PressureSolver
 from .. import pressure_reach
+from ..pressure_wave import WaveStep, wave_step
 from ..time_step import REFERENCE_STEP, TimeStep, viscosity_iterations
 from ..shaders import AddBoolean
 from ..wall_mode import WallMode
@@ -51,13 +51,12 @@ class Fluid2D:
         density:              SwapFbo RGBA16F   (r, g, b, a)
         temperature:          SwapFbo R16F
         pressure:             SwapFbo R32F
-        carried pressure:     SwapFbo R32F      (the pressure wave's, q = dt × P)
+        carried pressures:    SwapFbo RGBA32F   (the pressure wave's P, P_last, Π, Π_last)
         simulation_obstacle:  SwapFbo R8        (sim resolution)
         density_obstacle:     SwapFbo R8        (density resolution)
 
     Intermediate (single-buffer):
         divergence:       Fbo R16F, R32F with the pressure wave (its right-hand side)
-        divergence_old:   Fbo R32F     (the pressure wave's D_old)
         vorticity_curl:   Fbo RGBA16F  (a curl per confinement)
         vorticity_force:  Fbo RG16F
         buoyancy:         Fbo RG16F
@@ -75,9 +74,9 @@ class Fluid2D:
         self._cell: tuple[float, float] = (1.0, 1.0)   # a simulation cell's width and height, L
 
         self._dt: float = REFERENCE_STEP
-        self._dt_last: float = REFERENCE_STEP     # the last step's, which the carried pressure q = dt × P was made at
+        self._dt_last: float = REFERENCE_STEP     # the last step's, for BDF2's step ratio dt / dt_last
         self._time_step: TimeStep = TimeStep()
-        self._wave_running: bool = False          # the pressure wave ran last step: its carried pressure and D_old hold
+        self._wave_running: bool = False          # the pressure wave ran last step: its carried pressures hold
 
         self._has_obstacles: bool = False
 
@@ -94,10 +93,8 @@ class Fluid2D:
         self._density_fbo: SwapFbo = SwapFbo()
         self._temperature_fbo: SwapFbo = SwapFbo()
         self._pressure_fbo: SwapFbo = SwapFbo()
-        # The pressure wave's carried pressure q = dt × P, read beyond the walls by `wall` as the velocity is, and the
-        # last step's projected velocity's divergence D_old, not carried: its mean must stay 0
+        # The pressure wave's carried pressures (pressure_wave.py), read beyond the walls by `wall` as the velocity is
         self._carried_fbo: SwapFbo = SwapFbo()
-        self._divergence_old_fbo: Fbo = Fbo()
         # Obstacle: CLAMP_TO_BORDER(1) = out-of-bounds = obstacle
         self._simulation_obstacle_fbo: SwapFbo = SwapFbo(wrap=GL_CLAMP_TO_BORDER, border_color=(1.0, 1.0, 1.0, 1.0))
         # Full-resolution obstacle for density advection (same wrap)
@@ -216,8 +213,7 @@ class Fluid2D:
         self._temperature_fbo.allocate(sim_w, sim_h, GL_R16F)
         self._temperature_clear = True
         self._pressure_fbo.allocate(sim_w, sim_h, GL_R32F)
-        self._carried_fbo.allocate(sim_w, sim_h, GL_R32F)
-        self._divergence_old_fbo.allocate(sim_w, sim_h, GL_R32F)
+        self._carried_fbo.allocate(sim_w, sim_h, GL_RGBA32F)
         self._wave_running = False
         self._multigrid.allocate(sim_w, sim_h, self._cell)
         self._simulation_obstacle_fbo.allocate(sim_w, sim_h, GL_R8)
@@ -242,7 +238,6 @@ class Fluid2D:
         self._temperature_fbo.deallocate()
         self._pressure_fbo.deallocate()
         self._carried_fbo.deallocate()
-        self._divergence_old_fbo.deallocate()
         self._simulation_obstacle_fbo.deallocate()
         self._density_obstacle_fbo.deallocate()
         self._divergence_fbo.deallocate()
@@ -514,20 +509,20 @@ class Fluid2D:
         gradient subtraction), in L, on the walls `wall` sets; the screened equation (∇² − 1/reach²) p = div while
         `pressure.reach` is under 1 (`pressure_reach.screening`, the field's longest side its scale); with
         `pressure.enabled` off no pressure, all three skipped. With the pressure wave (`pressure.wave`) the solve finds
-        the Crank–Nicolson mean m of the carried pressure (FLUID_2D.md, "The pressure wave"): its term on the diagonal
-        beside the screening, the right-hand side + D_old − q_old / (c dt / 2)², the open walls absorbing; then the
-        carried pressure 2m − q_old and this step's D_old."""
+        this step's Π × dt by BDF2 (FLUID_2D.md, "The pressure wave"; pressure_wave.py): its term on the diagonal beside
+        the screening, the carried pressures taken off the right-hand side, the open walls absorbing; then the carried
+        pressures moved on."""
         share: float = self.settings.pressure.reach
         if not self.settings.pressure.enabled or share <= 0.0:
             self._wave_running = False
             return
         closed: bool = self.settings.wall == WallMode.CLOSED
         screening: float = pressure_reach.screening(share, max(self._domain.size))
-        wave: bool = self._wave
-        wave_step: float = 0.0          # c dt / 2, L
-        if wave:
-            wave_step = self._carry_wave_pressure()
-            screening += self._wave_diagonal(wave_step)
+        wave: WaveStep | None = self._carry_wave_pressure() if self._wave else None
+        wall_step: float = 0.0          # c dt / a, L: the open wall's absorbing step
+        if wave is not None:
+            wall_step = wave.wall_step
+            screening += wave.diagonal
         else:
             self._wave_running = False
         # a. Compute divergence, the expansion's made by the projection: its mean off where the walls are closed and the
@@ -548,9 +543,8 @@ class Fluid2D:
             rate=rate,
             mean=mean,
             closed=closed,
-            wave_step=wave_step,
-            divergence_old=self._divergence_old_fbo if wave else None,
-            carried=self._carried_fbo if wave else None
+            wave=wave,
+            carried=self._carried_fbo
         )
         self._divergence_fbo.end()
 
@@ -560,11 +554,11 @@ class Fluid2D:
 
         if pressure.solver == PressureSolver.MULTIGRID:
             self._multigrid.solve(self._pressure_fbo, self._divergence_fbo, self._simulation_obstacle_fbo, self._cell,
-                                  pressure.multigrid.cycles, self._has_obstacles, closed, screening, wave_step)
+                                  pressure.multigrid.cycles, self._has_obstacles, closed, screening, wall_step)
         elif pressure.solver == PressureSolver.SOR:
             self._multigrid.sor(self._pressure_fbo, self._divergence_fbo, self._simulation_obstacle_fbo, self._cell,
                                 pressure.sor.iterations, pressure.sor.relaxation, self._has_obstacles, closed, screening,
-                                wave_step)
+                                wall_step)
         elif self._use_compute_pressure:
             current = self._pressure_fbo
             result = self._jacobi_pressure_compute.solve(
@@ -578,7 +572,7 @@ class Fluid2D:
                 has_obstacles=self._has_obstacles,
                 closed=closed,
                 screening=screening,
-                wave_step=wave_step
+                wave_step=wall_step
             )
             if result is not current:          # the solve ended in the back buffer: make it the front
                 self._pressure_fbo.swap()
@@ -594,7 +588,7 @@ class Fluid2D:
                     has_obstacles=self._has_obstacles,
                     closed=closed,
                     screening=screening,
-                    wave_step=wave_step
+                    wave_step=wall_step
                 )
                 self._pressure_fbo.end()
 
@@ -610,44 +604,31 @@ class Fluid2D:
             self._cell,
             has_obstacles=self._has_obstacles,
             closed=closed,
-            wave_step=wave_step,
-            carried=self._carried_fbo if wave else None
+            wave=wave,
+            carried=self._carried_fbo
         )
         self._velocity_fbo.end()
 
-        if wave:
-            self._end_wave_step(closed)
+        if wave is not None:
+            self._end_wave_step(wave)
 
-    def _carry_wave_pressure(self) -> float:
-        """The pressure wave's q_old for this step: the last step's carried pressure carried along by the velocity and
-        rescaled by dt / dt_last to this step's q = dt × P; cleared, with D_old, where the wave did not run last step.
-        Returns c dt / 2 (L)."""
+    def _carry_wave_pressure(self) -> WaveStep:
+        """The pressure wave's step: the carried pressures carried along by the velocity, cleared where the wave did not
+        run last step, and this step's weights at the step ratio dt / dt_last."""
         if not self._wave_running:
             self._carried_fbo.clear_all()
-            self._divergence_old_fbo.clear()
         else:
             self._carry(self._carried_fbo, self._velocity_scratch, self._velocity_fbo, self._simulation_obstacle_fbo,
-                        self._dt, self._dt / max(self._dt_last, 1e-6), Advection.SEMI_LAGRANGIAN, Limiter.CLAMP,
-                        0.0, 0.0, 2, None)
-        return self.settings.pressure.wave.speed * self._dt * 0.5
+                        self._dt, 1.0, Advection.SEMI_LAGRANGIAN, Limiter.CLAMP, 0.0, 0.0, 2, None)
+        wave = self.settings.pressure.wave
+        return wave_step(self._dt, self._dt_last if self._wave_running else self._dt, wave.speed, wave.fade_time)
 
-    def _wave_diagonal(self, wave_step: float) -> float:
-        """The pressure wave's term on the diagonal, (1 + dt / (2τ)) / (c dt / 2)², 1/L²; τ = fade_time / ln 100,
-        fade_time 0 never."""
-        fade_time: float = self.settings.pressure.wave.fade_time
-        damping: float = self._dt * math.log(100.0) / (2.0 * fade_time) if fade_time > 0.0 else 0.0
-        return (1.0 + damping) / (wave_step * wave_step)
-
-    def _end_wave_step(self, closed: bool) -> None:
-        """The carried pressure 2m − q_old, and this step's projected velocity's divergence, the next step's D_old."""
+    def _end_wave_step(self, wave: WaveStep) -> None:
+        """The carried pressures moved on, from the solve's Π × dt."""
         self._carried_fbo.swap()
         self._carried_fbo.begin()
-        self._wave_pressure_shader.use(self._pressure_fbo, self._carried_fbo.back)
+        self._wave_pressure_shader.use(self._pressure_fbo, self._carried_fbo.back, wave)
         self._carried_fbo.end()
-        self._divergence_old_fbo.begin()
-        self._divergence_shader.use(self._velocity_fbo, self._simulation_obstacle_fbo, self._cell,
-                                    has_obstacles=self._has_obstacles, closed=closed)
-        self._divergence_old_fbo.end()
         self._dt_last = self._dt
         self._wave_running = True
 

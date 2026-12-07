@@ -36,33 +36,9 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## A. The wave's flicker
+## A. The mask's alignment
 
-With the wave on, small waves flicker everywhere between the big ones, not only where the player pushes (Matthias,
-in the app). On the harness (`fluid_2d_check.py --wave flicker`, low_flow's `wave.json`: c 0.372 L/s, `fade_time`
-6.4 s; a smooth push new every tick, so no input beat; 2026-12-07, after b1e44e08) the velocity changes 0.0131 L/s
-rms frame to frame with the wave against 0.00049 without, the same at one V-cycle and at four; 93% of that change is
-in waves 8 to 32 cells long, whose change correlates −0.21 to −0.31 with the next frame's (measured). Crank–Nicolson
-turns a 16-cell wave at that c by 105° a frame (cos −0.27), an 8-cell one by 138°, a 128-cell one by 19° (cos 0.95,
-measured +0.91): the bands follow its turn (worked out). So the flicker is the wave's own short waves, 8 to 32 cells,
-turning faster than a frame can show, kept undamped by Crank–Nicolson (`WavePressure2D`, `WavePressure3D`); not the
-input's timing and not the solve.
-
-- **A1.** The wave steps by BDF2, the textbook step that damps the waves a frame cannot show and leaves the big ones
-  nearly as they are, with no value to pick (a θ-scheme's θ would be one). At low_flow's c it keeps per frame 0.67 of
-  a 16-cell wave (0.02 after 10 frames), 0.88 of a 32-cell, 0.978 of a 64-cell, 0.998 of a 128-cell (worked out).
-  The solve finds the new pressure itself, not the Crank–Nicolson mean: `q_new = 2m − q_old` (`WavePressure2D`,
-  `WavePressure3D`) and D_old go, and the pressure of two steps back is kept, carried with the last one in one RG32F
-  texture, so the carry stays one pass. The weights follow the ratio of the last two steps (variable-step BDF2), as the
-  time step may change from frame to frame (`TimeStepMode.MEASURED`). The open wall's absorbing condition steps by
-  BDF2 too (`wall_pressure`, `wall_pressure_known` in `walls_2d.glsl` and `walls.glsl`), so the wall and the water
-  step alike. In the 2D and the 3D; with the wave off nothing changes. The harness's `front` case takes BDF2's speed
-  in place of `cn_speed`, and its `ripple` case the app's sizes (a 0.05 L ripple at the app's c) rather than 0.1 L at
-  10 L/s, whose survival Crank–Nicolson was chosen for. FLUID_2D.md and FLUID_3D.md's "The pressure wave" follow.
-
-## B. The mask's alignment
-
-- **B1.** On the camera route the camera's mask does not line up with the image (Matthias, 2026-12-06, in the app).
+- **A1.** On the camera route the camera's mask does not line up with the image (Matthias, 2026-12-06, in the app).
   The mask's place is right: on `20261207-002218_LowMes` the PC's straightened image is the camera's (0.42 of 255
   apart, no shift) and the mask's box is the player's roi to 0.008 of the frame over 901 frames (measured, offline).
   Left: the guided filter moving its edge onto the view's image (`ViewMask.guide`, `edge_contrast` 0.03 takes almost
@@ -96,13 +72,9 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | `scripts/fluid_2d_check.py --wave` and `scripts/fluid_3d_check.py`: every case passes; the `flicker` case's 8–32 cell band a fraction of today's change, its frame to next 0 or more; the front's speed held against BDF2's, the fade's energy as today; with the wave off the solve the same to the bit; then low_flow with `wave.json` (Matthias, by eye: no flicker) |
-| B1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
+| A1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
 
 ## Rules it touches
 
-- Shaders get checked in a GPU harness: A1.
-- Fix a problem where it is made, not where it shows: A1 (the wave's step, not the bridge or the input), B1.
-- Prefer the design with the lower latency, measured in the context of the app: A1 (no pass added).
-- A setting's default is the textbook value: A1 (BDF2 has no value to pick).
+- Fix a problem where it is made, not where it shows: A1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.

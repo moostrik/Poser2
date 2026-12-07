@@ -78,7 +78,7 @@ class MultigridPressure:
     def solve(self, pressure: Texture3D, divergence: Texture3D, obstacle: Texture3D, cell: tuple[float, float, float], cycles: int,
               has_obstacles: bool, closed: tuple[bool, bool, bool], screening: float = 0.0, wave_step: float = 0.0) -> None:
         """`cycles` V-cycles on `pressure` in place, `divergence` its right-hand side, `cell` the finest cell;
-        `screening` on every level's diagonal, `wave_step` the pressure wave's c dt / 2 (L) at an open wall."""
+        `screening` on every level's diagonal, `wave_step` the pressure wave's c dt / a (L) at an open wall."""
         for _ in range(cycles):
             self._cycle(0, pressure, divergence, obstacle, cell, has_obstacles, closed, screening, wave_step)
 

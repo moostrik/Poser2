@@ -12,8 +12,9 @@ layout(binding = 2) uniform sampler2D uObstacle;  // Obstacle mask (R8, CLAMP_TO
 uniform bool uHasObstacles;    // Skip obstacle checks when false
 
 uniform vec2 uHalfRdxInv;  // 0.5 / the cell, L, on x and y
-layout(binding = 3) uniform sampler2D uCarried;   // the pressure wave's carried pressure q_old (R32F); read with uWave
+layout(binding = 3) uniform sampler2D uCarried;   // the pressure wave's carried pressures (RGBA32F); read with uWave
 uniform bool uWave;            // the pressure wave on: the open wall's known part added beyond it
+uniform vec4 uWallWeights;     // on the carried pressures, the open wall's old face values (WaveStep.wall_weights)
 
 #include "walls_2d.glsl"
 
@@ -44,15 +45,18 @@ void main() {
     // Beyond the field the wall's ghost (walls_2d.glsl), each axis by its cell; with the wave its known part too
     vec2 side = 0.5 / uHalfRdxInv;
     float pHere = texture(uPressure, st).x;
-    float carried = uWave ? texture(uCarried, st).x : 0.0;
-    float pWx = wall_pressure(pHere, side.x) + (uWave ? wall_pressure_known(carried, side.x) : 0.0);
-    float pWy = wall_pressure(pHere, side.y) + (uWave ? wall_pressure_known(carried, side.y) : 0.0);
+    float pWx = wall_pressure(pHere, side.x);
+    float pWy = wall_pressure(pHere, side.y);
     ivec2 cell = ivec2(gl_FragCoord.xy);
     ivec2 size = textureSize(uPressure, 0);
-    if (cell.y + 1 >= size.y) pT = pWy;
-    if (cell.y - 1 < 0)       pB = pWy;
-    if (cell.x + 1 >= size.x) pR = pWx;
-    if (cell.x - 1 < 0)       pL = pWx;
+    if (cell.y + 1 >= size.y)
+        pT = pWy + (uWave ? wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(0, -1)), side.y) : 0.0);
+    if (cell.y - 1 < 0)
+        pB = pWy + (uWave ? wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(0, 1)), side.y) : 0.0);
+    if (cell.x + 1 >= size.x)
+        pR = pWx + (uWave ? wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(-1, 0)), side.x) : 0.0);
+    if (cell.x - 1 < 0)
+        pL = pWx + (uWave ? wall_pressure_known(wall_carried(uCarried, uWallWeights, cell, ivec2(1, 0)), side.x) : 0.0);
 
     if (uHasObstacles) {
         float pC = texture(uPressure, st).x;

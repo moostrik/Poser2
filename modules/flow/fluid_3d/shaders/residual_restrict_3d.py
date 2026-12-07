@@ -17,7 +17,7 @@ class ResidualRestrict3D(ComputeShader):
     def use(self, pressure: Texture3D, divergence: Texture3D, obstacle: Texture3D, coarse: Texture3D, cell: tuple[float, float, float], factor: tuple[int, int, int],
             has_obstacles: bool, closed: tuple[bool, bool, bool], screening: float = 0.0, wave_step: float = 0.0) -> None:
         """The fine level's (`pressure`, `divergence`, `cell`) residual restricted into `coarse` (R32F); `wave_step`
-        the pressure wave's c dt / 2 (L) at an open wall, 0 none."""
+        the pressure wave's c dt / a (L) at an open wall, 0 none."""
         if not self.allocated or not self.shader_program:
             return
         glUseProgram(self.shader_program)
