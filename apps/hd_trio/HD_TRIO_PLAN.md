@@ -57,8 +57,8 @@ makes stale.
   `session` last, `panel` between render and session; main builds the OSC sound before the pose pipeline; the intro
   recorder is built in main's session section but set in render; main's DETECTION section holds only
   `configure_features` **(seen)**. The show's tab (sequencer, intro) follows the pose; `inout` (the OSC sound to Max,
-  the Art-Net bars) is the last tab, and main builds its parts last, after the render, as they only receive what the
-  others make; the session's OSC receiver, which takes the user's commands, stays in `session`. The recorder and the
+  the Art-Net bars) is the last tab, and main builds its parts last, after the render, and wires the pose stages and
+  the sequencer to them there, as they only receive what the others make; the session's OSC receiver, which takes the user's commands, stays in `session`. The recorder and the
   window cards in render, as in the flow apps (Matthias, 2026-12-07).
 - **C2.** The fields with no reader go. Today `PcGroup.max_players`, `SimilarityFeature.max_players`,
   `OakGroup.num_cams` and `SessionGroup.num_cams` are shared in and read by nothing **(seen)**; `max_players` and
