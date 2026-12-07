@@ -13,80 +13,116 @@ cylindrical). It need not look as it does today. Each topic moves its own settin
 that builds it, in the data's order (camera, perception, pose, show, flow, render, inout), and updates the documents it
 makes stale.
 
-## A. Pose
+## A. The color and the view, step by step from low_flow
 
-- **A1.** hd_trio's pose pipeline runs low_flow's stages: raw, clean, smooth (the new point estimator), lerp. Today
+- **A1.** The foreground is the flow's color stage. Today settings that set a processing step sit under the monitors:
+  the foreground's whole color system (exposure, gamma, offset, contrast, saturation, cel bands, colorize toward the
+  track color, sharpen, mask) is `render.monitors.foreground`, the silhouette's `render.monitors.silhouette`, the
+  center pose's `render.monitors.view_pose`, while `flow.color` holds only a reset and `TrackColorLayer` fills one texel
+  of the track color for the bridge **(seen)**. low_flow's color stage grades the view's image (`render.ColorLayer`)
+  **(seen)**. hd_trio's color stage, `TrackColorLayer`, takes the foreground (today's `ForegroundLayer`) as its part,
+  with its ports: its output is `foreground`, the colorized player, which the silhouette reads, and `color`, the
+  flat track color, which the bridge takes as now, so the fluid keeps its color (Matthias's choice). `flow.color`
+  holds the stage's reset and the foreground's settings, with today's values; `COLOR_0`/`COLOR_1` show it and the
+  `FOREGROUND` monitor goes. The silhouette and the center pose are render layers: their settings are groups of their
+  own in the render tab (`render.silhouette`, `render.view_pose`), and their monitors `SILHOUETTE` and `VIEW_POSE`
+  have none.
+- **A2.** The view's mask and image as low_flow's, the mask first. Today hd_trio's `ViewMask` cuts RVM's mask at
+  its box, blends it over time (`blend_factor` 0.2), antialiases, dilates and blurs it (0 steps in both files), and
+  its guided filter is off (`guided_radius` 0, in the source mask's pixels, and no guide is handed) **(seen)**;
+  `ViewCrop` blends the image over time (0.2) and masks it before the motion reads it **(seen)**. low_flow's
+  `ViewMask` places RVM's mask at its box, 0 around it, once per capture, no blend, and guides a mask's edge onto the
+  view's image (`ViewMaskSettings`: `guided_radius` in view pixels, `edge_contrast`); its `ViewCrop` only cuts, and the
+  motion and the bridge take the mask beside the image **(seen)**. hd_trio's view takes low_flow's parts and
+  settings: the mask placed and guided onto the view's image, the crop a cut, the view made once per capture (its
+  capture time, as low_flow's `made`); the blend, dilation and blur go where low_flow has none. Checked by eye on
+  `VIEW_0`/`VIEW_1` against today's (Matthias).
+- **A3.** The centering jitter, fixed where it is made: in the window's follow. Today the box at the pose stage the
+  window reads has only the interpolator, no smoother (`BboxFeature`) **(seen)**; the original hd_trio smoothed the
+  boxes at the start of the pose chain, which calmed the window but changed every stage after it (Matthias,
+  2026-12-07: the right result in the wrong place). The window's follow is smoothed where its position is made,
+  in `ViewWindow`, its settings in `flow.view.window`; the pose stages stay as they are.
+- **A4.** Where the centering sits in the pipeline. Today the window is worked out in the render each tick from the
+  board's pose at the show's stage: the shoulder and hip midpoints, relative to the box, times the box
+  (`ViewWindow.update`) **(seen)**, so the window moves with both the points and the box. The flow runs on the
+  centered view, so the window's moves, turns and zooms come into the motion as motion **(deduction)**; the flow
+  measures at most once per tick on each camera's newest view, as the view runs per tick (20 of 30 frame sets/s in
+  -sim) **(seen)**. To settle: where the flow runs and where the view is centered (the flow on the camera's fixed
+  window and the centering after it, as low_flow's fixed window, or the flow on the centered view), which view image
+  the motion reads, and the view per perception frame.
+
+## B. Pose
+
+- **B1.** hd_trio's pose pipeline runs low_flow's stages: raw, clean, smooth (the new point estimator), lerp. Today
   it still has PREDICT, its settings files name it (`front_stage`), and `PoseGroup` is grouped by feature while the
   pipeline runs by stage **(seen)**. `PoseGroup` holds `raw`, `clean`, `smooth`, `lerp`, each with its steps in run
   order and its window; `SimilarityFeature`, which holds two analyses, a smoother, an interpolator and the sticky
   filler from different stages **(seen)**, splits into the stages they run in.
-- **A2.** The similarity and the correlation keep their inputs. Both read the smooth stage's windows: `Angles`
+- **B2.** The similarity and the correlation keep their inputs. Both read the smooth stage's windows: `Angles`
   (players × frames × joints), `AngleMotion` (players × frames) and, for the similarity, `AngleVelocity`; each
   returns a row per player of `max_players` (per pair) **(seen)**. The new smooth stage gives exactly these
   **(deduction)**; its velocity is now from the points, not a frame difference, so `velocity_tolerance` is set
   again by eye. Their windows in seconds and the similarity's spring follower at lerp are POSE_PLAN A2 and A4, the
   pose thread's; this step takes them as built there.
-- **A3.** The render rate reaches the pose by a callback. Today main binds the window's `avg_fps`, a `DISPLAY`
+- **B3.** The render rate reaches the pose by a callback. Today main binds the window's `avg_fps`, a `DISPLAY`
   reading, and copies it into `SetupSettings.render_fps`, shared into the pose's `output_frequency` **(seen)**. The
   window hands its measured rate to main by a callback; `render_fps` goes.
 
-## B. The show and its settings
+## C. The show and its settings
 
-- **B1.** The show's tab follows the pose. Today sound and Art-Net sit in `inout` before the pose that feeds them,
+- **C1.** The show's tab follows the pose. Today sound and Art-Net sit in `inout` before the pose that feeds them,
   `session` last, `panel` between render and session; main builds the OSC sound before the pose pipeline; the intro
   recorder is built in main's session section but set in render; main's DETECTION section holds only
   `configure_features` **(seen)**. The show's tab (sequencer, intro) follows the pose; `inout` (the OSC sound to Max,
   the Art-Net bars) is the last tab, and main builds its parts last, after the render, and wires the pose stages and
   the sequencer to them there, as they only receive what the others make; the session's OSC receiver, which takes the user's commands, stays in `session`. The window card in
   render, as in the flow apps (Matthias, 2026-12-07).
-- **B2.** The fields with no reader go. Today `PcGroup.max_players`, `SimilarityFeature.max_players`,
+- **C2.** The fields with no reader go. Today `PcGroup.max_players`, `SimilarityFeature.max_players`,
   `OakGroup.num_cams` and `SessionGroup.num_cams` are shared in and read by nothing **(seen)**; `max_players` and
   `num_cams` stay once, at the root.
-- **B3.** The last `Field.READWRITE` fields that only the user writes become `EDIT`: `ArtNetBarsSettings.bar`,
+- **C3.** The last `Field.READWRITE` fields that only the user writes become `EDIT`: `ArtNetBarsSettings.bar`,
   `SessionGroup.name` (or the OSC group id, the user's controller), `IntroSequenceSettings.source_track` (repaired
-  when the recording lacks it) and `arm_record` (cleared when its recording stops). With A3, none is left.
+  when the recording lacks it) and `arm_record` (cleared when its recording stops). With B3, none is left.
 
-## C. Checks
+## D. Checks
 
 | Step | Check |
 |------|-------|
 | each | hd_trio's tests and pyright; the app started |
-| perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at D1. By eye (Matthias): the figure and the mask aligned on the screens |
+| perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at E1. By eye (Matthias): the figure and the mask aligned on the screens |
 | flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
 | view and color (built) | owed: -sim, the centering and the silhouette as before; `VIEW_0`/`VIEW_1` and `COLOR_0`/`COLOR_1` show the view and the color; `FOREGROUND`, `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today |
-| A    | the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
-| B    | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |
+| A1   | -sim: the screens as before; `COLOR_0`/`COLOR_1` show the colorized player and the track color; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab |
+| A2   | -sim: the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, by eye against today's (Matthias); the fluid as before |
+| A3   | -sim: the view still while the player stands still, and the window follows a step at once, by eye (Matthias) |
+| A4   | -sim: the place decided; the motion monitor still while the player stands still and the window holds |
+| B    | the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
+| C    | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |
 
-## D. The install on location
+## E. The install on location
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
 
-- **D1.** The camera test. Problem: hd_trio's cameras on location (OAK-1 W, IMX378 at `P1080`) have not run the
+- **E1.** The camera test. Problem: hd_trio's cameras on location (OAK-1 W, IMX378 at `P1080`) have not run the
   refactored camera code; its lens intrinsics are asked for the full sensor width while the mode reads the middle
   3840 of 4056 columns, so the focal is about 5 % short **(deduction)**; the fix is the camera plan's (its Open,
   [CAMERA_PLAN.md](../../modules/camera/CAMERA_PLAN.md)). To do at the first open: each unit's `lens:` line reads
   about 92°, a straight edge stays straight from side to side, the frame rate and drops per camera on the pinned bar
   hold over a show, and a live recording with `mirrored` on (a live frame comes with `flip_h` on, which a -sim clip
   does not) plays back by hand with its poses on the figure.
-- **D2.** The security and system audit. Problem: the site PC runs unattended for weeks and has not been checked
+- **E2.** The security and system audit. Problem: the site PC runs unattended for weeks and has not been checked
   since the old app was installed **(site fact)**. To do, written down per item in HD_TRIO.md's install section:
   Windows and driver updates held as smile's rig is (README, "New PC"); what starts at login; automatic login and
   the account it uses; remote access in use, its accounts and passwords; the firewall's open ports, only what the
   show needs (OSC to Max, Art-Net) on the show network; the antivirus's exclusions; power and sleep settings; the
   clock's time source; disk space and where the logs and recordings grow; the installed Poser2 commit and venv.
 
-## Open
-
-- The centering, done well once the new render runs (Matthias, 2026-12-07): where the flow runs and where it is
-  centered, as the view's window moves, turns and zooms with the pose **(seen)** and a flow on it measures that as
-  motion **(deduction)**; which view image the motion reads, before or after the crop's blend; and running the
-  view per perception frame, as the flow measures at most once per tick on each camera's newest view because it
-  runs per tick (20 of 30 frame sets/s in -sim) **(seen)**.
-
 ## The rules it touches
 
-- Settings connect the user and a component, not two components: A3
-- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: A3
-- When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1, B1
+- Fix a problem where it is made, not where it shows: A3
+- A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: A3, A4
+- Settings connect the user and a component, not two components: B3
+- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B3
+- When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1, B1, C1
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
-- Rely on running the real-time system for integration: C, D1
+- Rely on running the real-time system for integration: D, E1
