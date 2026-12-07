@@ -205,13 +205,11 @@ class PerceptionGroup(BaseSettings):
 
 class PoseGroup(BaseSettings):
     """The processing after the raw pose, by stage in the order they run."""
-    output_frequency:   Field[float]                = Field(60.0)
-
     pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
     raw            : Group[RawStageSettings]                 = Group(RawStageSettings)
     clean          : Group[CleanStageSettings]               = Group(CleanStageSettings)
     smooth         : Group[SmoothStageSettings]              = Group(SmoothStageSettings)
-    lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings, share=[output_frequency.as_('interpolator.output_frequency')])
+    lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings)
 
 
 class _StagePoseRecorderSettings(PoseRecorderSettings):
