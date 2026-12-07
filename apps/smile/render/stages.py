@@ -126,7 +126,7 @@ STAGES: dict[SequenceType, type[Stage]] = {
     SequenceType.NONE:          DiffusionStage,
     SequenceType.BLOOM:         BloomStage,
     SequenceType.FADE:          BloomStage,
-    SequenceType.CAMERA_SHOW:   CameraStage,
+    SequenceType.CAMERA_EMPTY:  CameraStage,
     SequenceType.CAMERA_DETECT: CameraStage,
     SequenceType.FLASH:         FlashStage,
     SequenceType.CAPTURE:       FlashStage,

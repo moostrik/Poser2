@@ -35,7 +35,7 @@ class TestVisitorLimit(unittest.TestCase):
     def test_a_visitor_that_ended_has_no_limit(self):
         self.step(110.0, SequenceType.TIMEOUT)
         self.assertIsNone(self.app._visitor_start)
-        self.step(self.limit + 1.0, SequenceType.CAMERA_SHOW)
+        self.step(self.limit + 1.0, SequenceType.CAMERA_EMPTY)
         self.app.sequencer.finish.assert_not_called()
 
     def test_the_grin_loop_has_no_limit_and_gets_the_full_time_after_it(self):

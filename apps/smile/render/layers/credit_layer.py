@@ -19,9 +19,9 @@ FADE_S: float = 0.5             # the caption fades in and out over this time
 
 # the caption is shown with the visitor's portrait: from the first generated image, while the grin plays and
 # while the result holds after it
-SHOWN: frozenset[SequenceType] = frozenset({SequenceType.DIFFUSION, SequenceType.DIFF_LOOP, SequenceType.TIMEOUT})
+CREDITED: frozenset[SequenceType] = frozenset({SequenceType.DIFFUSION, SequenceType.DIFF_LOOP, SequenceType.TIMEOUT})
 # and, with `credit_camera`, over the camera while the installation waits for a visitor
-CAMERA: frozenset[SequenceType] = frozenset({SequenceType.CAMERA_SHOW, SequenceType.CAMERA_DETECT})
+CAMERA: frozenset[SequenceType] = frozenset({SequenceType.CAMERA_EMPTY, SequenceType.CAMERA_DETECT})
 
 
 class CreditView(IntEnum):
@@ -33,7 +33,7 @@ class CreditView(IntEnum):
 
 def caption_shown(sequence_type: SequenceType, camera: bool) -> bool:
     """Whether the caption is on in this sequence state (`camera`: the camera view has it too)."""
-    return sequence_type in SHOWN or (camera and sequence_type in CAMERA)
+    return sequence_type in CREDITED or (camera and sequence_type in CAMERA)
 
 
 def new_line_due(sequence_type: SequenceType, previous: SequenceType) -> bool:
@@ -43,7 +43,7 @@ def new_line_due(sequence_type: SequenceType, previous: SequenceType) -> bool:
         return False
     if sequence_type == SequenceType.CAPTURE:
         return True
-    return sequence_type == SequenceType.CAMERA_SHOW and previous not in CAMERA
+    return sequence_type == SequenceType.CAMERA_EMPTY and previous not in CAMERA
 
 
 def fade_step(alpha: float, shown: bool, dt: float) -> float:

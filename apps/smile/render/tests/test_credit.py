@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from apps.smile.credit import LINE, LINES, TITLE_FONT, CreditLines, title_image, wrap_balanced
-from apps.smile.render.layers.credit_layer import FADE_S, SHOWN, caption_shown, fade_step, new_line_due
+from apps.smile.render.layers.credit_layer import FADE_S, CREDITED, caption_shown, fade_step, new_line_due
 from apps.smile.sequence import SequenceType
 
 
@@ -87,10 +87,10 @@ class TestLines(unittest.TestCase):
 
 class TestFade(unittest.TestCase):
     def test_shown_from_the_first_generated_image_to_the_result(self):
-        self.assertEqual(SHOWN, {SequenceType.DIFFUSION, SequenceType.DIFF_LOOP, SequenceType.TIMEOUT})
+        self.assertEqual(CREDITED, {SequenceType.DIFFUSION, SequenceType.DIFF_LOOP, SequenceType.TIMEOUT})
 
     def test_on_the_camera_only_with_the_switch(self):
-        self.assertFalse(caption_shown(SequenceType.CAMERA_SHOW, False))
+        self.assertFalse(caption_shown(SequenceType.CAMERA_EMPTY, False))
         self.assertTrue(caption_shown(SequenceType.CAMERA_DETECT, True))
         self.assertTrue(caption_shown(SequenceType.TIMEOUT, False))
         self.assertFalse(caption_shown(SequenceType.FLASH, True))
@@ -99,11 +99,11 @@ class TestFade(unittest.TestCase):
         S = SequenceType
         self.assertTrue(new_line_due(S.CAPTURE, S.FLASH))
         self.assertFalse(new_line_due(S.CAPTURE, S.CAPTURE))
-        self.assertTrue(new_line_due(S.CAMERA_SHOW, S.FADE))
-        self.assertTrue(new_line_due(S.CAMERA_SHOW, S.NONE))
+        self.assertTrue(new_line_due(S.CAMERA_EMPTY, S.FADE))
+        self.assertTrue(new_line_due(S.CAMERA_EMPTY, S.NONE))
         # a face that comes and goes within the camera view keeps the line
-        self.assertFalse(new_line_due(S.CAMERA_SHOW, S.CAMERA_DETECT))
-        self.assertFalse(new_line_due(S.CAMERA_DETECT, S.CAMERA_SHOW))
+        self.assertFalse(new_line_due(S.CAMERA_EMPTY, S.CAMERA_DETECT))
+        self.assertFalse(new_line_due(S.CAMERA_DETECT, S.CAMERA_EMPTY))
 
     def test_fades_in_and_out(self):
         alpha = 0.0

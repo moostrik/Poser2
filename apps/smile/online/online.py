@@ -323,7 +323,7 @@ class Online:
                 if self._delivery is not None and not self._delivery.started:
                     logger.warning('online: the result of the previous turn was never delivered')
                 self._delivery = Delivery(self._phone)
-            elif seq == SequenceType.CAMERA_SHOW and now - self._turn_start > s.turn_window:
+            elif seq == SequenceType.CAMERA_EMPTY and now - self._turn_start > s.turn_window:
                 self._end_turn('missed')
         elif self._phase == Phase.TRANSFORMING:
             s.status = 'turn: transforming'
@@ -458,7 +458,7 @@ class Online:
     # THE EYE
     def _eye_free(self, now: float, seq: SequenceType, ready: bool, room_busy: bool, connected: bool) -> bool:
         """Free for a few seconds: nobody inside, the generator ready, no turn, not paused."""
-        free_now: bool = (connected and ready and not room_busy and seq == SequenceType.CAMERA_SHOW
+        free_now: bool = (connected and ready and not room_busy and seq == SequenceType.CAMERA_EMPTY
                           and not self.sequencer.settings.pause and self._phase == Phase.IDLE)
         if not free_now:
             self._free_since = None
@@ -473,7 +473,7 @@ class Online:
             return WARMING
         if room_busy:
             return BUSY
-        if seq == SequenceType.CAMERA_SHOW:
+        if seq == SequenceType.CAMERA_EMPTY:
             return LOOKING
         return INSIDE
 

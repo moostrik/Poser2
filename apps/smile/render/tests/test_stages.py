@@ -13,7 +13,7 @@ class TestStages(unittest.TestCase):
             self.assertIn(seq, STAGES, seq.name)
 
     def test_cycle_stages(self):
-        self.assertIs(STAGES[SequenceType.CAMERA_SHOW], CameraStage)
+        self.assertIs(STAGES[SequenceType.CAMERA_EMPTY], CameraStage)
         self.assertIs(STAGES[SequenceType.CAPTURE], FlashStage)
         self.assertIs(STAGES[SequenceType.CONTROL_0], RevealStage)
         self.assertIs(STAGES[SequenceType.DIFF_LOOP], DiffusionStage)

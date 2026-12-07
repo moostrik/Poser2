@@ -54,10 +54,10 @@ class TestMaxControls(unittest.TestCase):
     def frame(self) -> dict:
         """One sequencer frame: what went to the OSC sender, by address."""
         self.app.osc.submit.reset_mock()
-        SmileMain.sequence_callback(self.app, SequenceMessage(SequenceType.CAMERA_SHOW, 0.0, timestamp=time.perf_counter()))
+        SmileMain.sequence_callback(self.app, SequenceMessage(SequenceType.CAMERA_EMPTY, 0.0, timestamp=time.perf_counter()))
         return {c.args[0]: c.args[1] for c in self.app.osc.submit.call_args_list}
 
-    def name_held(self, sequence_type: SequenceType = SequenceType.CAMERA_SHOW) -> bool:
+    def name_held(self, sequence_type: SequenceType = SequenceType.CAMERA_EMPTY) -> bool:
         """One sequencer frame: whether the scrolling name was held back in it."""
         SmileMain.sequence_callback(self.app, SequenceMessage(sequence_type, 0.0, timestamp=time.perf_counter()))
         return self.app.credit_scroller.update.call_args.args[1]
@@ -78,7 +78,7 @@ class TestMaxControls(unittest.TestCase):
     def test_a_visitor_holds_the_name_back_and_the_camera_view_starts_the_count(self):
         self.app._face_seen = time.perf_counter() - 121.0
         self.assertTrue(self.name_held(SequenceType.DIFFUSION))
-        self.assertTrue(self.name_held(SequenceType.CAMERA_SHOW))
+        self.assertTrue(self.name_held(SequenceType.CAMERA_EMPTY))
 
     def test_the_laughter_test_holds_the_name_back(self):
         self.app._face_seen = time.perf_counter() - 121.0

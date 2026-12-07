@@ -11,7 +11,7 @@ class SequenceType(IntEnum):
     NONE            = 0         # Nothing happens, last diffusion shown
     BLOOM           = 1         # The last diffusion blooms
     FADE            = 2         # The last diffusion fades to the camera
-    CAMERA_SHOW     = 3         # Show camera, nobody qualifies: the charge is empty
+    CAMERA_EMPTY    = 3         # The camera, nobody qualifies: the charge is empty
     CAMERA_DETECT   = 4         # A face is charging (or its charge is draining) toward the flash
     FLASH           = 5         # Capture, Flash in
     CAPTURE         = 6         # MOMENT of capture
@@ -46,7 +46,7 @@ def ani_type_from_seq_type(seq: SequenceType) -> AnimationType:
         return AnimationType.BLOOM
     if seq == SequenceType.FADE:
         return AnimationType.FADE
-    if seq == SequenceType.CAMERA_SHOW:
+    if seq == SequenceType.CAMERA_EMPTY:
         return AnimationType.CAMERA_IN
     if seq == SequenceType.CAMERA_DETECT:
         return AnimationType.CAMERA_OUT
@@ -118,10 +118,10 @@ def fade_message(state: SequenceState, now: float, bloom_duration: float, bloom_
     if progress < 1.0:
         return SequenceMessage(state.type, progress, initial, omission_value, bloom_value)
     else:
-        state.type = SequenceType.CAMERA_SHOW
+        state.type = SequenceType.CAMERA_EMPTY
         return SequenceMessage(state.type, 0, initial, 0)
 
-CAMERA_STATES: tuple[SequenceType, ...] = (SequenceType.CAMERA_SHOW, SequenceType.CAMERA_DETECT)
+CAMERA_STATES: tuple[SequenceType, ...] = (SequenceType.CAMERA_EMPTY, SequenceType.CAMERA_DETECT)
 
 # a detector frame older than this says nothing about who is there now
 FACE_STALE: float = 0.5
@@ -131,7 +131,7 @@ CAPTURE_AT: float = 0.5
 
 def camera_message(state: SequenceState, now: float, rising: bool, charge_duration: float, drain_duration: float, easing: Easing = easing.linear) -> SequenceMessage:
     """The camera phase: the charge rises while a face qualifies and drains while none does.
-    CAMERA_SHOW with an empty charge, CAMERA_DETECT while there is some (progress is the charge),
+    CAMERA_EMPTY with an empty charge, CAMERA_DETECT while there is some (progress is the charge),
     and the flash starts when it is full."""
     if state.previous_type not in CAMERA_STATES:
         # entering the camera phase: an empty charge, and the idle progress starts
@@ -147,12 +147,12 @@ def camera_message(state: SequenceState, now: float, rising: bool, charge_durati
         state.charge -= elapsed / max(drain_duration, 1e-6)
     state.charge = min(max(state.charge, 0.0), 1.0)
 
-    current: SequenceType = SequenceType.CAMERA_DETECT if state.charge > 0.0 else SequenceType.CAMERA_SHOW
+    current: SequenceType = SequenceType.CAMERA_DETECT if state.charge > 0.0 else SequenceType.CAMERA_EMPTY
     initial: bool = state.previous_type != current
     state.previous_type = current
     state.type = current
 
-    if current == SequenceType.CAMERA_SHOW:
+    if current == SequenceType.CAMERA_EMPTY:
         progress: float = min((now - state.start_time) / 1.0, 1.0)
         return SequenceMessage(current, progress, initial, 0.0)
 
@@ -267,7 +267,7 @@ class Sequencer():
         self.message: SequenceMessage = SequenceMessage(SequenceType.NONE, 0.0)
 
         self._state: SequenceState = SequenceState()
-        self._state.type = SequenceType.CAMERA_SHOW
+        self._state.type = SequenceType.CAMERA_EMPTY
         self._state.previous_type = SequenceType.NONE
 
         self.first_sequence: bool = True

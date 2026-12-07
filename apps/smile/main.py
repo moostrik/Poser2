@@ -295,11 +295,11 @@ class SmileMain():
         self.online.update(now, message, ready, self.settings.setup.render.draw_camera or self.settings.setup.audio.laughter_test)
         self._online_cell()
 
-        if seq == SequenceType.CAMERA_SHOW and message.initial:
+        if seq == SequenceType.CAMERA_EMPTY and message.initial:
             self.face_finder.reset()
 
         # the camera states judge the camera's frames as they come (`_judge_image`)
-        self._judging = SequenceType.CAMERA_SHOW <= seq <= SequenceType.CAMERA_DETECT
+        self._judging = SequenceType.CAMERA_EMPTY <= seq <= SequenceType.CAMERA_DETECT
 
         if seq == SequenceType.CAPTURE:
             # the last frame of the recording in which the face qualified; without one the view of the newest camera

@@ -130,7 +130,7 @@ class TestOnline(unittest.TestCase):
     def pick(self) -> None:
         self.picks += 1
 
-    def step(self, seq: SequenceType = SequenceType.CAMERA_SHOW, dt: float = 0.1, progress: float = 0.0, initial: bool = False,
+    def step(self, seq: SequenceType = SequenceType.CAMERA_EMPTY, dt: float = 0.1, progress: float = 0.0, initial: bool = False,
              ready: bool = True, busy: bool = False, value: float = 0.0) -> None:
         self.now += dt
         self.online.update(self.now, SequenceMessage(seq, progress, initial, value), ready, busy)
@@ -177,7 +177,7 @@ class TestOnline(unittest.TestCase):
         self.step(seq=SequenceType.CAMERA_DETECT, progress=0.3, dt=5.0)
         eye = self.link.last('eye')
         self.assertEqual((eye['free'], eye['status']), (False, INSIDE))
-        self.step(seq=SequenceType.CAMERA_SHOW, dt=1.0)
+        self.step(seq=SequenceType.CAMERA_EMPTY, dt=1.0)
         self.assertFalse(self.link.last('eye')['free'])      # free again only after the wait
         self.step(dt=2.0)
         self.assertTrue(self.link.last('eye')['free'])
@@ -251,7 +251,7 @@ class TestOnline(unittest.TestCase):
         self.start_turn()
         self.step(seq=SequenceType.CAMERA_DETECT, progress=0.5, dt=11.0)
         self.assertEqual(self.online.phase, Phase.JUDGING)
-        self.step(seq=SequenceType.CAMERA_SHOW, dt=1.0)
+        self.step(seq=SequenceType.CAMERA_EMPTY, dt=1.0)
         self.assertEqual(self.online.phase, Phase.IDLE)
 
     def test_a_phone_that_leaves_loses_the_turn(self):
@@ -326,7 +326,7 @@ class TestOnline(unittest.TestCase):
         self.assertFalse(self.grab.on)
         self.assertIsNone(self.link.last('turn_end'))
         # back at the camera: the turn ends, no result yet
-        self.step(seq=SequenceType.CAMERA_SHOW)
+        self.step(seq=SequenceType.CAMERA_EMPTY)
         self.assertEqual(self.link.last('turn_end')['reason'], 'done')
         self.assertEqual(self.online.phase, Phase.IDLE)
         self.assertIsNone(self.link.last('result'))
@@ -358,7 +358,7 @@ class TestOnline(unittest.TestCase):
         # the relay has it now: the next visitor's goes at once
         self.step(seq=SequenceType.TIMEOUT, initial=True)
         self.step(seq=SequenceType.RESET)
-        self.step(seq=SequenceType.CAMERA_SHOW)     # the turn ends here
+        self.step(seq=SequenceType.CAMERA_EMPTY)     # the turn ends here
         self.start_turn()
         self.step(seq=SequenceType.FLASH, initial=True)
         self.assertEqual(self.link.last('music')['offset'], 0.0)
@@ -455,16 +455,16 @@ class TestOnline(unittest.TestCase):
         self.assertEqual((result['id'], result['phone'], result['name'], result['ok']), ('v1', 'phone1', 'Name', True))
         self.assertNotIn('caption', result)
         self.assertIsNone(self.link.last('turn_end'))                   # the turn goes on
-        self.step(seq=SequenceType.CAMERA_SHOW)
+        self.step(seq=SequenceType.CAMERA_EMPTY)
         self.assertEqual(self.link.last('turn_end')['reason'], 'done')
-        self.step(seq=SequenceType.CAMERA_SHOW)
+        self.step(seq=SequenceType.CAMERA_EMPTY)
         self.assertEqual(len(self.link.uploads), 1)     # once
 
     def test_the_files_may_come_after_the_turn_and_the_eye_is_free_meanwhile(self):
         self.start_turn()
         self.step(seq=SequenceType.FLASH, initial=True)
         self.step(seq=SequenceType.TIMEOUT, initial=True)
-        self.step(seq=SequenceType.CAMERA_SHOW)
+        self.step(seq=SequenceType.CAMERA_EMPTY)
         self.assertEqual(self.link.last('turn_end')['reason'], 'done')
         self.step()                                         # idle: the free count starts
         self.step(dt=self.settings.eye_free_after + 0.1)
@@ -480,7 +480,7 @@ class TestOnline(unittest.TestCase):
         self.start_turn()
         self.step(seq=SequenceType.FLASH, initial=True)
         self.step(seq=SequenceType.TIMEOUT, initial=True)
-        self.step(seq=SequenceType.CAMERA_SHOW)
+        self.step(seq=SequenceType.CAMERA_EMPTY)
         self.step(dt=SAVE_TIMEOUT + 1)
         result = self.link.last('result')
         self.assertEqual((result['id'], result['phone'], result['ok']), ('', 'phone1', False))
@@ -496,7 +496,7 @@ class TestOnline(unittest.TestCase):
         self.assertFalse(self.grab.on)
         self.assertFalse(self.online.showing)
         self.online.on_saved(SavedVisitor('v1', 'A', False, '', '', ''))
-        self.step(seq=SequenceType.CAMERA_SHOW, dt=SAVE_TIMEOUT + 1)
+        self.step(seq=SequenceType.CAMERA_EMPTY, dt=SAVE_TIMEOUT + 1)
         self.assertIsNone(self.link.last('result'))
 
     def test_a_visitor_that_was_not_kept_is_a_result_without_files(self):
@@ -504,8 +504,8 @@ class TestOnline(unittest.TestCase):
         self.step(seq=SequenceType.FLASH, initial=True)
         self.step(seq=SequenceType.TIMEOUT, initial=True)
         self.online.on_saved(SavedVisitor('v1', 'A', False, '', '', ''))
-        self.step(seq=SequenceType.CAMERA_SHOW)
-        self.step(seq=SequenceType.CAMERA_SHOW)
+        self.step(seq=SequenceType.CAMERA_EMPTY)
+        self.step(seq=SequenceType.CAMERA_EMPTY)
         self.assertEqual(self.link.last('turn_end')['reason'], 'done')
         result = self.link.last('result')
         self.assertEqual((result['id'], result['ok']), ('v1', False))

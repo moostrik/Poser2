@@ -54,9 +54,9 @@ class TestSequencer(unittest.TestCase):
         self.assertEqual(message.sequence_type, SequenceType.CAMERA_DETECT)
         self.assertAlmostEqual(message.progress, 0.25, places=5)
         message = self.run_camera(1.5, False)
-        self.assertEqual(message.sequence_type, SequenceType.CAMERA_SHOW)
+        self.assertEqual(message.sequence_type, SequenceType.CAMERA_EMPTY)
         self.assertEqual(message.value_1, 0.0)
-        self.assertEqual(self.sequencer.get_sequence(), SequenceType.CAMERA_SHOW)
+        self.assertEqual(self.sequencer.get_sequence(), SequenceType.CAMERA_EMPTY)
 
     def test_a_charge_that_restarts_is_initial_again(self):
         self.charging()
@@ -78,7 +78,7 @@ class TestSequencer(unittest.TestCase):
         self.charging()
         self.sequencer.settings.pause = True
         message = self.run_camera(1.0, True)
-        self.assertEqual(message.sequence_type, SequenceType.CAMERA_SHOW)
+        self.assertEqual(message.sequence_type, SequenceType.CAMERA_EMPTY)
         self.sequencer.start_sequence()
         self.run_camera(2.1, None)                       # the start needs no face
         self.assertEqual(self.sequencer.get_sequence(), SequenceType.FLASH)
@@ -87,20 +87,20 @@ class TestSequencer(unittest.TestCase):
         self.charging()
         self.sequencer.set_sequence(SequenceType.DIFFUSION)
         self.sequencer.start_sequence()
-        self.sequencer.set_sequence(SequenceType.CAMERA_SHOW)
+        self.sequencer.set_sequence(SequenceType.CAMERA_EMPTY)
         message = self.run_camera(1.0, None)
-        self.assertEqual(message.sequence_type, SequenceType.CAMERA_SHOW)
+        self.assertEqual(message.sequence_type, SequenceType.CAMERA_EMPTY)
 
     def test_blocked_charges_nothing(self):
         self.charging()
         self.sequencer.blocked = True
         self.sequencer.start_sequence()
         message = self.run_camera(1.0, True)
-        self.assertEqual(message.sequence_type, SequenceType.CAMERA_SHOW)
+        self.assertEqual(message.sequence_type, SequenceType.CAMERA_EMPTY)
         # a sequence that is running goes on
         self.sequencer.set_sequence(SequenceType.DIFFUSION)
         self.assertEqual(self.sequencer.get_sequence(), SequenceType.DIFFUSION)
-        self.sequencer.set_sequence(SequenceType.CAMERA_SHOW)
+        self.sequencer.set_sequence(SequenceType.CAMERA_EMPTY)
         self.sequencer.blocked = False
         message = self.run_camera(1.0, True)
         self.assertEqual(message.sequence_type, SequenceType.CAMERA_DETECT)
@@ -113,7 +113,7 @@ class TestSequencer(unittest.TestCase):
         self.run_camera(3.0, None)                       # drained
         self.sequencer.blocked = False
         message = self.run_camera(3.0, None)
-        self.assertEqual(message.sequence_type, SequenceType.CAMERA_SHOW)
+        self.assertEqual(message.sequence_type, SequenceType.CAMERA_EMPTY)
 
     def test_progress_stays_full_from_the_timeout_into_the_reset(self):
         self.sequencer.settings.timeout = 1.0
@@ -146,11 +146,11 @@ class TestSequencer(unittest.TestCase):
         messages = []
         self.sequencer.add_message_callback(messages.append)
         message = self.update()
-        self.assertEqual(message.sequence_type, SequenceType.CAMERA_SHOW)
+        self.assertEqual(message.sequence_type, SequenceType.CAMERA_EMPTY)
         self.assertTrue(message.initial)
         self.assertEqual(messages, [message])
         self.assertIs(self.sequencer.message, message)
-        self.assertEqual(self.sequencer.settings.state, 'CAMERA_SHOW')
+        self.assertEqual(self.sequencer.settings.state, 'CAMERA_EMPTY')
 
     def flash_until_ask(self) -> None:
         """Run the flash (0.5 s) to the state that waits for the capture's depth, 0.3 s after its start."""
