@@ -26,62 +26,6 @@ makes stale.
 | the settings' fields (built) | owed: the app started, its log without READWRITE warnings; a show run to its end ends the session's recording |
 | centering (built) | owed: -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
 
-## B. The session
-
-The session is one run of the sequencer, recorded or not (Matthias, 2026-12-07). Three parts, each one thing: the
-sequencer plays the states and knows nothing of recording; the recorders record; the session owns the run and
-starts and ends both. `modules/sequencer` and `modules/recording` stay general. No button of it is shared through the
-settings.
-
-- **B1.** A `Session` class owns the run. Problem: today the root's hidden `start` and `stop` are shared with
-  `session` and the sequencer, and through `session` with `session.video` and `session.pose`; shares run both ways,
-  so a press on any of the five pairs starts or stops them all: the pose card's stop stops the video
-  (`test_session_recorders.py`) **(seen)**. `name`, `output_path` and `split` are shared into both recorders
-  **(seen)**. Whether a run records is set in the recorders' cards, by their `enabled` (studio off, umu on)
-  **(seen)**. The session and the sequencer each have a start and a stop for one run **(seen)**. To do: `Session`
-  (`apps/hd_trio/session.py`), built by main from the sequencer and the two recorders, takes `SessionGroup`, its
-  card: `start`, `stop`, `name`, `record` and `split`, shared with nothing, and `recording`, the video recorder's own
-  lamp (`RecorderSettings.recording`, `DISPLAY`, which the recorder writes **(seen)**) shared into the card, so it
-  also shows a recording started from the recorder's own button; the root's `input_fps` share to
-  `session.video.fps` stays. Its `start()` starts the sequencer and, with `record` on, the video
-  recording (`Recorder.start_recording(name)`, which takes the folder's name, as the recorder's own start button
-  passes its `name`); its `end()` ends both, and a second call does nothing; `split` calls `Recorder.split_chunk()`,
-  public, which the chunks' split button calls too (`_on_split` is private today **(seen)**); the sequencer's end
-  (`add_end_callback`) calls `end()`. Its buttons call `start()` and `end()`, and so do OSC's
-  `/start/recording` and `/stop/recording`, which main wires to it with `/group/id` to its `name`. The sequencer
-  keeps its states, durations, loop and skip, and loses its start and stop buttons for public methods the session
-  calls (its `stop()` is its teardown, so qualified: `start_show()`, `end_show()`). The root's `start` and `stop`
-  go. `RecorderSettings` and `PoseRecorderSettings` are the modules' general groups and stay as they are: their
-  start and stop are the recorders' own controls, for recording by hand (Matthias, 2026-12-07). Main builds the
-  recorders and hands them their frames, as it does every producer's consumer; the session links them
-  (`connect_recorders` moves into `session.py`). In the panel the session's tab holds its card, then the video and
-  the pose recorders' cards, and sits right after the sequencer's tab, as the run follows the states; today it sits
-  after the panel's tab **(seen)**. `studio.json` gets `record` off, `umu.json` on, in the same step.
-  `test_session_recorders.py` and `test_show_sequencer.py` follow; HD_TRIO.md's sequencer and session sections
-  follow.
-- **B2.** The pose recorder without its workaround. Problem: today the pose recorder is started both by its
-  shared start button and by the video recorder's start callback (`connect_recorders`); `called` makes its button
-  do nothing while the video recorder is on **(seen)**. With B1 nothing is shared: a press on the video recorder's
-  start records the video and the poses, the poses following through `connect_recorders`; a press on the pose
-  recorder's own start records the poses alone; the session records the video and the poses together (Matthias,
-  2026-12-07). To do: `called` goes from hd_trio's pose recorder; `by_button` stays, so a stop or a cut ends only
-  the recording its caller started. `test_with_the_video_off_the_poses_record_alone`, which records the poses alone
-  through the session's buttons, goes **(seen)**.
-- **B3.** The recorders have no `enabled`. Problem: `RecorderSettings.enabled` and `PoseRecorderSettings.enabled`
-  are read only by their own start, which does nothing when off **(seen)**; in hd_trio they are the session's choice
-  to record, which B1 makes the session's `record`; in deep_flow, low_flow, white_space and smile the card's own
-  start and stop record by hand, with `enabled` on **(seen)**. To do: both fields and their guards go from
-  `modules/recording` and `modules/pose`, and in the same step the settings files that save them (deep_flow's and
-  low_flow's `settings.json`, white_space's `studio.json` and `public.json`, smile's `Smile.json`, whose other
-  `enabled` entries are read before, hd_trio's `umu.json` and `studio.json`, the intro recorder's included);
-  `update_from_dict` logs a key it does not know **(seen)**. In the same step `RecorderSettings` (`modules/recording/recorder.py`), the general class every app uses, is ordered as the user works it (Matthias, 2026-12-07): the `recording` lamp first, then `start` and `stop`, then `name` and the rest as today; today it starts `enabled` (with the block hint), `recording`, `name`, `start`, `stop` **(seen)**, so the block hint moves to `recording`. `test_pose_recorder.py`, which switches it off,
-  follows; RECORDING.md follows. Checked by the recording, pose recorder and settings-file tests of every app it
-  touches.
-- **B4.** One folder name. Problem: `make_folder_name` is written twice, in
-  `modules/pose/recorder/pose_recorder.py` and `modules/recording/chunk.py`; the pose recorder's lacks the counter
-  for a folder that exists **(seen)**. To do: the pose recorder uses `modules/recording`'s, which makes
-  `modules/pose` import `modules/recording`. Checked by the pose recorder tests.
-
 ## C. The word "show"
 
 Problem: "show" names five things across the repository: hd_trio's sequencer and its states, the output picture
@@ -111,8 +55,7 @@ run **(seen)**. Each gets its own word, everywhere it appears, settings files an
 - **C4.** smile's empty camera state: `SequenceType.CAMERA_SHOW` → `CAMERA_EMPTY`, beside `CAMERA_DETECT`; the
   credit layer's `SHOWN` → `CREDITED`; smile's README, SMILE.md and tests follow.
 - **C5.** The prose: "the show" becomes what each place means: "the sequencer" (hd_trio), "the state machine"
-  (white_space), "the final picture" (the screens), in the code's docstrings and descriptions and the documents; other threads' plans are theirs and stay. The line
-  in CLAUDE.md ("the show owns only what it does with it") changes only on Matthias's word, as a rule file.
+  (white_space), "the final picture" (the screens), in the code's docstrings and descriptions and the documents; other threads' plans are theirs and stay.
 
 C is checked by the import and guard tests and the tests of each app it touches; renames need no app run.
 
@@ -126,7 +69,7 @@ definitions of one span with the same defaults **(seen)**. A new file holds only
 **(seen)**. The figure reaches the window and the pose layer through two duck-typed stand-ins, cast to the board and
 to `ColorSettings` (`SequenceDataProxy`, `FixedColorProxy`), and main drives the intro recorder by firing its
 settings buttons **(seen)**. Every session recording already holds each camera's poses beside its video (the
-`poses` track, `PoseTrackCodec`) **(seen)**. D comes after B, whose session records, and C, whose names it uses.
+`poses` track, `PoseTrackCodec`) **(seen)**. D uses the session's recording and C's names.
 
 - **D1.** umu's intro rebuilt. Problem: umu plays `intro_2`'s figure 0 from `.h5` **(seen)**, which D2 no longer
   reads; its video has no poses track, so it is rebuilt first. Its video is kept: `test_video/intro_2`, the same
