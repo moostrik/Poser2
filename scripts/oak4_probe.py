@@ -490,7 +490,7 @@ class PcStages:
         self._arrivals: dict[str, list[tuple[float, float]]] = {}       # by stage: the frame's stamp and its latency (s)
         self._kernels: list[tuple[float, torch.cuda.Event, torch.cuda.Event]] = []
         self._interval: int = models['pose_runner'].interval
-        self.detector = person.PersonDetector(PersonDetectorModel.YOLO26N, models['detector'], models['detector_runner'])
+        self.detector = person.PersonDetector(PersonDetectorModel.YOLO26N, models['detector'], models['detector_runner'], 1)    # the one camera
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
         self.uploader = SerialUploader()

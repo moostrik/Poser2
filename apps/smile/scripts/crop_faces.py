@@ -21,7 +21,7 @@ import torch  # noqa: E402
 from modules.camera import CameraFrame, FrameType  # noqa: E402
 from modules.perception import FaceDetectorModel, GpuImage, ImageUpload, RunnerSettings, Runtime  # noqa: E402
 from modules.perception.face import FaceDetector, FaceDetectorSettings  # noqa: E402
-from apps.smile.face import FaceFinderSettings, portrait_crop  # noqa: E402
+from apps.smile.face import FACE_LANDMARKS_MAX_BATCH, FaceFinderSettings, portrait_crop  # noqa: E402
 
 
 def crop_file(detector: FaceDetector, upload: ImageUpload, path: Path, out: Path, zoom: float, offset: float, width: int, height: int) -> str:
@@ -47,7 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--offset', type=float, default=defaults.offset, help='vertical offset relative to the face height')
     parser.add_argument('--size', type=int, nargs=2, default=(1024, 1280), metavar=('W', 'H'), help='the crop size (the render size)')
     args = parser.parse_args(argv)
-    detector = FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), RunnerSettings(runtime=Runtime.ONNX))        # on ONNX Runtime, the models in data/models
+    detector = FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), RunnerSettings(runtime=Runtime.ONNX),        # on ONNX Runtime, the models in data/models
+                            FACE_LANDMARKS_MAX_BATCH)
     upload = ImageUpload()
     failed: int = 0
     for photo in args.photos:

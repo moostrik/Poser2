@@ -46,15 +46,19 @@ def landmark_matrix(face_box: np.ndarray, roll: float, size: int) -> np.ndarray:
 
 
 class FaceDetector:
-    """The model's steps, run by its runner (`Runner`) on its own thread and stream."""
+    """The model's steps, run by its runner (`Runner`) on its own thread and stream. The detection runs one image; the
+    landmarks run an image's faces, up to `landmarks_max_batch`."""
 
-    def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings, runner_settings: RunnerSettings) -> None:
+    def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings, runner_settings: RunnerSettings,
+                 landmarks_max_batch: int) -> None:
         self.settings: FaceDetectorSettings = settings
         self.runner: Runner[GpuImage] = Runner(self, runner_settings, "FaceDetector")
         self._stream: torch.cuda.Stream | None = None
         self.card: FaceDetectorCard = model.card
-        self._detection: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.detection.name))
-        self._landmarks: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.landmarks.name))
+        self.landmarks_max_batch: int = landmarks_max_batch
+        self._detection: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.detection.name), 1)
+        self._landmarks: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.landmarks.name),
+                                              landmarks_max_batch)
         self._callbacks: Broadcast[[FaceFrame]] = Broadcast(name="face")
         self._timer: PerformanceTimer = PerformanceTimer(name="Face Detection", sample_count=200, report_interval=100, color='magenta', omit_init=10)
 

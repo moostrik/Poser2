@@ -8,7 +8,7 @@ import torch
 from modules.pose import FrameDict
 from modules.utils import Broadcast, PerformanceTimer, Rect
 
-from ..runner import Engine, Runtime, ScheduledRunner, ScheduledRunnerSettings, make_engine
+from ..runner import Engine, ScheduledRunner, ScheduledRunnerSettings, make_engine
 from ..models import ModelCard, PersonSegmenterModel
 from .. import crop
 from .image import Image, ImageDict, ImageCallback
@@ -59,8 +59,7 @@ class PersonSegmenter:
         self.max_batch: int = min(max_players, 4)
         self.crop_size: tuple[int, int] = crop_size
         self.card: ModelCard = model.card
-        self._engine: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.name),
-                                           self.max_batch if runner_settings.runtime is Runtime.ONNX else None)
+        self._engine: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.name), self.max_batch)
         self._states: dict[int, RecurrentState] = {}    # per track id: each player's memory of the earlier frames
         self._zero_states: list[torch.Tensor] = []      # (1, C, h, w) per recurrent input at the network's size, for a new player
         self._reset_interval: int = settings.reset_interval

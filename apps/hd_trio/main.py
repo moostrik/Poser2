@@ -119,7 +119,7 @@ class HDTrioMain:
         # camera tracks them, the tracker picks one player a camera; the crop step cuts each player's crops (the pose
         # model's and the segmentation's, in one pass, from the same images and boxes) for the models
         pc = self.settings.setup.perception
-        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, pc.person_detector_runner)
+        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, pc.person_detector_runner, num_cams)
         for i in range(num_cams):
             oc_sort_tracker = OcSortTracker(i)
             self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)

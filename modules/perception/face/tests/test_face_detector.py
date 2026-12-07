@@ -27,7 +27,7 @@ ENGINES: str = 'apps/smile/data/models'
 def detector(runtime: Runtime) -> FaceDetector:
     settings = RunnerSettings(runtime=runtime, engine_path=ENGINES)
     settings.initialize()
-    return FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), settings)
+    return FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), settings, 8)
 
 
 def uploaded(image: np.ndarray, timestamp: float = 1.0) -> GpuImage:

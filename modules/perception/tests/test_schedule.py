@@ -33,7 +33,7 @@ class ScheduleTest(unittest.TestCase):
         write_stub_model(os.path.join(folder, MODEL_FILE))
         self.settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=folder)
         self.settings.initialize()
-        self.detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), self.settings)
+        self.detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), self.settings, 1)
         tracker = OcSortTracker(0)
         self.heard: list[tuple[float, int]] = []                # each message's capture time and its track's age
         tracker.add_tracklet_callback(lambda message: self.heard.append((message.timestamp, message.tracklets[0].age)))
@@ -97,7 +97,7 @@ class ScheduleTest(unittest.TestCase):
     def test_each_model_takes_its_turns_by_its_own_interval_and_offset(self) -> None:
         for model in (PoseDetector(PoseDetectorModel.RTMPOSE_L, PoseDetectorSettings(), ScheduledRunnerSettings(interval=3, offset=1), 1),
                       PersonSegmenter(PersonSegmenterModel.RVM, PersonSegmenterSettings(), ScheduledRunnerSettings(interval=3, offset=1), 1, (6, 8)),
-                      PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), ScheduledRunnerSettings(interval=3, offset=1))):
+                      PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), ScheduledRunnerSettings(interval=3, offset=1), 1)):
             self.assertEqual([index for index in range(7) if model.is_due(index)], [2, 5])
 
 

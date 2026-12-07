@@ -32,7 +32,8 @@ class PcPerception:
         self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
         self._mask_meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
 
-        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, settings.person_detector, settings.person_detector_runner)     # the OAK4's
+        self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, settings.person_detector, settings.person_detector_runner,
+                                                     num_cams)     # the OAK4's
         for i in range(num_cams):
             oc_sort_tracker = OcSortTracker(i)
             self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)

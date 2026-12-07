@@ -70,7 +70,7 @@ class PersonDetectorTest(unittest.TestCase):
         self.settings = PersonDetectorSettings()
         self.runner_settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=self.folder)
         self.runner_settings.initialize()
-        self.detector = PersonDetector(self.model, self.settings, self.runner_settings)
+        self.detector = PersonDetector(self.model, self.settings, self.runner_settings, 3)     # cameras 0 to 2
         self.detections = []
         self.detector.add_detection_callback(self.detections.append)
         self.detector.start()
@@ -165,7 +165,7 @@ class MissingModelTest(unittest.TestCase):
     def test_a_missing_file_fails_to_load_with_its_name(self) -> None:
         settings = ScheduledRunnerSettings(runtime=Runtime.ONNX, onnx_path=tempfile.mkdtemp())
         settings.initialize()
-        detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), settings)
+        detector = PersonDetector(PersonDetectorModel.YOLOV8N, PersonDetectorSettings(), settings, 1)
         try:
             with self.assertLogs('modules.utils.stage', level='ERROR') as logs:
                 detector.start()

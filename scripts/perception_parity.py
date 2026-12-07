@@ -134,7 +134,7 @@ class PcPipeline:
         runner.runtime = runtime
         runner.onnx_path = runner.engine_path = models.as_posix()
         runner.initialize()
-        self.detector = person.PersonDetector(detector_model, PersonDetectorSettings(), runner)
+        self.detector = person.PersonDetector(detector_model, PersonDetectorSettings(), runner, 1)     # the one camera
         self.oc_sort = OcSortTracker(0)
         self.tracker = PerCamTracker(PerCamTrackerSettings(), 1, max_players)
         self.pose_settings = PoseDetectorSettings()

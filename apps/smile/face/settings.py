@@ -1,5 +1,8 @@
 from modules.settings import BaseSettings, Field, Widget
 
+# The faces of an image that get landmarks, smile's 2d106det engine's largest batch; the face detector leaves out the rest
+FACE_LANDMARKS_MAX_BATCH: int = 8
+
 
 class FaceFinderSettings(BaseSettings):
     """smile's choice of a subject among the detector's faces: the gates' limits, the pitch zero's calibration and the

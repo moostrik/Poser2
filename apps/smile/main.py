@@ -8,7 +8,7 @@ from modules.camera import CameraFrame, CameraSource, CameraTrackCodec, bgr_fram
 from modules.perception import FaceDetectorModel, GpuImage, SerialUploader
 from modules.perception.face import FaceDetector
 from .board import OnlineCell, RenderBoard
-from .face import FaceFinder, FaceObservations
+from .face import FACE_LANDMARKS_MAX_BATCH, FaceFinder, FaceObservations
 from .render import SmileRender
 from .sequence import CAMERA_STATES, AnimationType, AnimationTypeNames, GrinPlayer, Sequencer, SequenceMessage, SequenceType
 from .comfy import Generator, GeneratorMessage, GeneratorState
@@ -103,7 +103,7 @@ class SmileMain():
         # faces found on the GPU while the camera states run, and smile's choice of a subject among them
         self.uploader: SerialUploader = SerialUploader()
         self.face_detector: FaceDetector = FaceDetector(FaceDetectorModel.SCRFD_10G, self.settings.setup.camera.face_detector,
-                                                    self.settings.setup.camera.face_detector_runner)
+                                                    self.settings.setup.camera.face_detector_runner, FACE_LANDMARKS_MAX_BATCH)
         self.face_finder: FaceFinder =FaceFinder(self.settings.setup.camera.face, self.settings.setup.camera.face_detector, portrait_width, portrait_height,
                                            (self.width, self.height))
 
