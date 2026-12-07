@@ -72,17 +72,17 @@ class HDTrioRender(Render):
             self.L[ChainLayers.cam_crop][i] =                       BoxImageLayer()
 
             # The center: the view that follows the player's pose
-            center_geometry = self.L[ChainLayers.center_geometry][i] = CenterGeometry(i, frozen,         cam_image.texture,          settings.center.geometry)
-            center_mask =   self.L[ChainLayers.center_mask][i] =    CenterMaskLayer(    i, center_geometry, cam_mask,               settings.center.mask)
+            center_geometry = self.L[ChainLayers.center_geometry][i] = CenterGeometry(i, frozen,         cam_image.texture,          flow.center.geometry)
+            center_mask =   self.L[ChainLayers.center_mask][i] =    CenterMaskLayer(    i, center_geometry, cam_mask,               flow.center.mask)
             center_masks[i] = center_mask.texture
-            self.L[ChainLayers.center_cam][i] =                     CenterCamLayer(     i, center_geometry, cam_image,          center_masks[i], settings.center.cam)
-            center_foreground = self.L[ChainLayers.center_foreground][i] = CenterForegroundLayer(i, center_geometry, cam_foreground, center_masks[i], False, settings.center.foreground, settings.colors)
-            self.L[ChainLayers.center_pose][i] =                    render.ViewPoseLayer(i, center_geometry,                           settings.center.pose,       settings.colors)
+            self.L[ChainLayers.center_cam][i] =                     CenterCamLayer(     i, center_geometry, cam_image,          center_masks[i], flow.center.cam)
+            center_foreground = self.L[ChainLayers.center_foreground][i] = CenterForegroundLayer(i, center_geometry, cam_foreground, center_masks[i], False, flow.center.foreground, settings.colors)
+            self.L[ChainLayers.center_pose][i] =                    render.ViewPoseLayer(i, center_geometry,                           flow.center.pose,       settings.colors)
 
-            intro_geometry = self._intro_geometries[i] =            CenterGeometry(     i, cast(HasFrames, self._intro_proxy), cam_image.texture, settings.center.geometry)
+            intro_geometry = self._intro_geometries[i] =            CenterGeometry(     i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.center.geometry)
             self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(i, intro_geometry,                            settings.intro_sequence.pose, cast(render.ColorSettings, self._intro_color_proxy))
 
-            color_mask =    self.L[ChainLayers.color_mask][i] =     render.SimilaritySilhouetteLayer(i, frozen, center_foreground.texture, center_masks, settings.center.color, settings.colors, self.max_players)
+            color_mask =    self.L[ChainLayers.color_mask][i] =     render.SimilaritySilhouetteLayer(i, frozen, center_foreground.texture, center_masks, flow.center.color, settings.colors, self.max_players)
 
             # The flow's stages, on the center's view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
@@ -90,7 +90,7 @@ class HDTrioRender(Render):
             fluid =         self.L[ChainLayers.fluid][i] =          MotionFadeFluid2DLayer(flow.fluid, DOMAIN)
 
             # The show, which the show's states compose
-            self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, color_mask], settings.show)
+            self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, color_mask], flow.lut)
 
             cam_layers = {layer: cam_dict[i] for layer, cam_dict in self.L.items() if i in cam_dict}
             for state, cls in STATES.items():

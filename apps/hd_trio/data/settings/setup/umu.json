@@ -455,62 +455,6 @@
         "viewport_2": [],
         "viewport_3": []
       },
-      "center": {
-        "geometry": {
-          "stage": "SMOOTH",
-          "target_x": 0.5,
-          "target_y": 0.33,
-          "target_size": 0.27,
-          "dst_aspectratio": 0.5625,
-          "torso_upright": true,
-          "snap_point": "SHOULDERS",
-          "follow_pose": true,
-          "fixed_x": 0.5,
-          "fixed_y": 0.5,
-          "fixed_height": 1.0
-        },
-        "mask": {
-          "blend_factor": 0.2,
-          "dilation_steps": 0,
-          "blur_steps": 0,
-          "blur_sigma": 1.7,
-          "guided_radius": 0.0,
-          "edge_contrast": 0.03
-        },
-        "cam": {
-          "blend_factor": 0.2,
-          "mask_opacity": 1.0,
-          "use_mask": true
-        },
-        "foreground": {
-          "enabled": true,
-          "blend_factor": 0.2,
-          "exposure": 1.2,
-          "gamma": 1.0,
-          "offset": 0.0,
-          "contrast": 1.1,
-          "saturation": 2.0,
-          "levels": 9,
-          "smoothness": 0.33,
-          "colorize": 0.96,
-          "sharpen": 0.0,
-          "use_mask": true
-        },
-        "pose": {
-          "line_width": 3.0,
-          "line_smooth": 0.0,
-          "use_scores": false,
-          "draw_anchors": false
-        },
-        "color": {
-          "stage": 3,
-          "blend_mode": "ALPHA",
-          "similarity_threshold": 0.1,
-          "motion_exponent": 1.0,
-          "foreground_threshold": 0.2,
-          "layered": 0.8
-        }
-      },
       "intro_sequence": {
         "verbose": true,
         "loop": true,
@@ -541,14 +485,6 @@
           "line_smooth": 1.77,
           "use_scores": false,
           "draw_anchors": true
-        }
-      },
-      "show": {
-        "blend_mode": "ALPHA",
-        "lut": {
-          "folder": "data/luts",
-          "file": "Vibrance.cube",
-          "strength": 1.0
         }
       },
       "colors": {
@@ -638,22 +574,22 @@
         },
         "motion_0": {
           "texture": "output.velocity",
-          "view": "COLORMAP",
+          "view": "IMAGE",
           "advanced": {
             "channel": "ALL",
-            "scale": 1.0,
+            "scale": 58.9,
             "blend_mode": "ADD",
-            "glyph_spacing": "SPACING_32",
+            "glyph_spacing": "SPACING_16",
             "colormap": "JET",
             "legend": true
           }
         },
         "motion_1": {
           "texture": "output.velocity",
-          "view": "COLORMAP",
+          "view": "IMAGE",
           "advanced": {
             "channel": "ALL",
-            "scale": 1.0,
+            "scale": 100.0,
             "blend_mode": "ADD",
             "glyph_spacing": "SPACING_32",
             "colormap": "JET",
@@ -661,7 +597,7 @@
           }
         },
         "bridge_0": {
-          "texture": "output.velocity",
+          "texture": "output.density",
           "view": "COLORMAP",
           "advanced": {
             "channel": "ALL",
@@ -673,8 +609,8 @@
           }
         },
         "bridge_1": {
-          "texture": "output.velocity",
-          "view": "COLORMAP",
+          "texture": "density.amount",
+          "view": "IMAGE",
           "advanced": {
             "channel": "ALL",
             "scale": 1.0,
@@ -685,7 +621,7 @@
           }
         },
         "fluid_0": {
-          "texture": "output.velocity",
+          "texture": "output.density",
           "view": "COLORMAP",
           "advanced": {
             "channel": "ALL",
@@ -717,11 +653,11 @@
         },
         "pose_0": {
           "stage": "LERP",
-          "features": "NONE",
+          "features": "FRAME",
           "lines": {
-            "use_scores": false,
-            "line_width": 3.0,
-            "line_smooth": 0.0
+            "use_scores": true,
+            "line_width": 10.0,
+            "line_smooth": 5.0
           },
           "data": {
             "mode": "WINDOW",
@@ -735,11 +671,11 @@
           }
         },
         "pose_1": {
-          "stage": "LERP",
-          "features": "NONE",
+          "stage": "RAW",
+          "features": "FRAME",
           "lines": {
             "use_scores": false,
-            "line_width": 3.0,
+            "line_width": 2.94,
             "line_smooth": 0.0
           },
           "data": {

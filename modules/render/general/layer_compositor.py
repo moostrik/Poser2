@@ -6,18 +6,7 @@ from OpenGL.GL import GL_COLOR_BUFFER_BIT, GL_RGBA16F, glClear, glClearColor
 
 from modules.gl import Fbo, Texture, BlendState
 from ..layer_base import LayerBase
-from modules.settings import Field, BaseSettings, Group
 from .lut_grade import LutGrade, LutSettings
-
-
-# ============================================================================
-# Configuration
-# ============================================================================
-
-class LayerCompositorSettings(BaseSettings):
-    """Configuration for LayerCompositor."""
-    blend_mode: Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ALPHA, description="How the layers are drawn over each other")
-    lut:        Group[LutSettings]     = Group(LutSettings, description="The LUT the composite is drawn through")
 
 
 # ============================================================================
@@ -31,25 +20,18 @@ class LayerCompositor(LayerBase):
     the configured blend mode, then optionally applies a 3D LUT for color grading.
     """
 
-    def __init__(
-        self,
-        layers: list[LayerBase],
-        settings: LayerCompositorSettings
-    ) -> None:
-        """Initialize LayerCompositor.
-
-        Args:
-            layers: List of layers to composite (uses their .texture property)
-            settings: Layer configuration
-        """
+    def __init__(self, layers: list[LayerBase], lut: LutSettings,
+                 blend_mode: BlendState.BlendMode = BlendState.BlendMode.ALPHA) -> None:
+        """`layers` are composited by their textures, drawn over each other by `blend_mode`; `lut` is the LUT the
+        composite is drawn through."""
         self._layers: list[LayerBase] = layers
-        self.settings: LayerCompositorSettings = settings
+        self._blend_mode: BlendState.BlendMode = blend_mode
 
         # Composition FBO (before LUT)
         self._composite_fbo: Fbo = Fbo()
 
         # The LUT the composite is drawn through
-        self._grade: LutGrade = LutGrade(self.settings.lut)
+        self._grade: LutGrade = LutGrade(lut)
 
     @property
     def texture(self) -> Texture:
@@ -85,7 +67,7 @@ class LayerCompositor(LayerBase):
         glClear(GL_COLOR_BUFFER_BIT)
 
         BlendState.push()
-        BlendState.set_blend_mode(self.settings.blend_mode)
+        BlendState.set_blend_mode(self._blend_mode)
 
         for tex, opacity in entries:
             if tex.allocated and opacity > 0:

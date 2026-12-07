@@ -462,26 +462,27 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the viewports, the center, the intro figure, the show, the colors, the monitors, whose
-    cards open in the viewports' lists, and the windows."""
+    """The render: the freeze, the viewports, the intro figure, the colors, the monitors, whose cards open in the
+    viewports' lists, and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     num_cams:    Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of cameras")
     max_players: Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of players")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings]       = Group(ViewportsSettings, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
-    center : Group[CenterGroup]               = Group(CenterGroup)
     intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
-    show   : Group[render.LayerCompositorSettings] = Group(render.LayerCompositorSettings, description="The show: the layers each show state composes")
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
     monitors: Group[MonitorsSettings]         = Group(MonitorsSettings, layers=True)
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the motion, the bridge and the fluid, on the center's view."""
+    """The flow chain, in its order: the center, the flow's view; the motion, the bridge and the fluid; the LUT the
+    show is drawn through."""
+    center : Group[CenterGroup]                  = Group(CenterGroup)
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[render.Fluid2DLayerSettings]  = Group(render.Fluid2DLayerSettings)
+    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the show, the fluid and the silhouette, is drawn through")
 
 
 # ---------------------------------------------------------------------------

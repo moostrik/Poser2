@@ -1,4 +1,60 @@
 {
+  "center": {
+    "geometry": {
+      "stage": "SMOOTH",
+      "target_x": 0.5,
+      "target_y": 0.33,
+      "target_size": 0.27,
+      "dst_aspectratio": 0.5625,
+      "torso_upright": true,
+      "snap_point": "SHOULDERS",
+      "follow_pose": true,
+      "fixed_x": 0.5,
+      "fixed_y": 0.5,
+      "fixed_height": 1.0
+    },
+    "mask": {
+      "blend_factor": 0.2,
+      "dilation_steps": 0,
+      "blur_steps": 0,
+      "blur_sigma": 1.7,
+      "guided_radius": 0.0,
+      "edge_contrast": 0.03
+    },
+    "cam": {
+      "blend_factor": 0.2,
+      "mask_opacity": 1.0,
+      "use_mask": true
+    },
+    "foreground": {
+      "enabled": true,
+      "blend_factor": 0.2,
+      "exposure": 1.2,
+      "gamma": 1.0,
+      "offset": 0.0,
+      "contrast": 1.1,
+      "saturation": 2.0,
+      "levels": 9,
+      "smoothness": 0.33,
+      "colorize": 0.96,
+      "sharpen": 0.0,
+      "use_mask": true
+    },
+    "pose": {
+      "line_width": 3.0,
+      "line_smooth": 0.0,
+      "use_scores": false,
+      "draw_anchors": false
+    },
+    "color": {
+      "stage": 3,
+      "blend_mode": "ALPHA",
+      "similarity_threshold": 0.1,
+      "motion_exponent": 1.0,
+      "foreground_threshold": 0.2,
+      "layered": 0.8
+    }
+  },
   "motion": {
     "guard": true,
     "width": 448,
@@ -175,5 +231,10 @@
       "file": "",
       "strength": 1.0
     }
+  },
+  "lut": {
+    "folder": "data/luts",
+    "file": "",
+    "strength": 1.0
   }
 }

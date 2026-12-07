@@ -34,17 +34,19 @@ The panel pins what all stages dropped over the last 10 s, and each stage's drop
 ## The flow and the render
 
 Each camera runs the modules' 2D flow ([FLOW.md](../../modules/flow/FLOW.md)): the motion on the centered image, gated
-by the centered mask, the bridge and one fluid per screen, the motion and the bridge once per perception frame, the
-fluid once a tick. The center layers are the flow's view. Each bridge takes its camera's track color
+by the centered mask, the bridge and one fluid per screen, the motion and the bridge once a tick on each camera's
+newest centered frame, as the center layers run per tick, the fluid once a tick. The center layers are the flow's view. Each bridge takes its camera's track color
 (`render.colors.track_colors`) as the density's color, a 1×1 texture the render fills again when the colors change,
 so each player's fluid has the player's color. The flow's settings, one for all three screens, are the `flow` tab, in
-files of their own (`data/settings/flow/`).
+files of their own (`data/settings/flow/`), in the chain's order: the center, the motion, the bridge, the fluid, and
+the LUT the show is drawn through.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
 monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's two, the show, the
 time series and the pose monitor with the motion time. Windows 1–3 each draw their camera's show, a compositor of
-the fluid, the silhouette, the center pose and the intro pose that the show's states compose. `freeze_frame` holds
+the fluid, the silhouette, the center pose and the intro pose that the show's states compose, drawn over each other
+by alpha and through the flow tab's LUT. `freeze_frame` holds
 the board; every loop of a `-sim` recording starts the flow from rest.
 
 ## Recordings
