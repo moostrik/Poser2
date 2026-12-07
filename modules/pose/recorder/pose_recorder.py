@@ -92,14 +92,12 @@ class PoseRecorder:
         settings.bind(PoseRecorderSettings.start, self._on_start)
         settings.bind(PoseRecorderSettings.stop, self._on_stop)
         settings.bind(PoseRecorderSettings.split, self._on_split)
-        settings.bind(PoseRecorderSettings.enabled, self._on_enabled)
 
     def close(self) -> None:
         """End a running recording, writing its chunk, and stop following the settings."""
         self.settings.unbind(PoseRecorderSettings.start, self._on_start)
         self.settings.unbind(PoseRecorderSettings.stop, self._on_stop)
         self.settings.unbind(PoseRecorderSettings.split, self._on_split)
-        self.settings.unbind(PoseRecorderSettings.enabled, self._on_enabled)
         self._end()
 
     # ── The recording ────────────────────────────────────────────────────
@@ -111,9 +109,7 @@ class PoseRecorder:
             return self._recording is not None
 
     def start(self, folder: Path, by_button: bool = False) -> None:
-        """Start a recording into `folder`, with the recorder enabled; one that runs goes on."""
-        if not self.settings.enabled:
-            return
+        """Start a recording into `folder`; one that runs goes on."""
         folder.mkdir(parents=True, exist_ok=True)
         started: float = time.perf_counter()
         recording = _Recording(folder, started, by_button, chunk_start=started)
@@ -163,10 +159,6 @@ class PoseRecorder:
                 self._recording.inbox.put(entry)
 
     # ── Settings callbacks ───────────────────────────────────────────────
-
-    def _on_enabled(self, value: bool) -> None:
-        if not value:
-            self._end()
 
     def _on_start(self, _=None) -> None:
         with self._lock:

@@ -121,12 +121,6 @@ class PoseRecorderTest(unittest.TestCase):
         self.assertEqual(self.captures(), [[10.0, 10.1]])
         self.assertEqual([p.name for p in self.root.iterdir()], ['take'])
 
-    def test_switched_off_it_is_not_started(self) -> None:
-        self.settings.enabled = False
-        self.recorder.start(self.folder)
-        self.assertFalse(self.settings.recording)
-        self.assertFalse(self.folder.exists())
-
     # ── Alone ────────────────────────────────────────────────────────────
 
     def own_folder(self) -> Path:
@@ -165,13 +159,6 @@ class PoseRecorderTest(unittest.TestCase):
         self.settings.start = True                          # nobody listens any more
         self.assertFalse(self.settings.recording)
         self.own_folder()                                   # no second recording's folder
-
-    def test_switched_off_a_recording_ends(self) -> None:
-        self.recorder.start(self.folder)
-        self.pose(10.0)
-        self.settings.enabled = False
-        self.assertFalse(self.settings.recording)
-        self.assertEqual(self.captures(), [[10.0]])
 
 
 if __name__ == "__main__":

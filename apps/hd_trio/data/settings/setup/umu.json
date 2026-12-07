@@ -355,7 +355,6 @@
             "BBox",
             "Points2D"
           ],
-          "enabled": true,
           "output_path": "intro",
           "name": "intro"
         },
@@ -665,7 +664,6 @@
         "verbose": true
       },
       "video": {
-        "enabled": true,
         "video_codec": "H264",
         "video_quality": 0,
         "keyframe_interval": 0,
@@ -681,8 +679,7 @@
         "features": [
           "BBox",
           "Points2D"
-        ],
-        "enabled": true
+        ]
       }
     },
     "inout": {

@@ -46,11 +46,10 @@ logger = logging.getLogger(__name__)
 
 
 class RecorderSettings(BaseSettings):
-    enabled:            Field[bool]             = Field(True, block=True, description="Enable video recording")
-    recording:          Field[bool]             = Field(False, access=Field.DISPLAY, description="Whether a recording runs")
-    name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
+    recording:          Field[bool]             = Field(False, access=Field.DISPLAY, block=True, description="Whether a recording runs")
     start:              Field[bool]             = Field(False, widget=Widget.button, description="Start recording")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop recording")
+    name:               Field[str]              = Field("", widget=Widget.input, description="Recording name")
     join_queued:        Field[int]              = Field(0, access=Field.DISPLAY, description="Items waiting in the join's inbox")
     silent_tracks:      Field[str]              = Field("", access=Field.DISPLAY, description="Tracks that send nothing, per camera")
 
@@ -178,7 +177,6 @@ class Recorder(Thread):
 
         self.settings.bind(RecorderSettings.start, self._on_start)
         self.settings.bind(RecorderSettings.stop, self._on_stop)
-        self.settings.bind(RecorderSettings.enabled, self._on_enabled)
         if self.chunk_settings is not None:
             self.chunk_settings.bind(ChunkSettings.split, self._on_split)
 
@@ -188,7 +186,6 @@ class Recorder(Thread):
         self.join()
         self.settings.unbind(RecorderSettings.start, self._on_start)
         self.settings.unbind(RecorderSettings.stop, self._on_stop)
-        self.settings.unbind(RecorderSettings.enabled, self._on_enabled)
         if self.chunk_settings is not None:
             self.chunk_settings.unbind(ChunkSettings.split, self._on_split)
         self._waker.close()
@@ -610,7 +607,7 @@ class Recorder(Thread):
     def start_recording(self, name: str = '') -> None:
         """Start a recording in a folder named after `name`, as the start button does with the settings' name; the
         recorder's thread opens it at its next pass."""
-        if self.settings.enabled and self._get_state() == RecState.IDLE:
+        if self._get_state() == RecState.IDLE:
             self._name = name
             self._set_state(RecState.START)
             self.settings.recording = True
@@ -624,10 +621,6 @@ class Recorder(Thread):
             self._waker.set()
 
     # SETTINGS CALLBACKS
-    def _on_enabled(self, value: bool) -> None:
-        if not value:
-            self.end_recording()
-
     def split_chunk(self) -> None:
         """Cut the chunks after the newest capture any camera handed in by now: what came before it ends its chunk."""
         if self._get_state() == RecState.REC:

@@ -101,7 +101,6 @@
         "video_codec": "H264",
         "container": "MP4",
         "video_quality": 0,
-        "enabled": true,
         "output_path": "recordings",
         "name": ""
       },
