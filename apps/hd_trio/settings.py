@@ -239,8 +239,6 @@ class _ChunkedRecorderSettings(RecorderSettings):
 
 class SessionGroup(BaseSettings):
     """App session group: its start, stop and split go to the video recorder, which splits its chunks, and to the pose recorder."""
-    fps:           Field[float] = Field(30.0, access=Field.INIT, description="Camera frame rate")
-
     start:         Field[bool]  = Field(False, widget=Widget.button, description="Start session", pinned=Pinned.MAIN)
     stop:          Field[bool]  = Field(False, widget=Widget.button, description="Stop session")
     output_path:   Field[str]   = Field("recordings", access=Field.INIT, description="Recordings output directory")
@@ -250,7 +248,7 @@ class SessionGroup(BaseSettings):
     _recorder_share: list = [start, stop, split, name, output_path]
 
     osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
-    video:      Group[_ChunkedRecorderSettings] = Group(_ChunkedRecorderSettings, share=[start, stop, split.as_('chunks.split'), name, output_path, fps])
+    video:      Group[_ChunkedRecorderSettings] = Group(_ChunkedRecorderSettings, share=[start, stop, split.as_('chunks.split'), name, output_path])
     pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings, share=_recorder_share)
 
 
@@ -479,7 +477,7 @@ class SetupSettings(BaseSettings):
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)
-    session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('fps'), start, stop])
+    session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('video.fps'), start, stop])
     inout  : Group[InOutGroup]   = Group(InOutGroup)
 
 
