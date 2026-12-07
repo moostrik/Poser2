@@ -358,11 +358,6 @@
           "enabled": true,
           "hold_scores": false
         },
-        "similarity_smoother": {
-          "min_cutoff": 0.01,
-          "cutoff_rise": 0.4,
-          "d_cutoff": 1.0
-        },
         "window": {
           "window_size": 180,
           "emit_partial": true
@@ -379,6 +374,9 @@
         },
         "spring_follower": {
           "follow_time": 380.0
+        },
+        "similarity_follower": {
+          "follow_time": 750.0
         },
         "window": {
           "window_size": 360,

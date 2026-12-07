@@ -159,23 +159,23 @@ class CleanStageSettings(BaseSettings):
 
 class SmoothStageSettings(BaseSettings):
     """The smooth stage: the points' estimator, the motion and its moving average over the frames, then the group's
-    analytics on its window, their result's sticky filler and its smoother."""
+    analytics on its window and their result's sticky filler."""
     point_estimator     : Group[nodes.PointEstimatorSettings]         = Group(nodes.PointEstimatorSettings)
     motion_extractor    : Group[nodes.AngleMotionExtractorSettings]   = Group(nodes.AngleMotionExtractorSettings)
     moving_average      : Group[nodes.MovingAverageSmootherSettings]  = Group(nodes.MovingAverageSmootherSettings)
     window_similarity   : Group[analytics.WindowSimilaritySettings]   = Group(analytics.WindowSimilaritySettings)
     window_correlation  : Group[analytics.WindowCorrelationSettings]  = Group(analytics.WindowCorrelationSettings)
     similarity_sticky   : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings)
-    similarity_smoother : Group[nodes.EuroSmootherSettings]           = Group(nodes.EuroSmootherSettings)
     window              : Group[WindowNodeSettings]                   = Group(WindowNodeSettings)
 
 
 class LerpStageSettings(BaseSettings):
-    """The lerp stage, on the tick: the points' interpolator, then the motion's spring follower; its motion extractor
-    is the smooth stage's."""
-    interpolator      : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings)
-    spring_follower   : Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings)
-    window            : Group[WindowNodeSettings]                      = Group(WindowNodeSettings)
+    """The lerp stage, on the tick: the points' interpolator, then the motion's and the similarity's spring followers;
+    its motion extractor is the smooth stage's."""
+    interpolator       : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings)
+    spring_follower    : Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings)
+    similarity_follower: Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings)
+    window             : Group[WindowNodeSettings]                      = Group(WindowNodeSettings)
 
 
 # ---------------------------------------------------------------------------

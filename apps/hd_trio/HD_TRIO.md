@@ -20,8 +20,9 @@ because its mask is on screen and RVM carries memory from frame to frame, and th
 the render's tick by the lerp stage.
 
 The pose stages are low_flow's ([POSE.md](../../modules/pose/POSE.md)): SMOOTH estimates the points once, in the image, and
-LERP carries them to the tick by dead reckoning. The window analytics read the SMOOTH window; their result is held,
-bridged by the sticky filler and smoothed in SMOOTH (`pose.smooth`).
+LERP carries them to the tick by dead reckoning. The window analytics read the SMOOTH window; their result is held and
+bridged by the sticky filler in SMOOTH, and eased to the tick by a spring follower in LERP
+(`pose.lerp.similarity_follower`).
 
 The crops are two, cut by the crop step (`CropStep`) in one pass from the same images and boxes: the pose model's (padding in `perception.pose_detector`) at its input
 size (288 × 384), one antialiased resample from the camera frame rather than a larger crop the runner scales down

@@ -42,16 +42,16 @@ def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource, aspect_ratio:
             pipeline.PoseStep(nodes.AgeExtractor),
             # The group steps: the latest result of the threaded analytics is held and stamped as Similarity and
             # LeaderScore; where presence is known, the sticky filler bridges a present pair's gap (a departed
-            # player's slot stays NaN). Then the rows are smoothed.
+            # player's slot stays NaN).
             pipeline.GroupStep(similarity_hold),
             pipeline.GroupStep(nodes.SimilarityStickyFiller(ps.smooth.similarity_sticky)),
-            pipeline.PoseStep(nodes.EuroSmoother, ps.smooth.similarity_smoother, Similarity),
         ], window=ps.smooth.window),
 
         # The tick: the points cross by dead reckoning from their state in the image, the box as the newest pose
         # has it, the newest pose's Similarity and LeaderScore with it. The tick's points are set in that box, and the
         # angles and their velocities are read from them once. A joint the estimator has lost is missing here too:
-        # nothing is held. The motion level is worked out from the tick's velocities and eased by the spring follower.
+        # nothing is held. The motion level is worked out from the tick's velocities and eased by a spring follower;
+        # the similarity, as the newest pose has it, is eased by its own.
         pipeline.StageSpec(Stage.LERP, Stage.SMOOTH, [
             pipeline.PoseStep(nodes.PointsFromImagePointsExtractor),
             pipeline.PoseStep(nodes.AngleExtractor, aspect_ratio),
@@ -62,6 +62,7 @@ def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource, aspect_ratio:
             pipeline.PoseStep(nodes.AgeExtractor),
             pipeline.PoseStep(nodes.AngleMotionExtractor, ps.smooth.motion_extractor),
             pipeline.PoseStep(nodes.SpringFollower, ps.lerp.spring_follower, AngleMotion),
+            pipeline.PoseStep(nodes.SpringFollower, ps.lerp.similarity_follower, Similarity),
             pipeline.GroupStep(nodes.MotionGateExtractor()),
         ], domain=pipeline.Domain.OUTPUT, interpolators=[
             pipeline.PoseStep(nodes.DeadReckoningInterpolator, ps.lerp.interpolator),

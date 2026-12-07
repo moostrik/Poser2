@@ -27,21 +27,14 @@ makes stale.
   the root.
 - **A3.** The last `Field.READWRITE` fields that only the user writes become `EDIT`: `ArtNetBarsSettings.bar`,
   `SessionGroup.name` (or the OSC group id, the user's controller), `IntroSequenceSettings.source_track` (repaired
-  when the recording lacks it) and `arm_record` (cleared when its recording stops). With B3, none is left.
+  when the recording lacks it) and `arm_record` (cleared when its recording stops). With B2, none is left.
 
 ## B. Pose
 
-- **B1.** The analytics' result crosses to the tick by the spring follower, its only smoothing. Today a One Euro
-  smooths the result at smooth, and a chase carries it to the tick, which counts its responsiveness and friction per
-  tick (`nodes/_utils/array_chase.py`) **(seen)**, so the same settings follow faster at a higher tick rate and have
-  no unit **(deduction)**. The One Euro goes; the spring follower is built (`SpringFollower`, `follow_time` in ms)
-  **(seen)** and takes the chase's place, as a step at lerp on `Similarity`, as low_flow's on `AngleMotion`: the
-  tick's pose is the newest frame's with its points carried on, so it holds the result as smooth stamped it
-  **(seen)**. Tuned again by eye (Matthias, 2026-12-07).
-- **B2.** The correlation keeps its inputs. The show runs on the correlation: `window_correlation.enabled` is on and
+- **B1.** The correlation keeps its inputs. The show runs on the correlation: `window_correlation.enabled` is on and
   `window_similarity.enabled` off in `umu.json` and `studio.json`; both hand their result to one hold, which stamps it
   as `Similarity` and `LeaderScore` for the fluid's cross-camera injections, the silhouette, the OSC sound and the
-  group sync **(seen)**; they read it at lerp, followed by B1. The correlation reads the smooth stage's `Angles`
+  group sync **(seen)**; they read it at lerp, eased by the spring follower **(seen)**. The correlation reads the smooth stage's `Angles`
   (players × frames × joints) and `AngleMotion` (players × frames) windows and returns a row per player of
   `max_players` **(seen)**; the new smooth stage gives exactly these, its angles from the once-smoothed points
   **(deduction)**. A joint the estimator lost is NaN in the windows, with no sticky fill **(seen)**; the correlation
@@ -49,7 +42,7 @@ makes stale.
   goes from main, from `PoseGroup` and from the settings files, and the correlation alone feeds the hold; the module
   keeps it, though no other app runs it **(seen)**. The correlation's result keeps the name `Similarity`: the
   feature, the hold, the filler, the settings and the OSC (Matthias, 2026-12-07).
-- **B3.** The render rate reaches the pose by a callback. Today main binds the window's `avg_fps`, a `DISPLAY`
+- **B2.** The render rate reaches the pose by a callback. Today main binds the window's `avg_fps`, a `DISPLAY`
   reading, and copies it into `SetupSettings.render_fps`, shared into the pose's `output_frequency` **(seen)**. The
   window hands its measured rate to main by a callback; `render_fps` goes.
 
@@ -112,9 +105,8 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - Fix a problem where it is made, not where it shows: C1
 - A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: C1
-- A setting follows the quantity it controls, in a form that is easy to set: B1
-- Settings connect the user and a component, not two components: B3
-- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B3
+- Settings connect the user and a component, not two components: B2
+- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B2
 - When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: D, E1
