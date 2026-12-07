@@ -37,11 +37,18 @@ def _wave(frames: int = T) -> list[np.ndarray]:
 
 def _correlation() -> WindowCorrelation:
     settings = WindowCorrelationSettings()
-    settings.window_length = T
+    settings.window_length = T / settings.input_frequency
     return WindowCorrelation(NUM_POSES, settings)
 
 
 class WindowCorrelationTest(unittest.TestCase):
+    def test_window_counts_in_seconds(self) -> None:
+        for rate in (25.0, 30.0):
+            with self.subTest(rate=rate):
+                settings = WindowCorrelationSettings()
+                settings.input_frequency = rate
+                self.assertEqual(WindowCorrelation(NUM_POSES, settings).frames(1.0), int(rate))
+
     def test_fewer_than_two_tracks_gives_nothing(self) -> None:
         self.assertEqual(_correlation()._process({0: _window(_wave())}), ({}, {}))
 

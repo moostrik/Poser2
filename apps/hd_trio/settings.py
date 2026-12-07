@@ -472,7 +472,8 @@ class SetupSettings(BaseSettings):
     camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('requested_fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players], description="The perception on the PC")
     inout  : Group[InOutGroup]   = Group(InOutGroup)
-    pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'), render_fps.as_('output_frequency')])
+    pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'), input_fps.as_('smooth.window_similarity.input_frequency'),
+                                                     input_fps.as_('smooth.window_correlation.input_frequency'), render_fps.as_('output_frequency')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams])
     panel : Group[PanelSettings] = Group(PanelSettings)

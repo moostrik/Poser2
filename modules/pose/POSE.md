@@ -333,7 +333,9 @@ there.
 
 The two window analytics share `WindowAnalysis`: `submit` keeps only the newest windows, the thread works on
 what is there when it is free, and each result goes to the callbacks. A slow analysis skips windows and never
-queues them. `SimilarityResultHold` stamps the latest result on the frames.
+queues them. `SimilarityResultHold` stamps the latest result on the frames. Their window and the correlation's
+largest lag are set in seconds and counted in frames at the poses' rate (`input_frequency`), as the window holds a
+slot for every frame.
 
 A joint that is missing is left out, not counted as still: both stack `masked_values()`. A pair with no joint
 read is NaN with score 0.0.

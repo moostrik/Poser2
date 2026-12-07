@@ -17,9 +17,10 @@ logger = logging.getLogger(__name__)
 
 class WindowCorrelationSettings(BaseSettings):
     """Configuration for WindowCorrelation."""
-    window_length:          Field[int]                = Field(30, min=4, max=300, description="Number of frames for correlation")
+    input_frequency:        Field[float]              = Field(30.0, access=Field.INIT, description="Rate of the poses coming in (Hz)")
+    window_length:          Field[float]              = Field(1.0, min=0.15, max=10.0, description="Length of the window correlated (s)")
     method:                 Field[AggregationMethod]  = Field(AggregationMethod.HARMONIC_MEAN, description="Aggregation method")
-    max_lag:                Field[int]                = Field(15, min=1, max=150, description="Maximum lag to search (±frames)")
+    max_lag:                Field[float]              = Field(0.5, min=0.03, max=5.0, description="Largest lag searched, either way (s)")
     min_variance:           Field[float]              = Field(0.01, min=0.001, max=0.5, description="Minimum variance for valid correlation")
     use_motion_weighting:   Field[bool]               = Field(True, description="Weight correlation by motion magnitude")
     remap_low:              Field[float]              = Field(0.0, min=-1.0, max=1.0, description="Correlation that maps to 0")
@@ -55,10 +56,10 @@ class WindowCorrelation(WindowAnalysis):
             return {}, {}
 
         track_ids = list(windows.keys())
-        window_length = self.settings.window_length
+        window_frames = self.frames(self.settings.window_length)
 
         # Stack angle windows (N, T, F); missing joints and unfilled slots are NaN
-        values = np.stack([w.masked_values()[-window_length:] for w in windows.values()], axis=0)
+        values = np.stack([w.masked_values()[-window_frames:] for w in windows.values()], axis=0)
         N, T, F = values.shape
 
         JointAggregator.configure(F)
@@ -66,7 +67,7 @@ class WindowCorrelation(WindowAnalysis):
         # Stack motion windows if enabled (N, T); missing motion stays 0 (no motion)
         motion_values: np.ndarray | None = None
         if self.settings.use_motion_weighting and motion_windows:
-            motion_values = np.stack([w.values[-window_length:, 0] for w in motion_windows.values()], axis=0)
+            motion_values = np.stack([w.values[-window_frames:, 0] for w in motion_windows.values()], axis=0)
 
         # Compute correlation tensor
         corr_matrix, lag_matrix, confidence_matrix = self._compute_correlation_tensor(values, motion_values)
@@ -109,7 +110,7 @@ class WindowCorrelation(WindowAnalysis):
             confidence_matrix: Confidence scores (N, N, F)
         """
         N, T, F = values.shape
-        max_lag = min(self.settings.max_lag, T - 1)
+        max_lag = min(self.frames(self.settings.max_lag), T - 1)
         min_var = self.settings.min_variance
         fft_size = 2 * T
 

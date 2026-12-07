@@ -39,7 +39,7 @@ def _ramp(lag: int = 0, offset: float = 0.0) -> list[np.ndarray]:
 
 def _similarity(**fields) -> WindowSimilarity:
     settings = WindowSimilaritySettings()
-    settings.window_length = T
+    settings.window_length = T / settings.input_frequency
     for name, value in fields.items():
         setattr(settings, name, value)
     return WindowSimilarity(NUM_POSES, settings)
@@ -160,7 +160,7 @@ class WindowSimilarityTest(unittest.TestCase):
     def test_single_frame_window_compares_current_postures_only(self) -> None:
         # window_length 1 is posture similarity: only the current frames meet. Track 1's current pose equals
         # track 0's oldest, so a full window would score 1.0; here only the current poses, STEP*(T-1) apart, count.
-        ws = _similarity(window_length=1, use_motion_weighting=False, use_velocity_similarity=False,
+        ws = _similarity(window_length=1 / 30.0, use_motion_weighting=False, use_velocity_similarity=False,
                          remap_low=0.0, remap_high=1.0)
         sim, lead = ws._process({0: _window(_ramp()), 1: _window(_ramp(lag=T - 1))})
         expected = math.exp(-((STEP * (T - 1)) / math.radians(ws.settings.angle_tolerance)) ** 2)

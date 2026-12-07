@@ -46,7 +46,7 @@ class WindowAnalysis(ABC):
 
     ``submit`` takes a stage's windows and keeps only the newest: the thread works on what is there when it
     is free, so a slow analysis skips windows and never queues them. Each result goes to the callbacks, on the
-    analysis' thread. Its settings have ``enabled`` and ``verbose``."""
+    analysis' thread. Its settings have ``input_frequency``, ``enabled`` and ``verbose``."""
 
     def __init__(self, settings: Any, max_players: int, name: str, color: str) -> None:
         self.settings = settings
@@ -67,6 +67,10 @@ class WindowAnalysis(ABC):
         """Stop the analysis' thread."""
         self._stop_event.set()
         self._update_event.set()          # wake the thread so it sees the stop
+
+    def frames(self, duration: float) -> int:
+        """The frames that ``duration`` seconds of poses hold at their rate, at least one."""
+        return max(1, round(duration * self.settings.input_frequency))
 
     def add_similarity_callback(self, callback: Callable[[SimilarityResult], None]) -> None:
         self._callbacks.add_callback(callback)

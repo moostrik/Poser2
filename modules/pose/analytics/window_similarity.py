@@ -50,7 +50,8 @@ def aggregate_joints(joint_sims: np.ndarray, method: AggregationMethod,
 
 class WindowSimilaritySettings(BaseSettings):
     """Configuration for WindowSimilarity."""
-    window_length:          Field[int]                = Field(30, min=1, max=300, description="Number of frames to compare")
+    input_frequency:        Field[float]              = Field(30.0, access=Field.INIT, description="Rate of the poses coming in (Hz)")
+    window_length:          Field[float]              = Field(1.0, min=0.03, max=10.0, description="Length of the window compared (s)")
     method:                 Field[AggregationMethod]  = Field(AggregationMethod.HARMONIC_MEAN, description="Aggregation method")
     use_angle_similarity:   Field[bool]               = Field(True, description="Use angle similarity")
     angle_tolerance:        Field[float]              = Field(45.0, min=1.0, max=120.0, step=1.0, description="Joint angle difference that reads e⁻¹ (°); smaller is stricter")
@@ -104,10 +105,10 @@ class WindowSimilarity(WindowAnalysis):
 
         # Extract track IDs (same order as dict iteration)
         track_ids = list(windows.keys())
-        window_length = self.settings.window_length
+        window_frames = self.frames(self.settings.window_length)
 
         # Step 1: Stack angle windows (N, T, F); missing joints and unfilled slots are NaN
-        values = np.stack([w.masked_values()[-window_length:] for w in windows.values()], axis=0)
+        values = np.stack([w.masked_values()[-window_frames:] for w in windows.values()], axis=0)
 
         # Configure aggregator with joint count
         _, _, F = values.shape
@@ -117,12 +118,12 @@ class WindowSimilarity(WindowAnalysis):
         # blank the whole body at that frame
         motion_values: np.ndarray | None = None
         if self.settings.use_motion_weighting and motion_windows:
-            motion_values = np.stack([w.values[-window_length:, 0] for w in motion_windows.values()], axis=0)
+            motion_values = np.stack([w.values[-window_frames:, 0] for w in motion_windows.values()], axis=0)
 
         # Step 1c: Stack velocity windows if enabled (N, T, F)
         velocity_values: np.ndarray | None = None
         if self.settings.use_velocity_similarity and velocity_windows:
-            velocity_values = np.stack([w.masked_values()[-window_length:] for w in velocity_windows.values()], axis=0)
+            velocity_values = np.stack([w.masked_values()[-window_frames:] for w in velocity_windows.values()], axis=0)
 
         # Step 2: Compute similarity tensor over the selected joints
         mask = joint_mask(self.settings.joints)

@@ -318,7 +318,7 @@
           "window_type": "UNIFORM"
         },
         "window_similarity": {
-          "window_length": 11,
+          "window_length": 0.367,
           "method": "HARMONIC_MEAN",
           "use_angle_similarity": true,
           "angle_tolerance": 45.8,
@@ -344,9 +344,9 @@
           }
         },
         "window_correlation": {
-          "window_length": 7,
+          "window_length": 0.233,
           "method": "HARMONIC_MEAN",
-          "max_lag": 7,
+          "max_lag": 0.233,
           "min_variance": 0.01,
           "use_motion_weighting": true,
           "remap_low": 0.0,
