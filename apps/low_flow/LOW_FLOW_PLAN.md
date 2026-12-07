@@ -51,10 +51,14 @@ input's timing and not the solve.
 - **A1.** The wave steps by BDF2, the textbook step that damps the waves a frame cannot show and leaves the big ones
   nearly as they are, with no value to pick (a θ-scheme's θ would be one). At low_flow's c it keeps per frame 0.67 of
   a 16-cell wave (0.02 after 10 frames), 0.88 of a 32-cell, 0.978 of a 64-cell, 0.998 of a 128-cell (worked out).
-  It carries one more old pressure and divergence; the solve's diagonal and right-hand side change, no pass is added.
-  In the 2D and the 3D; with the wave off nothing changes. The harness's `ripple` case holds the app's sizes (a
-  0.05 L ripple at the app's c) rather than 0.1 L at 10 L/s, whose survival Crank–Nicolson was chosen for. FLUID_2D.md
-  and FLUID_3D.md's "The pressure wave" follow.
+  The solve finds the new pressure itself, not the Crank–Nicolson mean: `q_new = 2m − q_old` (`WavePressure2D`,
+  `WavePressure3D`) and D_old go, and the pressure of two steps back is kept, carried with the last one in one RG32F
+  texture, so the carry stays one pass. The weights follow the ratio of the last two steps (variable-step BDF2), as the
+  time step may change from frame to frame (`TimeStepMode.MEASURED`). The open wall's absorbing condition steps by
+  BDF2 too (`wall_pressure`, `wall_pressure_known` in `walls_2d.glsl` and `walls.glsl`), so the wall and the water
+  step alike. In the 2D and the 3D; with the wave off nothing changes. The harness's `front` case takes BDF2's speed
+  in place of `cn_speed`, and its `ripple` case the app's sizes (a 0.05 L ripple at the app's c) rather than 0.1 L at
+  10 L/s, whose survival Crank–Nicolson was chosen for. FLUID_2D.md and FLUID_3D.md's "The pressure wave" follow.
 
 ## B. The mask's alignment
 
@@ -92,7 +96,7 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | `scripts/fluid_2d_check.py --wave` and `scripts/fluid_3d_check.py`: every case passes; the `flicker` case's 8–32 cell share and its change frame to frame near the no-wave values; the front's speed held against BDF2's as it is against Crank–Nicolson's now, the fade's energy as today; with the wave off the solve the same to the bit; then low_flow with `wave.json` (Matthias, by eye: no flicker) |
+| A1       | `scripts/fluid_2d_check.py --wave` and `scripts/fluid_3d_check.py`: every case passes; the `flicker` case's 8–32 cell band a fraction of today's change, its frame to next 0 or more; the front's speed held against BDF2's, the fade's energy as today; with the wave off the solve the same to the bit; then low_flow with `wave.json` (Matthias, by eye: no flicker) |
 | B1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
 
 ## Rules it touches
