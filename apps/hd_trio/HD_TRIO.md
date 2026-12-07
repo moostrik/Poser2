@@ -60,7 +60,8 @@ they are render layers with their settings in the render tab (`render.view_pose`
 monitors have none. They run every tick in the chain, the silhouette after every camera's color, since the show
 composes them whether a viewport shows them or not. Windows 1–3 each
 draw their camera's show, a compositor of the fluid, the silhouette, the center pose and the intro pose that the
-show's states compose, drawn over each other by alpha and through the flow tab's LUT. `freeze_frame` holds
+show's states compose, drawn over each other by alpha, the fluid and the silhouette as premultiplied (their color
+times their alpha), and through the flow tab's LUT. `freeze_frame` holds
 the board; every loop of a `-sim` recording starts the flow from rest.
 
 ## Recordings

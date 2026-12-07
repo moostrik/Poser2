@@ -66,7 +66,7 @@ class SimilaritySilhouetteLayer(LayerBase):
 
     @property
     def texture(self) -> Texture:
-        """Output texture (non-premultiplied RGBA)."""
+        """Output texture, RGB premultiplied by its alpha (`LayerComposite` writes each color times its alpha)."""
         return self._output_fbo
 
     # ========== Lifecycle Methods ==========
@@ -177,8 +177,8 @@ class SimilaritySilhouetteLayer(LayerBase):
     # ========== Rendering ==========
 
     def draw(self) -> None:
-        """Draw with configured blend mode."""
+        """Draw with the configured blend mode's premultiplied form: the picture is its color times its alpha."""
         BlendState.push()
-        BlendState.set_blend_mode(self.settings.blend_mode)
+        BlendState.set_blend_mode(self.settings.blend_mode.premultiplied)
         self._output_fbo.draw()
         BlendState.pop()

@@ -17,10 +17,6 @@ makes stale.
 
 Each step is a difference from low_flow that nobody decided.
 
-- **A3.** The show draws the silhouette as premultiplied. Today the silhouette's output is its color times its alpha
-  (`LayerComposite`), its docstring says "non-premultiplied", and the show draws it as straight alpha
-  (`render_states.PREMULTIPLIED` holds only the fluid) **(seen)**. The show draws it as premultiplied, its docstring
-  says so.
 - **A4.** RVM's mask placed, not guided. Today `ViewMask` guides RVM's mask onto the view's image (b7faa245), so its
   edge reaches past the matte, where the foreground's color is black **(seen)**. low_flow places RVM's mask and
   guides only the camera's own mask over the frame **(seen)**; hd_trio has none. The view places RVM's mask; the
@@ -105,8 +101,7 @@ Each step is a difference from low_flow that nobody decided.
 | each | hd_trio's tests and pyright; the app started |
 | perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at F1. By eye (Matthias): the figure and the mask aligned on the screens |
 | flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
-| view and color (built) | owed: -sim, the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, by eye against today's (Matthias); the colorized player's blend, now once per capture, by eye |
-| A3   | -sim: no black rim on the silhouette on the screens (Matthias) |
+| view and color (built) | owed: -sim, no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the mask's edge on the player's outline on `VIEW_0`/`VIEW_1`, by eye against today's (Matthias); the colorized player's blend, now once per capture, by eye |
 | A4, A5 | -sim: the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player (Matthias) |
 | A6   | the app started; nothing reads the layers that went |
 | A7   | the flow tab's fluid card without a LUT; the show through `flow.lut` as before; `SHOW` after the fluid's monitors in the viewports' lists |
@@ -137,7 +132,7 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Fix a problem where it is made, not where it shows: A3, B1
+- Fix a problem where it is made, not where it shows: B1
 - A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: B1, B2
 - Settings connect the user and a component, not two components: D3
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: D3
