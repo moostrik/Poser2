@@ -6,7 +6,8 @@ it: what a source sets up from (the headers' info, the first readings).
 The tracks' readers call `submit_frame` on their own threads. Each camera is handed over apart, under its own lock,
 as live: one camera's captures never wait for another's. A camera's captures leave in their order, the chunk's and
 then the frame's, and the chunk after the one playing plays beside it (`follow`) while the first ends; a capture older
-than one gone out is dropped, as are pictures left without their other tracks, both counted (`take_dropped`). How
+than one gone out is dropped, as are pictures left without their other tracks, at the chunk's end too, all counted
+(`take_dropped`); a jump clears the waiting pictures uncounted. How
 far the cameras are apart in recorded time is `drift`."""
 
 import logging
@@ -60,10 +61,14 @@ class FrameHandOver:
     def add_info_callback(self, callback: CaptureCallback) -> None:
         self._info_callbacks.add_callback(callback)
 
-    def start(self, readers: HandOverReaders | None) -> None:
-        """Hand over the captures of `readers`' chunk from here, and of no other; None hands over none."""
+    def start(self, readers: HandOverReaders | None, follows: bool = False) -> None:
+        """Hand over the captures of `readers`' chunk from here, and of no other; None hands over none. `follows`: the
+        chunk comes after the one that played, and the captures still waiting for a picture are dropped and counted;
+        else it is a jump, and they are cleared uncounted."""
         with self._lock:
             self._readers = {readers.chunk: readers} if readers is not None else {}
+            if follows:
+                self._dropped += sum(len(cam_pictures) for cam_pictures in self._waiting.values())
             self._waiting.clear()
             self._handed_over.clear()
             self._recorded.clear()

@@ -319,7 +319,7 @@ class Player(Thread):
         runs_on: bool = follows and before is not None and readers is not None and readers.chunk == before.chunk + 1
         loops: bool = follows and before is not None and readers is not None and readers.chunk <= before.chunk
         self._set_play_chunk(readers.chunk if readers is not None else -1)
-        self.hand_over.start(readers)
+        self.hand_over.start(readers, follows)
 
         if not runs_on and not loops:
             self._jump_callbacks()

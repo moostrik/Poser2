@@ -108,6 +108,16 @@ class FrameHandOverTest(unittest.TestCase):
         self.assertEqual(self.hand_over.take_dropped(), 1)
         self.assertEqual(self.hand_over.take_dropped(), 0)
 
+    def test_a_capture_still_waiting_is_counted_at_a_following_start(self) -> None:
+        self.push(5, COLOR)       # depth one picture short
+        self.hand_over.start(FakeReaders(1, {0: [10.12]}), follows=True)
+        self.assertEqual(self.hand_over.take_dropped(), 1)
+
+    def test_a_capture_still_waiting_is_not_counted_at_a_jump(self) -> None:
+        self.push(5, COLOR)       # depth one picture short
+        self.hand_over.start(FakeReaders(0, {0: [10.0]}))
+        self.assertEqual(self.hand_over.take_dropped(), 0)
+
     def test_a_capture_older_than_one_gone_out_is_dropped_and_counted(self) -> None:
         self.push(5, COLOR)
         self.push(5, DEPTH)
