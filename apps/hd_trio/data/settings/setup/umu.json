@@ -3,7 +3,6 @@
     "max_players": 3,
     "num_cams": 3,
     "input_fps": 23.0,
-    "render_fps": 122.0,
     "camera": {
       "resolution": "P1080",
       "sim_enabled": false,
@@ -339,7 +338,7 @@
       },
       "lerp": {
         "interpolator": {
-          "step": "FIXED",
+          "step": "MEASURED",
           "output_delay": 0.0,
           "blend_mode": "RAMP",
           "blend": 0.0,

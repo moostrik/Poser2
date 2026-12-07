@@ -15,7 +15,6 @@ from modules.perception import GpuImage, person, pose, segmentation, crop, Batch
     PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Poses, PoseTrackCodec
 from modules.sequencer import SequencerState
 from modules.utils import PerformanceTimer
-from modules.window import WindowManagerSettings
 
 from .artnet_bars import ArtNetBars
 from .board import RenderBoard
@@ -203,7 +202,6 @@ class HDTrioMain:
         # RENDER
         self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window,
                                    self.cameras, lambda: player_gates(pc.tracker), data_path=DATA_PATH)
-        self.settings.setup.render.window.bind(WindowManagerSettings.avg_fps, self._on_render_fps)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
@@ -306,7 +304,6 @@ class HDTrioMain:
         PerformanceTimer.remove_sample_callback(self._on_timer_sample)
         self.panel_server.stop()
         self.settings.setup.render.intro_sequence.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
-        self.settings.setup.render.window.unbind(WindowManagerSettings.avg_fps, self._on_render_fps)
         self.sequencer.stop()
 
         self.render.stop()
@@ -380,6 +377,3 @@ class HDTrioMain:
     def _on_osc_group_id(self, gid: str, *_) -> None:
         self.settings.setup.session.name = gid
 
-    def _on_render_fps(self, fps: int) -> None:
-        if fps > 0:
-            self.settings.setup.render_fps = float(fps)
