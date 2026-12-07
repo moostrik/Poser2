@@ -1,6 +1,8 @@
 {
-  "center": {
-    "geometry": {
+  "view": {
+    "width": 1080,
+    "height": 1920,
+    "window": {
       "stage": "SMOOTH",
       "target_x": 0.5,
       "target_y": 0.33,
@@ -21,11 +23,13 @@
       "guided_radius": 0.0,
       "edge_contrast": 0.03
     },
-    "cam": {
+    "crop": {
       "blend_factor": 0.2,
       "mask_opacity": 1.0,
       "use_mask": true
-    },
+    }
+  },
+  "center": {
     "foreground": {
       "enabled": true,
       "blend_factor": 0.2,
@@ -158,7 +162,7 @@
       "acceleration_gain": 10.0,
       "density_drag": 200.0,
       "density_release": 0.0,
-      "density_gain": 5.0,
+      "density_gain": 10.0,
       "density_blend": "OVER",
       "temperature_drag": 200.0,
       "temperature_gain": 5.0

@@ -1,4 +1,4 @@
-"""HD Trio render — the chain for the 3-camera fluid installation: the center, the 2D flow, the show and its monitors."""
+"""HD Trio render — the chain for the 3-camera fluid installation: the 2D flow from the view on, the show and its monitors."""
 
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -23,8 +23,8 @@ from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
-from .layers import CenterGeometry, CenterCamLayer, CenterMaskLayer, CenterForegroundLayer, BoxImageLayer, MotionFadeFluid2DLayer
-from .chain import ChainLayers, Size, CHAIN, MONITORS, TICK_LAYERS, size_of, shape_of
+from .layers import ViewWindow, ViewInput, ViewLayer, CenterForegroundLayer, BoxImageLayer, MotionFadeFluid2DLayer
+from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
 OUTPUT_WIDTH: int = 1080
@@ -60,10 +60,10 @@ class HDTrioRender(Render):
         self._intro_proxy = SequenceDataProxy()
         self._intro_player = IntroSequencePlayer(settings.intro_sequence, self.num_cams, data_path=data_path)
         self._intro_color_proxy = FixedColorProxy(settings.intro_sequence)
-        self._intro_geometries: dict[int, CenterGeometry] = {}
+        self._intro_geometries: dict[int, ViewWindow] = {}
 
         frozen: render.FrozenBoard = self.frozen_board
-        center_masks: dict[int, Texture] = {}
+        view_masks: dict[int, Texture] = {}
         for i in range(self.num_cams):
             # One perception frame's image, and its player's mask, foreground and crop, cut at their box of it
             cam_image =     self.L[ChainLayers.perception_image][i] = render.PerceptionImageLayer()
@@ -71,20 +71,20 @@ class HDTrioRender(Render):
             cam_foreground = self.L[ChainLayers.cam_foreground][i] = BoxImageLayer(GL_CLAMP_TO_BORDER, (0.0, 0.0, 0.0, 0.0))
             self.L[ChainLayers.cam_crop][i] =                       BoxImageLayer()
 
-            # The center: the view that follows the player's pose
-            center_geometry = self.L[ChainLayers.center_geometry][i] = CenterGeometry(i, frozen,         cam_image.texture,          flow.center.geometry)
-            center_mask =   self.L[ChainLayers.center_mask][i] =    CenterMaskLayer(    i, center_geometry, cam_mask,               flow.center.mask)
-            center_masks[i] = center_mask.texture
-            self.L[ChainLayers.center_cam][i] =                     CenterCamLayer(     i, center_geometry, cam_image,          center_masks[i], flow.center.cam)
-            center_foreground = self.L[ChainLayers.center_foreground][i] = CenterForegroundLayer(i, center_geometry, cam_foreground, center_masks[i], False, flow.center.foreground, settings.colors)
-            self.L[ChainLayers.center_pose][i] =                    render.ViewPoseLayer(i, center_geometry,                           flow.center.pose,       settings.colors)
+            # The view: the camera image and the mask, centered on the player's pose
+            view =          self.L[ChainLayers.view][i] =           ViewLayer(i, frozen, cam_image.texture, flow.view)
+            view_masks[i] = view.output.mask
 
-            intro_geometry = self._intro_geometries[i] =            CenterGeometry(     i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.center.geometry)
+            # The center: the show's layers on the view
+            center_foreground = self.L[ChainLayers.center_foreground][i] = CenterForegroundLayer(i, view.window, cam_foreground, view_masks[i], False, flow.center.foreground, settings.colors)
+            self.L[ChainLayers.center_pose][i] =                    render.ViewPoseLayer(i, view.window,                               flow.center.pose,       settings.colors)
+
+            intro_geometry = self._intro_geometries[i] =            ViewWindow(i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.view.window)
             self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(i, intro_geometry,                            settings.intro_sequence.pose, cast(render.ColorSettings, self._intro_color_proxy))
 
-            color_mask =    self.L[ChainLayers.color_mask][i] =     render.SimilaritySilhouetteLayer(i, frozen, center_foreground.texture, center_masks, flow.center.color, settings.colors, self.max_players)
+            color_mask =    self.L[ChainLayers.color_mask][i] =     render.SimilaritySilhouetteLayer(i, frozen, center_foreground.texture, view_masks, flow.center.color, settings.colors, self.max_players)
 
-            # The flow's stages, on the center's view
+            # The flow's stages after the view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
             self.L[ChainLayers.bridge][i] =                         render.Bridge2DLayer(flow.bridge, DOMAIN)
             fluid =         self.L[ChainLayers.fluid][i] =          MotionFadeFluid2DLayer(flow.fluid, DOMAIN)
@@ -109,6 +109,9 @@ class HDTrioRender(Render):
         self._layout_panels: list[int] = list(self.viewports.panels)     # the viewports the layout has rows for
         self.subdivision: render.Subdivision                # made in allocate, at window 0's size
 
+        # The view's size, from allocate on
+        self._view_size: tuple[int, int] = (0, 0)
+
         # The length of each tick, the flow's dt, held to twice the mean tick (`hold_tick`)
         self._tick_mean: float | None = None
         self._dt: float = 1.0 / 60.0
@@ -125,7 +128,7 @@ class HDTrioRender(Render):
 
     def _make_monitors(self, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
         """What the viewports can show, by its name, in the chain's order: the perception's monitors and the cameras'
-        readings, the centered image, each stage's two, the show, the timings, and the pose's with the motion time."""
+        readings, each stage's two, the show, the timings, and the pose's with the motion time."""
         looks: MonitorsSettings = self.settings.monitors
         cams: range = range(self.num_cams)
 
@@ -138,8 +141,8 @@ class HDTrioRender(Render):
                 i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, gates) for i in cams})
         monitors[Monitor.CAMERA_READINGS] = render.Monitor(place=ChainLayers.camera_readings, layers={
             i: render.CameraReadingsDraw(sources[i]) for i in cams})
-        monitors[Monitor.CENTER] = render.Monitor(place=ChainLayers.center_cam, layers=self.L[ChainLayers.center_cam])
-        for place, stage, pair in ((ChainLayers.motion_monitor, render.FlowStage.MOTION, ((Monitor.MOTION_0, looks.motion_0), (Monitor.MOTION_1, looks.motion_1))),
+        for place, stage, pair in ((ChainLayers.view_monitor, render.FlowStage.VIEW, ((Monitor.VIEW_0, looks.view_0), (Monitor.VIEW_1, looks.view_1))),
+                                   (ChainLayers.motion_monitor, render.FlowStage.MOTION, ((Monitor.MOTION_0, looks.motion_0), (Monitor.MOTION_1, looks.motion_1))),
                                    (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, ((Monitor.BRIDGE_0, looks.bridge_0), (Monitor.BRIDGE_1, looks.bridge_1))),
                                    (ChainLayers.fluid_monitor, render.FlowStage.FLUID, ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)))):
             for name, flat in pair:
@@ -154,9 +157,8 @@ class HDTrioRender(Render):
         return monitors
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
-        """The monitors' own layers with their places; the centered image's and the show's are the chain's."""
-        chain: set[ChainLayers] = {ChainLayers.center_cam, ChainLayers.composite}
-        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in chain
+        """The monitors' own layers with their places; the show's are the chain's."""
+        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in CHAIN_MONITORS
                 for layer in monitor.layers.values()]
 
     # ========== The operator's window ==========
@@ -202,6 +204,7 @@ class HDTrioRender(Render):
 
     def allocate(self) -> None:
         self._window_size = self.window_size(0)
+        self._view_size = (self.flow.view.width, self.flow.view.height)
         self.subdivision = self._make_layout()
         chain_layers = [(layer_type, layer) for layer_type, cam_dict in self.L.items() for layer in cam_dict.values()]
         for layer_type, layer in chain_layers + self._monitor_layers():
@@ -210,12 +213,26 @@ class HDTrioRender(Render):
                 layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
             elif size == Size.OUTPUT:
                 layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
+            elif size == Size.VIEW:
+                layer.allocate(*self._view_size, GL_RGBA16F)
         for track_color in self._track_colors.values():
             track_color.allocate(1, 1, GL_RGBA16F)
         self._track_colors_filled.clear()
         self.allocate_window_renders()
         self._border.allocate()
         Shader.enable_hot_reload()
+
+    def _follow_view_size(self) -> None:
+        """Reallocate the view-sized layers when the view's size changed."""
+        size: tuple[int, int] = (self.flow.view.width, self.flow.view.height)
+        if size == self._view_size:
+            return
+        self._view_size = size
+        chain_layers = [(layer_type, layer) for layer_type, cam_dict in self.L.items() for layer in cam_dict.values()]
+        for layer_type, layer in chain_layers + self._monitor_layers():
+            if size_of(layer_type) == Size.VIEW:
+                layer.deallocate()
+                layer.allocate(*size, GL_RGBA16F)
 
     def allocate_window_renders(self) -> None:
         """The panel-sized monitors at the largest cell of the operator's window."""
@@ -238,7 +255,7 @@ class HDTrioRender(Render):
         self._intro_player.close()
 
     def reset_flow(self) -> None:
-        """Clear the motion, the bridge and the fluid at the next update; any thread."""
+        """Clear the view, the motion, the bridge and the fluid at the next update; any thread."""
         self._reset_flow.set()
 
     # ========== The perception's frames ==========
@@ -279,6 +296,13 @@ class HDTrioRender(Render):
 
     # ========== The flow ==========
 
+    def _set_view_inputs(self) -> None:
+        """Each camera's view input: the camera image and its player's mask, as the perception's layers hold them."""
+        for i, _view in self.L[ChainLayers.view].items():
+            image = cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
+            mask = cast(BoxImageLayer, self.L[ChainLayers.cam_mask][i])
+            cast(ViewLayer, _view).set_input(ViewInput(image.texture, image.timestamp, mask.texture, mask.box, mask.timestamp))
+
     def _fill_track_colors(self) -> None:
         """Each camera's density color, its track's, filled again when the colors change."""
         colors: list[Color] = self.settings.colors.track_colors
@@ -290,13 +314,12 @@ class HDTrioRender(Render):
             self._track_colors_filled[i] = color
 
     def _run_flow(self) -> None:
-        """Each camera's motion on its centered image, gated by its centered mask, and its bridge over the time since the
-        capture before, its density in its track's color; run when the centered image holds a new capture."""
+        """Each camera's motion on its view's image, gated by its view's mask, and its bridge over the time since the
+        capture before, its density in its track's color; run when the view holds a new capture."""
         self._fill_track_colors()
         for i in range(self.num_cams):
-            center_cam = cast(CenterCamLayer, self.L[ChainLayers.center_cam][i])
-            center_mask: render.LayerBase = self.L[ChainLayers.center_mask][i]
-            timestamp: float | None = center_cam.timestamp
+            view = cast(ViewLayer, self.L[ChainLayers.view][i])
+            timestamp: float | None = view.timestamp
             last: float | None = self._flow_timestamps.get(i)
             if timestamp is None or timestamp == last:
                 continue
@@ -304,9 +327,9 @@ class HDTrioRender(Render):
             self._flow_timestamps[i] = timestamp
             motion = cast(render.Motion2DLayer, self.L[ChainLayers.motion][i])
             bridge = cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i])
-            motion.set_input(render.MotionInput(center_cam.texture, timestamp, interval, mask=center_mask.texture))
+            motion.set_input(render.MotionInput(view.output.image, timestamp, interval, mask=view.output.mask))
             motion.update()
-            bridge.set_input(render.BridgeInput(motion.output.velocity, interval, self._track_colors[i], mask=center_mask.texture))
+            bridge.set_input(render.BridgeInput(motion.output.velocity, interval, self._track_colors[i], mask=view.output.mask))
             bridge.update()
 
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
@@ -342,7 +365,7 @@ class HDTrioRender(Render):
             self._dt, self._tick_mean = hold_tick(self.frame_interval, self._tick_mean)
         if self._reset_flow.is_set():
             self._reset_flow.clear()
-            for layer_type in (ChainLayers.motion, ChainLayers.bridge, ChainLayers.fluid):
+            for layer_type in (ChainLayers.view, ChainLayers.motion, ChainLayers.bridge, ChainLayers.fluid):
                 for layer in self.L[layer_type].values():
                     cast(render.StageLayer, layer).reset()
             self._flow_timestamps.clear()
@@ -350,6 +373,7 @@ class HDTrioRender(Render):
         self.frozen_board.set_frozen(self.settings.freeze_frame)
         self.viewports.update()
         self._update_layout()
+        self._follow_view_size()
 
         # State transitions — enter/exit before layer updates so settings writes take effect
         sequencer_state = self.board.get_sequencer_state()
@@ -366,9 +390,11 @@ class HDTrioRender(Render):
 
         self._take_perception_frames()
 
-        # The chain's layers, in its order, then the flow on the center's view
+        # The chain's layers, in its order, the view first, then the flow on the view
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
         for layer_type in TICK_LAYERS:
+            if layer_type == ChainLayers.view:
+                self._set_view_inputs()     # from the perception's layers, taken in this tick
             for layer in self.L[layer_type].values():
                 layer.update()
         self._run_flow()
@@ -388,9 +414,10 @@ class HDTrioRender(Render):
                 self._intro_player.stop()
             self._intro_proxy.clear()
 
-        for layer in self.L[ChainLayers.center_mask].values():
-            if isinstance(layer, render.HasCaptureTime) and layer.timestamp is not None:
-                self.set_drawn(layer.timestamp)
+        for _view in self.L[ChainLayers.view].values():
+            mask_timestamp: float | None = cast(ViewLayer, _view).mask_timestamp
+            if mask_timestamp is not None:
+                self.set_drawn(mask_timestamp)
 
         # State composition — after layer updates so textures are fresh
         for s in self._active_states:
@@ -398,9 +425,8 @@ class HDTrioRender(Render):
 
         # The monitors shown, beside the chain
         self._wire_monitors()
-        chain: set[ChainLayers] = {ChainLayers.center_cam, ChainLayers.composite}
         for monitor in self.viewports.shown:
-            if monitor.place not in chain:
+            if monitor.place not in CHAIN_MONITORS:
                 for layer in monitor.layers.values():
                     layer.update()
 
@@ -412,6 +438,7 @@ class HDTrioRender(Render):
             return
         for i in range(self.num_cams):
             ports: dict[render.FlowStage, dict[str, Port]] = {
+                render.FlowStage.VIEW: cast(ViewLayer, self.L[ChainLayers.view][i]).ports,
                 render.FlowStage.MOTION: cast(render.Motion2DLayer, self.L[ChainLayers.motion][i]).ports,
                 render.FlowStage.BRIDGE: cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i]).ports,
                 render.FlowStage.FLUID: cast(render.Fluid2DLayer, self.L[ChainLayers.fluid][i]).ports,

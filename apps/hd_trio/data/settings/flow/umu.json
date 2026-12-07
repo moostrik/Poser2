@@ -1,6 +1,8 @@
 {
-  "center": {
-    "geometry": {
+  "view": {
+    "width": 1080,
+    "height": 1920,
+    "window": {
       "stage": "SMOOTH",
       "target_x": 0.5,
       "target_y": 0.33,
@@ -21,11 +23,13 @@
       "guided_radius": 0.0,
       "edge_contrast": 0.03
     },
-    "cam": {
+    "crop": {
       "blend_factor": 0.2,
       "mask_opacity": 1.0,
       "use_mask": true
-    },
+    }
+  },
+  "center": {
     "foreground": {
       "enabled": true,
       "blend_factor": 0.2,

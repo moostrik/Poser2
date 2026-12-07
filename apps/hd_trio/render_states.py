@@ -14,7 +14,7 @@ from .settings import RenderSettings, ShowState, Stage
 from .render.chain import ChainLayers
 
 if TYPE_CHECKING:
-    from .render.layers import CenterGeometry
+    from .render.layers import ViewLayer
 
 
 # ---------------------------------------------------------------------------
@@ -84,8 +84,8 @@ class StateLayer:
         ])
 
     def set_geometry_stage(self, stage: Stage) -> None:
-        """Select which pipeline stage the center geometry reads poses from."""
-        cast('CenterGeometry', self.layers[ChainLayers.center_geometry]).set_stage(stage)
+        """Select which pipeline stage the view's window reads poses from."""
+        cast('ViewLayer', self.layers[ChainLayers.view]).window.set_stage(stage)
 
     def set_similarity_scale(self, value: float) -> None:
         """Set how strongly other cameras contribute to the fluid and the color mask; it holds until a state sets

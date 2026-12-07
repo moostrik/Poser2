@@ -325,8 +325,9 @@ class SnapPoint(IntEnum):
     FEET      = 2
 
 
-class CenterGeometrySettings(BaseSettings):
-    """Configuration for CenterGeometry anchor point positioning."""
+class ViewWindowSettings(BaseSettings):
+    """ViewWindow, the window the view cuts from the camera image: the player's pose pinned, sized and turned in it,
+    or a fixed window."""
     stage:              Field[Stage] = Field(Stage.SMOOTH, description="The pose stage the view follows, until the show hands one")
     stage_used:         Field[Stage] = Field(Stage.SMOOTH, access=Field.DISPLAY, description="The pose stage the show has the view follow")
     target_x:           Field[float] = Field(0.5, min=0.0, max=1.0, description="Horizontal position of the pinned point in the output")
@@ -341,8 +342,8 @@ class CenterGeometrySettings(BaseSettings):
     fixed_height:       Field[float] = Field(1.0, min=0.05, max=2.0, description="Fixed window's height, as a fraction of the camera image's")
 
 
-class CenterMaskLayerSettings(BaseSettings):
-    """Configuration for CenterMaskLayer temporal blending and blur."""
+class ViewMaskSettings(BaseSettings):
+    """ViewMask, the player's mask cut at the window: its edge guided, blended over time, dilated, blurred."""
     blend_factor:   Field[float] = Field(0.2, min=0.0, max=1.0, description="Temporal blending strength (0=static, 1=instant)")
     dilation_steps: Field[int]   = Field(0, min=-10, max=10, description="Mask dilation iterations (positive=expand, negative=shrink)")
     blur_steps:     Field[int]   = Field(0, min=0, max=10, description="Number of blur iterations")
@@ -351,11 +352,20 @@ class CenterMaskLayerSettings(BaseSettings):
     edge_contrast:  Field[float] = Field(0.03, min=0.001, max=0.3, step=0.001, description="The image's brightness spread (0 to 1) above which the mask's edge follows the image's")
 
 
-class CenterCamLayerSettings(BaseSettings):
-    """Configuration for CenterCamLayer camera rendering."""
+class ViewCropSettings(BaseSettings):
+    """ViewCrop, the camera image cut at the window: blended over time, masked."""
     blend_factor:   Field[float] = Field(0.2, min=0.0, max=1.0, description="Camera frame temporal blending")
     mask_opacity:   Field[float] = Field(1.0, min=0.0, max=1.0, description="Mask alpha strength")
     use_mask:       Field[bool]  = Field(True, description="Apply mask to camera output")
+
+
+class ViewLayerSettings(render.StageLayerSettings):
+    """The view's size; its window, mask and crop in their panels, in the order the view runs them."""
+    width:  Field[int] = Field(1080, min=32, max=4096, step=8, description="The view's width (pixels)")
+    height: Field[int] = Field(1920, min=32, max=4096, step=8, description="The view's height (pixels)")
+    window: Group[ViewWindowSettings] = Group(ViewWindowSettings)
+    mask:   Group[ViewMaskSettings]   = Group(ViewMaskSettings)
+    crop:   Group[ViewCropSettings]   = Group(ViewCropSettings)
 
 
 class CenterForegroundLayerSettings(BaseSettings):
@@ -378,9 +388,6 @@ class CenterForegroundLayerSettings(BaseSettings):
 
 
 class CenterGroup(BaseSettings):
-    geometry: Group[CenterGeometrySettings]                 = Group(CenterGeometrySettings)
-    mask    : Group[CenterMaskLayerSettings]                = Group(CenterMaskLayerSettings)
-    cam     : Group[CenterCamLayerSettings]                 = Group(CenterCamLayerSettings)
     foreground: Group[CenterForegroundLayerSettings]        = Group(CenterForegroundLayerSettings)
     pose    : Group[render.ViewPoseLayerSettings]           = Group(render.ViewPoseLayerSettings)
     color   : Group[render.SimilaritySilhouetteLayerSettings]        = Group(render.SimilaritySilhouetteLayerSettings)
@@ -416,13 +423,14 @@ class HdTrioWindowManagerSettings(WindowManagerSettings):
 
 
 class Monitor(IntEnum):
-    """The monitors, in the chain's order: the perception's with the cameras' readings, the centered image, each flow
-    stage's two, the show, the timings, and the pose's with the motion time. Each one's settings are `MonitorsSettings`'
-    group of its name in lower case; the readings, the centered image and the show have none."""
+    """The monitors, in the chain's order: the perception's with the cameras' readings, each flow stage's two, the
+    show, the timings, and the pose's with the motion time. Each one's settings are `MonitorsSettings`' group of its
+    name in lower case; the readings and the show have none."""
     PERCEPTION_0 =      0
     PERCEPTION_1 =      auto()
     CAMERA_READINGS =   auto()
-    CENTER =            auto()
+    VIEW_0 =            auto()
+    VIEW_1 =            auto()
     MOTION_0 =          auto()
     MOTION_1 =          auto()
     BRIDGE_0 =          auto()
@@ -440,6 +448,8 @@ class MonitorsSettings(BaseSettings):
     """Each monitor's settings, named after it (`Monitor`), in the chain's order."""
     perception_0: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's first monitor, what the camera delivered")
     perception_1: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's second monitor, what the camera delivered")
+    view_0:       Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The view stage's first monitor")
+    view_1:       Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The view stage's second monitor")
     motion_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's first monitor")
     motion_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's second monitor")
     bridge_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's first monitor")
@@ -476,8 +486,9 @@ class RenderSettings(BaseSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the center, the flow's view; the motion, the bridge and the fluid; the LUT the
-    show is drawn through."""
+    """The flow chain, in its order: the view; the center, the show's layers on the view; the motion, the bridge and the
+    fluid; the LUT the show is drawn through."""
+    view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     center : Group[CenterGroup]                  = Group(CenterGroup)
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)

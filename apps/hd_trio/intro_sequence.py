@@ -2,7 +2,7 @@
 
 Loads an HDF5 recording via :class:`Player` and provides pose frames
 through a lightweight :class:`SequenceDataProxy` that can be passed to
-:class:`CenterGeometry` in place of a full :class:`DataHub`.
+:class:`ViewWindow` in place of a full :class:`DataHub`.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class SequenceDataProxy:
     """Minimal duck-typed stand-in for the blackboard.
 
     Only implements :meth:`get_frame`, which is the sole method
-    :class:`CenterGeometry` calls on its ``board`` reference.
+    :class:`ViewWindow` calls on its ``board`` reference.
     """
 
     def __init__(self) -> None:

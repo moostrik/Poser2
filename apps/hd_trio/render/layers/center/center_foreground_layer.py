@@ -3,7 +3,7 @@
 # Local application imports
 from modules.render import LayerBase, HasCaptureTime, ColorSettings
 from modules.gl import Fbo, Texture, BlendState, shaders
-from .center_geometry import CenterGeometry
+from ..view import ViewWindow
 from .box_image_layer import BoxImageLayer
 from .colorize import Colorize
 from ....settings import CenterForegroundLayerSettings
@@ -19,10 +19,10 @@ class CenterForegroundLayer(LayerBase):
     `timestamp` is that frame's capture time, forwarded.
     """
 
-    def __init__(self, cam_id: int, geometry: CenterGeometry, source: LayerBase, mask_texture: Texture,
+    def __init__(self, cam_id: int, geometry: ViewWindow, source: LayerBase, mask_texture: Texture,
                  premultiply: bool, settings: CenterForegroundLayerSettings, color_settings: ColorSettings) -> None:
         self._cam_id: int = cam_id
-        self._geometry: CenterGeometry = geometry
+        self._geometry: ViewWindow = geometry
         self._source: LayerBase = source
         self._timestamp: float | None = None     # the capture time of the frame drawn last
         self._premultiply: bool = premultiply
@@ -63,7 +63,7 @@ class CenterForegroundLayer(LayerBase):
         self._look.deallocate()
 
     def update(self) -> None:
-        """Render the foreground centered by CenterGeometry, colorized."""
+        """Render the foreground centered by the view's window, colorized."""
         if self._geometry.lost:
             self._look.clear()
             self._timestamp = None

@@ -3,10 +3,10 @@
     "max_players": 3,
     "num_cams": 3,
     "input_fps": 30.0,
-    "render_fps": 54.0,
+    "render_fps": 72.0,
     "camera": {
       "resolution": "P720",
-      "sim_enabled": false,
+      "sim_enabled": true,
       "replay": true,
       "cam_0": {
         "device": {

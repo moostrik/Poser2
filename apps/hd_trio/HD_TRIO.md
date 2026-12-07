@@ -25,7 +25,7 @@ again, and the segmentation's (padding in `perception.person_segmenter`) at RVM'
 cover one region.
 
 The render reads the perception frame join: per camera one frame a capture, its image with the crop, the mask and the
-pose made from it, so what is on screen is one capture. The center view is cut from that image at the lerp pose's
+pose made from it, so what is on screen is one capture. The view is cut from that image at the lerp pose's
 box; the mask and the foreground are drawn at the box their crop was cut at (`BoxImageLayer`), so they line up with
 the image whatever box the model had. A result that did not run keeps the last.
 
@@ -33,13 +33,16 @@ The panel pins what all stages dropped over the last 10 s, and each stage's drop
 
 ## The flow and the render
 
-Each camera runs the modules' 2D flow ([FLOW.md](../../modules/flow/FLOW.md)): the motion on the centered image, gated
-by the centered mask, the bridge and one fluid per screen, the motion and the bridge once a tick on each camera's
-newest centered frame, as the center layers run per tick, the fluid once a tick. The center layers are the flow's view. Each bridge takes its camera's track color
+Each camera runs the modules' 2D flow ([FLOW.md](../../modules/flow/FLOW.md)) after its own view stage: the view,
+the motion on the view's image, gated by its mask, the bridge and one fluid per screen. The view (`render/layers/view/`)
+is a `StageLayer` as low_flow's, with its parts: `ViewWindow`, the window that follows the player's pose (pinned point,
+torso size and turn) or a fixed window; `ViewMask`, the player's mask cut at it, blended, dilated and blurred; `ViewCrop`,
+the camera image cut at it, blended and masked. It runs every tick, its window moving with the pose; the motion and
+the bridge run once a tick on each camera's newest view, the fluid once a tick. Each bridge takes its camera's track color
 (`render.colors.track_colors`) as the density's color, a 1×1 texture the render fills again when the colors change,
 so each player's fluid has the player's color. The flow's settings, one for all three screens, are the `flow` tab, in
-files of their own (`data/settings/flow/`), in the chain's order: the center, the motion, the bridge, the fluid, and
-the LUT the show is drawn through.
+files of their own (`data/settings/flow/`), in the chain's order: the view, the center (the show's layers on the
+view), the motion, the bridge, the fluid, and the LUT the show is drawn through.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
@@ -80,7 +83,7 @@ render's next tick, so the show changes on the render's thread only. The show's 
 session's, so the session's recorders run with the show and stop when it ends. `/global/progress`, the show's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
-Each state composes the layers, picks the pose stage the center view follows (`CenterGeometry.set_stage`, shown in
+Each state composes the layers, picks the pose stage the view follows (`ViewWindow.set_stage`, shown in
 `stage_used`) and hands the render the cross-camera response: none while the player learns the movement, rising in
 ENJOY, full in PLAY (`render_states.py`). The render weights each fluid's injections by it, the own camera's by the
 player's motion, and gives it to the silhouette. Each screen's density fades faster the more its own player moves,

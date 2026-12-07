@@ -15,31 +15,7 @@ makes stale.
 
 ## A. The view and the color as low_flow's
 
-- **A1.** The center becomes the flow's view stage, built as low_flow's `ViewLayer`, centering the player as today.
-  Today the center is five chain layers per camera: `CenterGeometry` (a `LayerBase` that draws nothing), which the
-  others read, `CenterMaskLayer`, `CenterCamLayer`, `CenterForegroundLayer` and the center pose (`render.ViewPoseLayer`); the render
-  hands the motion `center_cam.texture` and `center_mask.texture` and reads `center_cam.timestamp` by casts; none of
-  them has ports, so no monitor shows the view (`FlowStage.VIEW` exists, hd_trio has no `VIEW_0`/`VIEW_1`), and
-  `reset_flow` leaves them as they are **(seen)**. The settings are one group per layer (`flow.center`: `geometry`,
-  `mask`, `cam`, `foreground`, `pose`, `color`), the show's beside the view's **(seen)**.
-  `render/layers/view/` holds `ViewLayer(StageLayer[ViewInput, ViewOutput])` and its parts, each a class of its own
-  with its ports, as low_flow's `ViewCrop` and `ViewMask`:
-  - `ViewInput`: the perception frame's image (`PerceptionImageLayer`), its capture time and the player's mask cut at
-    its box (`cam_mask`, a `BoxImageLayer`), as today's center layers take them.
-  - `ViewWindow`, today's `CenterGeometry`: the window that follows the player's lerp pose, the same box, rotation,
-    zoom, pinned point and fixed window; it reads the board as today and keeps `set_stage` and `stage_used`;
-    `render/tests/test_center_geometry.py` moves with it as `test_view_window.py`.
-  - `ViewCrop`, today's `CenterCamLayer`: the image cut at the window, blended over time (`blend_factor`), masked
-    (`use_mask`, `mask_opacity`).
-  - `ViewMask`, today's `CenterMaskLayer`: the mask cut at the window, guided, blended, dilated, blurred.
-  - `ViewOutput`: `image` and `mask`, what the motion and the bridge take, in place of the casts.
-  The view updates every tick as the center does now, its window moving with the pose: the same result as today, the
-  same view image and mask feeding the motion. Its ports are its parts' textures, and two monitors
-  (`VIEW_0`, `VIEW_1`) show them; `reset_flow` resets it with the other stages.
-  Settings: `flow.center` becomes `flow.view` (`ViewLayerSettings`: `width`, `height` at today's 1080 × 1920,
-  `window` from `CenterGeometrySettings`, `crop` from `CenterCamLayerSettings`, `mask` from
-  `CenterMaskLayerSettings`); values kept in `studio.json` and `umu.json`.
-- **A2.** The density's color becomes the flow's color stage, between the view and the motion, so the chain is
+- **A1.** The density's color becomes the flow's color stage, between the view and the motion, so the chain is
   low_flow's: view, color, motion, bridge, fluid, each a `StageLayer` with its input, output, ports and monitors, its
   settings group in the flow tab in that order, then `lut`; motion, bridge and fluid are low_flow's already and keep
   their result **(seen)**. Today the render fills a 1×1 `Fbo` per camera with the player's track color
@@ -59,9 +35,8 @@ makes stale.
   keeps `intro_sequence.pose`, its window a `ViewWindow` of its own. The show's states compose them as today, so they
   stay show layers of the chain that update every tick, the silhouette after every camera's view and foreground, and
   their monitors point at those layers, as `SHOW` does: the render updates a monitor of its own only while a viewport
-  shows it **(seen)**. `Monitor.CENTER` goes for `VIEW_0`/`VIEW_1`; `Monitor` and `MonitorsSettings` gain `view_0`,
-  `view_1`, `color_0`, `color_1`, `foreground`, `silhouette`, `view_pose`; the viewports in `studio.json` and
-  `umu.json` follow. `render/layers/center/` goes.
+  shows it **(seen)**. `Monitor` and `MonitorsSettings` gain `color_0`, `color_1`, `foreground`, `silhouette`,
+  `view_pose`; the viewports in `studio.json` and `umu.json` follow. `render/layers/center/` goes.
 
 ## B. Pose
 
@@ -137,7 +112,7 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - Settings connect the user and a component, not two components: B3
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B3
-- When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1, A2, B1, C1
+- When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1, B1, C1
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
-- Remove obsolete pathways instead of leaving parallel legacy ones: A1, A2
+- Remove obsolete pathways instead of leaving parallel legacy ones: A1
 - Rely on running the real-time system for integration: D, E1

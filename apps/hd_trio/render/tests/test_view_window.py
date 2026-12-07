@@ -1,4 +1,4 @@
-"""`CenterGeometry` keeps the output's proportions whatever the camera frame's shape."""
+"""`ViewWindow` keeps the output's proportions whatever the camera frame's shape."""
 
 import math
 import unittest
@@ -8,8 +8,8 @@ from modules.board import HasFrames
 from modules.gl import Texture
 from modules.pose import BBox, Frame
 from modules.flow import fixed_window
-from apps.hd_trio.render.layers import CenterGeometry
-from apps.hd_trio.settings import CenterGeometrySettings
+from apps.hd_trio.render.layers import ViewWindow
+from apps.hd_trio.settings import ViewWindowSettings
 from modules.utils import Point2f, Rect
 
 
@@ -18,7 +18,7 @@ OUTPUT_ASPECT: float = 9.0 / 16.0
 
 class CalculateRoiTest(unittest.TestCase):
     def test_a_square_frame_gets_the_plain_crop(self) -> None:
-        rotation, distance, roi = CenterGeometry._calculate_roi(
+        rotation, distance, roi = ViewWindow._calculate_roi(
             Point2f(0.5, 0.3), Point2f(0.5, 0.6), Point2f(0.5, 0.3), Point2f(0.5, 0.33), 0.27, OUTPUT_ASPECT)
         self.assertAlmostEqual(rotation, 0.0)
         self.assertAlmostEqual(distance, 0.3)
@@ -27,13 +27,13 @@ class CalculateRoiTest(unittest.TestCase):
 
     def test_a_wider_frame_keeps_the_output_aspect_in_pixels(self) -> None:
         cam_aspect: float = 5.0 / 4.0
-        _, _, roi = CenterGeometry._calculate_roi(
+        _, _, roi = ViewWindow._calculate_roi(
             Point2f(0.5, 0.3), Point2f(0.5, 0.6), Point2f(0.5, 0.3), Point2f(0.5, 0.33), 0.27, OUTPUT_ASPECT, cam_aspect)
         self.assertAlmostEqual(roi.width * cam_aspect / roi.height, OUTPUT_ASPECT)
 
     def test_a_lean_is_measured_in_true_proportions(self) -> None:
         cam_aspect: float = 5.0 / 4.0
-        rotation, distance, _ = CenterGeometry._calculate_roi(
+        rotation, distance, _ = ViewWindow._calculate_roi(
             Point2f(0.5, 0.3), Point2f(0.5 + 0.1 / cam_aspect, 0.4), Point2f(0.5, 0.3), Point2f(0.5, 0.33), 0.27, OUTPUT_ASPECT, cam_aspect)
         self.assertAlmostEqual(rotation, math.pi / 4.0)
         self.assertAlmostEqual(distance, math.hypot(0.1, 0.1))
@@ -60,10 +60,10 @@ def pose_at(x: float) -> Frame:
 
 class FixedViewTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.settings = CenterGeometrySettings()
+        self.settings = ViewWindowSettings()
         self.settings.follow_pose = False
         self.board = FakeBoard()
-        self.geometry = CenterGeometry(0, cast(HasFrames, self.board), cast(Texture, FakeTexture()), self.settings)
+        self.geometry = ViewWindow(0, cast(HasFrames, self.board), cast(Texture, FakeTexture()), self.settings)
 
     def test_the_view_stays_put_while_the_pose_moves_and_is_there_without_one(self) -> None:
         self.geometry.update()
@@ -86,10 +86,10 @@ class DepthViewTest(unittest.TestCase):
     """The view's share of the camera's field of view, and the depth's sample step in the view."""
 
     def setUp(self) -> None:
-        self.settings = CenterGeometrySettings()
+        self.settings = ViewWindowSettings()
         self.settings.follow_pose = False
         self.settings.fixed_height = 0.5
-        self.geometry = CenterGeometry(0, cast(HasFrames, FakeBoard()), cast(Texture, FakeTexture()), self.settings, fov=90.0)
+        self.geometry = ViewWindow(0, cast(HasFrames, FakeBoard()), cast(Texture, FakeTexture()), self.settings, fov=90.0)
         self.geometry.update()
 
     def test_the_span_is_the_crops_share_of_the_image_span(self) -> None:
@@ -103,7 +103,7 @@ class DepthViewTest(unittest.TestCase):
         self.assertAlmostEqual(step[1], 1.0 / 200.0 / crop.height)
 
     def test_no_field_of_view_spans_nothing(self) -> None:
-        geometry = CenterGeometry(0, cast(HasFrames, FakeBoard()), cast(Texture, FakeTexture()), self.settings)
+        geometry = ViewWindow(0, cast(HasFrames, FakeBoard()), cast(Texture, FakeTexture()), self.settings)
         geometry.update()
         self.assertEqual(geometry.view_span, 0.0)
 

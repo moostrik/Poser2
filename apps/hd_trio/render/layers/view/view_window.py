@@ -1,4 +1,4 @@
-"""Calculates anchor points and geometry for pose-centered rendering."""
+"""ViewWindow: the window the view cuts from the camera image, following the player's pose."""
 
 # Standard library imports
 import math
@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from modules.board import HasFrames
 from modules.flow import fixed_window
 from modules.pose import Frame, Points2D, PointLandmark, BBox
-from modules.render import LayerBase, DataCache
+from modules.render import DataCache
 from modules.utils import Rect, Point2f, Quad
 from modules.gl import Texture
-from ....settings import CenterGeometrySettings, SnapPoint, Stage
+from ....settings import ViewWindowSettings, SnapPoint, Stage
 
 
 @dataclass
@@ -23,16 +23,14 @@ class CamGeometry:
     rotation_center: Point2f
 
 
-class CenterGeometry(LayerBase):
-    """Calculates anchor points (shoulder/hip midpoints) and derived geometry.
-
-    This layer performs no rendering but computes shared geometry used by
-    CenterCamLayer, CenterMaskLayer, and ViewPoseLayer. Also transforms
-    pose points to crop space. Image coordinates are normalized per axis, so `cam_texture`'s aspect
-    is what turns them into true proportions.
+class ViewWindow:
+    """The window of the camera image the view shows, placed from the player's pose by its anchor points (the
+    shoulders' and the hips' midpoints), or a fixed window; and the pose's points in it. It draws nothing; the view's
+    crop and mask, the foreground and the center pose read it. Image coordinates are normalized per axis, so
+    `cam_texture`'s aspect is what turns them into true proportions.
     """
 
-    def __init__(self, cam_id: int, board: HasFrames, cam_texture: Texture, settings: CenterGeometrySettings | None = None, fov: float = 0.0) -> None:
+    def __init__(self, cam_id: int, board: HasFrames, cam_texture: Texture, settings: ViewWindowSettings | None = None, fov: float = 0.0) -> None:
         """`fov` is the camera image's horizontal field of view (degrees), for `view_span`; 0 for a camera without depth."""
         self._cam_id: int = cam_id
         self._board: HasFrames = board
@@ -41,7 +39,7 @@ class CenterGeometry(LayerBase):
         self._data_cache: DataCache[Frame] = DataCache[Frame]()
 
         # Configuration
-        self.settings: CenterGeometrySettings = settings or CenterGeometrySettings()
+        self.settings: ViewWindowSettings = settings or ViewWindowSettings()
         self._stage: Stage | None = None     # the stage the show hands; None: the user's
 
         # Geometry results
@@ -111,15 +109,6 @@ class CenterGeometry(LayerBase):
         """Pose points in crop space [0,1], or None if no pose."""
         return self._transformed_points
 
-    @property
-    def texture(self) -> Texture:
-        """CenterGeometry does not produce a texture output."""
-        raise NotImplementedError("CenterGeometry is a computation-only layer with no texture output")
-
-    def deallocate(self) -> None:
-        """No resources to deallocate."""
-        pass
-
     def set_stage(self, stage: Stage) -> None:
         """Store the pose stage the view follows, in place of the user's `stage`, and show it in `stage_used`."""
         self._stage = stage
@@ -146,10 +135,10 @@ class CenterGeometry(LayerBase):
         target = Point2f(self.settings.target_x, self.settings.target_y)
 
         # Get current body landmarks (bbox-relative coordinates)
-        shoulder_mid = CenterGeometry._get_midpoint(
+        shoulder_mid = ViewWindow._get_midpoint(
             pose[Points2D], PointLandmark.left_shoulder, PointLandmark.right_shoulder
         )
-        hip_mid = CenterGeometry._get_midpoint(
+        hip_mid = ViewWindow._get_midpoint(
             pose[Points2D], PointLandmark.left_hip, PointLandmark.right_hip
         )
 
@@ -159,7 +148,7 @@ class CenterGeometry(LayerBase):
 
         # Select the pinned point (bbox-relative). Scale & rotation always come from
         # the torso (shoulder-hip); only the pinned position changes here.
-        feet_mid = CenterGeometry._get_midpoint(
+        feet_mid = ViewWindow._get_midpoint(
             pose[Points2D], PointLandmark.left_ankle, PointLandmark.right_ankle
         )
 
@@ -198,7 +187,7 @@ class CenterGeometry(LayerBase):
             return
         cam_height: int = self._cam_texture.height
         cam_aspect: float = self._cam_texture.width / cam_height if cam_height > 0 else 1.0
-        cam_rotation_img, distance, cam_crop_roi_img = CenterGeometry._calculate_roi(
+        cam_rotation_img, distance, cam_crop_roi_img = ViewWindow._calculate_roi(
             anchor_top_img, anchor_bot_img, pin_img, target, target_distance, self.settings.dst_aspectratio, cam_aspect
         )
         if not self.settings.torso_upright:
@@ -207,7 +196,7 @@ class CenterGeometry(LayerBase):
         self._cam_geometry = CamGeometry(crop_roi=cam_crop_roi_img, rotation=cam_rotation_img, rotation_center=pin_img)
 
         # Transform pose points using camera geometry (in image space)
-        self._transformed_points = CenterGeometry._transform_points(
+        self._transformed_points = ViewWindow._transform_points(
             pose[Points2D], bbox, pin_img, cam_aspect, cam_rotation_img, cam_crop_roi_img
         )
 
@@ -217,7 +206,7 @@ class CenterGeometry(LayerBase):
         if cam_height <= 0:
             return
         cam_aspect: float = self._cam_texture.width / cam_height
-        s: CenterGeometrySettings = self.settings
+        s: ViewWindowSettings = self.settings
         window: Rect = fixed_window(s.fixed_x, s.fixed_y, s.fixed_height, s.dst_aspectratio, cam_aspect)
         center: Point2f = Point2f(s.fixed_x, s.fixed_y)
 
@@ -227,7 +216,7 @@ class CenterGeometry(LayerBase):
             self._transformed_points = None
             return
         bbox: Rect = pose[BBox].to_rect()
-        self._transformed_points = CenterGeometry._transform_points(pose[Points2D], bbox, center, cam_aspect, 0.0, window)
+        self._transformed_points = ViewWindow._transform_points(pose[Points2D], bbox, center, cam_aspect, 0.0, window)
 
     @staticmethod
     def _get_midpoint(points: Points2D, left_landmark: PointLandmark, right_landmark: PointLandmark) -> Point2f | None:

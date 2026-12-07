@@ -6,8 +6,8 @@ from enum import IntEnum, auto
 
 
 class ChainLayers(IntEnum):
-    """Every layer the renderer runs, in the chain's order: the perception frame's parts, the center, the flow's
-    stages with their monitors, the show, then the monitors beside the chain."""
+    """Every layer the renderer runs, in the chain's order: the perception frame's parts, the flow's stages with their
+    monitors, the center's layers on the view among them, the show, then the monitors beside the chain."""
     # the perception: its frame's image, and its player's mask, foreground and crop, cut at their box of it
     perception_image =  0
     cam_mask =          auto()
@@ -15,10 +15,10 @@ class ChainLayers(IntEnum):
     cam_crop =          auto()
     perception_monitor = auto()
     camera_readings =   auto()
-    # the center: the view that follows the player's pose, the flow's view
-    center_geometry =   auto()
-    center_mask =       auto()
-    center_cam =        auto()
+    # the view: the camera image and the mask, centered on the player's pose
+    view =              auto()
+    view_monitor =      auto()
+    # the center: the show's layers on the view
     center_foreground = auto()
     center_pose =       auto()
     intro_pose =        auto()
@@ -46,6 +46,7 @@ class Size(IntEnum):
     OUTPUT = 0      # the output, OUTPUT_WIDTH × OUTPUT_HEIGHT
     LARGE = 1       # twice the output
     PANEL = 2       # a panel of the operator's window
+    VIEW = 3        # the view's `width` × `height`
 
 
 @dataclass(frozen=True)
@@ -66,10 +67,10 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.cam_crop,            tick=True),
     ChainLayer(ChainLayers.perception_monitor,  shape=ChainLayers.perception_image),
     ChainLayer(ChainLayers.camera_readings,     Size.PANEL, ChainLayers.perception_image),
+    # the view, every tick: its window follows the pose
+    ChainLayer(ChainLayers.view,                Size.VIEW, ChainLayers.view, tick=True),
+    ChainLayer(ChainLayers.view_monitor,        Size.VIEW, ChainLayers.view),
     # the center
-    ChainLayer(ChainLayers.center_geometry,     tick=True),
-    ChainLayer(ChainLayers.center_mask,         tick=True),
-    ChainLayer(ChainLayers.center_cam,          tick=True),
     ChainLayer(ChainLayers.center_foreground,   tick=True),
     ChainLayer(ChainLayers.center_pose,         tick=True),
     ChainLayer(ChainLayers.intro_pose),         # ticked by the intro figure, while it plays
@@ -89,7 +90,8 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.motion_time,         Size.PANEL, ChainLayers.perception_image),
 )
 LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chain_layer in CHAIN}
-MONITORS: tuple[ChainLayers, ...] = (ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)  # the flow's
+MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)  # the flow's
+CHAIN_MONITORS: frozenset[ChainLayers] = frozenset({ChainLayers.composite})     # the monitors that show a layer of the chain, which runs every tick
 TICK_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.tick]
 
 
