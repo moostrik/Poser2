@@ -2,6 +2,7 @@
 (measured by `modules.perception.face`) against the gates' limits; the first failing check is the face's rejection.
 Pure arithmetic: no model, no thread, no settings object, so it is testable with synthetic values."""
 
+import math
 from dataclasses import dataclass
 from enum import IntEnum, auto
 from typing import Callable
@@ -117,7 +118,7 @@ def distance(score: float, eye_distance: float, edge: float, pose: HeadPose, eye
     """How far a face is from qualifying: 0 when it passes every check, REJECTED_FLOOR just past a
     limit, 1 when its worst check is `falloff` times the limit past it (1: twice a maximum, or zero
     for a minimum; for the crop, `falloff` crop widths short of the margin). The eyes count only when
-    they were measured."""
+    they were judged; eyes NaN (a face past the landmarks' batch) are as far as can be."""
     def below(value: float, limit: float) -> float:
         return (limit - value) / max(limit, 1e-6)
 
@@ -127,7 +128,7 @@ def distance(score: float, eye_distance: float, edge: float, pose: HeadPose, eye
     excess: list[float] = [below(score, confidence), below(eye_distance, eye_min), crop_margin - edge,
  above(abs(pose.yaw), max_yaw), above(abs(pose.pitch), max_pitch), above(abs(pose.roll), max_roll)]
     if eyes is not None:
-        excess.append(below(eyes, eye_open))
+        excess.append(below(eyes, eye_open) if not math.isnan(eyes) else math.inf)
     worst: float = max(excess)
     if worst <= 0.0:
         return 0.0

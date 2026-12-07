@@ -84,6 +84,9 @@ class TestDistance(unittest.TestCase):
         self.assertAlmostEqual(self.far(yaw=30.0, pitch=50.0), 1.0)
         self.assertAlmostEqual(self.far(yaw=30.0, roll=31.0), self.far(yaw=30.0))
 
+    def test_eyes_not_measured_are_as_far_as_can_be(self):
+        self.assertEqual(self.far(eyes=float('nan')), 1.0)
+
     def test_falloff_sets_how_far_is_far(self):
         self.assertAlmostEqual(self.far(yaw=30.0, falloff=0.5), 1.0)
         self.assertAlmostEqual(self.far(yaw=40.0, falloff=2.0), REJECTED_FLOOR + (1.0 - REJECTED_FLOOR) * 0.5)

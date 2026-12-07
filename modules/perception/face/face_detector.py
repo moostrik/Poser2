@@ -16,7 +16,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from modules.utils import Broadcast, PerformanceTimer
+from modules.utils import Broadcast, DropWarning, PerformanceTimer
 
 from ..runner import Engine, Runner, RunnerSettings, make_engine
 from ..models import FaceDetectorCard, FaceDetectorModel
@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 INPUT_MEAN: float = 127.5
 INPUT_STD: float = 128.0
 CROP_SCALE: float = 1.5
+LANDMARK_COUNT: int = 106
 
 
 def landmark_matrix(face_box: np.ndarray, roll: float, size: int) -> np.ndarray:
@@ -47,7 +48,8 @@ def landmark_matrix(face_box: np.ndarray, roll: float, size: int) -> np.ndarray:
 
 class FaceDetector:
     """The model's steps, run by its runner (`Runner`) on its own thread and stream. The detection runs one image; the
-    landmarks run an image's faces, up to `landmarks_max_batch`."""
+    landmarks run an image's best-scored faces, up to `landmarks_max_batch`, and the rest go on with their landmarks
+    and eyes NaN, counted (`DropWarning`)."""
 
     def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings, runner_settings: RunnerSettings,
                  landmarks_max_batch: int) -> None:
@@ -56,6 +58,7 @@ class FaceDetector:
         self._stream: torch.cuda.Stream | None = None
         self.card: FaceDetectorCard = model.card
         self.landmarks_max_batch: int = landmarks_max_batch
+        self._landmarks_warning: DropWarning = DropWarning('FaceDetector', f'faces past {landmarks_max_batch} without landmarks')
         self._detection: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.detection.name), 1)
         self._landmarks: Engine = make_engine(runner_settings.runtime, runner_settings.model_file(self.card.landmarks.name),
                                               landmarks_max_batch)
@@ -128,8 +131,12 @@ class FaceDetector:
         faces: list[Face] = []
         if found:
             poses = [head_pose(keypoints, self.settings.pitch_zero) for _, _, keypoints in found]
-            matrices: list[np.ndarray] = [landmark_matrix(box, pose.roll, self.card.landmarks.width) for (box, _, _), pose in zip(found, poses)]
+            # the landmarks of the best-scored faces, up to their largest batch; the rest go on without (NaN)
+            measured: int = min(len(found), self.landmarks_max_batch)
+            self._landmarks_warning.add(len(found) - measured)
+            matrices: list[np.ndarray] = [landmark_matrix(box, pose.roll, self.card.landmarks.width) for (box, _, _), pose in zip(found[:measured], poses)]
             landmarks: list[np.ndarray] = self._landmark_points(pixels, matrices, width, height)
+            landmarks += [np.full((LANDMARK_COUNT, 2), np.nan)] * (len(found) - measured)
             for (box, score, keypoints), pose, points in zip(found, poses, landmarks):
                 faces.append(Face(bbox=box, score=score, keypoints=keypoints, landmarks=points, pose=pose,
                                   eyes=eye_openness(points, pose.roll), eye_distance=eye_distance(keypoints) / float(width)))

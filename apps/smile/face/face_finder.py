@@ -133,7 +133,7 @@ class FaceFinder(Thread):
             if rejection is None:
                 # the eyes count only for faces that passed the checks before them
                 eyes = face.eyes
-                if eyes < s.eye_open:
+                if not eyes >= s.eye_open:      # NaN, a face past the landmarks' batch, is not open
                     rejection = Rejection.EYES
             # the setting the failed check compared to, for the label
             limits: dict[Rejection, float] = {Rejection.LOW_SCORE: s.confidence, Rejection.SMALL: s.eye_min, Rejection.OUTSIDE: s.crop_margin,

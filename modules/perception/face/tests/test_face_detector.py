@@ -78,6 +78,15 @@ class FaceDetectorTest(unittest.TestCase):
         for matrix, points in zip(matrices, together):
             np.testing.assert_allclose(faces._landmark_points(pixels, [matrix], 1024, 640)[0], points, atol=0.05)
 
+    def test_faces_past_the_landmarks_batch_go_on_without_landmarks_and_are_counted(self) -> None:
+        faces = FaceDetector(FaceDetectorModel.SCRFD_10G, FaceDetectorSettings(), RunnerSettings(runtime=Runtime.ONNX), 1)
+        frame: FaceFrame = faces.detect(uploaded(np.ascontiguousarray(np.hstack([self.image, self.image]))))
+        self.assertEqual(len(frame.faces), 2)
+        self.assertTrue(np.isfinite(frame.faces[0].landmarks).all())
+        self.assertTrue(np.isnan(frame.faces[1].landmarks).all())
+        self.assertTrue(np.isnan(frame.faces[1].eyes))
+        self.assertEqual(faces._landmarks_warning.total, 1)
+
     def test_on_onnx_runtime_it_finds_what_the_cpu_path_found(self) -> None:
         self.run_on(Runtime.ONNX)
 

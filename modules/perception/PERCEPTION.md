@@ -219,7 +219,8 @@ A player past the crop step's `max_players` or past a crop's model's largest bat
 counted for each crop, warned of at most once a second, and on without its crop, so no crop is cut that its model would
 not run; the models hand it on without results. A batch dropped or without crops goes on through the usual callbacks: the pose detector's poses without points
 (NaN, score 0), the segmenter's players with their masks None, the person detector's image as an empty detection, the
-face detector's as a frame without faces. A
+face detector's as a frame without faces. The face detector's landmarks run an image's best-scored faces up to their
+largest batch; the rest go on with their landmarks and eyes NaN, counted. A
 reader that keeps the latest masks or crops keeps a player's last one over a None, and clears them only when there are
 no players, so they do not blank for a frame. The segmenter keeps each player's recurrent state with the
 player's birth, which the crop carries (its tracklet's `created_at`): a new player on the id starts from zero, a player
