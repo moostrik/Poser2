@@ -6,7 +6,7 @@ from collections.abc import Sequence
 import depthai as dai
 
 from modules.camera import update_readout, CameraMasks, CameraPoses, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback, replay
-from modules.camera.oak4 import Camera, input_size, picker_gates
+from modules.camera.oak4 import Camera, input_size, selector_gates
 from modules.pose import FrameDict, FrameDictCallback
 from modules.perception import CameraPoseProducer, FrameMasks, PerceptionResult, PlayerGates, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
@@ -85,7 +85,7 @@ class CameraPerception:
         self._result_callbacks.add_callback(callback)
 
     def gates(self) -> PlayerGates:
-        return PlayerGates(*picker_gates(self.settings.pose_crop))
+        return PlayerGates(*selector_gates(self.settings.pose_crop))
 
     def update(self, now: float) -> None:
         update_readout(self._player_meters, now, self.requested_fps)

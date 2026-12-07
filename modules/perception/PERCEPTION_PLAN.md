@@ -116,63 +116,7 @@ with a copy of the same functions called "the picker" (`oak4/stages/player_picke
 So there are two names for one job, and the class sits in `modules/tracker`, away from the crop step it feeds. The
 textbook word is target selection. white_space and its `PanoramicTracker` stay out of this topic; their refactor waits.
 
-1. **`PerCamTracker` becomes `PlayerSelector`, in perception.**
-   - Moves:
-     - `modules/tracker/per_cam_tracker.py` to `modules/perception/player_selector.py`, with `PerCamTracker` renamed
-       `PlayerSelector` and `PerCamTrackerSettings` renamed `PlayerSelectorSettings`;
-     - `modules/tracker/player_picker.py` to `modules/perception/player_selection.py`: "picker" becomes "selector" in
-       its words, and `pick_players` becomes `select_players`;
-     - `player_gates` and `PlayerGates` keep their names;
-     - the names its `Stage`, `Broadcast`s and timer carry, `'PerCamTracker'`, become `'PlayerSelector'`, and so
-       does the test that checks the thread's name.
-   - The camera's copy (`oak4/stages/player_picker.py`) becomes `player_selection.py` with `select_players` in the
-     same step: `tests/test_parity.py` compares the two copies' sources by their paths (`PICKER_COPIES`, which
-     becomes `SELECTOR_COPIES`), so the two copies rename together **(seen)**. Its test,
-     `oak4/tests/test_player_picker.py`, imports the file by path and becomes `test_player_selection.py` with it;
-     `pose_crop.py` imports it and embeds `select_players` in its Script.
-   - The selector takes `LOST_TIME`, the default and maximum of `stay.timeout`, from `modules.tracker` (OC-SORT's
-     lifespan), as it does today. The direction is clean: the tracker never imports perception **(seen)**.
-   - The import sites that follow:
-     - hd_trio: `main.py`, `settings.py`, `render/hd_trio_render.py`;
-     - low_flow: `pc_perception.py`, `camera_perception.py`, `perception_route.py`, `settings.py`,
-       `render/low_flow_render.py`;
-     - deep_flow: `camera_perception.py`, `render/deep_flow_render.py`;
-     - render: `modules/render/modules/tracker/player_areas_draw.py` and its test,
-       `modules/render/shared/perception_monitor_layer.py`;
-     - scripts: `scripts/oak4_probe.py`, `scripts/perception_parity.py`;
-     - `tests/test_parity.py`;
-     - `modules/tracker/__init__.py`, which drops these names, and `modules/perception/__init__.py`, which adds them.
-     The render already imports perception **(seen: `perception_depth_layer.py`)**.
-   - The panel groups: hd_trio `setup.perception.tracker` and low_flow `perception.pc.tracker` become
-     `player_selector`, with the panel text "The PC's player selector".
-   - Settings files:
-     - `apps/hd_trio/data/settings/setup/studio.json` and `umu.json`;
-     - `apps/low_flow/data/settings/setup/settings.json` and `wave_test.json`;
-     - the `.ui_state.json` of hd_trio and low_flow.
-   - The test `modules/tracker/tests/test_per_cam_tracker.py` moves to
-     `modules/perception/tests/test_player_selector.py`, still driving `_add_tracklet` and `_update_and_notify`
-     (step 3 gives perception.md that line).
-   - Docs and docstrings:
-     - TRACKER.md: its per-camera tracker section moves to PERCEPTION.md, and its intro and table name the selector;
-     - TRACKER_PLAN.md: its two questions that name the picker;
-     - PERCEPTION.md (lines 65–68, 118, 121, 365), TIMING.md, HD_TRIO.md, LOW_FLOW.md;
-     - `modules/render/modules/tracker/__init__.py` ("the per-camera tracker's areas"), and the three apps' render
-       docstrings ("the picker's" gates).
-   - Check:
-     - the perception, tracker and render tests;
-     - `tests/test_parity.py`, the guard tests and the oak4 tests in `.venv`;
-     - hd_trio's and low_flow's tests, `apps/low_flow/tests/test_perception_settings.py` included;
-     - every app's settings files loading with no unknown key, and pyright.
-2. **The camera's copy speaks the same words.**
-   - The camera may not import perception **(seen: `tests/test_layering.py`)**, so its copy stays a copy.
-   - Renames:
-     - `picker_gates` becomes `selector_gates`, at its uses: `pose_crop.py`, the `oak4` and `stages` `__init__.py`,
-       and low_flow's and deep_flow's `camera_perception.py`;
-     - the docstrings of `pose_crop.py` and the Script's comments.
-   - `CameraEnterSettings`, `CameraStaySettings` and `CameraPoseCropSettings` hold no picker word and keep their names.
-   - OAK4.md, at lines 185, 193 and 244, says "selector".
-   - Check: `tests/test_parity.py` and the oak4 tests in `.venv`.
-3. **The rule lines.** This step edits `.claude/rules/glossary.md` and `.claude/rules/perception.md`, so a go for it
+1. **The rule lines.** This step edits `.claude/rules/glossary.md` and `.claude/rules/perception.md`, so a go for it
    names them.
    - glossary.md, "Settings groups shared by the apps: … `tracker`": white_space keeps `tracker` (its
      `PanoramicTrackerSettings`); hd_trio and low_flow move to `player_selector`. The line names both.

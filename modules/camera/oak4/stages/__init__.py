@@ -6,7 +6,7 @@ from .detector import    DetectorControl, add_detector
 from .models import      KEYPOINTS_OUTPUT, MODELS, input_size, YOLO26N_ARCHIVE, YOLO26N_SEG_ARCHIVE, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE
 from .nms import         add_nms
 from .player_masks import PlayerMasksReceiver, add_player_masks
-from .pose_crop import   CameraPoseCropSettings, PoseCropControl, add_pose_crop, picker_gates
+from .pose_crop import   CameraPoseCropSettings, PoseCropControl, add_pose_crop, selector_gates
 from .pose_gather import PoseGatherReceiver, add_pose_gather
 from .pose_model import  add_pose_model
 from .slot_join import   SlotJoinReceiver

@@ -182,7 +182,7 @@ of results that have arrived (`SlotJoin`). The depthai-nodes library is not used
 one between two steps of the camera is a trip to it and back.
 
 The pose stages pick their players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
-camera's own picker ([player_selection.py](stages/player_selection.py), to the player selector's rule,
+camera's own player selection ([player_selection.py](stages/player_selection.py), to the player selector's rule,
 [PERCEPTION.md](../../perception/PERCEPTION.md#the-player-selector)), whose source is in it, and its `max_players` slots, and
 picks from every tracklet message. Every tracklet still goes to the PC. The camera is the tracker of its players: the PC
 makes them of each frame's crop list and tracklets (`CameraPlayers` in `modules/camera`), NEW as a slot is taken,
@@ -190,7 +190,7 @@ TRACKED while its track is found, LOST while not, REMOVED once as the slot leave
 tracklets (`CameraTracklets.players`), in the message a PC tracker sends.
 
 The stages run on the camera's own settings, passed to the app's camera pipeline: `CameraPersonDetectorSettings`
-(`confidence`, `overlap`) and, for the pose stages, `CameraPoseCropSettings` (`padding`, the picker's `enter` and `stay`).
+(`confidence`, `overlap`) and, for the pose stages, `CameraPoseCropSettings` (`padding`, the selector's `enter` and `stay`).
 A pipeline takes them in its constructor, so a missing group is a missing argument. `DetectorControl` and
 `PoseCropControl`, made by the pipeline, send them at the open and on each change, to inputs the nodes read without
 waiting; nobody is picked before they come. The thresholds judge the
@@ -241,7 +241,7 @@ tracklets. A player the tracker has lost is in no mask. The masks follow the pos
 Its times are in
 [TIMING.md](../../perception/TIMING.md#lowflows-mask-from-the-camera-the-build).
 
-The picks on the camera against the same picker run on the PC over the same tracklets. low_flow fed at 50 fps, `CAMERA`,
+The picks on the camera against the same selection run on the PC over the same tracklets. low_flow fed at 50 fps, `CAMERA`,
 RTMPose-l, `max_players` 3, the thresholds widened to the whole width and a tenth of the height, white_space's
 `20260924-161443_3_person_long`, camera 0, from chunk 032, scaled to 992x800, 1831 messages, 2026-11-30. The slots a frame
 names are the picks of the tracklets one message before it, as the crops are cut by the last boxes:

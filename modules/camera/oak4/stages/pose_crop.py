@@ -1,6 +1,6 @@
 """The pose stages' crop of each player, as the PC's crop step cuts it: the tracker's last box, or a lost player's
 pose box, enlarged and filled out to the pose model's aspect with picture, made on the device by a `Script` and an
-`ImageManip`. The Script picks the players with the camera's picker (`player_selection.py`; OAK4.md, pose stages);
+`ImageManip`. The Script selects the players with the camera's player selection (`player_selection.py`; OAK4.md, pose stages);
 `PoseCropControl` sends it its settings from the PC."""
 
 import inspect
@@ -22,11 +22,11 @@ from .pose_box import pose_box
 
 logger = logging.getLogger(__name__)
 
-LOST_TIME: float = 2.0                  # s a lost track is kept, by the device's tracker and the picker
+LOST_TIME: float = 2.0                  # s a lost track is kept, by the device's tracker and the selection
 
 CROP_FORMAT: str = '<ii4f'              # a player in the list: the slot, the device id, and the crop's center and size, normalized to the frame
 POSE_FORMAT: str = f'{CROP_FORMAT}{NUM_KEYPOINTS * 3}f'     # a player's gathered pose: its crop as in the list, and the points
-SETTINGS_FORMAT: str = '<8d'           # the picker's gates, the stay timeout (s) and the crop's padding
+SETTINGS_FORMAT: str = '<8d'           # the selector's gates, the stay timeout (s) and the crop's padding
 
 FRAMES: str = 'frame'                   # the Script's names
 TRACKLETS: str = 'tracklets'
@@ -36,7 +36,7 @@ CROPS: str = 'crops'
 CROP_FRAMES: str = 'crop_frames'
 CROP_CONFIGS: str = 'crop_configs'
 
-TRACKLETS_WAITING: int = 8              # tracklet messages kept for the next frame: the picker needs each, a frame takes the newest
+TRACKLETS_WAITING: int = 8              # tracklet messages kept for the next frame: the selection needs each, a frame takes the newest
 POSES_WAITING: int = 4                  # gathered messages kept for the next frame, which takes each player's newest
 
 
@@ -63,7 +63,7 @@ class CameraStaySettings(BaseSettings):
 
 
 class CameraPoseCropSettings(BaseSettings):
-    """The camera's pose crop: the picker's gates, a hysteresis (strict to become a player, looser to stay one), and the
+    """The camera's pose crop: the selector's gates, a hysteresis (strict to become a player, looser to stay one), and the
     margin around each player's box."""
     padding: Field[float] = Field(0.25, min=0.0, max=1.0, step=0.05,
                                   description="Margin added around the box before cropping (fraction of the box)")
@@ -74,7 +74,7 @@ class CameraPoseCropSettings(BaseSettings):
 @dataclass
 class PoseCropNodes:
     """The crop's ends in the pipeline: the crops' pictures, one message a frame that lists its players and their crops,
-    the input of the picker's and the crop's settings, and that of the poses gathered, for a lost player's pose box."""
+    the input of the selector's and the crop's settings, and that of the poses gathered, for a lost player's pose box."""
     pictures: dai.Node.Output
     crops: dai.Node.Output
     settings: dai.Node.Input
@@ -91,15 +91,15 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
     return (x0 + x1) / 2.0 * frame_width, (y0 + y1) / 2.0 * frame_height, crop_width * scale, crop_height * scale
 
 
-def picker_gates(settings: CameraPoseCropSettings) -> tuple[float, float, float, float, float, float]:
-    """The picker's gates as the panel has them now, in the order the picker takes them (`player_selection.py`)."""
+def selector_gates(settings: CameraPoseCropSettings) -> tuple[float, float, float, float, float, float]:
+    """The selector's gates as the panel has them now, in the order the selection takes them (`player_selection.py`)."""
     enter, stay = settings.enter, settings.stay
     return enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height
 
 
 def pack_settings(settings: CameraPoseCropSettings) -> bytes:
-    """The picker's gates, the stay timeout and the crop's padding, as the crop Script takes them."""
-    return struct.pack(SETTINGS_FORMAT, *picker_gates(settings), settings.stay.timeout, settings.padding)
+    """The selector's gates, the stay timeout and the crop's padding, as the crop Script takes them."""
+    return struct.pack(SETTINGS_FORMAT, *selector_gates(settings), settings.stay.timeout, settings.padding)
 
 
 def crop_box(x: float, y: float, width: float, height: float) -> Rect:

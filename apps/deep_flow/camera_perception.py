@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 import depthai as dai
 
 from modules.camera import CameraPoses, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback, update_readout, replay
-from modules.camera.oak4 import Camera, input_size, picker_gates
+from modules.camera.oak4 import Camera, input_size, selector_gates
 from modules.pose import FrameDict, FrameDictCallback
 from modules.perception import CameraPoseProducer, Depth, GpuDepth, PerceptionResult, PlayerGates, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
@@ -79,7 +79,7 @@ class CameraPerception:
 
     def gates(self) -> PlayerGates:
         """The gates the camera picks its players by, as the perception monitor draws them."""
-        return PlayerGates(*picker_gates(self.settings.camera_pose_crop))
+        return PlayerGates(*selector_gates(self.settings.camera_pose_crop))
 
     def update(self, now: float) -> None:
         """The readout: each output's rate, latency and verdict at `now`, on the app's tick."""
