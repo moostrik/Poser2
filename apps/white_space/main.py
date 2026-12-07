@@ -14,7 +14,7 @@ from modules.panel import PanelServer
 from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker
 from modules.pose import FrameDict, features, pipeline
-from modules.perception import pose, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Perception, PoseDetectorModel, PoseTrackCodec
+from modules.perception import pose, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Perception, PerceptionHealth, PoseDetectorModel, PoseTrackCodec
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -196,6 +196,8 @@ class WhiteSpaceMain:
 
         # CAMERA HEALTH — the worst camera's verdict, as one pinned light. A setup aid; nothing downstream reads it.
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
+        # PERCEPTION HEALTH — the pose model's verdict, as one pinned light
+        self.perception_health = PerceptionHealth([self.pose_detector.meters], self.settings.setup.pc.perception_health)
 
         # RENDER
         self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.tracker,
@@ -204,6 +206,7 @@ class WhiteSpaceMain:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self.pose_detector.update)
+        self.render.add_update_callback(self.perception_health.update)     # after the readout it reads
         # In order: LERP first, which stamps this tick's hit on the poses and writes the streak and the group
         # sync to the board; then the state machine reads them; then the layers draw on the same.
         self.conductor.add_update_callback(self._update_poses)

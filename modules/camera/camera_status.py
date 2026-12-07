@@ -13,14 +13,15 @@ from .stream_meter import StreamMeter
 
 @dataclass(frozen=True)
 class CameraStatus:
-    """What a camera says of itself: its verdict, each part's by name, the reason it is off (the log's text, '' when
-    it is not), its video's rate (/s), and its IMU's signed (tilt, roll) deviation (°) from the correction, None
-    while it has no reading."""
-    verdict: Verdict = Verdict.RED
+    """What a camera says of itself, a part of the rig's light (`HealthPart`): its verdict, each part's by name, the
+    reason it is off (the log's text, '' when it is not), its video's rate (/s), its IMU's signed (tilt, roll)
+    deviation (°) from the correction, None while it has no reading, and its name."""
+    health: Verdict = Verdict.RED
     parts: dict[str, Verdict] = field(default_factory=dict)
     reason: str = 'not running'
     fps: float = 0.0
     deviation: tuple[float, float] | None = None
+    name: str = 'camera'
 
 
 class HasCameraStatus(Protocol):
@@ -39,15 +40,16 @@ class CameraPart(Protocol):
 class CameraParts:
     """The parts a camera's backend built, each its own writer, and the camera's verdict from them: red not running,
     else the worst of its parts, gray counted as green; written as `health` into the camera's settings, and handed as
-    its `status`."""
+    its `status`, under the camera's `name`."""
 
     def __init__(self, settings: SourceSettings, video: StreamMeter, depth: StreamMeter | None = None,
-                 imu: ImuReadout | None = None, device: CameraPart | None = None) -> None:
+                 imu: ImuReadout | None = None, device: CameraPart | None = None, name: str = 'camera') -> None:
         self.settings: SourceSettings = settings
+        self.name: str = name
         self.video: StreamMeter = video
         self.imu: ImuReadout | None = imu
         self._parts: list[CameraPart] = [part for part in (device, video, depth, imu) if part is not None]
-        self.status: CameraStatus = CameraStatus()
+        self.status: CameraStatus = CameraStatus(name=name)
 
     def update(self, running: bool) -> None:
         """The camera's verdict, after its parts have judged."""
@@ -62,4 +64,4 @@ class CameraParts:
                                                  else None)
         self.settings.reason = reason
         self.settings.health = verdict
-        self.status = CameraStatus(verdict, parts, reason, self.video.fps, deviation)
+        self.status = CameraStatus(verdict, parts, reason, self.video.fps, deviation, self.name)

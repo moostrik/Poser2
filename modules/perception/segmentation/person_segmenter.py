@@ -59,7 +59,7 @@ class PersonSegmenter:
                  max_players: int, crop_size: tuple[int, int], num_cams: int, requested_fps: float | None = None) -> None:
         self.settings: PersonSegmenterSettings = settings
         self.requested_fps: float | None = requested_fps
-        self._meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
+        self.meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
         self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, settings.runner, "PersonSegmenter")
         self._stream: torch.cuda.Stream | None = None
 
@@ -95,7 +95,7 @@ class PersonSegmenter:
     def update(self, now: float) -> None:
         """The masks' readout at `now`, on the app's tick."""
         requested_fps: float = (self.requested_fps or 0.0) if self.settings.enabled else 0.0
-        update_readout(self._meters, now, requested_fps / self.settings.runner.interval)
+        update_readout(self.meters, now, requested_fps / self.settings.runner.interval)
 
     def submit(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run,
@@ -164,7 +164,7 @@ class PersonSegmenter:
         """A set it ran, into each of its cameras' meters."""
         now: float = time.perf_counter()
         for cam_id, timestamp in timestamps.items():
-            self._meters[cam_id].add(now, timestamp)
+            self.meters[cam_id].add(now, timestamp)
 
     def _keep_states(self, poses: FrameDict, track_ids: list[int], births: list[float | None]) -> None:
         """The memories this batch goes on from: an id no longer among the poses lets its memory go, a crop of another

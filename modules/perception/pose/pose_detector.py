@@ -50,7 +50,7 @@ class PoseDetector(PoseSetCallbackMixin):
         PoseSetCallbackMixin.__init__(self)
         self.settings: PoseDetectorSettings = settings
         self.requested_fps: float | None = requested_fps
-        self._meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
+        self.meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
         self.runner: ScheduledRunner[Batch] = ScheduledRunner(self, settings.runner, "PoseDetector")
         self._stream: torch.cuda.Stream | None = None
 
@@ -81,7 +81,7 @@ class PoseDetector(PoseSetCallbackMixin):
 
     def update(self, now: float) -> None:
         """The poses' readout at `now`, on the app's tick."""
-        update_readout(self._meters, now, (self.requested_fps or 0.0) / self.settings.runner.interval)
+        update_readout(self.meters, now, (self.requested_fps or 0.0) / self.settings.runner.interval)
 
     def submit(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
         """The poses and their crops on the GPU, keyed by track id, with their set's capture times by camera, to run,
@@ -130,7 +130,7 @@ class PoseDetector(PoseSetCallbackMixin):
         """A set it ran, into each of its cameras' meters."""
         now: float = time.perf_counter()
         for cam_id, timestamp in timestamps.items():
-            self._meters[cam_id].add(now, timestamp)
+            self.meters[cam_id].add(now, timestamp)
 
     def drop(self, key: int, item: Batch) -> None:
         """A dropped batch: its poses without points."""

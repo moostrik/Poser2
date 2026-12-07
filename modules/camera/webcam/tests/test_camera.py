@@ -83,7 +83,7 @@ class TestWebCamera(unittest.TestCase):
         self.assertGreater(self.settings.sensor.fps, 0.0)
         self.assertTrue(self.settings.running)
         self.assertEqual(self.camera.status().parts, {'video': Verdict.GREY})     # no requested rate
-        self.assertEqual(self.camera.status().verdict, Verdict.GREEN)
+        self.assertEqual(self.camera.status().health, Verdict.GREEN)
 
     def test_the_frame_carries_its_rotation_and_mirror(self):
         settings = WebcamCameraSettings(rotation=270, mirror=True)

@@ -369,7 +369,8 @@
       "pose_detector": {
         "padding": 0.25,
         "poses": {}
-      }
+      },
+      "perception_health": {}
     },
     "pose": {
       "angle_calibrator": {

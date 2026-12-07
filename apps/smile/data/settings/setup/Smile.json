@@ -80,6 +80,7 @@
         },
         "faces": {}
       },
+      "perception_health": {},
       "face": {
         "confidence": 0.5,
         "eye_min": 0.1,

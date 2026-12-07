@@ -63,6 +63,11 @@ class CameraPerception:
         self._result_callbacks(FrameMasks.of(masks))
 
     @property
+    def streams(self) -> list[list[StreamMeter]]:
+        """Its outputs' meters by camera: the players, the poses and the masks."""
+        return [self._player_meters, self._pose_meters, self._mask_meters]
+
+    @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:
         return (FrameMasks,)
 

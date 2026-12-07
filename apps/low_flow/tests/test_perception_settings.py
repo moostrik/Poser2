@@ -14,7 +14,7 @@ class PerceptionSettingsTest(unittest.TestCase):
         self.assertLess(names.index('device'), names.index('camera'))
 
     def test_one_group_per_pipeline_then_the_join(self) -> None:
-        self.assertEqual(list(Settings().setup.perception.children), ['camera', 'pc', 'perception_frame_join'])
+        self.assertEqual(list(Settings().setup.perception.children), ['camera', 'pc', 'perception_frame_join', 'perception_health'])
 
     def test_each_pipeline_s_groups_in_its_order(self) -> None:
         perception = Settings().setup.perception

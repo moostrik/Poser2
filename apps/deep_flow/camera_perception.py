@@ -56,6 +56,11 @@ class CameraPerception:
         self.pose_producer.submit(poses)
 
     @property
+    def streams(self) -> list[list[StreamMeter]]:
+        """Its outputs' meters by camera: the players and the poses."""
+        return [self._player_meters, self._pose_meters]
+
+    @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:
         return (Depth,)
 

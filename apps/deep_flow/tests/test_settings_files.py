@@ -47,7 +47,8 @@ class SettingsFilesTest(unittest.TestCase):
 
     def test_the_perception_s_groups_are_in_the_pipeline_s_order(self) -> None:
         self.assertEqual(list(Settings().setup.perception.children),
-                         ['camera_person_detector', 'camera_pose_crop', 'players', 'poses', 'perception_frame_join'])
+                         ['camera_person_detector', 'camera_pose_crop', 'players', 'poses', 'perception_frame_join',
+                          'perception_health'])
 
     def test_the_pose_s_groups_by_stage_each_in_its_run_order(self) -> None:
         pose = Settings().setup.pose
@@ -74,7 +75,7 @@ class SettingsFilesTest(unittest.TestCase):
                 group = getattr(type(settings), name, None)
                 names += pinned(child) if not isinstance(group, Group) or group.pinned else []
             return names
-        self.assertCountEqual(pinned(Settings()), ['camera', 'drops', 'output', 'RGB-D', 'Poses'])
+        self.assertCountEqual(pinned(Settings()), ['camera', 'perception', 'drops', 'output', 'RGB-D', 'Poses'])
 
 
 if __name__ == '__main__':

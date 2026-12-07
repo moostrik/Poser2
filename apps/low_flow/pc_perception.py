@@ -1,7 +1,7 @@
 """PcPerception: low_flow's perception on the PC (`device` PC), from the uploader's images to the players, the poses and
 RVM's masks."""
 
-from modules.camera import CameraTracklets, TrackletDict, TrackletDictCallback
+from modules.camera import CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
 from modules.tracker import OcSortTracker
 from modules.pose import FrameDict, FrameDictCallback
 from modules.perception import pose, person, segmentation, Crop, CropStep, Masks, Perception, \
@@ -50,6 +50,11 @@ class PcPerception:
         self.segmenter.add_segmentation_callback(self._on_masks)
         self.perception = Perception(max_players, self.crops, self.pose_detector, self.person_detector)
         uploader.add_snapshot_callback(self.perception.submit)
+
+    @property
+    def streams(self) -> list[list[StreamMeter]]:
+        """Its models' meters by camera: the detections, the poses and the masks."""
+        return [self.person_detector.meters, self.pose_detector.meters, self.segmenter.meters]
 
     @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:

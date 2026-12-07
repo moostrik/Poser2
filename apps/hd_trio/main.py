@@ -11,7 +11,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import OcSortTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
-from modules.perception import GpuImage, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, Masks, \
+from modules.perception import GpuImage, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, PerceptionHealth, Masks, \
     PersonDetectorModel, PersonSegmenterModel, PlayerSelector, PoseDetectorModel, Poses, PoseTrackCodec, player_gates
 from modules.sequencer import SequencerState
 from modules.utils import PerformanceTimer
@@ -196,6 +196,9 @@ class HDTrioMain:
 
         # CAMERA HEALTH — the worst camera's verdict, as one pinned light
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
+        # PERCEPTION HEALTH — the worst stream's verdict, as one pinned light
+        self.perception_health = PerceptionHealth([self.person_detector.meters, self.pose_detector.meters, self.segmenter.meters,
+                                                   self.perception_frame_join.meters], pc.perception_health)
 
         # RENDER
         self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, show.intro_sequence,
@@ -209,6 +212,7 @@ class HDTrioMain:
         self.render.add_update_callback(self.pose_detector.update)
         self.render.add_update_callback(self.segmenter.update)
         self.render.add_update_callback(self.perception_frame_join.update)
+        self.render.add_update_callback(self.perception_health.update)     # after the readouts it reads
         self.render.add_update_callback(self._update_poses)
         self.render.add_exit_callback(self.stop)
 

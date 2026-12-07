@@ -136,7 +136,7 @@ class Camera(Thread):
         # PARTS — each its own readings' writer
         self.video: StreamMeter = StreamMeter(sensor, 'video')
         self.imu: ImuReadout = ImuReadout(imu, IMU_BOARD_ROLL)
-        self.parts: CameraParts = CameraParts(settings, self.video, imu=self.imu)
+        self.parts: CameraParts = CameraParts(settings, self.video, imu=self.imu, name=f'camera {cam_id}')
         self.clip_drops: DropWarning = DropWarning(f'Camera {cam_id}', 'clips')
 
         # CALLBACKS (run in registration order)

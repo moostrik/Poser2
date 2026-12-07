@@ -49,7 +49,7 @@ class PoseReadoutTest(unittest.TestCase):
         self.model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.settings, 1, 1, RATE)
 
     def test_the_poses_are_judged_against_the_cameras_rate_over_the_interval(self) -> None:
-        feed(self.model._meters[0], RATE / 2)
+        feed(self.model.meters[0], RATE / 2)
         self.settings.runner.interval = 2
         self.model.update(SECONDS)
         self.assertEqual(self.settings.poses.health, Verdict.GREEN)
@@ -68,7 +68,7 @@ class PoseReadoutTest(unittest.TestCase):
 
     def test_without_the_cameras_rate_it_is_gray(self) -> None:
         model = PoseDetector(PoseDetectorModel.RTMPOSE_L, self.settings, 1, 1)
-        feed(model._meters[0], RATE)
+        feed(model.meters[0], RATE)
         model.update(SECONDS)
         self.assertEqual(self.settings.poses.health, Verdict.GREY)
 
@@ -80,7 +80,7 @@ class MaskReadoutTest(unittest.TestCase):
         self.model = PersonSegmenter(PersonSegmenterModel.RVM, self.settings, 1, (6, 8), 1, RATE)
 
     def test_the_masks_are_judged_against_the_cameras_rate_over_the_interval(self) -> None:
-        feed(self.model._meters[0], RATE / 2)
+        feed(self.model.meters[0], RATE / 2)
         self.settings.runner.interval = 2
         self.model.update(SECONDS)
         self.assertEqual(self.settings.masks.health, Verdict.GREEN)
@@ -89,7 +89,7 @@ class MaskReadoutTest(unittest.TestCase):
         self.assertEqual(self.settings.masks.health, Verdict.AMBER)
 
     def test_the_masks_are_gray_while_off(self) -> None:
-        feed(self.model._meters[0], RATE)
+        feed(self.model.meters[0], RATE)
         self.settings.enabled = False
         self.model.update(SECONDS)
         self.assertEqual(self.settings.masks.health, Verdict.GREY)
@@ -109,7 +109,7 @@ class DetectionReadoutTest(unittest.TestCase):
         settings = PersonDetectorSettings()
         settings.initialize()
         model = PersonDetector(PersonDetectorModel.YOLO26N, settings, 1, RATE)
-        feed(model._meters[0], RATE / 2)
+        feed(model.meters[0], RATE / 2)
         settings.runner.interval = 2
         model.update(SECONDS)
         self.assertEqual(settings.detections.health, Verdict.GREEN)
@@ -147,18 +147,18 @@ class FaceReadoutTest(unittest.TestCase):
 
     def test_the_faces_are_judged_against_the_images_handed_to_them(self) -> None:
         feed(self.model._images[0], RATE)
-        feed(self.model._meters[0], RATE)
+        feed(self.model.meters[0], RATE)
         self.model.update(SECONDS)
         self.assertEqual(self.settings.faces.health, Verdict.GREEN)
 
     def test_faces_slower_than_their_images_are_off(self) -> None:
         feed(self.model._images[0], RATE)
-        feed(self.model._meters[0], RATE / 2)
+        feed(self.model.meters[0], RATE / 2)
         self.model.update(SECONDS)
         self.assertEqual(self.settings.faces.health, Verdict.AMBER)
 
     def test_the_faces_are_gray_without_images(self) -> None:
-        feed(self.model._meters[0], RATE)
+        feed(self.model.meters[0], RATE)
         self.model.update(SECONDS)
         self.assertEqual(self.settings.faces.health, Verdict.GREY)
 
@@ -173,11 +173,11 @@ class PerceptionFrameReadoutTest(unittest.TestCase):
         settings = PerceptionFrameJoinSettings()
         settings.initialize()
         join = PerceptionFrameJoin(settings, (Depth,), 1, RATE)
-        feed(join._meters[0], RATE)
+        feed(join.meters[0], RATE)
         join.update(SECONDS)
         self.assertEqual(settings.health, Verdict.GREEN)
         join = PerceptionFrameJoin(settings, (Depth,), 1, RATE)
-        feed(join._meters[0], RATE / 2)
+        feed(join.meters[0], RATE / 2)
         join.update(SECONDS)
         self.assertEqual(settings.health, Verdict.AMBER)
 

@@ -58,7 +58,7 @@ class FaceDetector:
     def __init__(self, model: FaceDetectorModel, settings: FaceDetectorSettings,
                  landmarks_max_batch: int, num_cams: int) -> None:
         self.settings: FaceDetectorSettings = settings
-        self._meters: list[StreamMeter] = [StreamMeter(settings.faces, 'faces') for _ in range(num_cams)]
+        self.meters: list[StreamMeter] = [StreamMeter(settings.faces, 'faces') for _ in range(num_cams)]
         self._images: list[FPS] = [FPS() for _ in range(num_cams)]     # each camera's images handed to it
         self.runner: Runner[GpuImage] = Runner(self, settings.runner, "FaceDetector")
         self._stream: torch.cuda.Stream | None = None
@@ -92,7 +92,7 @@ class FaceDetector:
 
     def update(self, now: float) -> None:
         """The faces' readout at `now`, each camera's against the rate of its images, on the app's tick."""
-        update_readout(self._meters, now, [images.get_rate_average(now) for images in self._images])
+        update_readout(self.meters, now, [images.get_rate_average(now) for images in self._images])
 
     def submit(self, image: GpuImage) -> None:
         """An uploaded image to look at; the newest per camera is kept."""
@@ -103,7 +103,7 @@ class FaceDetector:
         frames: list[FaceFrame] = [self.detect(image) for image in items.values()]
         now: float = time.perf_counter()
         for frame in frames:
-            self._meters[frame.cam_id].add(now, frame.timestamp)
+            self.meters[frame.cam_id].add(now, frame.timestamp)
             self._callbacks(frame)
 
     def drop(self, key: int, item: GpuImage) -> None:

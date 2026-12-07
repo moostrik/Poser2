@@ -98,7 +98,8 @@
       },
       "players": {},
       "poses": {},
-      "perception_frame_join": {}
+      "perception_frame_join": {},
+      "perception_health": {}
     },
     "pose": {
       "output_frequency": 60.0,

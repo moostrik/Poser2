@@ -14,7 +14,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import GpuImage, PerceptionFrameJoin, PoseTrackCodec, SerialUploader
+from modules.perception import GpuImage, PerceptionFrameJoin, PerceptionHealth, PoseTrackCodec, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -160,6 +160,9 @@ class LowFlowMain:
 
         # CAMERA HEALTH — the camera's verdict, as one pinned light
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
+        # PERCEPTION HEALTH — the worst stream's verdict, as one pinned light
+        self.perception_health = PerceptionHealth([*self.perception.streams, self.perception_frame_join.meters],
+                                                  perception.perception_health)
 
         # RENDER
         self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
@@ -171,6 +174,7 @@ class LowFlowMain:
 
         self.render.add_update_callback(self.perception.update)
         self.render.add_update_callback(self.perception_frame_join.update)
+        self.render.add_update_callback(self.perception_health.update)     # after the readouts it reads
         self.render.add_update_callback(self._update_poses)
 
         # Every loop of a recording starts the flow from rest, so two runs of one clip compare

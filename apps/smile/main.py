@@ -5,7 +5,7 @@ from .cam import Camera
 from .view import cover
 from modules import recording
 from modules.camera import CameraFrame, CameraSource, CameraTrackCodec, bgr_frame, replay, straight_image, oak4, vimba, webcam
-from modules.perception import FaceDetectorModel, GpuImage, SerialUploader
+from modules.perception import FaceDetectorModel, GpuImage, PerceptionHealth, SerialUploader
 from modules.perception.face import FaceDetector
 from .board import OnlineCell, RenderBoard
 from .face import FACE_LANDMARKS_MAX_BATCH, FaceFinder, FaceObservations
@@ -104,6 +104,7 @@ class SmileMain():
         self.uploader: SerialUploader = SerialUploader()
         self.face_detector: FaceDetector = FaceDetector(FaceDetectorModel.SCRFD_10G, self.settings.setup.camera.face_detector,
                                                     FACE_LANDMARKS_MAX_BATCH, 1)     # smile's one camera
+        self.perception_health: PerceptionHealth = PerceptionHealth([self.face_detector.meters], self.settings.setup.camera.perception_health)
         self.face_finder: FaceFinder =FaceFinder(self.settings.setup.camera.face, self.settings.setup.camera.face_detector, portrait_width, portrait_height,
                                            (self.width, self.height))
 
@@ -189,6 +190,7 @@ class SmileMain():
         self.render.add_exit_callback(self.stop)
         self.render.add_update_callback(self.camera.update)
         self.render.add_update_callback(self.face_detector.update)
+        self.render.add_update_callback(self.perception_health.update)     # after the readout it reads
         self.sequencer.add_message_callback(self.sequence_callback)
         if any(window.enabled for window in self.settings.setup.render.window.windows[1:]):
             self.clip_player.start()

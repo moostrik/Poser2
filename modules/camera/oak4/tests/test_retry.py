@@ -196,7 +196,7 @@ class ConnectedTest(unittest.TestCase):
         camera = Camera(CameraSettings(), device=Oak4DeviceSettings(), imu=ImuSettings(), sensor=Oak4SensorSettings(), reprojection=Oak4ReprojectionSettings())
         camera._close()
         camera.update(1.0)
-        self.assertEqual((camera.status().verdict, camera.status().reason), (Verdict.RED, 'not running'))
+        self.assertEqual((camera.status().health, camera.status().reason), (Verdict.RED, 'not running'))
         self.assertEqual(camera.settings.health, Verdict.RED)
 
     def test_another_link_than_the_user_s_is_amber(self) -> None:
@@ -204,7 +204,7 @@ class ConnectedTest(unittest.TestCase):
         camera.running = True
         camera.device_readout.open('ETHERNET')
         camera.update(1.0)
-        self.assertEqual(camera.status().verdict, Verdict.AMBER)
+        self.assertEqual(camera.status().health, Verdict.AMBER)
         self.assertTrue(camera.status().reason.startswith('on ETHERNET, not USB'))     # the device is the first part
 
 

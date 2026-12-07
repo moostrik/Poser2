@@ -63,7 +63,7 @@ class Camera:
         self.video: StreamMeter = StreamMeter(sensor, 'video')
         self.depth: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
         self.imu: ImuReadout | None = ImuReadout(imu) if imu is not None else None
-        self.parts: CameraParts = CameraParts(settings, self.video, self.depth, self.imu)
+        self.parts: CameraParts = CameraParts(settings, self.video, self.depth, self.imu, name=f'camera {cam_id}')
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='replay frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='replay tracklets')
         self.frames.add_callback(self._emit_frame)

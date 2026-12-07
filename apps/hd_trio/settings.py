@@ -13,7 +13,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
 from modules.pose import nodes, pipeline, trackers, analytics, PoseRecorderSettings
 from modules.pose.window import WindowNodeSettings
-from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, Runtime, \
+from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionHealthSettings, Runtime, \
     PersonDetectorSettings, PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
@@ -181,7 +181,8 @@ class LerpStageSettings(BaseSettings):
 
 class PerceptionGroup(BaseSettings):
     """The perception on the PC, in the order it runs: what its models run on, the person detector, the player selector, the
-    players' boxes, the pose model and the mask, each model with its run, then the perception frame join."""
+    players' boxes, the pose model and the mask, each model with its run, then the perception frame join and the
+    perception's light."""
     runtime      : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
@@ -196,6 +197,7 @@ class PerceptionGroup(BaseSettings):
     pose_detector          : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, share=_model_share, defaults={"runner.interval": 2}, description="The PC's pose model")
     person_segmenter       : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, share=_model_share, description="The mask")
     perception_frame_join  : Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, description="The perception frames' rate and latency")
+    perception_health      : Group[PerceptionHealthSettings] = Group(PerceptionHealthSettings, description="Whether perception keeps up with the cameras")
 
 
 # ---------------------------------------------------------------------------

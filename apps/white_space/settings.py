@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
-from modules.perception import BoxPredictorSettings, CameraSyncSettings, Runtime, PoseDetectorSettings
+from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionHealthSettings, Runtime, PoseDetectorSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -217,7 +217,8 @@ class SimilarityFeature(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class PcGroup(BaseSettings):
-    """What only the PC runs by: its models' runtime and files, and each model's run, in the order they run."""
+    """What only the PC runs by: its models' runtime and files, each model's run, in the order they run, and the
+    perception's light."""
     runtime       : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path        : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path      : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
@@ -227,6 +228,7 @@ class PcGroup(BaseSettings):
                           verbose.as_('runner.verbose')]
 
     pose_detector         : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, share=_model_share, description="The PC's pose model")
+    perception_health     : Group[PerceptionHealthSettings] = Group(PerceptionHealthSettings, description="Whether perception keeps up with the cameras")
 
 
 class PoseGroup(BaseSettings):

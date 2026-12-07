@@ -4,7 +4,7 @@
 from collections.abc import Callable
 from typing import Protocol
 
-from modules.camera import TrackletDictCallback
+from modules.camera import StreamMeter, TrackletDictCallback
 from modules.pose import FrameDictCallback
 from modules.perception import PerceptionResult, PlayerGates, PoseSetCallback
 
@@ -14,6 +14,11 @@ ResultCallback = Callable[[PerceptionResult], None]
 class PerceptionRoute(Protocol):
     """The players, the pose sets and the results the perception frame join waits for, from the uploader's images; the
     pose pipeline's frame source."""
+
+    @property
+    def streams(self) -> list[list[StreamMeter]]:
+        """Its outputs' meters by camera, the perception light's parts."""
+        ...
 
     @property
     def join_results(self) -> tuple[type[PerceptionResult], ...]:

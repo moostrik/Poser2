@@ -373,10 +373,12 @@ verdict is the `health` at the top of its part's group (`Verdict`: gray, green, 
 The camera's verdict (`CameraParts`) is red when it does not run, else the worst of its parts', gray counted as green;
 its reason is the parts' reasons. The OAK4's device is one of its parts (`Oak4DeviceReadout`): green on the link the user
 asked for, amber on the other (`link_used` against `link`), gray while closed.
-`CameraSource.status()` hands it as a `CameraStatus`: the verdict, each part's by name, the reason, the video's rate
-and the IMU's deviation. `CameraHealth` asks each camera's status on the render tick and pins one light on the panel,
-`health`, the worst camera's, because the groups themselves sit deep in the panel, where a readout goes to be
-ignored. It is gray until 10 s after its first update; as a camera turns worse one line in the log names it and why.
+`CameraSource.status()` hands it as a `CameraStatus`: its `health`, each part's by name, the reason, the video's rate,
+the IMU's deviation and the camera's name (`camera 0`, by its `cam_id`). `CameraHealth` asks each camera's status on
+the render tick and pins one light on the panel, `health`, the worst camera's, because the groups themselves sit deep
+in the panel, where a readout goes to be ignored. Its logic is a `HealthLight` over the statuses
+([UTILS.md](../utils/UTILS.md#health-light)): gray until 10 s after its first update; as a camera turns worse one line
+in the log names it and why.
 Every light, a part's, a camera's and the rig's, writes beside it a hidden `reason` with the text it logs, '' while
 green or gray, which the light shows as its hover ([PANEL.md](../panel/PANEL.md)); the rig's names each camera that is
 off, with its reason.

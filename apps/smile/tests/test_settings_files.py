@@ -25,7 +25,7 @@ class SettingsFilesTest(unittest.TestCase):
                 group = getattr(type(settings), name, None)
                 names += pinned(child) if not isinstance(group, Group) or group.pinned else []
             return names
-        self.assertCountEqual(pinned(Settings()), ['drops', 'output', 'Image', 'last_duration'])
+        self.assertCountEqual(pinned(Settings()), ['perception', 'drops', 'output', 'Image', 'last_duration'])
 
 
 if __name__ == '__main__':

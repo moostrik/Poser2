@@ -16,7 +16,7 @@ from modules import render
 from modules.inout import OscSoundSettings
 from modules.pose import nodes, pipeline
 from modules.pose.window import WindowNodeSettings
-from modules.perception import PerceptionFrameJoinSettings
+from modules.perception import PerceptionFrameJoinSettings, PerceptionHealthSettings
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
 
@@ -119,6 +119,7 @@ class PerceptionGroup(BaseSettings):
     players               : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")
     poses                 : Group[StreamSettings]               = Group(StreamSettings, description="The pose sets' rate and latency")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, description="The perception frames' rate and latency")
+    perception_health    : Group[PerceptionHealthSettings]    = Group(PerceptionHealthSettings, description="Whether perception keeps up with the cameras")
 
 
 class PoseGroup(BaseSettings):

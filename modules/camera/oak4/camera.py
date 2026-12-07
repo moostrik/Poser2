@@ -104,7 +104,8 @@ class Camera(Thread):
         depth_meter: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
         self.imu: ImuReadout = ImuReadout(imu, IMU_BOARD_ROLL)
         self.device_readout: Oak4DeviceReadout = Oak4DeviceReadout(device)
-        self.parts: CameraParts = CameraParts(settings, self.video, depth_meter, self.imu, self.device_readout)
+        self.parts: CameraParts = CameraParts(settings, self.video, depth_meter, self.imu, self.device_readout,
+                                              f'camera {cam_id}')
         self.depth: DepthFrames | None = (DepthFrames(depth, depth_meter, self.depth_drops, self.device_id,
                                                       self._emit_depth)
                                           if depth is not None and depth_meter is not None else None)

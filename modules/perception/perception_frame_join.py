@@ -75,7 +75,7 @@ class PerceptionFrameJoin:
         self._results: dict[type[PerceptionResult], dict[int, CaptureStream[PerceptionResult]]] = {
             kind: defaultdict(lambda: CaptureStream(KEPT)) for kind in results}
         self._last: dict[int, float] = {}               # the capture time of each camera's last frame
-        self._meters: list[StreamMeter] = [StreamMeter(settings, 'perception_frames') for _ in range(num_cams)]
+        self.meters: list[StreamMeter] = [StreamMeter(settings, 'perception_frames') for _ in range(num_cams)]
         self._latency_callbacks: Broadcast[[float, float]] = Broadcast(name="perception frame latency")
         self._callbacks: Broadcast[[PerceptionFrame]] = Broadcast(name="perception frame")
         self._stage: Stage[_Item] = Stage('PerceptionFrameJoin', job=self._take, drop=self._dropped,
@@ -102,7 +102,7 @@ class PerceptionFrameJoin:
 
     def update(self, now: float) -> None:
         """The perception frames' readout at `now`, on the app's tick."""
-        update_readout(self._meters, now, self.requested_fps or 0.0)
+        update_readout(self.meters, now, self.requested_fps or 0.0)
 
     # ── Inputs: each queues and returns ────────────────────────────────
 
@@ -184,6 +184,6 @@ class PerceptionFrameJoin:
         for frame in frames:
             self._callbacks(frame)
             now: float = time.perf_counter()
-            latency: float | None = self._meters[frame.cam_id].add(now, frame.timestamp)
+            latency: float | None = self.meters[frame.cam_id].add(now, frame.timestamp)
             assert latency is not None      # a frame has its capture time
             self._latency_callbacks(latency, now)

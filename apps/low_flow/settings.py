@@ -15,7 +15,7 @@ from modules import render
 from modules.inout import OscSoundSettings
 from modules.pose import nodes, pipeline
 from modules.pose.window import WindowNodeSettings
-from modules.perception import PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
+from modules.perception import PerceptionFrameJoinSettings, PerceptionHealthSettings, Runtime, PersonDetectorSettings, \
     PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
@@ -151,6 +151,7 @@ class PerceptionGroup(BaseSettings):
     camera               : Group[CameraPerceptionSettings]    = Group(CameraPerceptionSettings, description="The perception on the camera")
     pc                   : Group[PcPerceptionSettings]        = Group(PcPerceptionSettings, description="The perception on the PC")
     perception_frame_join: Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, description="The perception frames' rate and latency")
+    perception_health    : Group[PerceptionHealthSettings]    = Group(PerceptionHealthSettings, description="Whether perception keeps up with the cameras")
 
 
 class PoseGroup(BaseSettings):

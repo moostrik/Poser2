@@ -49,6 +49,7 @@ frame and its join sit at the root.
 | `Engine` (`OnnxEngine`, `TrtEngine`) | `runner/`                                           | the runner's   | a model file run on GPU tensors, ONNX Runtime or TensorRT          |
 | `PoseDetectorModel` and the others   | `models.py`                                         |                | the PC's models, each with its card: files, input, box layout      |
 | `PerceptionFrameJoin`                | `perception_frame_join.py`, `perception_frame.py`   | its own        | an image and the results of one moment, as a `PerceptionFrame`     |
+| `PerceptionHealth`                   | `perception_health.py`                              | the render's   | perception's streams as one pinned light                           |
 
 ## The perception stage
 
@@ -413,6 +414,11 @@ counted in the one "drops" tally.
 
 The player selector runs no model and has no meter. On the camera route the camera runs every model on every image,
 and the app's `CameraPerception` meters what it takes onto the PC against the cameras' rate.
+
+`PerceptionHealth` pins one light, "perception", in every app, beside the camera's (smile has none, so beside
+"drops"): a `HealthLight` ([UTILS.md](../utils/UTILS.md#health-light)) whose parts are each camera's meter of each
+stream, named after its camera, each verdict read from the meter. It is updated on the render tick after the
+readouts. Drops are not counted in it: every stage adds its drops to the one tally behind the "drops" light.
 
 ## Checks
 

@@ -90,13 +90,13 @@ class TestCameraParts(unittest.TestCase):
         video.update(1.0, 30.0)
         parts = CameraParts(_initialized(SourceSettings()), video, device=Device())
         parts.update(True)
-        self.assertEqual((parts.status.verdict, parts.status.reason), (Verdict.AMBER, 'on USB, not ETHERNET'))
+        self.assertEqual((parts.status.health, parts.status.reason), (Verdict.AMBER, 'on USB, not ETHERNET'))
         self.assertEqual(parts.status.parts, {'device': Verdict.AMBER, 'video': Verdict.GREEN})
 
     def test_all_parts_green_is_green(self) -> None:
         parts = self.parts()
         parts.update(True)
-        self.assertEqual(parts.status.verdict, Verdict.GREEN)
+        self.assertEqual(parts.status.health, Verdict.GREEN)
         self.assertEqual(parts.status.parts, {'video': Verdict.GREEN, 'depth': Verdict.GREEN, 'imu': Verdict.GREEN})
         self.assertEqual(parts.status.deviation, (0.0, 0.0))
 
@@ -121,7 +121,7 @@ class TestCameraParts(unittest.TestCase):
         video.update(1.0)
         parts = CameraParts(_initialized(SourceSettings()), video)
         parts.update(True)
-        self.assertEqual(parts.status.verdict, Verdict.GREEN)
+        self.assertEqual(parts.status.health, Verdict.GREEN)
         self.assertIsNone(parts.status.deviation)
 
 

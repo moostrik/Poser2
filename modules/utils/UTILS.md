@@ -20,6 +20,15 @@ types in a list, the only form that also holds a callback without arguments (`Br
   works wherever a single callback is expected.
 - `bool()` says whether any callback is registered, so a producer can skip building an item nobody hears.
 
+## Health light
+
+A `HealthLight` combines parts into one light of the panel: any part with a `name`, a `health` (`Verdict`) and a
+`reason` (`HealthPart`). It gives the worst part's verdict, gray counted as green, and gray for `START_TIME` (10 s)
+after its first update, as a part takes seconds to start; one log line as a part turns worse; and each part that is off
+with its reason. It holds no settings: its owner writes `health` and `reason` into its own, so each light keeps its
+label and its place on the panel. The rig's two lights use it: `CameraHealth` over the cameras and `PerceptionHealth`
+over perception's streams.
+
 ## Stage
 
 A `Stage` is the thread and inbox of a data pipeline's stage (CLAUDE.md, Data pipeline), the textbook SEDA stage: a

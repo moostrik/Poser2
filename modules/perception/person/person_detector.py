@@ -40,7 +40,7 @@ class PersonDetector:
                  requested_fps: float | None = None) -> None:
         self.settings: PersonDetectorSettings = settings
         self.requested_fps: float | None = requested_fps
-        self._meters: list[StreamMeter] = [StreamMeter(settings.detections, 'detections') for _ in range(num_cams)]
+        self.meters: list[StreamMeter] = [StreamMeter(settings.detections, 'detections') for _ in range(num_cams)]
         self.runner: ScheduledRunner[GpuImage] = ScheduledRunner(self, settings.runner, "PersonDetector")
         self._stream: torch.cuda.Stream | None = None
         self.max_batch: int = num_cams
@@ -72,7 +72,7 @@ class PersonDetector:
 
     def update(self, now: float) -> None:
         """The detections' readout at `now`, on the app's tick."""
-        update_readout(self._meters, now, (self.requested_fps or 0.0) / self.settings.runner.interval)
+        update_readout(self.meters, now, (self.requested_fps or 0.0) / self.settings.runner.interval)
 
     def add_detection_callback(self, callback: DetectionCallback) -> None:
         self._callbacks.add_callback(callback)
@@ -116,7 +116,7 @@ class PersonDetector:
         end: float = time.perf_counter()
         self._timer.add_time((end - start) * 1000.0, report=self.runner.settings.verbose)
         for detection in detections:
-            self._meters[detection.cam_id].add(end, detection.timestamp)
+            self.meters[detection.cam_id].add(end, detection.timestamp)
             self._callbacks(detection)
 
     def _batch(self, images: list[GpuImage]) -> torch.Tensor:
