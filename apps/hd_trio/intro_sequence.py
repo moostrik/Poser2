@@ -10,7 +10,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from modules.pose import Frame, FrameDict, Player
+from modules.pose import BBox, Frame, FrameDict, ImagePoints2D, Player, Points2D
 from modules.utils import Color
 
 from .settings import IntroSequenceSettings
@@ -200,10 +200,14 @@ class IntroSequencePlayer:
         if frame is None:
             return {}
 
+        # A recording holds the points in their box; the view's window reads them in the image
+        features = dict(frame._features)
+        if ImagePoints2D not in frame:
+            in_image: Points2D = frame[Points2D].to_image(frame[BBox].to_rect())
+            features[ImagePoints2D] = ImagePoints2D(in_image.values, in_image.scores)
+
         # Duplicate the source track to each camera slot
         result: FrameDict = {}
         for cam_id in range(self._num_cams):
-            result[cam_id] = Frame(
-                cam_id, cam_id, frame.timestamp, dict(frame._features)
-            )
+            result[cam_id] = Frame(cam_id, cam_id, frame.timestamp, dict(features))
         return result

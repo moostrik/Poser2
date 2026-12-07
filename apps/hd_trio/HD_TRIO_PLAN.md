@@ -35,16 +35,6 @@ makes stale.
   reading, and copies it into `SetupSettings.render_fps`, shared into the pose's `output_frequency` **(seen)**. The
   window hands its measured rate to main by a callback; `render_fps` goes.
 
-## C. The centering
-
-- **C1.** The centering follows the pose's points in the image. Today the window takes the shoulder and hip
-  midpoints relative to the box, times the box (`ViewWindow.update`), at SMOOTH, where a Euro smoother smooths the
-  points relative to the box and the box is not smoothed **(seen)**; so the smoothed points lag while the box jumps,
-  and the box's jitter goes into the window's position, scale and rotation **(deduction)**. The smooth stage's
-  point estimator gives the points in the image (`ImagePoints2D`), and lerp carries them to the tick's time
-  **(seen)**. The window, updated on the tick, reads lerp's: the torso's midpoints give the position, the torso line
-  the rotation (upright), its length the scale; no box, and no smoother of its own. The pose stages stay as they are.
-
 ## D. Checks
 
 | Step | Check |
@@ -55,7 +45,7 @@ makes stale.
 | view and color (built) | owed: the flow tab's fluid card without a LUT, the show through `flow.lut` as before, low_flow's through its new `flow.lut`, `SHOW` after the fluid's monitors in hd_trio's lists; the background color behind the monitors, windows 1–3 black (Matthias); -sim, the pose monitor on the centered view, on the player while the window turns, and low_flow's as before; the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player; no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the colorized player's blend, now once per capture, by eye |
 | A    | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |
 | B    | the pose unit tests; an old `.h5` recording plays in the intro; the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
-| C1   | -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
+| centering (built) | owed: -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
 
 ## E. The install on location
 
@@ -77,6 +67,11 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## Open questions
 
+- The stage the view follows. The window reads the pose's points in the image at the stage the show hands: LERP
+  from WELCOME_IN to PRACTICE, SMOOTH from ENJOY_IN on (`set_geometry_stage`), or the user's `stage` before
+  the show hands one **(seen)**. SMOOTH changes only when a pose comes, every other frame, so the window steps at
+  15 per second there, where LERP moves every tick **(deduction)**. Does every state follow LERP, and do `stage` and
+  `stage_used` go?
 - The density's fade. Today hd_trio's fluid (`MotionFadeFluid2D`) fades the density by 18 − motion² × 14 s,
   two constants in the render (`FADE_TIME_STILL`, `FADE_TIME_RANGE`), as main did, while the panel shows
   `flow.fluid.density.fade_time` 0, which it does not use **(seen)**. Where is the fade set and shown?
@@ -92,8 +87,6 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Fix a problem where it is made, not where it shows: C1
-- A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: C1
 - Settings connect the user and a component, not two components: B1
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B1
 - When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 # Local application imports
 from modules.board import HasFrames
 from modules.flow import fixed_window
-from modules.pose import Frame, Points2D, PointLandmark, BBox
+from modules.pose import Frame, ImagePoints2D, Points2D, PointLandmark
 from modules.render import DataCache
 from modules.utils import Rect, Point2f, Quad
 from modules.gl import Texture
@@ -24,8 +24,9 @@ class CamGeometry:
 
 
 class ViewWindow:
-    """The window of the camera image the view shows, placed from the player's pose by its anchor points (the
-    shoulders' and the hips' midpoints), or a fixed window; and the pose's points in it. It draws nothing; the view's
+    """The window of the camera image the view shows, placed from the player's pose points in the image
+    (`ImagePoints2D`) by its anchor points (the shoulders' and the hips' midpoints), or a fixed window; and the pose's
+    points in it. It draws nothing; the view's
     crop and mask, the foreground and the center pose read it. Image coordinates are normalized per axis, so
     `cam_texture`'s aspect is what turns them into true proportions.
     """
@@ -48,7 +49,7 @@ class ViewWindow:
         )
         self._transformed_points: Points2D | None = None
 
-        # Last valid pin midpoint (bbox-relative), held when the selected
+        # Last valid pin midpoint (in the image), held when the selected
         # snap point is momentarily lost (e.g. feet out of frame).
         self._last_pin_mid: Point2f | None = None
         self._last_snap_point: SnapPoint | None = None
@@ -101,7 +102,7 @@ class ViewWindow:
         image: CamGeometry = self._cam_geometry
         height: int = self._cam_texture.height
         aspect: float = self._cam_texture.width / height if height > 0 else 1.0
-        return ViewWindow._transform_points(points, box, image.rotation_center, aspect, image.rotation, image.crop_roi)
+        return ViewWindow._transform_points(points.to_image(box), image.rotation_center, aspect, image.rotation, image.crop_roi)
 
     def source_quad(self, source: Texture, box: Rect | None = None) -> Quad:
         """The part of a texture that centers it, as `texture.draw`'s `src`: the view's ROI on the camera image turned
@@ -148,23 +149,18 @@ class ViewWindow:
         # Reconstruct the target (where the pinned point lands) from settings
         target = Point2f(self.settings.target_x, self.settings.target_y)
 
-        # Get current body landmarks (bbox-relative coordinates)
-        shoulder_mid = ViewWindow._get_midpoint(
-            pose[Points2D], PointLandmark.left_shoulder, PointLandmark.right_shoulder
-        )
-        hip_mid = ViewWindow._get_midpoint(
-            pose[Points2D], PointLandmark.left_hip, PointLandmark.right_hip
-        )
+        # The body landmarks in the image
+        points: ImagePoints2D = pose[ImagePoints2D]
+        shoulder_mid = ViewWindow._get_midpoint(points, PointLandmark.left_shoulder, PointLandmark.right_shoulder)
+        hip_mid = ViewWindow._get_midpoint(points, PointLandmark.left_hip, PointLandmark.right_hip)
 
         if not shoulder_mid or not hip_mid:
             self._transformed_points = None
             return
 
-        # Select the pinned point (bbox-relative). Scale & rotation always come from
-        # the torso (shoulder-hip); only the pinned position changes here.
-        feet_mid = ViewWindow._get_midpoint(
-            pose[Points2D], PointLandmark.left_ankle, PointLandmark.right_ankle
-        )
+        # Select the pinned point. Scale & rotation always come from the torso
+        # (shoulder-hip); only the pinned position changes here.
+        feet_mid = ViewWindow._get_midpoint(points, PointLandmark.left_ankle, PointLandmark.right_ankle)
 
         # Raw midpoint for the selected snap point (feet may be None this frame)
         if self.settings.snap_point == SnapPoint.HIPS:
@@ -187,11 +183,9 @@ class ViewWindow:
         else:
             pin_mid = hip_mid                     # cold start: no history yet
 
-        # Calculate anchor points in image space (full image coordinates)
-        bbox = pose[BBox].to_rect()
-        anchor_top_img = shoulder_mid * bbox.size + bbox.top_left
-        anchor_bot_img = hip_mid * bbox.size + bbox.top_left
-        pin_img = pin_mid * bbox.size + bbox.top_left
+        anchor_top_img = shoulder_mid
+        anchor_bot_img = hip_mid
+        pin_img = pin_mid
 
         # Calculate camera-space geometry. Guard against a degenerate size
         # which would otherwise divide by zero when scaling.
@@ -211,7 +205,7 @@ class ViewWindow:
 
         # Transform pose points using camera geometry (in image space)
         self._transformed_points = ViewWindow._transform_points(
-            pose[Points2D], bbox, pin_img, cam_aspect, cam_rotation_img, cam_crop_roi_img
+            points, pin_img, cam_aspect, cam_rotation_img, cam_crop_roi_img
         )
 
     def _update_fixed(self, pose: Frame | None) -> None:
@@ -229,19 +223,14 @@ class ViewWindow:
         if pose is None:
             self._transformed_points = None
             return
-        bbox: Rect = pose[BBox].to_rect()
-        self._transformed_points = ViewWindow._transform_points(pose[Points2D], bbox, center, cam_aspect, 0.0, window)
+        self._transformed_points = ViewWindow._transform_points(pose[ImagePoints2D], center, cam_aspect, 0.0, window)
 
     @staticmethod
-    def _get_midpoint(points: Points2D, left_landmark: PointLandmark, right_landmark: PointLandmark) -> Point2f | None:
-        """Get midpoint between two landmarks if both are valid.
-
-        Returns: Midpoint or None if either landmark is invalid
-        """
+    def _get_midpoint(points: ImagePoints2D, left_landmark: PointLandmark, right_landmark: PointLandmark) -> Point2f | None:
+        """The midpoint of two landmarks in the image, or None if either is missing."""
         if points.get_valid(left_landmark) and points.get_valid(right_landmark):
-            left = points.get_point2f(left_landmark)
-            right = points.get_point2f(right_landmark)
-            return (left + right) / 2
+            x, y = (points.values[left_landmark] + points.values[right_landmark]) / 2.0
+            return Point2f(float(x), float(y))
         return None
 
     @staticmethod
@@ -273,14 +262,10 @@ class ViewWindow:
         return rotation, distance, roi
 
     @staticmethod
-    def _transform_points(points: Points2D, bbox: Rect, top: Point2f,
+    def _transform_points(points: ImagePoints2D | Points2D, top: Point2f,
                           aspect: float, rotation: float, crop_roi: Rect) -> Points2D:
-        """Transform pose points to crop-space coordinates [0,1]."""
-        x_bbox, y_bbox = points.get_xy_arrays()
-
-        # Convert from bbox-relative to image coordinates
-        x = x_bbox * bbox.width + bbox.x
-        y = y_bbox * bbox.height + bbox.y
+        """Transform pose points from the image to crop-space coordinates [0,1]."""
+        x, y = points.values[:, 0], points.values[:, 1]
 
         # Rotate around shoulder position, in the frame's true proportions
         dx = (x - top.x) * aspect

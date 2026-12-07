@@ -41,8 +41,9 @@ The panel pins what all stages dropped over the last 10 s, and each stage's drop
 Each camera runs the modules' 2D flow ([FLOW.md](../../modules/flow/FLOW.md)) after its own view and color stages, the
 chain low_flow runs: the view, the color, the motion on the view's image, gated by its mask, the bridge and one fluid
 per screen. The view (`render/layers/view/`)
-is a `StageLayer` as low_flow's, with its parts: `ViewWindow`, the window that follows the player's pose (pinned point,
-torso size and turn) or a fixed window; `ViewCrop`, the camera image cut at it; `ViewMask`, RVM's mask, taken from
+is a `StageLayer` as low_flow's, with its parts: `ViewWindow`, the window that follows the player's pose points in the
+image (`ImagePoints2D`: pinned point, torso size and turn, with no box) or a fixed window; the intro's recorded
+points, kept in their box, are set in the image as they play; `ViewCrop`, the camera image cut at it; `ViewMask`, RVM's mask, taken from
 the perception frame, placed at it, 0 around its box, as low_flow's. Its window
 moves with the pose every tick; the image and the mask are made once per capture, at the window of that tick, so the
 two lie on each other, and the motion and the bridge take the mask beside the image. The motion and the bridge run
