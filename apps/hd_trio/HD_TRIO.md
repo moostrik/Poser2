@@ -98,8 +98,9 @@ The show is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) 
 for its duration (`show_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
 plays `state<value>.wav`. OUTRO is the show's last cue: the show ends on the playlist's last entry, at the end of its
 time or on stop, so OUTRO stays last. The panel's start, stop and skip are requests the playlist carries out at the
-render's next tick, so the show changes on the render's thread only. The show's start and stop are shared with the
-session's, so the session's recorders run with the show and stop when it ends. `/global/progress`, the show's
+render's next tick, so the show changes on the render's thread only. The show has its tab after the pose (`show`: the
+sequencer and the intro figure). Its start and stop are shared with the session's, through the root's `start` and
+`stop`, so the session's recorders run with the show and stop when it ends. `/global/progress`, the show's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
 Each state composes the layers, picks the pose stage the view follows (`ViewWindow.set_stage`, shown in

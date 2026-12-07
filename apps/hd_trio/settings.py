@@ -255,7 +255,6 @@ class SessionGroup(BaseSettings):
     _recorder_share: list = [start, stop, split, name, output_path]
 
     osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
-    sequencer:  Group[ShowSequencerSettings]   = Group(ShowSequencerSettings, share=[start, stop])
     video:      Group[_ChunkedRecorderSettings] = Group(_ChunkedRecorderSettings, share=[start, stop, split.as_('chunks.split'), name, output_path, fps])
     pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings, share=_recorder_share)
 
@@ -367,6 +366,12 @@ class IntroSequenceSettings(BaseSettings):
     pose:              Group[render.ViewPoseLayerSettings]  = Group(render.ViewPoseLayerSettings)
 
 
+class ShowGroup(BaseSettings):
+    """The show: its playlist of states and the intro figure that plays in it."""
+    sequencer:      Group[ShowSequencerSettings] = Group(ShowSequencerSettings)
+    intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
+
+
 class HdTrioWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
     latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
@@ -433,14 +438,13 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the viewports, the intro figure, the colors, the center pose and the silhouette, the
-    monitors, whose cards open in the viewports' lists, and the windows."""
+    """The render: the freeze, the viewports, the colors, the center pose and the silhouette, the monitors, whose
+    cards open in the viewports' lists, and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     num_cams:    Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of cameras")
     max_players: Field[int]   = Field(3, access=Field.INIT, visible=False, description="Number of players")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings]       = Group(ViewportsSettings, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
-    intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
     view_pose: Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
     silhouette: Group[_SimilaritySilhouetteLayerSettings] = Group(_SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
@@ -465,20 +469,25 @@ class FlowSettings(BaseSettings):
 
 
 class SetupSettings(BaseSettings):
-    """The machine and the site: the cameras, the pose, the flow, the render with its windows and the links."""
+    """The machine and the site, in the data's order: the cameras, the perception, the pose, the show, the flow, the
+    render with its windows, the panel, the session and, last, what goes out to the sound and the lights. The session's
+    start and stop start and stop the show too."""
     max_players: Field[int]   = Field(3, access=Field.INIT)
     num_cams   : Field[int]   = Field(3, access=Field.INIT, description="Number of cameras")
     input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT)
+    start      : Field[bool]  = Field(False, widget=Widget.button, visible=False, description="Start the session and the show")
+    stop       : Field[bool]  = Field(False, widget=Widget.button, visible=False, description="Stop the session and the show")
 
     camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('requested_fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players], description="The perception on the PC")
-    inout  : Group[InOutGroup]   = Group(InOutGroup)
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
+    show   : Group[ShowGroup]    = Group(ShowGroup, share=[start.as_('sequencer.start'), stop.as_('sequencer.stop')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams])
     panel : Group[PanelSettings] = Group(PanelSettings)
-    session: Group[SessionGroup] = Group(SessionGroup, share=[num_cams, input_fps.as_('fps')])
+    session: Group[SessionGroup] = Group(SessionGroup, share=[num_cams, input_fps.as_('fps'), start, stop])
+    inout  : Group[InOutGroup]   = Group(InOutGroup)
 
 
 class Settings(BaseSettings):

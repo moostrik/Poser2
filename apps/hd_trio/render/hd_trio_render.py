@@ -20,7 +20,7 @@ from modules import render
 from modules.utils import Rect, Point2f, Color, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
+from ..settings import FlowSettings, IntroSequenceSettings, Monitor, MonitorsSettings, RenderSettings, ShowState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
 from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
@@ -39,9 +39,10 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class HDTrioRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, window: HdTrioWindowManagerSettings,
-                 sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates], data_path: str = "") -> None:
-        """`flow` is the flow chain's settings; `sources` the cameras, whose readings a monitor shows; `gates` the
+    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: IntroSequenceSettings,
+                 window: HdTrioWindowManagerSettings, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates],
+                 data_path: str = "") -> None:
+        """`flow` is the flow chain's settings; `intro` the show's intro figure's; `sources` the cameras, whose readings a monitor shows; `gates` the
         picker's, whose areas the perception monitor shows."""
         super().__init__(window)
         self.max_players: int = settings.max_players
@@ -58,8 +59,8 @@ class HDTrioRender(Render):
 
         # intro sequence overlay — shared objects must exist before the per-camera loop
         self._intro_proxy = SequenceDataProxy()
-        self._intro_player = IntroSequencePlayer(settings.intro_sequence, self.num_cams, data_path=data_path)
-        self._intro_color_proxy = FixedColorProxy(settings.intro_sequence)
+        self._intro_player = IntroSequencePlayer(intro, self.num_cams, data_path=data_path)
+        self._intro_color_proxy = FixedColorProxy(intro)
         self._intro_geometries: dict[int, ViewWindow] = {}
 
         frozen: render.FrozenBoard = self.frozen_board
@@ -79,7 +80,7 @@ class HDTrioRender(Render):
             self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(i, view.window,                               settings.view_pose, settings.colors)
 
             intro_geometry = self._intro_geometries[i] =            ViewWindow(i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.view.window)
-            self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(i, intro_geometry,                            settings.intro_sequence.pose, cast(render.ColorSettings, self._intro_color_proxy))
+            self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(i, intro_geometry,                            intro.pose, cast(render.ColorSettings, self._intro_color_proxy))
 
             silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, color.output.foreground, view_masks, settings.silhouette, settings.colors, self.max_players)
 

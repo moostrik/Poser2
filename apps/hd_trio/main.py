@@ -61,15 +61,11 @@ class HDTrioMain:
         # BLACKBOARD
         self.board = RenderBoard()
 
-        # SESSION
+        # SESSION — the user's commands by OSC; its start and stop start and stop the show too (settings.py)
         self.session_osc = OscReceiver(self.settings.setup.session.osc)
         self.session_osc.bind('/start/recording', self._on_osc_start_recording)
         self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
         self.session_osc.bind('/group/id',        self._on_osc_group_id)
-        self.sequencer = ShowSequencer(self.settings.setup.session.sequencer)
-        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players, extras=SoundExtras(self.sequencer))
-        self.sequencer.add_state_callback(self.board.set_sequencer_state)
-        self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
         # What the app records: the camera's color, the PC's tracklets and the poses; it plays the color, which the
         # PC's perception finds the players in again
         self.camera_codec = CameraTrackCodec(depth=False)
@@ -82,15 +78,6 @@ class HDTrioMain:
         self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH,
                                           called=lambda: self.settings.setup.session.video.enabled)
         connect_recorders(self.video_recorder, self.pose_recorder)
-
-        # The intro figure's recorder, outside the session's shared start and stop (HD_TRIO.md, The intro figure)
-        self.intro_recorder = PoseRecorder(self.settings.setup.render.intro_sequence.recorder, data_path=DATA_PATH)
-        self._prev_in_record_window: bool = False
-        self.sequencer.add_state_callback(self._on_show_state)
-        self.settings.setup.render.intro_sequence.bind(IntroSequenceSettings.arm_record, self._on_arm_record)
-        self.artnet_controllers: list[ArtNetBars] = []
-        for i in range(max_players):
-            self.artnet_controllers.append(ArtNetBars(self.settings.setup.inout.artnets[i]))
 
         # CAMERA
         self.cameras: list[Camera | replay.Camera] = []
@@ -144,9 +131,6 @@ class HDTrioMain:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(partial(self.video_recorder.submit, self.camera_codec))
 
-        # DETECTION
-        features.configure_features(max_players)
-
         # The tracker's players to perception
         self.tracker.add_tracklet_callback(self.perception.set_tracklets)
         self.tracker.add_tracklet_callback(self.board.set_tracklets)        # for the perception monitor
@@ -174,17 +158,16 @@ class HDTrioMain:
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
 
         # POSE PIPELINE — the stages are declared in pose/pipeline.py. Perception's poses drive the frame domain;
-        # the render tick drives the output domain (LERP). Every stage's
-        # frames go to the board, the pose recorders and the sound; the board also reads each stage's window; perception's
-        # pose sets go to the video recorder with their frames.
+        # the render tick drives the output domain (LERP). Every stage's frames go to the board and the session's pose
+        # recorder; the board also reads each stage's window; perception's pose sets go to the video recorder with their
+        # frames.
+        features.configure_features(max_players)
         self.similarity_hold = nodes.SimilarityResultHold()              # the threaded analytics' way back into SMOOTH
         self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.perception, self.pose_detector.card.aspect_ratio,
                                                                                    self.similarity_hold))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.pipeline.add_frames_callback(stage, partial(self.pose_recorder.submit_frames, stage))
-            self.pipeline.add_frames_callback(stage, partial(self._submit_intro_frames, stage))
-            self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
@@ -196,12 +179,26 @@ class HDTrioMain:
         self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlation.submit)
         self.window_correlation.add_similarity_callback(self.similarity_hold.set)
 
+        # SHOW — the sequencer plays the states, ticked by the render, to the board; the intro figure's recorder records
+        # each stage's performer in its state window, outside the session's shared start and stop (HD_TRIO.md, The
+        # intro figure)
+        show = self.settings.setup.show
+        self.sequencer = ShowSequencer(show.sequencer)
+        self.sequencer.add_state_callback(self.board.set_sequencer_state)
+        self.intro_recorder = PoseRecorder(show.intro_sequence.recorder, data_path=DATA_PATH)
+        self._prev_in_record_window: bool = False
+        self.sequencer.add_state_callback(self._on_show_state)
+        show.intro_sequence.bind(IntroSequenceSettings.arm_record, self._on_arm_record)
+        for stage in Stage:
+            self.pipeline.add_frames_callback(stage, partial(self._submit_intro_frames, stage))
+
         # CAMERA HEALTH — the worst camera's verdict, as one pinned light
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
 
         # RENDER
-        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window,
-                                   self.cameras, lambda: player_gates(pc.tracker), data_path=DATA_PATH)
+        self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, show.intro_sequence,
+                                   self.settings.setup.render.window, self.cameras, lambda: player_gates(pc.tracker),
+                                   data_path=DATA_PATH)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
@@ -213,6 +210,15 @@ class HDTrioMain:
         # Every loop of a recording starts the flow from rest, so two runs of one clip compare
         if self.player:
             self.player.add_loop_callback(self.render.reset_flow)
+
+        # INOUT — last, as it only receives: the pose stages and the show to the OSC sound to Max; the Art-Net bars
+        self.osc_sound = OscSound(self.settings.setup.inout.osc_sound, max_players, extras=SoundExtras(self.sequencer))
+        self.sequencer.add_state_callback(self.osc_sound.set_sequencer_state)
+        for stage in Stage:
+            self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
+        self.artnet_controllers: list[ArtNetBars] = []
+        for i in range(max_players):
+            self.artnet_controllers.append(ArtNetBars(self.settings.setup.inout.artnets[i]))
 
         # TIME SERIES — the timings the time series layer plots
         self._last_camera_frame: dict[int, float] = {}
@@ -303,7 +309,7 @@ class HDTrioMain:
 
         PerformanceTimer.remove_sample_callback(self._on_timer_sample)
         self.panel_server.stop()
-        self.settings.setup.render.intro_sequence.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
+        self.settings.setup.show.intro_sequence.unbind(IntroSequenceSettings.arm_record, self._on_arm_record)
         self.sequencer.stop()
 
         self.render.stop()
@@ -342,20 +348,20 @@ class HDTrioMain:
 
     def _on_arm_record(self, armed: bool) -> None:
         """Warn at arm time if the configured window can never open."""
-        intro = self.settings.setup.render.intro_sequence
+        intro = self.settings.setup.show.intro_sequence
         if armed and intro.record_end < intro.record_start:
             logger.warning("intro record window is empty: record_end (%s) is before record_start (%s)",
                            intro.record_end.name, intro.record_start.name)
 
     def _submit_intro_frames(self, stage: Stage, frames: FrameDict) -> None:
         """Submit only the performer's track, so the intro file holds one figure."""
-        track_id: int = self.settings.setup.render.intro_sequence.record_track
+        track_id: int = self.settings.setup.show.intro_sequence.record_track
         frame = frames.get(track_id)
         self.intro_recorder.submit_frames(stage, {track_id: frame} if frame is not None else {})
 
     def _on_show_state(self, state: SequencerState) -> None:
         """Start and stop the intro recording on its state window, `record_start` to `record_end` in show order."""
-        intro = self.settings.setup.render.intro_sequence
+        intro = self.settings.setup.show.intro_sequence
         show_state = ShowState(state.state)
         in_window: bool = intro.record_start <= show_state <= intro.record_end
         entering: bool = in_window and not self._prev_in_record_window

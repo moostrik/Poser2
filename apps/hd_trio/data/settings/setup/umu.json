@@ -219,65 +219,6 @@
       },
       "perception_frame_join": {}
     },
-    "inout": {
-      "osc_sound": {
-        "enabled": true,
-        "ip": "127.0.0.1",
-        "port": 8000,
-        "stage": "LERP"
-      },
-      "artnet_0": {
-        "enabled": true,
-        "ip": "10.0.0.4",
-        "universe": 0,
-        "fps": 40.0,
-        "channel_order": "GRBW",
-        "pixels": 94,
-        "color": {
-          "r": 1.0,
-          "g": 0.0,
-          "b": 0.0,
-          "a": 1.0
-        },
-        "white_strength": 0.66,
-        "color_strength": 1.0,
-        "bar": 1.0
-      },
-      "artnet_1": {
-        "enabled": true,
-        "ip": "10.0.0.5",
-        "universe": 0,
-        "fps": 40.0,
-        "channel_order": "GRBW",
-        "pixels": 94,
-        "color": {
-          "r": 0.0,
-          "g": 0.32,
-          "b": 1.0,
-          "a": 1.0
-        },
-        "white_strength": 0.66,
-        "color_strength": 1.0,
-        "bar": 1.0
-      },
-      "artnet_2": {
-        "enabled": true,
-        "ip": "10.0.0.6",
-        "universe": 0,
-        "fps": 40.0,
-        "channel_order": "GRBW",
-        "pixels": 94,
-        "color": {
-          "r": 0.68,
-          "g": 0.34,
-          "b": 0.0,
-          "a": 1.0
-        },
-        "white_strength": 0.66,
-        "color_strength": 1.0,
-        "bar": 1.0
-      }
-    },
     "pose": {
       "pose_pipeline": {},
       "raw": {
@@ -357,19 +298,37 @@
         }
       }
     },
-    "render": {
-      "stage": "LERP",
-      "freeze_frame": false,
-      "viewports": {
-        "viewport_0": [
-          "SHOW"
+    "show": {
+      "sequencer": {
+        "states": [
+          "WELCOME_IN",
+          "WELCOME",
+          "MOVEMENT",
+          "WHITE_POSE",
+          "FLUID",
+          "PRACTICE",
+          "ENJOY_IN",
+          "ENJOY",
+          "PLAY",
+          "CONCLUSION",
+          "BLACKOUT",
+          "OUTRO"
         ],
-        "viewport_1": [
-          "PERCEPTION_0",
-          "CAMERA_READINGS"
+        "durations": [
+          3.0,
+          7.0,
+          17.0,
+          3.0,
+          5.0,
+          25.0,
+          3.0,
+          12.0,
+          150.0,
+          4.0,
+          8.0,
+          12.0
         ],
-        "viewport_2": [],
-        "viewport_3": []
+        "loop": false
       },
       "intro_sequence": {
         "verbose": true,
@@ -402,6 +361,21 @@
           "use_scores": false,
           "draw_anchors": true
         }
+      }
+    },
+    "render": {
+      "stage": "LERP",
+      "freeze_frame": false,
+      "viewports": {
+        "viewport_0": [
+          "SHOW"
+        ],
+        "viewport_1": [
+          "PERCEPTION_0",
+          "CAMERA_READINGS"
+        ],
+        "viewport_2": [],
+        "viewport_3": []
       },
       "colors": {
         "player_0": {
@@ -686,37 +660,6 @@
         "ip_out": "127.0.0.1",
         "verbose": true
       },
-      "sequencer": {
-        "states": [
-          "WELCOME_IN",
-          "WELCOME",
-          "MOVEMENT",
-          "WHITE_POSE",
-          "FLUID",
-          "PRACTICE",
-          "ENJOY_IN",
-          "ENJOY",
-          "PLAY",
-          "CONCLUSION",
-          "BLACKOUT",
-          "OUTRO"
-        ],
-        "durations": [
-          3.0,
-          7.0,
-          17.0,
-          3.0,
-          5.0,
-          25.0,
-          3.0,
-          12.0,
-          150.0,
-          4.0,
-          8.0,
-          12.0
-        ],
-        "loop": false
-      },
       "video": {
         "enabled": true,
         "video_codec": "H264",
@@ -736,6 +679,65 @@
           "Points2D"
         ],
         "enabled": true
+      }
+    },
+    "inout": {
+      "osc_sound": {
+        "enabled": true,
+        "ip": "127.0.0.1",
+        "port": 8000,
+        "stage": "LERP"
+      },
+      "artnet_0": {
+        "enabled": true,
+        "ip": "10.0.0.4",
+        "universe": 0,
+        "fps": 40.0,
+        "channel_order": "GRBW",
+        "pixels": 94,
+        "color": {
+          "r": 1.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 1.0
+        },
+        "white_strength": 0.66,
+        "color_strength": 1.0,
+        "bar": 1.0
+      },
+      "artnet_1": {
+        "enabled": true,
+        "ip": "10.0.0.5",
+        "universe": 0,
+        "fps": 40.0,
+        "channel_order": "GRBW",
+        "pixels": 94,
+        "color": {
+          "r": 0.0,
+          "g": 0.32,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "white_strength": 0.66,
+        "color_strength": 1.0,
+        "bar": 1.0
+      },
+      "artnet_2": {
+        "enabled": true,
+        "ip": "10.0.0.6",
+        "universe": 0,
+        "fps": 40.0,
+        "channel_order": "GRBW",
+        "pixels": 94,
+        "color": {
+          "r": 0.68,
+          "g": 0.34,
+          "b": 0.0,
+          "a": 1.0
+        },
+        "white_strength": 0.66,
+        "color_strength": 1.0,
+        "bar": 1.0
       }
     }
   }
