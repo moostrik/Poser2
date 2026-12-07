@@ -182,8 +182,8 @@ of results that have arrived (`SlotJoin`). The depthai-nodes library is not used
 one between two steps of the camera is a trip to it and back.
 
 The pose stages pick their players on the camera, before the crops, as each crop costs a pose: the crop `Script` holds the
-camera's own picker ([player_picker.py](stages/player_picker.py), to the per-camera tracker's rule,
-[TRACKER.md](../../tracker/TRACKER.md#the-per-camera-tracker)), whose source is in it, and its `max_players` slots, and
+camera's own picker ([player_selection.py](stages/player_selection.py), to the player selector's rule,
+[PERCEPTION.md](../../perception/PERCEPTION.md#the-player-selector)), whose source is in it, and its `max_players` slots, and
 picks from every tracklet message. Every tracklet still goes to the PC. The camera is the tracker of its players: the PC
 makes them of each frame's crop list and tracklets (`CameraPlayers` in `modules/camera`), NEW as a slot is taken,
 TRACKED while its track is found, LOST while not, REMOVED once as the slot leaves the list, and hands them on with the

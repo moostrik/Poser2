@@ -181,7 +181,7 @@
           "offset": 0
         }
       },
-      "tracker": {
+      "player_selector": {
         "enter": {
           "delay": 0.13,
           "center": 0.25,

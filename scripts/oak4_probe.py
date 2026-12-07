@@ -70,13 +70,13 @@ from modules.camera.oak4.pipeline import add_camera, add_imu  # noqa: E402
 from modules.camera.oak4.stages import CONFIDENCE_STREAM, DEPTH_STREAM, DepthControl  # noqa: E402
 from modules.camera.oak_device import ColorControl, IrLightControl, IrLightSettings, capture_time, clock_offset, has_ir_lights  # noqa: E402
 from modules.perception import Crop, CropStep, GpuImage, Perception, PersonDetectorSettings, PersonDetectorModel, \
-    PoseDetectorModel, PoseDetectorSettings, SerialUploader, person, pose  # noqa: E402
+    PlayerSelector, PoseDetectorModel, PoseDetectorSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
 from modules.recording import Capture, CaptureCallback, Captures, LineSample, LineTrack, Picture, SourceFrame, TrackHeader, number, read_captures, read_line_track  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import Field, Group, SettingsStore  # noqa: E402
-from modules.tracker import PerCamTracker, OcSortTracker  # noqa: E402
+from modules.tracker import OcSortTracker  # noqa: E402
 from modules.utils import Broadcast, DropWarning, PerformanceTimer, Rect, Waker  # noqa: E402
 from scripts.drop_tally import DropTally  # noqa: E402
 from modules.video import Hardware, StreamReader  # noqa: E402
@@ -478,7 +478,7 @@ def pc_model_settings(app: str, setup, pose_model: PoseDetectorModel) -> PcModel
 
 class PcStages:
     """The PC's stages on the camera's frames, as the app's `main.py` wires them: the uploader, the person detector, the
-    tracker, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
+    OC-SORT, the player selector, the crop and the pose model, without its other stages and its render. Each stage's samples and arrivals."""
 
     def __init__(self, camera: Camera, setup, models: PcModelSettings) -> None:
         poses = setup.perception
@@ -489,20 +489,20 @@ class PcStages:
         self._interval: int = models['pose'].runner.interval
         self.detector = person.PersonDetector(PersonDetectorModel.YOLO26N, models['detector'], 1)    # the one camera
         self.oc_sort = OcSortTracker(0)
-        self.tracker = PerCamTracker(poses.tracker,1, setup.max_players)
+        self.player_selector = PlayerSelector(poses.player_selector,1, setup.max_players)
         self.uploader = SerialUploader()
         self.poses = pose.PoseDetector(models['model'], models['pose'], setup.max_players)
         self.crops = CropStep(Crop(models['pose'], self.poses.card.width, self.poses.card.height, self.poses), max_players=setup.max_players)
         self.perception = Perception(setup.max_players, self.crops, self.poses, self.detector)
-        self._stages = (self.detector, self.poses, self.perception, self.tracker, self.uploader)
+        self._stages = (self.detector, self.poses, self.perception, self.player_selector, self.uploader)
 
         camera.add_frame_callback(self.uploader.submit_frame)
         self.detector.add_detection_callback(lambda found: self._arrived('YOLO', found.timestamp) if found.boxes else None)
         self.detector.add_detection_callback(self.oc_sort.submit_detection)
         self.oc_sort.add_tracklet_callback(self.uploader.submit_tracklets)
-        self.uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
-        self.uploader.add_tracklet_callback(lambda tracklets: self.tracker.update(tracklets.timestamp))
-        self.tracker.add_tracklet_callback(self.perception.set_tracklets)
+        self.uploader.add_tracklet_callback(self.player_selector.submit_cam_tracklets)
+        self.uploader.add_tracklet_callback(lambda tracklets: self.player_selector.update(tracklets.timestamp))
+        self.player_selector.add_tracklet_callback(self.perception.set_tracklets)
         self.crops.add_set_callback(self.poses.submit)
         self.poses.add_pose_set_callback(self.crops.set_last_poses)
         self.uploader.add_finished_gpu_image_callback(self._on_image)

@@ -1,7 +1,8 @@
 # Tracker
 
-How the cameras' detections become players: the two tiers, the per-camera tracker and the panoramic tracker,
-which perception turns into the pose pipeline's frames ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage)). The code-side rules
+How the cameras' detections become tracks and players: the two tiers, the OC-SORT tracker and the panoramic tracker,
+whose players perception turns into the pose pipeline's frames ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-stage)).
+On one camera the players are chosen by the player selector ([PERCEPTION.md](../perception/PERCEPTION.md#the-player-selector)). The code-side rules
 are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
 
 - Everything here is code-verified unless marked **(site fact)** or **(deduction)**.
@@ -10,12 +11,12 @@ are in `.claude/rules/tracking.md` and `.claude/rules/tracker-panoramic.md`.
   [TRACKING.md](../../apps/white_space/docs/TRACKING.md).
 - Every length is a radius from the fixture axis, the physical center the installation is taped from.
 
-| app         | tracker                                          | players                            |
-|-------------|--------------------------------------------------|------------------------------------|
-| hd_trio     | `PerCamTracker`                                  | one per camera                     |
-| deep_flow   | the camera's own                                 | one per camera                     |
-| low_flow    | `PerCamTracker`, or the camera's own at `CAMERA` | up to `max_players` per camera     |
-| white_space | `PanoramicTracker`                               | up to `max_players` across the rig |
+| app         | players chosen by                                 | players                            |
+|-------------|---------------------------------------------------|------------------------------------|
+| hd_trio     | `PlayerSelector`                                  | one per camera                     |
+| deep_flow   | the camera's own                                  | one per camera                     |
+| low_flow    | `PlayerSelector`, or the camera's own at `CAMERA` | up to `max_players` per camera     |
+| white_space | `PanoramicTracker`                                | up to `max_players` across the rig |
 
 ---
 
@@ -34,44 +35,12 @@ and `ObjectTracker`, the camera runs no model pipeline, and their tracklets are 
 camera's: the device's YOLO live and the recorded tracklets in playback. The PC detector costs GPU time per image per
 camera, not measured live.
 
-Both host trackers run one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang (`update`) wakes it for a tick at the time of the message that triggered
-it. A tick takes the queued messages through the intake, expires (the per-camera tracker expires per message instead), and
-emits a `TrackletDict` keyed by player slot.
-`Tracklet` (`modules/camera`'s contract, as a camera that picks its players hands them on the same message) has the slot as `track_id`. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
-reports it and in the per-camera tracker, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
+The panoramic tracker runs one thread. A camera's message is queued (`submit_cam_tracklets`); the tracklet bang
+(`update`) wakes it for a tick at the time of the message that triggered it. A tick takes the queued messages through
+the intake, expires, and emits a `TrackletDict` keyed by player slot.
+`Tracklet` (`modules/camera`'s contract, as a camera that selects its players hands them on the same message) has the slot as `track_id`. A `Tracklet` is generic over its annotation: `Tracklet[None]` as the camera
+reports it and in the player selector, `Tracklet[PanoramicAnnotation]` in the panoramic store and on its
 channels; perception takes either, reading only the `TrackerAnnotation` protocol.
-
-## The per-camera tracker
-
-`PerCamTracker` (`per_cam_tracker.py`) holds up to `max_players` players per camera, each on a slot of its own: the
-slots of a camera follow those of the camera before, so with one player a slot is its camera's id. The app passes
-`num_cams` and `max_players`. Which tracks are the players is the picker's, a plain function without state
-(`pick_players` in `player_picker.py`). Each camera message is handled whole, slot by slot, then expires the camera's
-players at the message's time, and goes on at once (`add_cam_tracklets_callback`) as a camera that picks its players
-hands it on: its tracklets named with their player's slot (`track_id`, None for nobody's) and the camera's players, a
-REMOVED one once. hd_trio records it as the camera's truth. A message without tracks is handled too, so a camera that
-sees nobody expires its player; a camera that sends no messages keeps it **(deduction)**:
-
-| the message                                        | result                                               |
-|----------------------------------------------------|------------------------------------------------------|
-| holds the slot's player, REMOVED                   | the player is removed after this tick                |
-| holds the player, LOST or outside the stay area    | the player goes LOST, box and `last_active` kept     |
-| holds the player                                   | the player's box is refreshed, `created_at` kept     |
-| the slot was free, a track is in the enter area    | the oldest such track (`device_age`) takes the slot  |
-
-The enter area is `enter.center`, `enter.height` and `enter.bottom`, with `enter.delay`, timed by stamps: a track enters
-that long after the frame it first appeared in (`first_stamps`, gone once a message says it REMOVED or holds it no more), so a skipped detector run
-does not shift it. The stay area is the looser `stay.center` and `stay.height`, so a player moving off center or
-crouching stays. Of two tracks equally old the one nearest the area's center is first, then the lowest device id. A
-player not detected for `stay.timeout` is removed, which in deep_flow and low_flow also ends their pose, as perception
-has no timeout of its own there. Its range ends at `LOST_TIME`, as the device's or the OC-SORT tracker's REMOVED ends a
-player whatever it says. A person past `max_players` is ignored until a slot is free.
-
-Each device runs one tracker. Where the OAK4 picks its players, before its crops ([OAK4.md](../camera/oak4/OAK4.md#pose-pipelines)),
-its own tracking is the only tracker: the camera hands on its players itself, and the PC runs none. That is deep_flow,
-and low_flow on `device` `CAMERA`; their replays hand on the recorded players
-([RECORDING.md](../recording/RECORDING.md#the-replay-camera)). low_flow on `PC` runs this tracker. The camera's picker
-follows this one's rule, as its own copy.
 
 ## The OC-SORT tracker
 

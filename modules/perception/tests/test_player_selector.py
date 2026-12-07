@@ -1,6 +1,6 @@
-"""Tests for the per-camera tracker: adding a player per camera, the add filters, updating,
+"""Tests for the player selector: adding a player per camera, the add filters, updating,
 losing and retiring them, and expiry; with one player and with several; and each camera message as it hands it on.
-hd_trio decides with this tracker, so these pin what it decides."""
+hd_trio decides with this selector, so these pin what it decides."""
 
 import threading
 import time
@@ -8,7 +8,7 @@ import unittest
 from dataclasses import replace
 
 from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict
-from modules.tracker import PerCamTracker, PerCamTrackerSettings
+from modules.perception import PlayerSelector, PlayerSelectorSettings
 from modules.utils import Rect
 
 
@@ -22,8 +22,8 @@ def make_tracklet(cam_id: int, device_id: int, *, center_x: float = 0.5, height:
     return CameraTracklet(cam_id=cam_id, id=device_id, status=status, roi=roi, age=age, timestamp=t)
 
 
-class PerCamTrackerCase(unittest.TestCase):
-    """Drives the tracker synchronously via _add_tracklet/_update_and_notify; the background thread
+class PlayerSelectorCase(unittest.TestCase):
+    """Drives the selector synchronously via _add_tracklet/_update_and_notify; the background thread
     is never started. A track enters in its first frame, without a delay. `sent` holds each camera message it handed
     on."""
 
@@ -31,29 +31,29 @@ class PerCamTrackerCase(unittest.TestCase):
     MAX_PLAYERS: int = 1
 
     def setUp(self) -> None:
-        self.settings = PerCamTrackerSettings()
+        self.settings = PlayerSelectorSettings()
         self.settings.enter.delay = 0.0
-        self.tracker = PerCamTracker(self.settings, self.NUM_CAMS, self.MAX_PLAYERS)
+        self.selector = PlayerSelector(self.settings, self.NUM_CAMS, self.MAX_PLAYERS)
         self.emitted: list[TrackletDict[None]] = []
-        self.tracker.add_tracklet_callback(self.emitted.append)
+        self.selector.add_tracklet_callback(self.emitted.append)
         self.sent: list[CameraTracklets] = []
-        self.tracker.add_cam_tracklets_callback(self.sent.append)
+        self.selector.add_cam_tracklets_callback(self.sent.append)
 
     def submit(self, *messages: list[CameraTracklet], now: float | None = None) -> TrackletDict[None]:
         """One tick: each camera message, at its first tracklet's time, through the intake, then the emission."""
         for message in messages:
-            self.tracker._add_tracklet(CameraTracklets(message[0].cam_id, message[0].timestamp, message, straightened=True))
-        self.tracker._update_and_notify(time.perf_counter() if now is None else now)
+            self.selector._add_tracklet(CameraTracklets(message[0].cam_id, message[0].timestamp, message, straightened=True))
+        self.selector._update_and_notify(time.perf_counter() if now is None else now)
         return self.emitted[-1]
 
     def frame(self, cam_id: int, t: float) -> TrackletDict[None]:
         """One tick after a camera message without tracks at `t`."""
-        self.tracker._add_tracklet(CameraTracklets(cam_id, t, [], straightened=True))
-        self.tracker._update_and_notify(t)
+        self.selector._add_tracklet(CameraTracklets(cam_id, t, [], straightened=True))
+        self.selector._update_and_notify(t)
         return self.emitted[-1]
 
 
-class TestAdd(PerCamTrackerCase):
+class TestAdd(PlayerSelectorCase):
     def test_a_player_is_added_on_its_cam_id(self) -> None:
         out = self.submit([make_tracklet(1, 7)])
         self.assertEqual(set(out), {1})
@@ -88,14 +88,14 @@ class TestAdd(PerCamTrackerCase):
         self.assertEqual(out, {})
 
 
-class TestCallbacks(PerCamTrackerCase):
+class TestCallbacks(PlayerSelectorCase):
     def test_a_failing_callback_does_not_stop_the_others(self) -> None:
         def failing(_tracklets: TrackletDict[None]) -> None:
             raise RuntimeError('fails')
 
         heard: list[TrackletDict[None]] = []
-        self.tracker.add_tracklet_callback(failing)
-        self.tracker.add_tracklet_callback(heard.append)
+        self.selector.add_tracklet_callback(failing)
+        self.selector.add_tracklet_callback(heard.append)
         with self.assertLogs('modules.utils.broadcast', level='ERROR'):
             self.submit([make_tracklet(0, 1)])
         self.assertEqual(set(heard[-1]), {0})
@@ -103,34 +103,34 @@ class TestCallbacks(PerCamTrackerCase):
 
 class TestLifecycle(unittest.TestCase):
     def test_stop_before_start(self) -> None:
-        PerCamTracker(PerCamTrackerSettings(), 1, 1).stop()
+        PlayerSelector(PlayerSelectorSettings(), 1, 1).stop()
 
-    def test_a_camera_message_is_taken_on_the_tracker_s_thread_at_the_bang(self) -> None:
-        settings = PerCamTrackerSettings()
+    def test_a_camera_message_is_taken_on_the_selector_s_thread_at_the_bang(self) -> None:
+        settings = PlayerSelectorSettings()
         settings.enter.delay = 0.0
-        tracker = PerCamTracker(settings, 1, 1)
+        selector = PlayerSelector(settings, 1, 1)
         heard: list[tuple[set[int], str]] = []
-        tracker.add_tracklet_callback(lambda players: heard.append((set(players), threading.current_thread().name)))
-        tracker.start()
+        selector.add_tracklet_callback(lambda players: heard.append((set(players), threading.current_thread().name)))
+        selector.start()
         try:
             message = CameraTracklets(0, 1.0, [CameraTracklet(0, 7, TrackingStatus.TRACKED, Rect(0.4, 0.2, 0.2, 0.7), 10, 1.0)], straightened=True)
-            tracker.submit_cam_tracklets(message)
-            tracker.update(1.0)
-            self.assertTrue(tracker._stage.settle())
+            selector.submit_cam_tracklets(message)
+            selector.update(1.0)
+            self.assertTrue(selector._stage.settle())
         finally:
-            tracker.stop()
-        self.assertEqual(heard, [({0}, 'PerCamTracker')])    # converted on the tracker's thread, not the camera's
+            selector.stop()
+        self.assertEqual(heard, [({0}, 'PlayerSelector')])    # converted on the selector's thread, not the camera's
 
     def test_stop_ends_the_thread_at_once(self) -> None:
-        tracker = PerCamTracker(PerCamTrackerSettings(), 1, 1)
-        tracker.start()
+        selector = PlayerSelector(PlayerSelectorSettings(), 1, 1)
+        selector.start()
         start: float = time.perf_counter()
-        tracker.stop()
+        selector.stop()
         self.assertLess(time.perf_counter() - start, 0.05)
-        self.assertIsNone(tracker._stage._thread)
+        self.assertIsNone(selector._stage._thread)
 
 
-class TestEnterDelay(PerCamTrackerCase):
+class TestEnterDelay(PlayerSelectorCase):
     """A track enters the delay after its first frame, by the messages' stamps."""
 
     def setUp(self) -> None:
@@ -170,7 +170,7 @@ class TestEnterDelay(PerCamTrackerCase):
 
     def test_a_frame_without_tracks_forgets_them_all(self) -> None:
         self.at(1.0, make_tracklet(0, 1))
-        self.tracker._run([CameraTracklets(0, 1.05, [], straightened=True)])
+        self.selector._run([CameraTracklets(0, 1.05, [], straightened=True)])
         self.assertEqual(self.at(1.1, make_tracklet(0, 1)), set())
         self.assertEqual(self.at(1.17, make_tracklet(0, 1)), {1})
 
@@ -179,7 +179,7 @@ class TestEnterDelay(PerCamTrackerCase):
         self.assertEqual(self.at(1.07, make_tracklet(1, 1)), set())
 
 
-class TestAddFilters(PerCamTrackerCase):
+class TestAddFilters(PlayerSelectorCase):
 
     def test_a_lost_track_is_not_added(self) -> None:
         self.assertEqual(self.submit([make_tracklet(0, 1, status=TrackingStatus.LOST)]), {})
@@ -211,7 +211,7 @@ class TestAddFilters(PerCamTrackerCase):
         self.assertEqual(out[0].device_id, 2)
 
 
-class TestUpdate(PerCamTrackerCase):
+class TestUpdate(PlayerSelectorCase):
     def test_an_update_is_tracked_and_keeps_its_creation(self) -> None:
         first = self.submit([make_tracklet(0, 1, seconds_ago=0.5)])[0]
         out = self.submit([make_tracklet(0, 1, center_x=0.6)])[0]
@@ -230,7 +230,7 @@ class TestUpdate(PerCamTrackerCase):
         self.assertEqual(out.status, TrackingStatus.TRACKED)
 
 
-class TestLose(PerCamTrackerCase):
+class TestLose(PlayerSelectorCase):
     def assert_lost(self, update: CameraTracklet) -> None:
         first = self.submit([make_tracklet(0, 1)])[0]
         out = self.submit([update])[0]
@@ -261,7 +261,7 @@ class TestLose(PerCamTrackerCase):
         self.assertEqual(out[0].device_id, 1)
 
 
-class TestRetire(PerCamTrackerCase):
+class TestRetire(PlayerSelectorCase):
     def test_a_removed_track_is_emitted_removed_once_then_gone(self) -> None:
         self.submit([make_tracklet(0, 1)])
         out = self.submit([make_tracklet(0, 1, status=TrackingStatus.REMOVED)])
@@ -308,7 +308,7 @@ class TestRetire(PerCamTrackerCase):
         self.assertEqual(out[0].status, TrackingStatus.REMOVED)
 
 
-class TestSeveralPlayers(PerCamTrackerCase):
+class TestSeveralPlayers(PlayerSelectorCase):
     """Three players a camera, two cameras."""
     NUM_CAMS = 2
     MAX_PLAYERS = 3
@@ -354,8 +354,8 @@ class TestSeveralPlayers(PerCamTrackerCase):
         self.assertEqual(self.ids([make_tracklet(0, 1)], [make_tracklet(1, 1), make_tracklet(1, 2)]), {0: 1, 3: 1, 4: 2})
 
 
-class TestCameraMessage(PerCamTrackerCase):
-    """Each camera message as the tracker hands it on, as a camera that picks its players does."""
+class TestCameraMessage(PlayerSelectorCase):
+    """Each camera message as the selector hands it on, as a camera that selects its players does."""
 
     def test_its_tracklets_are_named_with_their_slots(self) -> None:
         self.submit([make_tracklet(0, 1), make_tracklet(0, 2, center_x=0.9)])
@@ -367,7 +367,7 @@ class TestCameraMessage(PerCamTrackerCase):
 
     def test_it_keeps_the_camera_message_s_own(self) -> None:
         tracklet = make_tracklet(1, 7)
-        self.tracker._add_tracklet(CameraTracklets(1, tracklet.timestamp, [tracklet], 99.0, straightened=True))
+        self.selector._add_tracklet(CameraTracklets(1, tracklet.timestamp, [tracklet], 99.0, straightened=True))
         [message] = self.sent
         self.assertEqual((message.cam_id, message.timestamp, message.arrival, message.straightened),
                          (1, tracklet.timestamp, 99.0, True))

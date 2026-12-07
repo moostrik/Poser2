@@ -1,9 +1,9 @@
-"""The areas of the per-camera tracker as they are drawn: where they lie and where their smallest box stands."""
+"""The areas of the player selector as they are drawn: where they lie and where their smallest box stands."""
 
 import unittest
 
 from modules.render.modules.tracker.player_areas_draw import PLAYER_ASPECT, PlayerArea, enter_area, stay_area
-from modules.tracker import PlayerGates
+from modules.perception import PlayerGates
 from modules.utils import Rect
 
 GATES: PlayerGates = PlayerGates(enter_delay=0.06, enter_center=0.25, enter_height=0.5, enter_bottom=0.2,

@@ -4,9 +4,9 @@
 
 ## Questions
 
-- The panoramic tracker has its own gates (`reacquire_angle`, `same_cam_angle`) and does not use the picker. Whether
+- The panoramic tracker has its own gates (`reacquire_angle`, `same_cam_angle`) and does not use the player selection. Whether
   it has the same gap is not looked at. For later.
-- Whether the panoramic tracker picks its players as the picker (`player_picker.py`) does: gates in screen fractions
+- Whether the panoramic tracker picks its players as the player selection (`perception/player_selection.py`) does: gates in screen fractions
   (height, feet near the bottom, x-range) and the oldest first. Its pick-up zone is in floor metres
   (`zone_min_radius` 1.5, `zone_max_radius` 3.5), derived from `camera_height` **(seen: `panoramic/settings.py`)**;
   in white_space floor metres gave players 2.5 m tall (Matthias, 2026-11-30). For later.

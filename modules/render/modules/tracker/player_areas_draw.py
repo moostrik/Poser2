@@ -1,9 +1,9 @@
-"""Draws the per-camera tracker's areas over a camera's image."""
+"""Draws the player selector's areas over a camera's image."""
 
 from dataclasses import dataclass
 
 from modules.gl import BlendState, shaders
-from modules.tracker import PlayerGates
+from modules.perception import PlayerGates
 from modules.utils import Color, Rect
 from ...layer_base import LayerBase
 
@@ -15,7 +15,7 @@ PLAYER_ASPECT: float = 0.4                  # a standing player's width, of thei
 
 @dataclass(frozen=True)
 class PlayerArea:
-    """An area of the picker, fractions of the image: `rect` holds the middle of a box's bottom edge, and `box` is the
+    """An area of the player selector, fractions of the image: `rect` holds the middle of a box's bottom edge, and `box` is the
     smallest box, a standing player's in the image's center."""
     rect: Rect
     box: Rect

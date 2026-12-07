@@ -1,6 +1,6 @@
 """Guard test for the rules the camera's pipeline and the PC's both run, each its own copy: the same players and boxes go
 through both, and any difference fails. The camera's side runs from the crop Script's source, as the device runs it;
-the PC's through its tracker, crop step and pose box. Their default values are held equal too, and the picker's two
+the PC's through its player selector, crop step and pose box. Their default values are held equal too, and the selection's two
 copies' functions. Needs depthai 3 (`.venv`), where the camera pipeline is built, but for the copies; skipped
 elsewhere."""
 
@@ -19,7 +19,7 @@ from modules.utils import Rect
 
 DEPTHAI_3: bool = version('depthai').startswith('3.')
 ROOT: Path = Path(__file__).resolve().parents[1]
-PICKER_COPIES: tuple[str, str] = ('modules/camera/oak4/stages/player_picker.py', 'modules/tracker/player_picker.py')
+SELECTOR_COPIES: tuple[str, str] = ('modules/camera/oak4/stages/player_selection.py', 'modules/perception/player_selection.py')
 
 if DEPTHAI_3:
     import depthai as dai
@@ -28,10 +28,9 @@ if DEPTHAI_3:
     from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings
     from modules.camera.oak4.stages.pose_crop import CROP_FORMAT, CROPS, FRAMES, LAST_POSES, LOST_TIME, SETTINGS, TRACKLETS, \
         crop_script, pack_settings
-    from modules.perception import CropStep, PersonDetectorSettings, PoseDetectorSettings
+    from modules.perception import CropStep, PersonDetectorSettings, PlayerSelector, PlayerSelectorSettings, PoseDetectorSettings
     from modules.pose import pose_box
-    from modules.tracker import PerCamTracker, PerCamTrackerSettings
-    from modules.tracker.oc_sort_tracker import LOST_TIME as OC_SORT_LOST_TIME
+    from modules.tracker import LOST_TIME as OC_SORT_LOST_TIME
 
 FRAME: tuple[int, int] = (992, 800)
 CROP: tuple[int, int] = (288, 384)
@@ -82,9 +81,9 @@ def settings_with(gates: tuple[float, ...] | None, timeout: float | None) -> 'Ca
     return settings
 
 
-def pc_settings_with(gates: tuple[float, ...] | None, timeout: float | None) -> 'PerCamTrackerSettings':
-    """The PC tracker's settings with these gates and stay timeout; the defaults where None."""
-    settings = PerCamTrackerSettings()
+def pc_settings_with(gates: tuple[float, ...] | None, timeout: float | None) -> 'PlayerSelectorSettings':
+    """The PC player selector's settings with these gates and stay timeout; the defaults where None."""
+    settings = PlayerSelectorSettings()
     if gates is not None:
         enter, stay = settings.enter, settings.stay
         enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height = gates
@@ -132,18 +131,18 @@ def device_tracklet(track: 'Track'):
 
 
 def pc_players(steps: list[Step], max_players: int, gates: tuple[float, ...] | None, timeout: float | None) -> list[Players]:
-    """Each frame's players as the PC's tracker holds them after each step's message and its tick, driven on this
+    """Each frame's players as the PC's player selector holds them after each step's message and its tick, driven on this
     thread."""
-    tracker = PerCamTracker(pc_settings_with(gates, timeout), 1, max_players)
+    selector = PlayerSelector(pc_settings_with(gates, timeout), 1, max_players)
     emitted: list[TrackletDict[None]] = []
-    tracker.add_tracklet_callback(emitted.append)
+    selector.add_tracklet_callback(emitted.append)
     held: list[Players] = []
     for seconds, tracks in steps:
         message = CameraTracklets(0, seconds, [
             CameraTracklet(cam_id=0, id=device_id, status=TrackingStatus[status], roi=Rect(x, y, width, height), age=age,
                            timestamp=seconds)
             for device_id, status, age, x, y, width, height in tracks], straightened=True)
-        tracker._run([message, seconds])
+        selector._run([message, seconds])
         held.append(sorted((slot, t.device_id) for slot, t in emitted[-1].items() if not t.is_removed))
     return held
 
@@ -226,8 +225,8 @@ CASES: dict[str, list['Step']] = {
 
 
 @unittest.skipUnless(DEPTHAI_3, "the camera pipeline is built on depthai 3 (.venv)")
-class PickerParityTest(unittest.TestCase):
-    """The players the camera's picker and the PC's hold, frame by frame, and when each one ends."""
+class SelectorParityTest(unittest.TestCase):
+    """The players the camera's selector and the PC's hold, frame by frame, and when each one ends."""
 
     def assert_same(self, steps: list[Step], max_players: int, gates: tuple[float, ...] | None,
                     timeout: float | None = None) -> None:
@@ -338,8 +337,8 @@ class DefaultsParityTest(unittest.TestCase):
         del pc['runner']        # the PC's run; the camera's detector runs every frame
         self.assertEqual(CameraPersonDetectorSettings().to_dict(), pc)
 
-    def test_the_picker_s_gates_and_timeout(self) -> None:
-        camera, pc = CameraPoseCropSettings(), PerCamTrackerSettings()
+    def test_the_selector_s_gates_and_timeout(self) -> None:
+        camera, pc = CameraPoseCropSettings(), PlayerSelectorSettings()
         self.assertEqual(camera.enter.to_dict(), pc.enter.to_dict())
         self.assertEqual(camera.stay.to_dict(), pc.stay.to_dict())
 
@@ -350,13 +349,13 @@ class DefaultsParityTest(unittest.TestCase):
         self.assertEqual(LOST_TIME, OC_SORT_LOST_TIME)
 
 
-class PickerCopiesTest(unittest.TestCase):
-    """The picker's two copies, the camera's (`oak4/stages/player_picker.py`, embedded in the crop Script) and the PC
-    tracker's (`tracker/player_picker.py`): their functions are the same source, read off the files, as the tracker
+class SelectorCopiesTest(unittest.TestCase):
+    """The selection's two copies, the camera's (`oak4/stages/player_selection.py`, embedded in the crop Script) and
+    the PC's (`perception/player_selection.py`): their functions are the same source, read off the files, as perception
     imports no camera backend."""
 
     def test_the_functions_are_the_same(self) -> None:
-        camera, pc = (functions(ROOT / path) for path in PICKER_COPIES)
+        camera, pc = (functions(ROOT / path) for path in SELECTOR_COPIES)
         self.assertTrue(camera)
         self.assertEqual(camera, pc)
 

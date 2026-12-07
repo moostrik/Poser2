@@ -7,9 +7,8 @@ import depthai as dai
 
 from modules.camera import CameraPoses, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback, update_readout, replay
 from modules.camera.oak4 import Camera, input_size, picker_gates
-from modules.tracker import PlayerGates
 from modules.pose import FrameDict, FrameDictCallback
-from modules.perception import CameraPoseProducer, Depth, GpuDepth, PerceptionResult, PoseSetCallback, SerialUploader
+from modules.perception import CameraPoseProducer, Depth, GpuDepth, PerceptionResult, PlayerGates, PoseSetCallback, SerialUploader
 from modules.utils import Broadcast
 
 from .camera_pipeline import DeepFlowCameraPipeline

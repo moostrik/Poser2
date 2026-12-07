@@ -1,5 +1,5 @@
-"""The picker: which of a camera's tracks are its players. Its functions are plain arithmetic on plain values, so their
-source also runs in a Script on the camera.
+"""The player selection: which of a camera's tracks are its players. Its functions are plain arithmetic on plain
+values, so their source also runs in a Script on the camera.
 
 A slot holds its player's device id and when the player was last found, or None; a camera's slots are by track id. A
 track is (device id, age, active, removed, x, y, width, height), its box a fraction of the frame, active while it is
@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 
 class PlayerGates(NamedTuple):
-    """The picker's gates (`PerCamTrackerSettings`), in the order `pick_players` takes them."""
+    """The selector's gates (`PlayerSelectorSettings`), in the order `select_players` takes them."""
     enter_delay: float
     enter_center: float
     enter_height: float
@@ -29,7 +29,7 @@ def first_stamps(stamps, tracks, now):
     return {device_id: stamps.get(device_id, now) for device_id, _, _, removed, *_ in tracks if not removed}
 
 
-def pick_players(slots, tracks, stamps, gates, now):
+def select_players(slots, tracks, stamps, gates, now):
     """The slots after a frame's tracks, taken at `now`, and the track found for each slot. A held player keeps its slot
     until its track is removed, and is found while its track is active inside the stay area. A slot that was free takes
     a track that is active, there for the enter delay by its first stamp, and inside the enter area: the oldest, then the

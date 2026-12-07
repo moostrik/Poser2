@@ -4,10 +4,11 @@ RVM's masks."""
 import time
 
 from modules.camera import update_readout, CameraTracklets, StreamMeter, TrackletDict, TrackletDictCallback
-from modules.tracker import PerCamTracker, OcSortTracker, PlayerGates, player_gates
+from modules.tracker import OcSortTracker
 from modules.pose import FrameDict, FrameDictCallback
 from modules.perception import pose, person, segmentation, Crop, CropStep, Masks, Perception, \
-    PerceptionResult, PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, PoseSetCallback, SerialUploader
+    PerceptionResult, PersonDetectorModel, PersonSegmenterModel, PlayerGates, PlayerSelector, PoseDetectorModel, \
+    PoseSetCallback, SerialUploader, player_gates
 from modules.utils import Broadcast
 
 from .perception_route import ResultCallback
@@ -15,10 +16,10 @@ from .settings import PcPerceptionSettings
 
 
 class PcPerception:
-    """The camera's YOLO26n finds the people in each image, OC-SORT tracks them per camera, the tracker picks the
+    """The camera's YOLO26n finds the people in each image, OC-SORT tracks them per camera, the player selector picks the
     players, the crop step cuts each player's crops, RTMPose finds the poses and RVM the masks, at `rows`, the
     cameras' delivered rows: the largest a player can be. Takes the uploader's tracklets and image sets; hands out the
-    players, the pose sets and RVM's masks (`Masks`), one for every image. Its readout: the tracker's players, each
+    players, the pose sets and RVM's masks (`Masks`), one for every image. Its readout: the player selector's players, each
     camera's pose sets and masks on their model's turns, against `requested_fps` divided by the model's `interval`; the
     masks gray while RVM is off."""
 
@@ -28,7 +29,7 @@ class PcPerception:
         self.requested_fps: float = requested_fps
         self._players_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='PC players')
         self._result_callbacks: Broadcast[[PerceptionResult]] = Broadcast(name='PC results')
-        self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players')]     # the tracker's, of every camera
+        self._player_meters: list[StreamMeter] = [StreamMeter(settings.players, 'players')]     # the player selector's, of every camera
         self._pose_meters: list[StreamMeter] = [StreamMeter(settings.poses, 'poses') for _ in range(num_cams)]
         self._mask_meters: list[StreamMeter] = [StreamMeter(settings.masks, 'masks') for _ in range(num_cams)]
 
@@ -38,10 +39,10 @@ class PcPerception:
             oc_sort_tracker = OcSortTracker(i)
             self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
             oc_sort_tracker.add_tracklet_callback(uploader.submit_tracklets)
-        self.tracker = PerCamTracker(settings.tracker, num_cams, max_players)
-        uploader.add_tracklet_callback(self.tracker.submit_cam_tracklets)
+        self.player_selector = PlayerSelector(settings.player_selector, num_cams, max_players)
+        uploader.add_tracklet_callback(self.player_selector.submit_cam_tracklets)
         uploader.add_tracklet_callback(self._on_tracklets)
-        self.tracker.add_tracklet_callback(self._on_players)
+        self.player_selector.add_tracklet_callback(self._on_players)
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, settings.person_segmenter,
                                                       max_players, segmentation.crop_size(rows))
         self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, settings.pose_detector, max_players)
@@ -66,7 +67,7 @@ class PcPerception:
         return self.perception.track_ids
 
     def add_players_callback(self, callback: TrackletDictCallback[None]) -> None:
-        """The tracker's players, on its thread, after perception has them."""
+        """The player selector's players, on its thread, after perception has them."""
         self._players_callbacks.add_callback(callback)
 
     def add_frames_callback(self, callback: FrameDictCallback) -> None:
@@ -80,7 +81,7 @@ class PcPerception:
         self._result_callbacks.add_callback(callback)
 
     def gates(self) -> PlayerGates:
-        return player_gates(self.settings.tracker)
+        return player_gates(self.settings.player_selector)
 
     def update(self, now: float) -> None:
         settings: PcPerceptionSettings = self.settings
@@ -90,12 +91,12 @@ class PcPerception:
         update_readout(self._mask_meters, now, masks_fps)
 
     def start(self) -> None:
-        """The models before perception, the tracker last: each stage's inputs come once it runs."""
+        """The models before perception, the player selector last: each stage's inputs come once it runs."""
         self.person_detector.start()
         self.pose_detector.start()
         self.segmenter.start()
         self.perception.start()
-        self.tracker.start()
+        self.player_selector.start()
 
     def wait_ready(self) -> None:
         self.person_detector.wait_ready()
@@ -104,18 +105,18 @@ class PcPerception:
 
     def stop(self) -> None:
         self.perception.stop()
-        self.tracker.stop()
+        self.player_selector.stop()
         self.pose_detector.stop()
         self.segmenter.stop()
         self.person_detector.stop()
 
     def _on_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """The camera's tracklets, on the uploader's thread: the tracker's update at their capture time, once they have
+        """The camera's tracklets, on the uploader's thread: the player selector's update at their capture time, once they have
         reached its queue."""
-        self.tracker.update(cam_tracklets.timestamp)
+        self.player_selector.update(cam_tracklets.timestamp)
 
     def _on_players(self, players: TrackletDict[None]) -> None:
-        """The tracker's players: to perception and on; metered at the newest capture among them, none without one."""
+        """The player selector's players: to perception and on; metered at the newest capture among them, none without one."""
         self._player_meters[0].add(time.perf_counter(), max((p.timestamp for p in players.values()), default=None))
         self.perception.set_tracklets(players)
         self._players_callbacks(players)

@@ -6,8 +6,7 @@ from typing import Protocol
 
 from modules.camera import TrackletDictCallback
 from modules.pose import FrameDictCallback
-from modules.perception import PerceptionResult, PoseSetCallback
-from modules.tracker import PlayerGates
+from modules.perception import PerceptionResult, PlayerGates, PoseSetCallback
 
 ResultCallback = Callable[[PerceptionResult], None]
 

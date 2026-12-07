@@ -1,4 +1,4 @@
-"""The camera's picker: which of the device tracker's tracks are its players, by the gates of
+"""The camera's player selection: which of the device tracker's tracks are its players, by the gates of
 `CameraPoseCropSettings`. Its functions are plain arithmetic on plain values, as the crop Script embeds their source
 (`pose_crop.py`).
 
@@ -19,7 +19,7 @@ def first_stamps(stamps, tracks, now):
     return {device_id: stamps.get(device_id, now) for device_id, _, _, removed, *_ in tracks if not removed}
 
 
-def pick_players(slots, tracks, stamps, gates, now):
+def select_players(slots, tracks, stamps, gates, now):
     """The slots after a frame's tracks, taken at `now`, and the track found for each slot. A held player keeps its slot
     until its track is removed, and is found while its track is active inside the stay area. A slot that was free takes
     a track that is active, there for the enter delay by its first stamp, and inside the enter area: the oldest, then the

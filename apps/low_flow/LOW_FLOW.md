@@ -26,8 +26,8 @@ takes the camera's results onto the PC, `PcPerception` ([pc_perception.py](pc_pe
 PC. Both are a `PerceptionRoute` ([perception_route.py](perception_route.py)): the players, the pose sets (the pose
 pipeline's frame source), the aspect of the box their points are counted in (`aspect_ratio`: the pose model's card on
 the PC, the pose archive's input size on the camera) and the results the perception frame join waits for, `FrameMasks` on the camera, RVM's `Masks` on the PC, one for every image ([PERCEPTION.md](../../modules/perception/PERCEPTION.md#the-perception-frame-join)). The two share no code; `main.py` wires the join, the
-pose pipeline, the board and the recorder to the one it built. On `PC` it is the detector, OC-SORT, the tracker, the
-crop step, the pose model and RVM; on `CAMERA` the camera pipeline's players, poses and masks, and no tracker on the PC.
+pose pipeline, the board and the recorder to the one it built. On `PC` it is the detector, OC-SORT, the player selector, the
+crop step, the pose model and RVM; on `CAMERA` the camera pipeline's players, poses and masks, and no player selector on the PC.
 Each pipeline has its own settings class, a group in `perception`: `camera` (`CameraPerceptionSettings`) before `pc`
 (`PcPerceptionSettings`), and the pipeline not chosen is greyed as a whole. The camera is given no group of the PC's.
 
@@ -40,18 +40,18 @@ Each route reads out its outputs in its own group, a `StreamSettings` group each
 `StreamMeter` per camera, the worst camera's shown, updated on the render tick
 (`update_readout` in [stream_meter.py](../../modules/camera/stream_meter.py)). A meter counts every frame its output answered, an empty answer
 included, so an empty room is green; it is judged against `input_fps`, divided by the model's `interval` on the PC (the
-poses at 2). On the PC the players are the tracker's, metered at the newest capture among them; the masks are gray
+poses at 2). On the PC the players are the player selector's, metered at the newest capture among them; the masks are gray
 while RVM is off.
 
 ## The producers of poses compared
 
-Both ways run on the same values (the detector's thresholds, the tracker's, the crop's padding, the pose model), so
+Both ways run on the same values (the detector's thresholds, the player selector's, the crop's padding, the pose model), so
 they compare. The measurements below are of a pipeline since changed: the frame straightened on the camera in both ways
 and sent so to the PC, the camera's detector in both, the box predicted on the PC, a lost player posed only on the PC, the camera's points in
 the PC's crops, and Lite-HRNet on the camera.
 
 The camera straightened and mirrored the frame in both ways, and `PC` and the pose stages detect with the same model and
-cut the same crop, so they differ in the pose model and the tracker. Both ways hold 50 poses a second on one
+cut the same crop, so they differ in the pose model and the player selector. Both ways hold 50 poses a second on one
 player, with no drop in the 20 s of any run. They differ in latency and quality:
 
 - The pose stages lie close to the PC where it finds a joint. It misses the ankles, and some elbows and wrists of raised

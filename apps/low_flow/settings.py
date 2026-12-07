@@ -13,11 +13,10 @@ from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSett
 from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings
-from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline
 from modules.pose.window import WindowNodeSettings
 from modules.perception import PerceptionFrameJoinSettings, Runtime, PersonDetectorSettings, \
-    PoseDetectorSettings, PersonSegmenterSettings
+    PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from modules.video import ScreenRecorderSettings
@@ -113,7 +112,7 @@ class LerpStageSettings(BaseSettings):
 
 class PerceptionDevice(IntEnum):
     """Where the perception runs."""
-    PC =        0       # the PC's detector, OC-SORT, tracker, pose model and RVM
+    PC =        0       # the PC's detector, OC-SORT, player selector, pose model and RVM
     CAMERA =    1       # the camera's pipeline: its players, poses and masks; in replay the recording's
 
 
@@ -128,7 +127,7 @@ class CameraPerceptionSettings(BaseSettings):
 
 
 class PcPerceptionSettings(BaseSettings):
-    """`PcPerception`, in its order: what its models run on, the person detector, the tracker, the pose model and the
+    """`PcPerception`, in its order: what its models run on, the person detector, the player selector, the pose model and the
     mask, each with its run, then the readout of its players, poses and masks."""
     runtime:            Field[Runtime]              = Field(Runtime.TRT, access=Field.INIT, description="Runtime the PC's models run on")
     onnx_path:          Field[str]                  = Field("data/models", access=Field.INIT, visible=False)
@@ -139,7 +138,7 @@ class PcPerceptionSettings(BaseSettings):
                           verbose.as_('runner.verbose')]
 
     person_detector        : Group[PersonDetectorSettings]       = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
-    tracker                : Group[PerCamTrackerSettings]        = Group(PerCamTrackerSettings, description="The PC's tracker")
+    player_selector        : Group[PlayerSelectorSettings]       = Group(PlayerSelectorSettings, description="The PC's player selector")
     pose_detector          : Group[PoseDetectorSettings]         = Group(PoseDetectorSettings, share=_model_share, description="The PC's pose model")
     person_segmenter       : Group[PersonSegmenterSettings]      = Group(PersonSegmenterSettings, share=_model_share, description="The PC's mask")
     players                : Group[StreamSettings]               = Group(StreamSettings, description="The players' rate and latency")

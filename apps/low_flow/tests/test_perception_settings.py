@@ -20,7 +20,7 @@ class PerceptionSettingsTest(unittest.TestCase):
         perception = Settings().setup.perception
         self.assertEqual(list(perception.camera.children), ['person_detector', 'pose_crop', 'players', 'poses', 'masks'])
         self.assertEqual(list(perception.pc.children),
-                         ['person_detector', 'tracker', 'pose_detector', 'person_segmenter', 'players', 'poses', 'masks'])
+                         ['person_detector', 'player_selector', 'pose_detector', 'person_segmenter', 'players', 'poses', 'masks'])
 
     def test_the_camera_s_group_holds_no_field_of_the_pc_s(self) -> None:
         camera = Settings().setup.perception.camera

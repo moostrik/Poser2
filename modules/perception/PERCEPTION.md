@@ -36,6 +36,7 @@ frame and its join sit at the root.
 | `TrackletStraightening`              | `upload/tracklet_straightening.py`                  | its reader's   | tracklets straightened as their frame                              |
 | `ImageUpload`                        | `upload/image_upload.py`                            | the uploader's | the GPU work both uploaders share                                  |
 | `DepthAligner`                       | `upload/depth_align.py`, `cuda_kernels.py`          | the uploader's | the depth moved onto the color's view                              |
+| `PlayerSelector`                     | `player_selector.py`, `player_selection.py`         | its own        | each camera's players, chosen from its tracklets                   |
 | `Perception`                         | `perception.py`                                     | its own        | each image set and the players: a frame each, their boxes, the crops |
 | `BoxPredictor`                       | `box_predictor.py`                                  | perception's   | each player's box at the image's capture time, and its age         |
 | `CropStep`                           | `crop_step.py`, `crop.py`                           | perception's   | every player's box cut at every size, in one pass                  |
@@ -55,17 +56,17 @@ frame and its join sit at the root.
 come out of it, whoever makes them, and with their set's capture times by camera (`add_pose_set_callback`), so
 an empty set names its images too. What makes the poses with points is a producer
 (`PoseProducer`), which every app makes the pose model, of the crop step's poses, and whose `submit` it adds to the crop
-step's set callbacks; the camera's poses need no perception stage ([the camera's poses](#the-cameras-poses)). The tracker's callback latches each slot's newest tracklet (`set_tracklets`); an
+step's set callbacks; the camera's poses need no perception stage ([the camera's poses](#the-cameras-poses)). The player selector's (or the panoramic tracker's) callback latches each slot's newest tracklet (`set_tracklets`); an
 uploaded image set (`submit`, the uploader's snapshot callback) is queued for its own thread (`utils.Stage`), which
 makes a `Frame` per slot whose camera is in the set, and hands the frames and the set to the crop step. At most `WAITING` sets wait; beyond that
 the oldest is dropped, counted, and goes on in its place with every image None, so the models hand on
 their results (NaN points, masks and crops None) in capture order.
 
-- Its slots are `max_players`, keyed by the tracker's `track_id`; a key at or above it produces no pose and is
-  logged. The per-camera tracker's apps hold `max_players` = its players per camera × `num_cams`.
-- Only the tracker ends a player: a slot goes on as long as the tracker hands it on. A player the detector dropped keeps
+- Its slots are `max_players`, keyed by the players' `track_id`; a key at or above it produces no pose and is
+  logged. The player selector's apps hold `max_players` = its players per camera × `num_cams`.
+- Only the stage that chooses the players ends a player: a slot goes on as long as it hands it on. A player the detector dropped keeps
   being cropped at their last box, so a missed detection neither interrupts their pose nor resets the filters
-  downstream. Without a box predictor (low_flow) that lasts until the tracker ends them, its `stay.timeout`
+  downstream. Without a box predictor (low_flow) that lasts until the player selector ends them, its `stay.timeout`
   the one timeout, as on the camera. A `BoxPredictor` (white_space, hd_trio) judges a box's age here too: past its
   `max_age` their box is NaN, so they are cut from nothing and go on with NaN points until then. The age is the
   consumer's to judge: a tracker's status can stay TRACKED on a stale box (a camera that stops sending), and the
@@ -97,7 +98,7 @@ their results (NaN points, masks and crops None) in capture order.
   (the detector's `interval` 2 and `offset` 1, the pose's `interval` 2): the pose runs on one frame and the detector on the next,
   and a pose's box is that of the frame before it, as when the detector runs on every frame. A recording made so holds
   tracklets on every other frame and poses on the ones between. The detector's boxes serve the images after this one, through the OC-SORT tracker
-  ([TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)) and the host tracker, so no image waits for detection; they
+  ([TRACKER.md](../tracker/TRACKER.md#the-oc-sort-tracker)) and the player selector, so no image waits for detection; they
   come late as a camera's do. Its input size is its model's, which the app passes it (`PersonDetectorModel`). It takes
   the uploaded images (`GpuImage`), so a frame goes to the GPU once: both runtimes stretch it into the model there and
   hand back only the box and person rows. The images are straightened, so its boxes need no `corrected_roi`, where the
@@ -105,6 +106,44 @@ their results (NaN points, masks and crops None) in capture order.
   [TIMING.md](TIMING.md#the-pc-person-detector-at-p1080). Whether ONNX
   Runtime and TensorRT honour a CUDA stream priority, which could put the crop models before it on the GPU as well,
   is not checked.
+
+## The player selector
+
+`PlayerSelector` (`player_selector.py`) chooses the players from a camera's tracklets: it tracks nothing itself, the
+OC-SORT tracker or the camera's does ([TRACKER.md](../tracker/TRACKER.md)). It runs on its own thread, as the host
+trackers do: a camera's message is queued (`submit_cam_tracklets`), and the tracklet bang (`update`) wakes it for a tick
+at the time of the message that triggered it, which emits a `TrackletDict` keyed by player slot.
+
+It holds up to `max_players` players per camera, each on a slot of its own: the slots of a camera follow those of the
+camera before, so with one player a slot is its camera's id. The app passes `num_cams` and `max_players`. Which tracks
+are the players is the selection's, plain functions without state (`select_players` in `player_selection.py`). Each
+camera message is handled whole, slot by slot, then expires the camera's players at the message's time, and goes on at
+once (`add_cam_tracklets_callback`) as a camera that selects its players hands it on: its tracklets named with their
+player's slot (`track_id`, None for nobody's) and the camera's players, a REMOVED one once. hd_trio records it as the
+camera's truth. A message without tracks is handled too, so a camera that sees nobody expires its player; a camera
+that sends no messages keeps it **(deduction)**:
+
+| the message                                        | result                                               |
+|----------------------------------------------------|------------------------------------------------------|
+| holds the slot's player, REMOVED                   | the player is removed after this tick                |
+| holds the player, LOST or outside the stay area    | the player goes LOST, box and `last_active` kept     |
+| holds the player                                   | the player's box is refreshed, `created_at` kept     |
+| the slot was free, a track is in the enter area    | the oldest such track (`device_age`) takes the slot  |
+
+The enter area is `enter.center`, `enter.height` and `enter.bottom`, with `enter.delay`, timed by stamps: a track enters
+that long after the frame it first appeared in (`first_stamps`, gone once a message says it REMOVED or holds it no
+more), so a skipped detector run does not shift it. The stay area is the looser `stay.center` and `stay.height`, so a
+player moving off center or crouching stays. Of two tracks equally old the one nearest the area's center is first,
+then the lowest device id. A player not detected for `stay.timeout` is removed, which in deep_flow and low_flow also
+ends their pose, as perception has no timeout of its own there. Its range ends at `LOST_TIME` (`modules.tracker`), as
+the device's or the OC-SORT tracker's REMOVED ends a player whatever it says. A person past `max_players` is ignored
+until a slot is free.
+
+Where the OAK4 selects its players, before its crops ([OAK4.md](../camera/oak4/OAK4.md#pose-pipelines)), the PC runs
+no selector: the camera hands on its players itself. That is deep_flow, and low_flow on `device` `CAMERA`; their
+replays hand on the recorded players ([RECORDING.md](../recording/RECORDING.md#the-replay-camera)). hd_trio and
+low_flow on `PC` run this selector. The camera's selection (`oak4/stages/player_selection.py`) follows this one's rule,
+as its own copy: the camera imports no perception, and `tests/test_parity.py` holds the two copies' sources equal.
 
 ## The camera's poses
 
@@ -115,10 +154,10 @@ crop's box and its points normalized to it, and hands them on as a set with the 
 matches nothing. A box is at the pose model's aspect, as the camera cuts it; the angles count on it.
 
 - The camera hands on a frame whose poses were lost itself, ahead of the next poses, at that frame's capture: the last players, without
-  box and points ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)). Only the tracker ends a player, so it is not empty.
+  box and points ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)). Only the camera's player selection ends a player, so it is not empty.
 - In a replay the poses' replay hands over the recording's poses as the same message
   ([RECORDING.md](../recording/RECORDING.md#the-recorded-poses-and-masks)), and the rest is the same code.
-- After a lost id the player keeps the points of the crop around their last pose, up to the per-camera tracker's
+- After a lost id the player keeps the points of the crop around their last pose, up to the player selector's
   `stay.timeout`, as it holds the player on the lost id and takes no new one until then.
 - The poses need neither the image nor the perception stage: neither flow app builds one with the camera's poses, the
   producer is the pose pipeline's frame source (`track_ids`, `add_frames_callback`).
@@ -362,7 +401,7 @@ camera (the oldest dropped, and a dropped result matched with NaN or None).
 - `scripts/model_benchmark.py`: an app's models without cameras, the crop models on seeded crops and the detectors on
   one uploaded photo, their times and their outputs against an earlier run, on ONNX or TensorRT.
 - `scripts/gpu_input_timing.py` and `scripts/depth_align_check.py`: the upload's kernels against torch ops and GL.
-- The parity guards: the camera's pipeline and the PC's each run their own copy of the picker, the player's end, the
+- The parity guards: the camera's pipeline and the PC's each run their own copy of the player selection, the player's end, the
   crop and the lost player's crop box. `tests/test_parity.py` runs the same players and boxes through both, the
   camera's from its crop Script's source, and holds their default values equal. `scripts/perception_parity.py` feeds a
   recording to the OAK4 and through the PC's stages and reports how far apart the device-only stages are: the

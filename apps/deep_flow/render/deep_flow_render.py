@@ -9,9 +9,8 @@ from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shade
 from modules.window import MouseButton, Render
 from modules.video import ScreenRecorderSettings
 from modules.flow import Domain, Port, hold_tick
-from modules.perception import PerceptionFrame
+from modules.perception import PerceptionFrame, PlayerGates
 from modules.pose import SCALAR_FEATURES
-from modules.tracker import PlayerGates
 from modules import render
 from modules.utils import Color, Rect, Point2f, fit
 
@@ -33,7 +32,7 @@ class DeepFlowRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, window: DeepFlowWindowManagerSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
                  gates: Callable[[], PlayerGates], num_cams: int = 1, max_players: int = 1) -> None:
         """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to;
-        `gates` the picker's, whose areas the perception monitor shows."""
+        `gates` the player selector's, whose areas the perception monitor shows."""
         super().__init__(window)
         self.max_players: int = max_players
         self.num_cams: int = num_cams

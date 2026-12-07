@@ -13,9 +13,8 @@ from modules.window import Render
 from modules.board import HasFrames
 from modules.camera import HasCameraStatus
 from modules.flow import Domain, Port, hold_tick
-from modules.perception import Masks, segmentation
+from modules.perception import Masks, PlayerGates, segmentation
 from modules.pose import Frame, Similarity, AngleMotion, SCALAR_FEATURES
-from modules.tracker import PlayerGates
 from modules import render
 from modules.utils import Rect, Point2f, Color, fit
 
@@ -43,7 +42,7 @@ class HDTrioRender(Render):
                  window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
                  gates: Callable[[], PlayerGates], data_path: str = "") -> None:
         """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the show's intro figure's; `sources` the cameras, whose readings a monitor shows; `gates` the
-        picker's, whose areas the perception monitor shows."""
+        player selector's, whose areas the perception monitor shows."""
         super().__init__(window)
         self.max_players: int = max_players
         self.num_cams: int = num_cams

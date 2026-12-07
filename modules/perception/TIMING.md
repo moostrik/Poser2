@@ -786,7 +786,7 @@ mask that overlaps it most. One run **(seen)**:
 `scripts/perception_parity.py`, 2026-12-03: all 1734 frames of `20261201-210819_LowMeasure` fed to the OAK4 at 50 fps
 (USB, its models w8a16), the camera pipeline straightened on the camera, `max_players` 1; every frame its tracker ran on then
 through the PC's stages on one thread, straightened as the uploader does it: the detector, `OcSortTracker`,
-`PerCamTracker` and RTMPose-L (TensorRT FP16, low_flow's engines). Both sides on the modules' default settings. Boxes
+`PlayerSelector` and RTMPose-L (TensorRT FP16, low_flow's engines). Both sides on the modules' default settings. Boxes
 pair at IoU 0.3 or more; keypoints count where scored 0.5 or more on both, apart in % of the crop's height. One run
 each **(seen)**:
 

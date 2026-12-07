@@ -14,3 +14,5 @@ from .perception_frame import Crops, Depth, FrameMasks, PerceptionFrame, Percept
 from .perception_frame_join import PerceptionFrameJoin, PerceptionFrameJoinSettings
 from .perception import Perception, PoseProducer
 from .box_predictor import BoxPredictor, BoxPredictorSettings
+from .player_selection import PlayerGates
+from .player_selector import PlayerSelector, PlayerSelectorSettings, player_gates

@@ -1,4 +1,4 @@
-"""The layers that draw the tracker: its tracklets, the per-camera tracker's areas, and the panoramic tracker's strip."""
+"""The layers that draw the tracker: its tracklets, the player selector's areas, and the panoramic tracker's strip."""
 
 from .tracker_compositor import TrackerCompositor, TrackerCompositorSettings
 from .tracklet_draw import      TrackletDraw

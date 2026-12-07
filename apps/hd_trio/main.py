@@ -9,10 +9,10 @@ from modules.recording import Player, Recorder, TrackCodec, TrackHeader
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
-from modules.tracker import OcSortTracker, PerCamTracker, player_gates
+from modules.tracker import OcSortTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder, PoseRecorderSettings
 from modules.perception import GpuImage, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, Masks, \
-    PersonDetectorModel, PersonSegmenterModel, PoseDetectorModel, Poses, PoseTrackCodec
+    PersonDetectorModel, PersonSegmenterModel, PlayerSelector, PoseDetectorModel, Poses, PoseTrackCodec, player_gates
 from modules.sequencer import SequencerState
 from modules.utils import PerformanceTimer
 
@@ -104,7 +104,7 @@ class HDTrioMain:
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
         # PERCEPTION, on the PC — the person detector finds the people in each uploaded image, an OC-SORT tracker per
-        # camera tracks them, the tracker picks one player a camera; the crop step cuts each player's crops (the pose
+        # camera tracks them, the player selector picks one player a camera; the crop step cuts each player's crops (the pose
         # model's and the segmentation's, in one pass, from the same images and boxes) for the models
         pc = self.settings.setup.perception
         self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, num_cams)
@@ -112,7 +112,7 @@ class HDTrioMain:
             oc_sort_tracker = OcSortTracker(i)
             self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
             oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
-        self.tracker = PerCamTracker(pc.tracker, num_cams, max_players=1)
+        self.player_selector = PlayerSelector(pc.player_selector, num_cams, max_players=1)
         self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, max_players)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
         rows: int = max(frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
@@ -131,17 +131,17 @@ class HDTrioMain:
             camera.add_frame_callback(self.frame_sync.submit)          # the live path first, the recorder after it
             camera.add_frame_callback(partial(self.video_recorder.submit, self.camera_codec))
 
-        # The tracker's players to perception
-        self.tracker.add_tracklet_callback(self.perception.set_tracklets)
-        self.tracker.add_tracklet_callback(self.board.set_tracklets)        # for the perception monitor
+        # The player selector's players to perception
+        self.player_selector.add_tracklet_callback(self.perception.set_tracklets)
+        self.player_selector.add_tracklet_callback(self.board.set_tracklets)        # for the perception monitor
 
         # THE FRAMES' SYNC hands its set to the uploader, on its own thread; the OC-SORT trackers' tracklets come back
-        # through the uploader, straightened as the images are, to the tracker and the board
+        # through the uploader, straightened as the images are, to the player selector and the board
         self.frame_sync.add_set_callback(self.uploader.submit_set)
         self.uploader.add_tracklet_callback(self._on_camera_tracklets)
-        # Each camera message as the tracker hands it on, its tracklets named with their player and the camera's
+        # Each camera message as the player selector hands it on, its tracklets named with their player and the camera's
         # players, to the recorder: the camera's truth, as a camera that picks its players records it
-        self.tracker.add_cam_tracklets_callback(partial(self.video_recorder.submit, self.tracklet_codec))
+        self.player_selector.add_cam_tracklets_callback(partial(self.video_recorder.submit, self.tracklet_codec))
 
         # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join, then the
         # set's snapshot to perception
@@ -198,7 +198,7 @@ class HDTrioMain:
 
         # RENDER
         self.render = HDTrioRender(self.board, self.settings.setup.render, self.settings.setup.flow, show.intro_sequence,
-                                   self.settings.setup.render.window, num_cams, max_players, self.cameras, lambda: player_gates(pc.tracker),
+                                   self.settings.setup.render.window, num_cams, max_players, self.cameras, lambda: player_gates(pc.player_selector),
                                    data_path=DATA_PATH)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
@@ -235,7 +235,7 @@ class HDTrioMain:
         self.pipeline.start()
         self.perception_frame_join.start()
         self.perception.start()
-        self.tracker.start()
+        self.player_selector.start()
         self.uploader.start()
         self.frame_sync.start()
         for camera in self.cameras:
@@ -259,10 +259,10 @@ class HDTrioMain:
         self.segmenter.wait_ready()
 
     def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """A camera's OC-SORT tracklets, straightened as the images are, on the uploader's thread, to the tracker, which
+        """A camera's OC-SORT tracklets, straightened as the images are, on the uploader's thread, to the player selector, which
         updates at their capture time once they have reached its queue, and the board."""
-        self.tracker.submit_cam_tracklets(cam_tracklets)
-        self.tracker.update(cam_tracklets.timestamp)
+        self.player_selector.submit_cam_tracklets(cam_tracklets)
+        self.player_selector.update(cam_tracklets.timestamp)
         self.board.set_camera_tracklets(cam_tracklets)
 
     def _on_image(self, image: GpuImage) -> None:
@@ -329,7 +329,7 @@ class HDTrioMain:
         self.pose_recorder.close()        # each writes the chunk it is on and lets go of its settings
         self.intro_recorder.close()
 
-        self.tracker.stop()
+        self.player_selector.stop()
         self.osc_sound.stop()
 
         for artnet in self.artnet_controllers:

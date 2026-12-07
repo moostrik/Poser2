@@ -11,11 +11,10 @@ from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
-from modules.tracker import PerCamTrackerSettings
 from modules.pose import nodes, pipeline, trackers, analytics, PoseRecorderSettings
 from modules.pose.window import WindowNodeSettings
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, Runtime, \
-    PersonDetectorSettings, PoseDetectorSettings, PersonSegmenterSettings
+    PersonDetectorSettings, PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import Colormap
 from modules.window import WindowManagerSettings, WindowSettings
 from .artnet_bars import ArtNetBarsSettings
@@ -181,7 +180,7 @@ class LerpStageSettings(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class PerceptionGroup(BaseSettings):
-    """The perception on the PC, in the order it runs: what its models run on, the person detector, the tracker, the
+    """The perception on the PC, in the order it runs: what its models run on, the person detector, the player selector, the
     players' boxes, the pose model and the mask, each model with its run, then the perception frame join."""
     runtime      : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
@@ -192,7 +191,7 @@ class PerceptionGroup(BaseSettings):
                           verbose.as_('runner.verbose')]
 
     person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
-    tracker                : Group[PerCamTrackerSettings]   = Group(PerCamTrackerSettings, description="The PC's tracker")
+    player_selector        : Group[PlayerSelectorSettings]  = Group(PlayerSelectorSettings, description="The PC's player selector")
     box_predictor          : Group[BoxPredictorSettings]    = Group(BoxPredictorSettings, description="The players' boxes: their age and prediction")
     pose_detector          : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, share=_model_share, defaults={"runner.interval": 2}, description="The PC's pose model")
     person_segmenter       : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, share=_model_share, description="The mask")

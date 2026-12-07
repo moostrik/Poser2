@@ -8,12 +8,12 @@ from dataclasses import replace
 from modules.camera import CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict, TrackletDictCallback
 from modules.settings import BaseSettings, Field, Group
 from modules.utils import Broadcast, PerformanceTimer, Rect, Stage
-from .oc_sort_tracker import LOST_TIME
-from .player_picker import PlayerGates, expired_slots, first_stamps, pick_players, player_slots
+from modules.tracker import LOST_TIME
+from .player_selection import PlayerGates, expired_slots, first_stamps, select_players, player_slots
 
 logger = logging.getLogger(__name__)
 
-type TrackValues = tuple[int, int, bool, bool, float, float, float, float]      # a track as the picker takes it
+type TrackValues = tuple[int, int, bool, bool, float, float, float, float]      # a track as the selection takes it
 
 
 class EnterSettings(BaseSettings):
@@ -38,41 +38,41 @@ class StaySettings(BaseSettings):
                                   description="Seconds a player is remembered after their last detection")
 
 
-class PerCamTrackerSettings(BaseSettings):
-    """The picker's gates, a hysteresis: strict to become a player, looser to stay one."""
+class PlayerSelectorSettings(BaseSettings):
+    """The selector's gates, a hysteresis: strict to become a player, looser to stay one."""
     enter: Group[EnterSettings] = Group(EnterSettings, description="What a track needs to become a player")
     stay:  Group[StaySettings]  = Group(StaySettings, description="What a player needs to stay one")
 
 
-def player_gates(settings: PerCamTrackerSettings) -> PlayerGates:
-    """The picker's gates as the panel has them now."""
+def player_gates(settings: PlayerSelectorSettings) -> PlayerGates:
+    """The selector's gates as the panel has them now."""
     enter, stay = settings.enter, settings.stay
     return PlayerGates(enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height)
 
 
-class PerCamTracker:
-    """Up to `max_players` players per camera, as the picker picks them (`pick_players`); on its own thread (`utils.Stage`, unbounded: a tracker needs every
+class PlayerSelector:
+    """Up to `max_players` players per camera, as the selection selects them (`select_players`); on its own thread (`utils.Stage`, unbounded: it needs every
     message): each wake takes every waiting message into the intake, and ticks at the newest bang's time when a bang
-    came. Each camera message goes on at once, as a camera that picks its players hands it on: its tracklets named with
+    came. Each camera message goes on at once, as a camera that selects its players hands it on: its tracklets named with
     their slots and the camera's players (`add_cam_tracklets_callback`)."""
 
-    def __init__(self, settings: PerCamTrackerSettings, num_cams: int, max_players: int) -> None:
+    def __init__(self, settings: PlayerSelectorSettings, num_cams: int, max_players: int) -> None:
         # each camera's messages as they came, and the bangs (their time), converted on this thread
-        self._stage: Stage[CameraTracklets | float] = Stage('PerCamTracker', batch=self._run, size=None)
+        self._stage: Stage[CameraTracklets | float] = Stage('PlayerSelector', batch=self._run, size=None)
         # One tick: the intake, the expiry and the emission (its callbacks only store)
-        self._timer: PerformanceTimer = PerformanceTimer(name="PerCamTracker", sample_count=200)
-        self._tracklet_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='PerCamTracker tracklets')
-        self._cam_tracklets_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='PerCamTracker camera tracklets')
+        self._timer: PerformanceTimer = PerformanceTimer(name="PlayerSelector", sample_count=200)
+        self._tracklet_callbacks: Broadcast[[TrackletDict[None]]] = Broadcast(name='PlayerSelector tracklets')
+        self._cam_tracklets_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='PlayerSelector camera tracklets')
 
         self._num_cams: int = num_cams
         self._max_players: int = max_players
-        self.settings: PerCamTrackerSettings = settings
+        self.settings: PlayerSelectorSettings = settings
 
-        # The players, keyed by track id; touched only on the tracker thread.
+        # The players, keyed by track id; touched only on the selector's thread.
         self._tracklets: TrackletDict[None] = {}
-        # Each camera's tracks' first stamps, by device id; touched only on the tracker thread.
+        # Each camera's tracks' first stamps, by device id; touched only on the selector's thread.
         self._first_stamps: dict[int, dict[int, float]] = {}
-        # The REMOVED players a camera message has handed on, kept until the tick deletes them; the tracker thread's.
+        # The REMOVED players a camera message has handed on, kept until the tick deletes them; the selector's thread's.
         self._removed_sent: set[int] = set()
 
     def start(self) -> None:
@@ -118,7 +118,7 @@ class PerCamTracker:
         tracks: list[TrackValues] = [_track(t) for t in tracklets]
         stamps: dict[int, float] = first_stamps(self._first_stamps.get(cam_id, {}), tracks, now)
         self._first_stamps[cam_id] = stamps
-        picked, found = pick_players(slots, tracks, stamps, player_gates(self.settings), now)
+        picked, found = select_players(slots, tracks, stamps, player_gates(self.settings), now)
         for track_id, held in slots.items():
             if track_id in found:
                 self._take(track_id, by_id[found[track_id][0]])
@@ -135,7 +135,7 @@ class PerCamTracker:
 
     def _hand_on(self, message: CameraTracklets) -> None:
         """The camera message with its tracklets named with their player's slot (None for nobody's) and the camera's
-        players by slot, a REMOVED one once, as a camera that picks its players hands it on."""
+        players by slot, a REMOVED one once, as a camera that selects its players hands it on."""
         players: TrackletDict[None] = {track_id: player for track_id, player in self._tracklets.items()
                                        if player.cam_id == message.cam_id and track_id not in self._removed_sent}
         slots: dict[int, int] = {player.device_id: track_id for track_id, player in players.items() if not player.is_removed}
@@ -144,7 +144,7 @@ class PerCamTracker:
         self._cam_tracklets_callbacks(replace(message, tracklets=tracklets, players=players))
 
     def _slots(self, cam_id: int) -> dict[int, tuple[int, float] | None]:
-        """The camera's slots as the picker takes them."""
+        """The camera's slots as the selection takes them."""
         slots: dict[int, tuple[int, float] | None] = {}
         for track_id, free in player_slots(cam_id, self._max_players).items():
             slots[track_id] = free
@@ -177,16 +177,16 @@ class PerCamTracker:
         self._tracklet_callbacks.add_callback(callback)
 
     def add_cam_tracklets_callback(self, callback: Callable[[CameraTracklets], None]) -> None:
-        """Each camera message as handed on, on the tracker's thread: its tracklets named with their slots, and the
+        """Each camera message as handed on, on the selector's thread: its tracklets named with their slots, and the
         camera's players."""
         self._cam_tracklets_callbacks.add_callback(callback)
 
     def submit_cam_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """A camera's tracklet message, queued as it came; the tracker's thread converts it."""
+        """A camera's tracklet message, queued as it came; the selector's thread converts it."""
         self._stage.submit(cam_tracklets)
 
 
 def _track(tracklet: Tracklet[None]) -> TrackValues:
-    """A tracklet as the picker takes it."""
+    """A tracklet as the selection takes it."""
     roi: Rect = tracklet.roi
     return tracklet.device_id, tracklet.device_age, tracklet.is_active, tracklet.is_removed, roi.x, roi.y, roi.width, roi.height

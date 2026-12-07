@@ -9,7 +9,7 @@ Run it when either side's model or values change.
 The OAK4 is fed the recording's first chunk (`--frames` from `--start`, all by default) at `--fps`, its camera pipeline built
 by the modules' default settings, straightened on the camera; every frame its tracker ran on then goes, straightened by
 its own reading as the uploader does it, through the PC's stages on this thread, one after the other: the person
-detector, `OcSortTracker`, `PerCamTracker` and RTMPose-L on the PC's crop of each player found, by their default
+detector, `OcSortTracker`, `PlayerSelector` and RTMPose-L on the PC's crop of each player found, by their default
 settings. `--models` holds the PC's model files (low_flow's engines, for one).
 
 Reported, with numbers in a table:
@@ -42,11 +42,11 @@ from modules.camera import CameraFrame, CameraMasks, CameraPoses, CameraResoluti
 from modules.camera.oak4 import Camera, CameraPersonDetectorSettings, CameraPoseCropSettings, \
     RTMPOSE_L_ARCHIVE, get_device_list  # noqa: E402
 from modules.perception import CropStep, GpuImage, PersonDetectorModel, PersonDetectorSettings, PoseDetectorModel, \
-    PoseDetectorSettings, Runtime, person, pose  # noqa: E402
+    PlayerSelector, PlayerSelectorSettings, PoseDetectorSettings, Runtime, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import decode_simcc  # noqa: E402
 from modules.recording import read_captures  # noqa: E402
-from modules.tracker import OcSortTracker, PerCamTracker, PerCamTrackerSettings  # noqa: E402
+from modules.tracker import OcSortTracker  # noqa: E402
 from modules.utils import Rect  # noqa: E402
 from scripts.oak4_probe import PosesPipeline, ProbeCameraSettings, ProbedCameraPipeline, RecordingClips  # noqa: E402
 
@@ -126,7 +126,7 @@ def run_camera(device_id: str, probed: ProbedCameraPipeline, clips: RecordingCli
 
 
 class PcPipeline:
-    """The PC's stages on this thread, by their default settings: the person detector, OC-SORT, the picker and
+    """The PC's stages on this thread, by their default settings: the person detector, OC-SORT, the player selector and
     RTMPose-L on the crop of each player found."""
 
     def __init__(self, detector_model: PersonDetectorModel, runtime: Runtime, models: Path, max_players: int) -> None:
@@ -139,7 +139,7 @@ class PcPipeline:
         self.pose_settings.initialize()
         self.detector = person.PersonDetector(detector_model, detector_settings, 1)     # the one camera
         self.oc_sort = OcSortTracker(0)
-        self.tracker = PerCamTracker(PerCamTrackerSettings(), 1, max_players)
+        self.player_selector = PlayerSelector(PlayerSelectorSettings(), 1, max_players)
         self.poses = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, self.pose_settings, max_players)
         self.size: tuple[int, int] = self.poses.card.width, self.poses.card.height
         self._detections: list = []
@@ -147,7 +147,7 @@ class PcPipeline:
         self._players: list[TrackletDict[None]] = []
         self.detector.add_detection_callback(self._detections.append)
         self.oc_sort.add_tracklet_callback(self._tracklets.append)
-        self.tracker.add_tracklet_callback(self._players.append)
+        self.player_selector.add_tracklet_callback(self._players.append)
         self.detector.runner.prepare()
         self.poses.runner.prepare()
 
@@ -163,7 +163,7 @@ class PcPipeline:
         detection = self._detections[-1]
         self.oc_sort.submit_detection(detection)
         message: CameraTracklets = self._tracklets[-1]
-        self.tracker._run([message, timestamp])
+        self.player_selector._run([message, timestamp])
         players: TrackletDict[None] = self._players[-1]
         found: dict[int, Rect] = {slot: t.roi for slot, t in players.items() if t.status in FOUND}
         rois: dict[int, Rect] = {slot: self._roi(box.zoom(1.0 + self.pose_settings.padding), width, rows) for slot, box in found.items()}

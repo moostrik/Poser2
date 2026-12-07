@@ -1,6 +1,6 @@
 """The pose stages' crop of each player, as the PC's crop step cuts it: the tracker's last box, or a lost player's
 pose box, enlarged and filled out to the pose model's aspect with picture, made on the device by a `Script` and an
-`ImageManip`. The Script picks the players with the camera's picker (`player_picker.py`; OAK4.md, pose stages);
+`ImageManip`. The Script picks the players with the camera's picker (`player_selection.py`; OAK4.md, pose stages);
 `PoseCropControl` sends it its settings from the PC."""
 
 import inspect
@@ -17,7 +17,7 @@ from modules.utils import Rect
 
 from ... import CameraCrop
 from .models import NUM_KEYPOINTS, input_size, nn_frame_type
-from .player_picker import expired_slots, first_stamps, pick_players, player_slots
+from .player_selection import expired_slots, first_stamps, select_players, player_slots
 from .pose_box import pose_box
 
 logger = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ def crop_rectangle(x0, y0, x1, y1, frame_width, frame_height, crop_width, crop_h
 
 
 def picker_gates(settings: CameraPoseCropSettings) -> tuple[float, float, float, float, float, float]:
-    """The picker's gates as the panel has them now, in the order the picker takes them (`player_picker.py`)."""
+    """The picker's gates as the panel has them now, in the order the picker takes them (`player_selection.py`)."""
     enter, stay = settings.enter, settings.stay
     return enter.delay, enter.center, enter.height, enter.bottom, stay.center, stay.height
 
@@ -128,7 +128,7 @@ import struct
 
 {inspect.getsource(first_stamps)}
 
-{inspect.getsource(pick_players)}
+{inspect.getsource(select_players)}
 
 {inspect.getsource(expired_slots)}
 
@@ -152,7 +152,7 @@ try:
             stamps = first_stamps(stamps, tracks, now)
             if gates is not None:
                 detections = {{t.id: t.srcImgDetection for t in message.tracklets}}
-                slots, found = pick_players(slots, tracks, stamps, gates, now)
+                slots, found = select_players(slots, tracks, stamps, gates, now)
                 for slot in expired_slots(slots, now, timeout):
                     slots[slot] = None
                 for slot, held in slots.items():

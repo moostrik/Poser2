@@ -1,5 +1,5 @@
 """The perception monitor, what the camera delivered: the perception frame's color, its depth in a colormap, or the depth over
-the color, and over them the tracker's boxes and areas and a stage's pose points."""
+the color, and over them the tracker's boxes, the player selector's areas and a stage's pose points."""
 
 from enum import IntEnum
 from collections.abc import Callable
@@ -12,7 +12,7 @@ from modules.camera import CameraTracklet, TrackingStatus, Tracklet
 from modules.gl import BlendState, Colormap, Fbo, Texture, clear_color
 from modules.pose import FrameDict
 from modules.settings import BaseSettings, Field
-from modules.tracker import PlayerGates
+from modules.perception import PlayerGates
 from modules.utils import Color
 from ..layer_base import LayerBase
 from ..modules.flow import DepthColormap, DepthDrawMode
@@ -40,11 +40,11 @@ DRAW_MODES: dict[PerceptionMonitorView, DepthDrawMode] = {PerceptionMonitorView.
 
 class PerceptionMonitorSettings(BaseSettings):
     """The perception monitor: the color, the depth or both, the depth in `colormap` from the view's near to its far, and
-    the tracker's boxes, its areas and a stage's pose over them. An app names its stages in `pose`."""
+    the tracker's boxes, the player selector's areas and a stage's pose over them. An app names its stages in `pose`."""
     show:      Field[PerceptionMonitorView] = Field(PerceptionMonitorView.BOTH, description="What is shown: the color, the depth or both")
     colormap:  Field[Colormap] = Field(Colormap.JET, description="The depth's colors, from the view's near to its far")
     tracklets: Field[bool]     = Field(True, description="The tracker's boxes: a player green, lost red, no player grey")
-    areas:     Field[bool]     = Field(True, description="The tracker's areas and smallest boxes: enter white, stay dashed white")
+    areas:     Field[bool]     = Field(True, description="The player selector's areas and smallest boxes: enter white, stay dashed white")
     pose:      Field[int]      = Field(0, description="The pose stage drawn, or off")
 
 
@@ -68,7 +68,7 @@ def tracklet_color(tracklet: CameraTracklet, player: Tracklet[None] | None) -> C
 class PerceptionMonitorLayer(LayerBase):
     """The perception frame's `image` and `depth` as `settings.show` says, the depth on a log scale over `depth_range`
     (without a depth, the image), and over them, as `settings` says, camera `cam_id`'s boxes, the pose's points and the
-    areas of the picker's `gates`, the camera's or the PC tracker's as they are now; drawn again with each new frame, with new tracklets, players and poses, and with
+    areas of the selector's `gates`, the camera's or the PC's as they are now; drawn again with each new frame, with new tracklets, players and poses, and with
     a changed setting."""
 
     def __init__(self, cam_id: int, board: PerceptionMonitorBoard, image: PerceptionImageLayer, settings: PerceptionMonitorSettings,
