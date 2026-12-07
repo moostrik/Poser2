@@ -380,7 +380,8 @@ class LowFlowRender(Render):
 
     def _draw_panels(self, width: int, height: int) -> None:
         """Each viewport's panel, side by side or stacked."""
-        clear_color()
+        background: Color = self.settings.viewports.background
+        clear_color(background.r, background.g, background.b, 1.0)
 
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
 

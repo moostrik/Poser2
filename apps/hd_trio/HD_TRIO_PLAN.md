@@ -21,9 +21,6 @@ Each step is a difference from low_flow that nobody decided.
   the fluid's own LUT (`flow.fluid.lut`) is in the panel while the show does not use it **(seen)**. It goes from
   hd_trio's panel. The show's monitor, the fluid and the silhouette through the LUT, is `SHOW`, declared before
   `FLUID_0` in `Monitor` while the chain composes the show after the fluid **(seen)**; it moves after `FLUID_1`.
-- **A9.** A background color for the operator's window. Today it clears to transparent black, so what is transparent
-  in a monitor reads as black **(seen)**. One background color in `ViewportsSettings` (modules/render, so low_flow
-  has it too), cleared before the viewports are drawn; windows 1–3, the show, stay black.
 
 ## B. The centering
 
@@ -86,9 +83,8 @@ Each step is a difference from low_flow that nobody decided.
 | each | hd_trio's tests and pyright; the app started |
 | perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at F1. By eye (Matthias): the figure and the mask aligned on the screens |
 | flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
-| view and color (built) | owed: -sim, the pose monitor on the centered view, on the player while the window turns, and low_flow's as before; the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player; no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the colorized player's blend, now once per capture, by eye |
+| view and color (built) | owed: the background color behind the monitors, windows 1–3 black (Matthias); -sim, the pose monitor on the centered view, on the player while the window turns, and low_flow's as before; the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player; no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the show's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the colorized player's blend, now once per capture, by eye |
 | A7   | the flow tab's fluid card without a LUT; the show through `flow.lut` as before; `SHOW` after the fluid's monitors in the viewports' lists |
-| A9   | the background color behind the monitors; windows 1–3 black (Matthias) |
 | B1   | -sim: the view still while the player stands still, and the window follows a step at once, by eye (Matthias) |
 | B2   | -sim: the place decided; the motion monitor still while the player stands still and the window holds |
 | C    | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |

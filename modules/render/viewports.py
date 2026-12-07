@@ -4,7 +4,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum
 
-from modules.settings import BaseSettings
+from modules.settings import BaseSettings, Field, Widget
+from modules.utils import Color
 from .layer_base import LayerBase
 
 
@@ -31,7 +32,9 @@ OUTPUT_VIEWPORT: Viewport = Viewport.VIEWPORT_0     # the output's viewport: wha
 
 class ViewportsSettings(BaseSettings):
     """The viewports side by side in the main window, each a list of monitors in draw order, the bottom layer first:
-    `viewport_0`, the output, to `viewport_3`. An app declares the four lists, typed on its enum of monitors (`Widget.layer_list`)."""
+    `viewport_0`, the output, to `viewport_3`. An app declares the four lists, typed on its enum of monitors (`Widget.layer_list`).
+    `background` is what the main window shows behind them; the other windows stay black."""
+    background: Field[Color] = Field(Color(0.0, 0.0, 0.0), widget=Widget.color, description="The color behind the monitors in the main window")
 
 
 @dataclass(frozen=True, eq=False, kw_only=True)

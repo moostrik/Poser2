@@ -440,7 +440,8 @@ class HDTrioRender(Render):
 
     def _draw_panels(self, width: int, height: int) -> None:
         """Each viewport in use as a row, each camera's in its column."""
-        clear_color()
+        background: Color = self.settings.viewports.background
+        clear_color(background.r, background.g, background.b, 1.0)
 
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
 

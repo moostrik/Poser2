@@ -76,6 +76,8 @@ to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and typ
 - The Render tab shows each list's monitors as rows, the bottom first, each opening into its monitor's card
   ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
 - A viewport takes the shape of the lowest monitor in its stack.
+- The main window is cleared to `render.viewports.background` before the viewports are drawn, so what is transparent
+  in a monitor shows that color; the output's own window and the other windows stay black.
 - Viewport 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
   fills the output's, without borders and at its blend.
 - The show, the fluid's picture, is a monitor like the others (`Monitor.SHOW`), with no settings of its own.
