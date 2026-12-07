@@ -27,22 +27,11 @@ makes stale.
   the root.
 - **A3.** The last `Field.READWRITE` fields that only the user writes become `EDIT`: `ArtNetBarsSettings.bar`,
   `SessionGroup.name` (or the OSC group id, the user's controller), `IntroSequenceSettings.source_track` (repaired
-  when the recording lacks it) and `arm_record` (cleared when its recording stops). With B2, none is left.
+  when the recording lacks it) and `arm_record` (cleared when its recording stops). With B1, none is left.
 
 ## B. Pose
 
-- **B1.** The correlation keeps its inputs. The show runs on the correlation: `window_correlation.enabled` is on and
-  `window_similarity.enabled` off in `umu.json` and `studio.json`; both hand their result to one hold, which stamps it
-  as `Similarity` and `LeaderScore` for the fluid's cross-camera injections, the silhouette, the OSC sound and the
-  group sync **(seen)**; they read it at lerp, eased by the spring follower **(seen)**. The correlation reads the smooth stage's `Angles`
-  (players × frames × joints) and `AngleMotion` (players × frames) windows and returns a row per player of
-  `max_players` **(seen)**; the new smooth stage gives exactly these, its angles from the once-smoothed points
-  **(deduction)**. A joint the estimator lost is NaN in the windows, with no sticky fill **(seen)**; the correlation
-  leaves it out (POSE_PLAN A3) **(seen)**. hd_trio no longer runs `WindowSimilarity` (Matthias, 2026-12-07): it
-  goes from main, from `PoseGroup` and from the settings files, and the correlation alone feeds the hold; the module
-  keeps it, though no other app runs it **(seen)**. The correlation's result keeps the name `Similarity`: the
-  feature, the hold, the filler, the settings and the OSC (Matthias, 2026-12-07).
-- **B2.** The render rate reaches the pose by a callback. Today main binds the window's `avg_fps`, a `DISPLAY`
+- **B1.** The render rate reaches the pose by a callback. Today main binds the window's `avg_fps`, a `DISPLAY`
   reading, and copies it into `SetupSettings.render_fps`, shared into the pose's `output_frequency` **(seen)**. The
   window hands its measured rate to main by a callback; `render_fps` goes.
 
@@ -105,8 +94,8 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - Fix a problem where it is made, not where it shows: C1
 - A value derived from pose data, a threshold on it included, is the pipeline's and so are its settings: C1
-- Settings connect the user and a component, not two components: B2
-- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B2
+- Settings connect the user and a component, not two components: B1
+- A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it: B1
 - When a panel's groups or their order read wrong, fix the classes they come from, not the panel: A1
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: D, E1

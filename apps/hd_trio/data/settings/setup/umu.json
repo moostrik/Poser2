@@ -317,32 +317,6 @@
           "window_size": 23,
           "window_type": "UNIFORM"
         },
-        "window_similarity": {
-          "window_length": 0.367,
-          "method": "HARMONIC_MEAN",
-          "use_angle_similarity": true,
-          "angle_tolerance": 45.8,
-          "use_velocity_similarity": true,
-          "velocity_tolerance": 57.3,
-          "use_motion_weighting": true,
-          "use_time_penalty": false,
-          "time_decay_exp": 2.5,
-          "remap_low": 0.0,
-          "remap_high": 0.75,
-          "enabled": false,
-          "verbose": false,
-          "joints": {
-            "left_shoulder": true,
-            "right_shoulder": true,
-            "left_elbow": true,
-            "right_elbow": true,
-            "left_hip": true,
-            "right_hip": true,
-            "left_knee": true,
-            "right_knee": true,
-            "head": true
-          }
-        },
         "window_correlation": {
           "window_length": 0.233,
           "method": "HARMONIC_MEAN",
@@ -511,7 +485,7 @@
         "draw_anchors": false
       },
       "silhouette": {
-        "stage": 3,
+        "stage": "LERP",
         "blend_mode": "ALPHA",
         "similarity_threshold": 0.1,
         "motion_exponent": 1.0,

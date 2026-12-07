@@ -159,11 +159,10 @@ class CleanStageSettings(BaseSettings):
 
 class SmoothStageSettings(BaseSettings):
     """The smooth stage: the points' estimator, the motion and its moving average over the frames, then the group's
-    analytics on its window and their result's sticky filler."""
+    window correlation and its result's sticky filler."""
     point_estimator     : Group[nodes.PointEstimatorSettings]         = Group(nodes.PointEstimatorSettings)
     motion_extractor    : Group[nodes.AngleMotionExtractorSettings]   = Group(nodes.AngleMotionExtractorSettings)
     moving_average      : Group[nodes.MovingAverageSmootherSettings]  = Group(nodes.MovingAverageSmootherSettings)
-    window_similarity   : Group[analytics.WindowSimilaritySettings]   = Group(analytics.WindowSimilaritySettings)
     window_correlation  : Group[analytics.WindowCorrelationSettings]  = Group(analytics.WindowCorrelationSettings)
     similarity_sticky   : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings)
     window              : Group[WindowNodeSettings]                   = Group(WindowNodeSettings)
@@ -268,6 +267,9 @@ class SessionGroup(BaseSettings):
 # Stage-aware subclasses — override Field[int] with Field[Stage] for dropdown UI
 class _DataLayerSettings(render.DataLayerSettings):
     stage: Field[Stage] = Field(Stage.SMOOTH)
+
+class _SimilaritySilhouetteLayerSettings(render.SimilaritySilhouetteLayerSettings):
+    stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage for pose data")
 
 class _MotionTimeDrawSettings(render.MotionTimeDrawSettings):
     stage: Field[Stage] = Field(Stage.RAW, description="Pipeline stage for pose data")
@@ -441,7 +443,7 @@ class RenderSettings(BaseSettings):
     intro_sequence: Group[IntroSequenceSettings] = Group(IntroSequenceSettings)
     colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
     view_pose: Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
-    silhouette: Group[render.SimilaritySilhouetteLayerSettings] = Group(render.SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
+    silhouette: Group[_SimilaritySilhouetteLayerSettings] = Group(_SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
     monitors: Group[MonitorsSettings]         = Group(MonitorsSettings, layers=True)
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
 
@@ -472,7 +474,7 @@ class SetupSettings(BaseSettings):
     camera : Group[OakGroup]     = Group(OakGroup, share=[num_cams, input_fps.as_('requested_fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, share=[max_players], description="The perception on the PC")
     inout  : Group[InOutGroup]   = Group(InOutGroup)
-    pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'), input_fps.as_('smooth.window_similarity.input_frequency'),
+    pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency'), render_fps.as_('output_frequency')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render : Group[RenderSettings]  = Group(RenderSettings, share=[max_players, num_cams])

@@ -192,13 +192,10 @@ class HDTrioMain:
         self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
         self.perception.add_pose_set_callback(self._on_pose_set)
 
-        # The threaded analytics read the SMOOTH window and hand their result to the hold.
-        self.window_similarity  = analytics.WindowSimilarity(max_players, ps.smooth.window_similarity)
-        self.window_correlator = analytics.WindowCorrelation(max_players, ps.smooth.window_correlation)
-        self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_similarity.submit)
-        self.window_similarity.add_similarity_callback(self.similarity_hold.set)
-        self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlator.submit)
-        self.window_correlator.add_similarity_callback(self.similarity_hold.set)
+        # The window correlation, on its own thread, reads the SMOOTH window and hands its result to the hold.
+        self.window_correlation = analytics.WindowCorrelation(max_players, ps.smooth.window_correlation)
+        self.pipeline.window(Stage.SMOOTH).add_windows_callback(self.window_correlation.submit)
+        self.window_correlation.add_similarity_callback(self.similarity_hold.set)
 
         # CAMERA HEALTH — the worst camera's verdict, as one pinned light
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
@@ -239,8 +236,7 @@ class HDTrioMain:
         for camera in self.cameras:
             camera.start()
         self.settings.setup.camera.bind(OakGroup.straighten, self._on_straighten)
-        self.window_similarity.start()
-        self.window_correlator.start()
+        self.window_correlation.start()
 
         self.osc_sound.start()
         self.session_osc.start()
@@ -340,8 +336,7 @@ class HDTrioMain:
         self.pose_detector.stop()
         self.segmenter.stop()
         self.person_detector.stop()
-        self.window_similarity.stop()
-        self.window_correlator.stop()
+        self.window_correlation.stop()
 
         for camera in self.cameras:
             camera.join(timeout=10)

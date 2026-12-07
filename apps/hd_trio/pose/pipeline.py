@@ -2,8 +2,8 @@
 
 The frame domain (the perception stage's poses, one push per image set) runs the RAW, CLEAN and SMOOTH stages on the
 pose pipeline's thread; the render tick drives LERP, where the points are shown where their estimated state puts them
-at the tick's time. The threaded analytics (window similarity and correlation) read the SMOOTH window and return
-through the similarity hold, a group step of SMOOTH.
+at the tick's time. The window correlation, on its own thread, reads the SMOOTH window and returns through the
+similarity hold, a group step of SMOOTH.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource, aspect_ratio:
                   similarity_hold: nodes.SimilarityResultHold) -> pipeline.PipelineSpec:
     """The pipeline on the app's pose settings ``ps``; ``perception`` is the perception stage its poses come from,
     ``aspect_ratio`` the width over the height of the box their points are in (the pose model's input) and
-    ``similarity_hold`` the step the threaded analytics write their result to."""
+    ``similarity_hold`` the step the window correlation writes its result to."""
     return pipeline.PipelineSpec([
         pipeline.StageSpec(Stage.RAW, perception, [], window=ps.raw.window),
 
@@ -40,7 +40,7 @@ def pipeline_spec(ps: PoseGroup, perception: pipeline.FrameSource, aspect_ratio:
             pipeline.PoseStep(nodes.AngleSymmetryExtractor),
             pipeline.PoseStep(nodes.MotionTimeExtractor),
             pipeline.PoseStep(nodes.AgeExtractor),
-            # The group steps: the latest result of the threaded analytics is held and stamped as Similarity and
+            # The group steps: the latest result of the window correlation is held and stamped as Similarity and
             # LeaderScore; where presence is known, the sticky filler bridges a present pair's gap (a departed
             # player's slot stays NaN).
             pipeline.GroupStep(similarity_hold),
