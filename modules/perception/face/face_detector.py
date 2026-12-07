@@ -101,9 +101,10 @@ class FaceDetector:
         self._landmarks.setup(self._stream)
         with torch.cuda.stream(self._stream):
             warm_up: torch.Tensor = torch.zeros((1, 3, self.card.detection.height, self.card.detection.width), dtype=torch.float32, device='cuda')
-            warm_up_landmarks: torch.Tensor = torch.zeros((1, 3, self.card.landmarks.height, self.card.landmarks.width), dtype=torch.float32, device='cuda')
+            warm_up_landmarks: torch.Tensor = torch.zeros((self.landmarks_max_batch, 3, self.card.landmarks.height, self.card.landmarks.width),
+                                                          dtype=torch.float32, device='cuda')
         self._infer(self._detection, warm_up)
-        self._infer(self._landmarks, warm_up_landmarks)
+        self._infer(self._landmarks, warm_up_landmarks)     # at their largest batch, so no kernel is made while running
         logger.info("Face detector: %s and %s ready (%s)", self.card.detection.name, self.card.landmarks.name, self.runner.settings.runtime.name)
 
     def detect(self, image: GpuImage) -> FaceFrame:

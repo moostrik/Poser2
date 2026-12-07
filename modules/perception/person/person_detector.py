@@ -79,10 +79,11 @@ class PersonDetector:
         self._stream = stream
         self._engine.setup(stream)
         with torch.cuda.stream(self._stream):
-            warm_up: torch.Tensor = torch.zeros((1, 3, self.height, self.width), dtype=torch.float32, device='cuda')
-        _, masks = self._infer(warm_up)
+            warm_up: torch.Tensor = torch.zeros((self.max_batch, 3, self.height, self.width), dtype=torch.float32, device='cuda')
+        _, masks = self._infer(warm_up)     # at its largest batch, so no kernel is made while running
         if masks is not None:
-            self._masks(masks, [(np.array([[0, 0, self.width, self.height]], np.float32), np.ones(1, np.float32), np.zeros(1, np.int64))])
+            whole: tuple[np.ndarray, np.ndarray, np.ndarray] = (np.array([[0, 0, self.width, self.height]], np.float32), np.ones(1, np.float32), np.zeros(1, np.int64))
+            self._masks(masks, [whole] * self.max_batch)
         logger.info("Person detector: %s ready", self.card.name)
 
     def process(self, items: dict[int, GpuImage]) -> None:
