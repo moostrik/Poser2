@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from modules.recording import make_folder_name
+
 from .frame_io import write_chunk
 from .settings import PoseRecorderSettings
 
@@ -29,13 +31,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 MAX_ENTRIES: int = 50_000       # the entries held for the chunks not written yet
-
-
-def make_folder_name(name: str = "") -> str:
-    folder = time.strftime("%Y%m%d-%H%M%S")
-    if name:
-        folder += f"_{name}"
-    return folder
 
 
 def make_file_name(prefix: str, chunk: int, suffix: str) -> str:
@@ -165,7 +160,8 @@ class PoseRecorder:
             running: bool = self._recording is not None
         if running:
             return
-        self.start(Path(self.data_path) / self.settings.output_path / make_folder_name(self.settings.name), by_button=True)
+        output_path: Path = Path(self.data_path) / self.settings.output_path
+        self.start(output_path / make_folder_name(self.settings.name, output_path), by_button=True)
 
     def _on_stop(self, _=None) -> None:
         self.stop(by_button=True)

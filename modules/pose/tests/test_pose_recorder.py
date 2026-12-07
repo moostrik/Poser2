@@ -4,6 +4,7 @@ buttons, and called by another recorder."""
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from modules.pose.features import Points2D
@@ -137,6 +138,16 @@ class PoseRecorderTest(unittest.TestCase):
         self.settings.stop = True
         self.assertFalse(self.settings.recording)
         self.assertEqual(self.captures(self.own_folder()), [[10.0, 10.1], [10.2]])
+
+    def test_alone_two_recordings_in_one_second_get_two_folders(self) -> None:
+        self.settings.name = 'take'
+        with patch('modules.recording.chunk.time.strftime', return_value='20261207-120000'):
+            for t in (10.0, 20.0):
+                PoseRecorderSettings.start.fire(self.settings)
+                self.pose(t)
+                PoseRecorderSettings.stop.fire(self.settings)
+        names = sorted(p.name for p in (self.root / self.settings.output_path).iterdir())
+        self.assertEqual(names, ['20261207-120000_take', '20261207-120000_take-2'])
 
     def test_the_caller_that_started_a_recording_cuts_and_stops_it(self) -> None:
         self.settings.start = True
