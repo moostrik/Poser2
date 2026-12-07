@@ -36,21 +36,9 @@ injection per camera with its weight (the player's motion, the similarity) and i
 color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
 
 
-## A. The wave's open wall
+## A. The bridge's clock
 
-- **A1.** The open wall's absorbing condition (Engquist and Majda, stepped by the trapezoid) takes the pressure on the
-  wall's face at the new and the old moment. The new is the face's own, (inside + ghost) / 2; the old comes from a
-  stand-in: the 2D's cell inside, the 3D's linear extrapolation from the two cells inside (`wall_carried`), which send
-  back 1.2% and 0.9% of a front straight on (measured). The textbook form keeps the face's old value: the carried
-  pressure's ghost ring, one value beyond each open wall cell, stepped with the cells by 2m − q_old (m the face's
-  mean, so the face is (inside + ghost) / 2 at both moments), rescaled by dt / dt_last and faded as they are, left
-  alone by the advection. The same in the 2D and the 3D; `wall_carried` goes. Only the wave's passes read it; with
-  the wave off nothing changes: no ring, no pass, the walls and the solve as today. FLUID_3D.md's "The pressure
-  wave" and FLUID_2D.md follow.
-
-## B. The bridge's clock
-
-- **B1.** The fluid's input steps unevenly: the bridge steps once per capture and the fluid once per tick, and both
+- **A1.** The fluid's input steps unevenly: the bridge steps once per capture and the fluid once per tick, and both
   apps hand the fluid the bridge's last outputs each tick, so at 50 fps on 60 Hz one capture's input is held two ticks
   of six, and at 60 on 60 the captures drift across the ticks, two in one, none in the next (the code). The wave sends
   that beat out as ripples: on the harness 0.175 of the rms speed changes frame to frame against 0.066 pushed every
@@ -62,9 +50,9 @@ color), one fluid per screen. Until then hd_trio runs its own copy, unchanged.
   more. In the shared `Bridge` and `BridgeLayer`, 2D and 3D (the z positions too); FLOW.md, TIMING.md, BRIDGE_3D.md
   and BRIDGE_2D.md say when the bridge steps.
 
-## C. The mask's alignment
+## B. The mask's alignment
 
-- **C1.** On the camera route the camera's mask does not line up with the image (Matthias, 2026-12-06, in the app).
+- **B1.** On the camera route the camera's mask does not line up with the image (Matthias, 2026-12-06, in the app).
   The mask's place is right: on `20261207-002218_LowMes` the PC's straightened image is the camera's (0.42 of 255
   apart, no shift) and the mask's box is the player's roi to 0.008 of the frame over 901 frames (measured, offline).
   Left: the guided filter moving its edge onto the view's image (`ViewMask.guide`, `edge_contrast` 0.03 takes almost
@@ -80,14 +68,13 @@ it.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | `scripts/fluid_2d_check.py --wave` and `scripts/fluid_3d_check.py`: every case passes, the open wall's return straight on at or below today's (2D 0.012, 3D 0.009) and near 17% at 45°; with the wave off the solve the same to the bit as before |
-| B1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
-| C1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
+| A1       | `scripts/fluid_2d_check.py`: captures at 50 on 60 and at 60 on 60 drifting, against an input new every tick: the change frame to frame near the every-tick value, the noise of the prediction on the bridge's outputs; then in both apps |
+| B1       | low_flow -sim on `20261207-002218_LowMes`, camera route: the mask over the image in the view's monitor, its edges on the player (Matthias, by eye) |
 
 ## Rules it touches
 
-- Shaders get checked in a GPU harness: A1, B1.
-- Fix a problem where it is made, not where it shows: A1 (the face's old value kept, not stood in for), B1 (the bridge, not the fluid or the wave), C1.
-- Prefer the design with the lower latency, measured in the context of the app: B1 (predicted, not interpolated).
-- A stage that only needs the latest value, like the render, reads it at its own tick: B1.
+- Shaders get checked in a GPU harness: A1.
+- Fix a problem where it is made, not where it shows: A1 (the bridge, not the fluid or the wave), B1.
+- Prefer the design with the lower latency, measured in the context of the app: A1 (predicted, not interpolated).
+- A stage that only needs the latest value, like the render, reads it at its own tick: A1.
 - A plan is named after the package, app or folder it is for, and sits in it: this plan, in `apps/low_flow`.
