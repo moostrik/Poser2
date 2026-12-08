@@ -18,6 +18,26 @@ class PlayClockTest(unittest.TestCase):
         self.assertAlmostEqual(clock.capture(0, 2) or 0.0, 100.06)
         self.assertAlmostEqual(clock.moment(0, 2) or 0.0, 100.06)
 
+    def test_a_pause_moves_the_clock_on_by_the_paused_time(self) -> None:
+        clock = PlayClock({0: frames([10.0, 10.02, 10.06])}, {0: 0})
+        clock.start(100.0)
+        clock.hold(100.03)
+        self.assertTrue(clock.paused() and clock.held(0, 2))
+        clock.release(102.03)
+        self.assertFalse(clock.paused() or clock.held(0, 2))
+        self.assertAlmostEqual(clock.moment(0, 2) or 0.0, 102.06)
+
+    def test_a_step_lets_the_frames_up_to_its_capture_out_now_and_holds_after_them(self) -> None:
+        clock = PlayClock({0: frames([10.0, 10.04, 10.08]), 1: frames([10.01, 10.05, 10.09])}, {0: 0, 1: 0})
+        clock.start(100.0)
+        clock.hold(100.01)
+        clock.step(10.04, 0.02, 105.0)
+        self.assertEqual([clock.held(c, 1) for c in (0, 1)], [False, False])
+        self.assertEqual([clock.held(c, 2) for c in (0, 1)], [True, True])
+        self.assertAlmostEqual(clock.moment(0, 1) or 0.0, 105.0)
+        clock.release(106.0)
+        self.assertAlmostEqual(clock.moment(0, 2) or 0.0, 106.04)
+
     def test_two_readers_late_for_one_stall_move_it_once(self) -> None:
         clock = PlayClock({0: frames([10.0, 10.02])}, {0: 0})
         clock.start(100.0)

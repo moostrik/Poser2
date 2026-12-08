@@ -41,6 +41,11 @@ class FrameSchedule(Protocol):
         frame's moment after it."""
         ...
 
+    def held(self, cam_id: int, frame_id: int) -> bool:
+        """The schedule is paused short of the frame: it is not due until the schedule goes on or steps to it, and
+        its readers are woken then (`wake`)."""
+        ...
+
 
 class StreamReader:
     def __init__(self, cam_id: int, frame_type: object, frame_callback: StreamFrameCallback, color: bool,
@@ -148,6 +153,10 @@ class StreamReader:
         if process is not None:
             self._ending.set()
             process.terminate()
+
+    def wake(self) -> None:
+        """A frame waiting for its moment looks at the schedule again: it was held, or goes on."""
+        self._waker.set()
 
     def join(self) -> None:
         if self._load_thread is not None:
@@ -297,13 +306,18 @@ class StreamReader:
 
     def _wait_moment(self, schedule: FrameSchedule, frame_id: int, due: float) -> float | None:
         """Waits for a frame's moment as `schedule` has it when the wait ends: another reader's catch-up may move it
-        meanwhile. The moment it goes out at; None when the reader is stopped while it waits."""
-        while not self._waker.wait(due):
+        meanwhile, and while the schedule is held the frame waits for `wake`. The moment it goes out at; None when the
+        reader is stopped while it waits."""
+        while True:
+            self._waker.wait(None if schedule.held(self.cam_id, frame_id) else due)
+            if self.stop_event.is_set():
+                return None
+            if schedule.held(self.cam_id, frame_id):
+                continue
             moved: float | None = schedule.moment(self.cam_id, frame_id)
             if moved is None or moved <= time.perf_counter():
                 return due if moved is None else max(due, moved)
             due = moved
-        return None
 
     def _play_frames(self) -> None:
         frames_in = self._frames_in

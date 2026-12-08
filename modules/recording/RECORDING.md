@@ -260,6 +260,9 @@ and at each chunk, the player compares them with the chunk's headers by name, ki
 that is needed and missing plays as never arriving, and the player's health goes amber with its reason ("<folder>
 holds no <track> track"), the light's hover, logged once per open; play goes on with what the recording holds.
 
+Its transport is the panel's: start, stop, pause, a step forward or back, a seek by fraction (the bar) or to camera 0's
+frame number (`seek_frame`, for an app that sets it from code), and the in and out markers.
+
 A chunk's readers decode the picture tracks the app needs and the chunk holds, each from its own file and decoded to the format its consumer asks (color as NV12, BGR or gray); each picture says whether it is packed NV12
 (`Picture`), which its 2-D shape alone does not, as gray is 2-D too. The hand-over hands each camera's capture on as
 one `Capture`: its capture time on the play's clock, its pictures by track with their recorded latencies, the samples
@@ -276,6 +279,9 @@ of the line tracks the app needs at its time, and the chunk's headers. The rules
 | The next chunk carries the clock on and plays as soon as it is loaded      | its readers hold each frame until its moment, so no camera's first frame is late |
 | A loop carries the clock on, its first frame one period after the last     | nothing that waits is dropped, and the stamps run on as at a chunk change        |
 | A seek, a scrub or another folder starts the clock anew, and is told       | the replays drop what waits (`add_jump_callback`)                                |
+| A pause holds the clock; its end moves the clock on by the paused time     | play goes on from the held frame; a held reader waits with no stall warning      |
+| A step forward lets the held readers' next moment out, and holds again     | it costs one decode, not a seek                                                  |
+| A step back or a paused seek loads from that frame and holds after it      | the next step forward is a held one                                              |
 | Each camera's captures go out under its own lock, in chunk and frame order | a camera never waits for another's; a capture older than one gone out is dropped |
 | A dropped capture, unpaired or out of order, counts on the panel and warns | the stage `Player frames`                                                        |
 | A camera plays the tracks its chunk has                                    | a color-only camera plays beside one with depth                                  |
@@ -388,6 +394,8 @@ headers' info and the first readings.
 | parsing a chunk's metadata at once                      | 8.3 ms                       | 597 lines with poses                            |
 | a player's poses in the metadata                        | about 400 bytes a frame      | five decimals **(deduction)**                   |
 | the detector in -sim                                    | 1 ms a frame on the GPU      | YOLOv8n                                         |
+| a step forward, paused, to every camera's next capture  | 4 to 21 ms                   | HDgamma, CPU decode, hd_trio D1 recordings      |
+| a step back or a paused seek                            | 155 to 217 ms                | the same: three cameras, color and masks        |
 
 The first rows are of a layout before, where the color's latency was `video_latency` and a chunk's metadata one file.
 By `scripts/pose_recording_probe.py` (gone), deep_flow with the PC's pose model, on `20261112-124918_hands_v2` (P800,

@@ -58,6 +58,9 @@ class FixedSchedule:
         self.delayed += late
         return due + late
 
+    def held(self, cam_id: int, frame_id: int) -> bool:
+        return False
+
 
 @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
 class StreamReaderTest(unittest.TestCase):

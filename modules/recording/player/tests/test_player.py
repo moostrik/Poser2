@@ -325,6 +325,82 @@ class TwoChunksTest(unittest.TestCase):
         self.play(seek)
         self.assertEqual(self.out[jumps[1]], (0, 68))
 
+    def pause(self) -> int:
+        """Pause once 20 frames have gone out; how many had when it held."""
+        self.assertTrue(wait_for(lambda: len(self.out) > 20, 10.0))
+        self.player.settings.pause = True
+        time.sleep(0.3)
+        return len(self.out)
+
+    def test_a_pause_holds_and_play_goes_on_from_the_held_frame(self) -> None:
+        self.make_player()
+        held: list[int] = []
+
+        def body() -> None:
+            held.append(self.pause())
+            time.sleep(0.5)
+            self.assertEqual(len(self.out), held[0])
+            self.player.settings.pause = False
+            self.assertTrue(wait_for(lambda: len(self.out) > held[0] + 5, 10.0))
+
+        self.play(body)
+        chunk, frame = self.out[held[0] - 1]
+        self.assertEqual(self.out[held[0]:held[0] + 5], [(chunk, frame + 1 + i) for i in range(5)])
+
+    def test_a_paused_decoder_warns_of_no_stall(self) -> None:
+        self.make_player()
+
+        def body() -> None:
+            self.pause()
+            time.sleep(1.0)
+
+        with patch('modules.video.stream.stream_reader.STALL_SECONDS', 0.2), \
+                self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
+            self.play(body)
+
+    def test_a_step_and_a_paused_seek_show_one_capture_and_stay_paused(self) -> None:
+        self.make_player()
+        shown: list[tuple[int, int]] = []
+
+        def show(press: Callable[[], None]) -> None:
+            count: int = len(self.out)
+            press()
+            self.assertTrue(wait_for(lambda: len(self.out) > count, 10.0))
+            time.sleep(0.3)
+            self.assertEqual(len(self.out), count + 1)
+            shown.append(self.out[-1])
+
+        def body() -> None:
+            held: int = self.pause()
+            shown.append(self.out[held - 1])
+            show(lambda: PlayerSettings.step.fire(self.player.settings))
+            show(lambda: PlayerSettings.step_back.fire(self.player.settings))
+            show(lambda: setattr(self.player.settings, 'seek_frame', 89))
+            self.player.settings.seek_frame = -1
+            show(lambda: PlayerSettings.step.fire(self.player.settings))       # into the second chunk
+            count: int = len(self.out)
+            self.player.settings.pause = False
+            self.assertTrue(wait_for(lambda: len(self.out) > count + 2, 10.0))
+            shown.append(self.out[count])
+
+        self.play(body)
+        chunk, frame = shown[0]
+        self.assertEqual(shown[1:], [(chunk, frame + 1), (chunk, frame), (0, 89), (1, 0), (1, 1)])
+
+    def test_a_step_while_playing_pauses(self) -> None:
+        self.make_player()
+
+        def body() -> None:
+            self.assertTrue(wait_for(lambda: len(self.out) > 20, 10.0))
+            PlayerSettings.step.fire(self.player.settings)
+            self.assertTrue(wait_for(lambda: self.player.settings.pause, 2.0))
+            time.sleep(0.5)
+            count: int = len(self.out)
+            time.sleep(0.5)
+            self.assertEqual(len(self.out), count)
+
+        self.play(body)
+
     def test_a_press_outside_the_markers_is_a_jump_and_the_play_from_the_in_marker_after_it(self) -> None:
         write_in_out(self.recording, [0.8, 1.0])
         self.addCleanup(write_in_out, self.recording, [0.0, 1.0])

@@ -204,6 +204,11 @@ class ChunkReaders:
             if not reader.has_failed():
                 reader.play()
 
+    def wake(self) -> None:
+        """Every reader's frame waiting for its moment looks at the clock again: a pause held it, or ended."""
+        for reader in self._readers:
+            reader.wake()
+
     def finished(self) -> bool:
         """No reader plays any more."""
         return not any(reader.is_playing() for reader in self._readers)

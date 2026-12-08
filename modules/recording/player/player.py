@@ -11,7 +11,12 @@ markers and the timeline are `RecordingFolder` and `Timeline`.
 Each folder keeps its own markers (`RecordingFolder`). Dragging one pauses playback and shows the frame under it, the newest one
 asked for as fast as a frame can be fetched; letting go plays from the in marker. Pressing the bar
 beside them moves only the playhead: playback goes on from there, and a place outside the markers
-shows its frame and plays from the in marker."""
+shows its frame and plays from the in marker.
+
+A pause holds the play's clock (`PlayClock.hold`): its readers hand nothing more over, and the end of the pause plays
+on from the held frame, the clock moved on by the paused time. A step, back or forward, and a seek while paused show
+one frame of every camera, the way a scrub does, and stay paused; a step while playing pauses. A seek goes to a
+fraction of the timeline (`seek`) or to camera 0's frame number on it (`seek_frame`)."""
 
 import logging
 from dataclasses import dataclass
@@ -27,6 +32,7 @@ from modules.utils import Broadcast, DropWarning, Verdict, Waker
 from modules.video import Hardware
 
 from ..capture import CaptureCallback
+from ..chunk import CaptureLine
 from ..track import TrackHeader
 from .chunk_readers import ChunkReaders, Decoding
 from .recording_folder import FolderProbe, RecordingFolder, Timeline, locate
@@ -38,13 +44,17 @@ logger = logging.getLogger(__name__)
 class PlayerSettings(BaseSettings):
     start:              Field[bool]             = Field(False, widget=Widget.button, block=True, description="Start playback")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
-    fps:                Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
+    pause:              Field[bool]             = Field(False, widget=Widget.switch, saved=False, description="Hold playback on its frame")
+    step_back:          Field[bool]             = Field(False, widget=Widget.button, description="Show the frame before, paused")
+    step:               Field[bool]             = Field(False, widget=Widget.button, description="Show the next frame, paused")
+    fps:               Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
     available_folders:  Field[list[str]]        = Field([""], access=Field.DISPLAY, visible=False, description="Available recording folders")
     folder:             Field[str]              = Field("", widget=Widget.text_select, options=available_folders, description="Recording folder")
     refresh:            Field[bool]             = Field(False, widget=Widget.button, description="Refresh recording folders")
     playhead:           Field[list[float]]      = Field([0.0, 0.0], access=Field.DISPLAY, visible=False, description="Playhead and length of the recording (s)")
     scrub:              Field[float]            = Field(-1.0, visible=False, saved=False, description="Where the dragged marker is, as a fraction of the length; -1 when none is")
     seek:               Field[float]            = Field(-1.0, visible=False, saved=False, description="Where the bar was pressed, as a fraction of the length; -1 otherwise")
+    seek_frame:         Field[int]              = Field(-1, visible=False, saved=False, description="Camera 0's frame to go to, on the timeline; -1 otherwise")
     in_out:             Field[list[float]]      = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False, label="In / Out", block=True,
                                                         description="In and out markers, fractions of the length (0-1); kept per recording")
     current_chunk:      Field[int]              = Field(0, access=Field.DISPLAY, block=True, description="Current chunk")
@@ -73,6 +83,8 @@ class State(Enum):
     STOPPING = auto()
     SCRUB = auto()
     SEEKING = auto()
+    SHOWING = auto()        # one frame of every camera loads, to be shown paused
+    PAUSED = auto()
 
 class MessageType(Enum):
     START = auto()
@@ -80,13 +92,21 @@ class MessageType(Enum):
     SCRUB = auto()
     RESUME = auto()
     SEEK = auto()
+    PAUSE = auto()
+    PLAY = auto()
+    STEP = auto()
 
 @dataclass(frozen=True)
 class Message:
-    """A message to the player's thread: its kind, the folder for a start, and whether to probe that folder first."""
+    """A message to the player's thread: its kind, the folder for a start, whether to probe that folder first, and a
+    step's frames or a seek's frame (-1 for a seek by fraction)."""
     kind: MessageType
     value: str = ''
     prepare: bool = False
+    frames: int = -1
+
+# The states a pause, a step and a seek act in: a folder plays, or is paused
+TRANSPORT: tuple[State, ...] = (State.LOAD, State.LOADING, State.PLAYING, State.SEEKING, State.SHOWING, State.PAUSED)
 
 
 class Player(Thread):
@@ -116,7 +136,10 @@ class Player(Thread):
         self.scrub_shown: float = -1.0      # and the last place a frame was fetched for
         self.seek_target: float = 0.0       # where the bar was pressed,
         self.seek_outside: bool = False     # and whether that is outside the markers
-        self.last_chunk: int = 0             # the last chunk's number of the folder asked to play
+        self.paused: bool = False           # on the player's thread: a pause holds what plays
+        self.paused_place: int = 0          # camera 0's frame on the timeline a step or a paused seek showed last
+        self._starts_at: int = 0            # camera 0's frame on the timeline the readers loading last start at
+        self.last_chunk: int = 0            # the last chunk's number of the folder asked to play
         self.timeline: Timeline = Timeline()
         self.load_folder: str = ''
         self.held: dict[str, TrackHeader] = {}      # the headers of the tracks the folder probed last holds
@@ -150,6 +173,10 @@ class Player(Thread):
         self.settings.bind(PlayerSettings.in_out, self._on_in_out)
         self.settings.bind(PlayerSettings.scrub, self._on_scrub)
         self.settings.bind(PlayerSettings.seek, self._on_seek)
+        self.settings.bind(PlayerSettings.seek_frame, self._on_seek_frame)
+        self.settings.bind(PlayerSettings.pause, self._on_pause)
+        self.settings.bind(PlayerSettings.step, self._on_step)
+        self.settings.bind(PlayerSettings.step_back, self._on_step_back)
         self.settings.bind(PlayerSettings.refresh, self._on_refresh_path)
 
     def stop(self) -> None:
@@ -163,6 +190,10 @@ class Player(Thread):
         self.settings.unbind(PlayerSettings.in_out, self._on_in_out)
         self.settings.unbind(PlayerSettings.scrub, self._on_scrub)
         self.settings.unbind(PlayerSettings.seek, self._on_seek)
+        self.settings.unbind(PlayerSettings.seek_frame, self._on_seek_frame)
+        self.settings.unbind(PlayerSettings.pause, self._on_pause)
+        self.settings.unbind(PlayerSettings.step, self._on_step)
+        self.settings.unbind(PlayerSettings.step_back, self._on_step_back)
         self.settings.unbind(PlayerSettings.refresh, self._on_refresh_path)
         self._waker.close()
 
@@ -203,19 +234,54 @@ class Player(Thread):
                     state = State.LOAD
                 if message and message.kind == MessageType.STOP:
                     state = State.STOP
-                if message and message.kind == MessageType.SCRUB and state in (State.LOAD, State.LOADING, State.PLAYING):
+                if message and message.kind == MessageType.SCRUB and state in TRANSPORT and state != State.SEEKING:
                     self._stop()
                     self.scrub_shown = -1.0
                     state = State.SCRUB
                 if message and message.kind == MessageType.RESUME and state == State.SCRUB:
-                    self._set_load_chunk(-1)
-                    self._set_play_chunk(-1)
-                    state = State.LOAD
-                if message and message.kind == MessageType.SEEK and state in (State.LOAD, State.LOADING, State.PLAYING, State.SEEKING):
-                    self._stop()
-                    self._load_seek()
-                    state = State.SEEKING
+                    if self.paused:
+                        with self.playback_lock:
+                            scrubbed: float = self.scrub_target
+                        scrubbed_place: int = self._timeline().place(scrubbed)
+                        with self.playback_lock:
+                            self.paused_place = scrubbed_place
+                        state = State.PAUSED
+                    else:
+                        self._set_load_chunk(-1)
+                        self._set_play_chunk(-1)
+                        state = State.LOAD
+                if message and message.kind == MessageType.SEEK and state in TRANSPORT:
+                    with self.playback_lock:
+                        target: float = self.seek_target
+                    place: int = message.frames if message.frames >= 0 else self._timeline().place(target)
+                    if self.paused:
+                        state = self._show(place)
+                    else:
+                        self._stop()
+                        self._load_from(place)
+                        state = State.SEEKING
+                if message and message.kind == MessageType.PAUSE:
+                    self.paused = True
+                    if state in TRANSPORT:
+                        state = self._pause(state)
+                if message and message.kind == MessageType.PLAY:
+                    self.paused = False
+                    if state in (State.PAUSED, State.SHOWING):
+                        state = self._play_on(state)
+                if message and message.kind == MessageType.STEP and state in TRANSPORT:
+                    place = self._place_shown(state) + message.frames
+                    if not self.paused:
+                        self.paused = True
+                        self.settings.pause = True          # a step pauses, as the panel shows
+                    if state == State.PLAYING:
+                        state = self._pause(state)
+                        place = self._place_shown(state) + message.frames
+                    if not (message.frames == 1 and state == State.PAUSED and self._step_on()):
+                        state = self._show(place)
                 state = self._skip_unplayable(state)
+                if state == State.SHOWING and self._finished_loading():
+                    self._start(loop=False, show=True)
+                    state = State.PAUSED
                 if state == State.SEEKING and self._finished_loading():
                     self._start(loop=False)
                     if self.seek_outside:
@@ -224,6 +290,9 @@ class Player(Thread):
                     state = State.PLAYING
                 if state == State.SCRUB:
                     self._update_scrub()
+                if state == State.LOAD and self.paused:
+                    timeline: Timeline = self._timeline()
+                    state = self._show(timeline.global_frame(timeline.start_chunk, timeline.start_offset))
                 if state == State.LOAD:
                     self._stop()
                     self._load()
@@ -271,6 +340,7 @@ class Player(Thread):
     def _load_chunk(self, lo: int, hi: int | None) -> None:
         """The readers of the load chunk's frames `lo` up to `hi`."""
         known: ChunkReaders | None = self.playing or self.loading or self.known
+        self._starts_at = self._timeline().global_frame(self._get_load_chunk(), lo)
         decoding = Decoding(self.gray, self.nv12, self.decoder, self.fps)
         self.loading = ChunkReaders(self.folders[self.load_folder], self._get_load_chunk(), lo, hi, self.num_cams, self.needs,
                                     self.hand_over.submit_frame, decoding, known)
@@ -290,7 +360,7 @@ class Player(Thread):
         readers.stop()
         self.closing.append(readers)
         self.loading = None
-        if state == State.SCRUB:
+        if state in (State.SCRUB, State.SHOWING):
             return state
         self.seek_outside = False
         self._skipped.add(readers.chunk)
@@ -302,10 +372,10 @@ class Player(Thread):
         self._load()
         return state
 
-    def _start(self, loop: bool = True, follows: bool = False) -> None:
+    def _start(self, loop: bool = True, follows: bool = False, show: bool = False) -> None:
         """Play what is loaded. ``loop``: the loop callbacks may hear of it, at the in marker. ``follows``: it is
         what comes after the one that played, the next chunk or the loop's first: its clock carries the playing one's on,
-        and no jump is told."""
+        and no jump is told. ``show``: only its first frame goes out, and it holds after it (`_show`)."""
         before: ChunkReaders | None = self.playing
         if before is not None:
             before.stop()
@@ -333,6 +403,9 @@ class Player(Thread):
                 readers.clock.loop_on(before.clock, before.period, perf_counter())
             else:
                 readers.clock.start(perf_counter())     # last: a frame is due at its capture, the first one now
+            first: CaptureLine | None = readers.capture_line(0, readers.first.get(0, 0))
+            if show and first is not None:
+                readers.clock.step(first.timestamp, readers.period / 2.0, perf_counter())
             readers.play()
 
         if readers is not None and readers.chunk == self._timeline().start_chunk and loop:
@@ -396,15 +469,13 @@ class Player(Thread):
         self._set_load_chunk(chunk)
         self._load_chunk(frame, frame + 1)
 
-    def _load_seek(self) -> None:
-        """The readers from the pressed place on, up to the out marker. Outside the markers there is
-        only that frame to play."""
-        with self.playback_lock:
-            target: float = self.seek_target
+    def _load_from(self, place: int) -> None:
+        """The readers from camera 0's frame `place` on the timeline, up to the out marker. Outside the markers there
+        is only that frame to play."""
         timeline: Timeline = self._timeline()
         if timeline.total <= 0:
             return
-        place: int = timeline.place(target)
+        place = min(max(place, 0), timeline.total - 1)
         chunk, frame = locate(timeline.chunk_frames, place)
         self.seek_outside = not timeline.within_markers(place)
         self._set_load_chunk(chunk)
@@ -412,6 +483,97 @@ class Player(Thread):
             self._load_chunk(frame, frame + 1)
         else:
             self._load_chunk(frame, timeline.end_offset if chunk == timeline.end_chunk else None)
+
+    # ── Pause and step ────────────────────────────────────────────────
+
+    def _show(self, place: int) -> State:
+        """Camera 0's frame `place` on the timeline and every camera's of its moment, shown paused: what plays stops,
+        and readers from there to the chunk's end load, to hand over that frame and hold after it, so a step forward
+        is the next frame they decoded (`_step_on`). A chunk without recorded times has no moment to hold to: its
+        readers read that one frame. The state after it."""
+        timeline: Timeline = self._timeline()
+        if timeline.total <= 0:
+            return State.PAUSED
+        place = min(max(place, 0), timeline.total - 1)
+        self._stop()
+        with self.playback_lock:
+            self.paused_place = place
+        chunk, frame = locate(timeline.chunk_frames, place)
+        self._set_load_chunk(chunk)
+        self._load_chunk(frame, timeline.end_offset if chunk == timeline.end_chunk and timeline.within_markers(place) else None)
+        loading: ChunkReaders | None = self.loading
+        if loading is not None and not loading.clock.has_times:
+            self._stop()
+            self._load_chunk(frame, frame + 1)
+        return State.SHOWING
+
+    def _step_on(self) -> bool:
+        """A step forward on the held readers: every camera's next frame of the moment after the one shown goes out
+        at once, decoded already, and the clock holds after it. Whether it could: the readers are held, and the frame
+        is theirs."""
+        playing: ChunkReaders | None = self.playing
+        if playing is None or not playing.clock.paused() or playing.finished():
+            return False
+        timeline: Timeline = self._timeline()
+        with self.playback_lock:
+            place: int = self.paused_place + 1
+        if place >= timeline.total:
+            return False
+        chunk, frame = locate(timeline.chunk_frames, place)
+        line: CaptureLine | None = playing.capture_line(0, frame) if chunk == playing.chunk else None
+        if line is None:
+            return False
+        with self.playback_lock:
+            self.paused_place = place
+        playing.clock.step(line.timestamp, playing.period / 2.0, perf_counter())
+        playing.wake()
+        return True
+
+    def _pause(self, state: State) -> State:
+        """What plays holds on the frame it handed over last; what loads to play shows its first frame instead. The
+        state after it."""
+        if state == State.PLAYING and self.playing is not None:
+            self.playing.clock.hold(perf_counter())     # shared by the chunk ending, if any
+            for readers in (self.playing, self.ending):
+                if readers is not None:
+                    readers.wake()
+            shown: tuple[int, int] | None = self.hand_over.handed_over(0)
+            if shown is not None:
+                place: int = self._timeline().global_frame(*shown)
+                with self.playback_lock:
+                    self.paused_place = place
+            return State.PAUSED
+        if state in (State.PAUSED, State.SHOWING):
+            return state
+        return self._show(self._starts_at)
+
+    def _play_on(self, state: State) -> State:
+        """The pause ends: held readers go on from the held frame; after a scrub, play starts at the frame after the
+        one shown. The state after it."""
+        playing: ChunkReaders | None = self.playing
+        if playing is not None and playing.clock.paused() and not playing.finished():
+            playing.clock.release(perf_counter())
+            for readers in (playing, self.ending):
+                if readers is not None:
+                    readers.wake()
+            if self.loading is None:
+                self._load()                # the chunk after it, which a show did not load
+            return State.PLAYING
+        place: int = self._place_shown(state) + (1 if state == State.PAUSED else 0)
+        self._stop()
+        self._load_from(min(place, self._timeline().total - 1))
+        return State.SEEKING
+
+    def _place_shown(self, state: State) -> int:
+        """Camera 0's frame on the timeline shown last: while paused, the one asked for last."""
+        if state in (State.SHOWING, State.PAUSED):
+            with self.playback_lock:
+                return self.paused_place
+        shown: tuple[int, int] | None = self.hand_over.handed_over(0)
+        if shown is None:
+            with self.playback_lock:
+                return self.paused_place
+        return self._timeline().global_frame(*shown)
 
     def _stop(self) -> None:
         self.seek_outside = False
@@ -597,6 +759,23 @@ class Player(Thread):
         with self.playback_lock:
             self.seek_target = value
         self._send(Message(MessageType.SEEK))
+
+    def _on_seek_frame(self, value: int) -> None:
+        """Camera 0's frame to go to, or back at -1. Without a recording playing there is nothing to move."""
+        if value < 0 or not self.active_folder:
+            return
+        self._send(Message(MessageType.SEEK, frames=value))
+
+    def _on_pause(self, value: bool) -> None:
+        self._send(Message(MessageType.PAUSE if value else MessageType.PLAY))
+
+    def _on_step(self, _=None) -> None:
+        if self.active_folder:
+            self._send(Message(MessageType.STEP, frames=1))
+
+    def _on_step_back(self, _=None) -> None:
+        if self.active_folder:
+            self._send(Message(MessageType.STEP, frames=-1))
 
     def update_gui(self, chunk: int, frame_id: int) -> None:
         """The panel's playhead and chunk at camera 0's frame shown, on the player's thread, at most 4 times a second:
