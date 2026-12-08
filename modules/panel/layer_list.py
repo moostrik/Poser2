@@ -12,6 +12,7 @@ from modules.settings import BaseSettings, Field, ListChange, SettingsList
 
 from .chip_row import ChipRow
 from .controls import Bound, ListBox, ListFold, TitleSwitch, grip, member_label, sortable, unbind_all
+from .dialog import confirm
 
 LayerCard = Callable[[str, str, BaseSettings, Callable[[], None], list[Bound]], None]
 """The page's row of a group list's child, built in the current slot: its id, its text, its settings, what builds the
@@ -68,7 +69,7 @@ class LayerLists:
 class LayerList:
     """A group list's children as layers under its title, in draw order: the bottom first, each row the page's row of
     the child (`LayerCard`) with its remove and its drag handle. At the title row's right the switch *switch* names on
-    *owner*, when it is given.
+    *owner*, when it is given, and, but on the first list, a remove that takes out every child.
     A drag moves a child within the list or into another of *lists*, with its id and its settings. It follows the list's
     changes (`SettingsList.on_change`), its own and the app's, and builds its rows again at each; `unbind` ends that."""
 
@@ -101,9 +102,9 @@ class LayerList:
         self.lists.changed()
 
     def _title(self) -> None:
-        """The title row's name, a line to the right end, there the switch *switch* names as an eye (`TitleSwitch`); a
-        click on it does not fold the list. As the new list it reads "New <name>" with a hint, its number and its line
-        left out."""
+        """The title row's name, a line to the right end, there the switch *switch* names as an eye (`TitleSwitch`) and,
+        but on the first list, a red remove that asks, then takes out every child (`clear`); a click on an icon does not
+        fold the list. As the new list it reads "New <name>" with a hint, its number, its line and its remove left out."""
         with ui.row().classes("items-baseline gap-1 no-wrap"):
             self.title_label = ui.label(self.label).classes("poser-list-name")
             if self.description:
@@ -115,6 +116,10 @@ class LayerList:
         if self.owner is not None and self.switch_name is not None:
             field: Field = self.owner.fields[self.switch_name]
             self.switch = TitleSwitch(self.owner, self.switch_name, field)
+        if self.lists.lists[0] is not self and not self.locked:
+            ask = confirm(f"Remove {self.label} and its layers?", "Remove")
+            remove = ui.icon("close").classes("poser-icon poser-icon-destructive poser-list-remove").tooltip("Remove")
+            remove.on("click.stop", lambda: ask(self.clear))
 
     def _rebuild(self) -> None:
         """A row per child, in order, the page's row of its settings."""
@@ -167,6 +172,10 @@ class LayerList:
         kind: Enum = self.settings_list.kind_of(child_id)
         child: BaseSettings = self.settings_list.remove(child_id)
         target.settings_list.insert(child_id, kind, child, new)
+
+    def clear(self) -> None:
+        """Every child and its settings out: the list goes as an emptied list does."""
+        self.settings_list.replace([])
 
     def insert(self, kind: str, index: int) -> None:
         """A new child of *kind* at *index*, the end when *index* is past it."""

@@ -88,6 +88,13 @@ class TestLayerList(unittest.TestCase):
         self.assertEqual(self.kinds(self.output), [Shape.MOTION, Shape.FINAL, Shape.FINAL, Shape.MOTION])
         self.assertEqual(len(set(self.output.rows)), 4)
 
+    def test_a_cleared_list_loses_its_layers_and_goes(self) -> None:
+        self.lists._dropped("MOTION", id(self.other), 0)
+        self.lists._dropped("FINAL", id(self.other), 1)
+        self.other.clear()
+        self.assertEqual(self.other.rows, [])
+        self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "new", "hidden"])
+
     def test_it_moves_and_removes_a_layer(self) -> None:
         self.lists._dropped("MOTION", id(self.output), 1)
         first, second = self.output.rows
