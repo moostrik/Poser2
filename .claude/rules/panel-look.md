@@ -15,5 +15,6 @@ paths:
 - Green, amber and red mark a status or an action, nothing else; a dialog's main action is green, one that stops or loses something red, any other white
 - Dim is what cannot be changed now
 - A small icon is a bare Material icon, no box
+- In a row, the eye is the first icon and the remove the last
 - Prefer every control as one box of the row height, its name inside at the left and its control at the right
 - A control taller than a row is a whole number of rows high
