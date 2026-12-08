@@ -115,6 +115,20 @@ class TestPage(unittest.TestCase):
         self.assertEqual((chips.count(), self.page.locator(".poser-fields:has(.poser-field[data-description=group_list]) "
                                                            ".poser-layer-chip.poser-off").count()), (2, 0))     # none dims
 
+    def test_a_layer_s_settings_open_under_its_row_and_as_wide(self) -> None:
+        row = self.page.locator(".poser-field[data-description=group_list] .poser-layer-row").first
+        row.locator("text=tune").click()
+        overlay = self.page.locator(".poser-overlay")
+        overlay.wait_for(state="visible")
+        self.page.wait_for_timeout(300)     # Quasar places it after it shows
+        row_box, box = row.bounding_box(), overlay.bounding_box()
+        assert row_box is not None and box is not None
+        self.assertAlmostEqual(box["width"], row_box["width"], delta=1.0)
+        self.assertAlmostEqual(box["x"], row_box["x"], delta=1.0)
+        self.assertGreaterEqual(box["y"], row_box["y"] + row_box["height"] - 1.0)
+        self.page.keyboard.press("Escape")
+        overlay.wait_for(state="hidden")
+
     def test_a_digit_drag_steps_its_place_and_clamps(self) -> None:
         # the number is 1.0, 0 to 5: its ones are character 0, its tenths character 2
         self.assertEqual(self.drag(0, 2 * PIXELS + 2), "3.0")
