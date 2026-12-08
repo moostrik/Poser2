@@ -2,7 +2,8 @@
 @REM Builds HD player as one folder that runs without the repository or a venv: Python, the packages HD player imports,
 @REM ffmpeg and RESEARCH_DATA.md inside, started with hd_player.exe. A new build replaces the folder.
 @REM   apps\hd_trio\research\build_hd_player.bat [OUTPUT]     OUTPUT: C:\Developer\DATA\work\matthias\hd_player by default
-@REM PyInstaller comes for the build only (uv run --with), on top of .venv, which it leaves as it is.
+@REM PyInstaller comes for the build only (uv run --with), on top of hd_trio's venv (scripts\app_venv.bat), which it
+@REM leaves as it is.
 setlocal
 cd /d "%~dp0..\..\.."
 set "OUTPUT=%~1"
@@ -11,6 +12,9 @@ set "WORK=%TEMP%\hd_player_build"
 
 where uv >nul 2>nul || (echo uv is needed: scripts\install.bat installs it & exit /b 1)
 where ffmpeg >nul 2>nul || (echo ffmpeg is not in PATH: scripts\install.bat installs it & exit /b 1)
+call scripts\app_venv.bat hd_trio
+if not exist "%VENV%\Scripts\python.exe" (echo Virtual environment %VENV% not found: run %INSTALL% first & exit /b 1)
+set "UV_PROJECT_ENVIRONMENT=%VENV%"
 
 if exist "%WORK%" rmdir /s /q "%WORK%"
 mkdir "%WORK%"
