@@ -1345,19 +1345,24 @@ class LayerRow:
 
 
 class TitleSwitch(Control):
-    """A bare switch in a title row, without a box or a name; a click on it does not fold what the title folds."""
+    """A bool in a title row as a bare eye icon, without a box or a name: open in the hue when on, crossed and grey
+    when off; a click flips it and does not fold what the title folds."""
 
     def build(self) -> None:
-        self.element = ui.switch(value=self.shown).props("dense" + self.lock(readonly=False))
+        self.element = ui.icon("o_visibility").classes("poser-icon poser-title-switch")
         if self.description:
             with self.element:
                 ui.tooltip(self.description).props('delay=500')
-        self.element.on("click.stop", lambda: None)
-        if not self.locked:
-            self.element.on_value_change(lambda e: self.commit(bool(e.value)) if bool(e.value) != self.value() else None)
+        if self.locked:
+            self.element.classes(add="poser-off")
+            self.element.on("click.stop", lambda: None)
+        else:
+            self.element.on("click.stop", lambda: self.commit(not self.value()))
+        self.show(self.shown)
 
     def show(self, value: Any) -> None:
-        self.element.set_value(value)
+        self.element.set_name("o_visibility" if value else "o_visibility_off")
+        self.element.classes(add="poser-title-switch--on") if value else self.element.classes(remove="poser-title-switch--on")
 
 
 def member_label(member: Enum) -> str:

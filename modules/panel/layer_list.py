@@ -101,8 +101,9 @@ class LayerList:
         self.lists.changed()
 
     def _title(self) -> None:
-        """The title row's name, and at its right the switch and the add icon with its menu; a click on an icon does
-        not fold the list. As the new list it reads "New <name>" with a hint, its number left out."""
+        """The title row's name, a line to the right end, there the add icon with its menu and the switch *switch*
+        names as an eye (`TitleSwitch`); a click on an icon does not fold the list. As the new list it reads
+        "New <name>" with a hint, its number and its line left out."""
         with ui.row().classes("items-baseline gap-1 no-wrap"):
             self.title_label = ui.label(self.label).classes("poser-list-name")
             if self.description:
@@ -110,10 +111,7 @@ class LayerList:
                     ui.tooltip(self.description).props('delay=500')
             ui.label(f"New {self.label.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
             ui.label("· drag new layer here").classes("poser-field-name poser-list-new-hint")
-        ui.space()
-        if self.owner is not None and self.switch_name is not None:
-            field: Field = self.owner.fields[self.switch_name]
-            self.switch = TitleSwitch(self.owner, self.switch_name, field)
+        ui.element("div").classes("poser-list-line")
         with ui.icon("o_add").classes("poser-icon poser-list-add") as self.add:
             ui.tooltip("Add a layer")
             with ui.menu() as self.menu:
@@ -123,6 +121,9 @@ class LayerList:
             self.add.classes(add="poser-off")
             self.menu.props("no-parent-event")
         self.add.on("click.stop", lambda: None)
+        if self.owner is not None and self.switch_name is not None:
+            field: Field = self.owner.fields[self.switch_name]
+            self.switch = TitleSwitch(self.owner, self.switch_name, field)
 
     def _rebuild(self) -> None:
         """A row per child, in order, the page's row of its settings."""
