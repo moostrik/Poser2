@@ -1,7 +1,6 @@
 # smile's plan
 
-What is next for smile, the app in [SMILE.md](SMILE.md); what spans the apps is in the
-[refactor's plan](../../REFACTOR_PLAN.md).
+What is next for smile, the app in [SMILE.md](SMILE.md).
 
 The new smile goes on location. The Mako, the lights and the sphere are on site; the site PC runs the old smile.
 A new PC is installed as the root README's "New PC" says (`scripts\install.bat <app>`); smile's site folder, what git

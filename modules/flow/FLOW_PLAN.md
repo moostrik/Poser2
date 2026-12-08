@@ -22,8 +22,7 @@ operator saw.
 
 E6 needs the operator at the screen; the other lines go on meanwhile.
 
-The apps and the modules held up to the rules are in [REFACTOR_PLAN.md](../../REFACTOR_PLAN.md); recording and
--sim, deep_flow's live checks among them, theirs, [RECORDING_PLAN.md](../recording/RECORDING_PLAN.md). The
+Recording and -sim, deep_flow's live checks among them, are in [RECORDING_PLAN.md](../recording/RECORDING_PLAN.md). The
 chain's timing is in [TIMING.md](TIMING.md) and [INPUT_THREADS.md](INPUT_THREADS.md#the-cadence).
 
 The 3D fluid's lines are weighed by [its goal](FLUID_3D.md#the-goal): sharp, translucent ink patterns, layers

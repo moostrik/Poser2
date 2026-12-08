@@ -1,8 +1,7 @@
 # hd_trio's plan
 
 What is next for hd_trio, the app in [HD_TRIO.md](HD_TRIO.md): bring it in line with deep-flow's refactored modules,
-step by step, module by module, then install it on location. What spans the apps is in the
-[refactor's plan](../../REFACTOR_PLAN.md), A2. **(seen)** marks what was read in the code (deep-flow at
+step by step, module by module, then install it on location. **(seen)** marks what was read in the code (deep-flow at
 cdd06cc4b), **(deduction)** what is inferred.
 
 `main` is the hd_trio running at the museum, the working version; deep-flow is the target. Each pipeline is rebuilt

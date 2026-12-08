@@ -1,10 +1,10 @@
 # white_space's plan
 
-What is next for white_space; what spans the apps is in the [refactor's plan](../../REFACTOR_PLAN.md).
+What is next for white_space.
 
 ## A. The recorder
 
-With the app's refactor ([REFACTOR_PLAN.md](../../REFACTOR_PLAN.md)), tested with the refactored app; how the recorder
+With the app's refactor, tested with the refactored app; how the recorder
 works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 
 - A1. A white_space recording of the new layout played by hand, beside the old ones, which play as they are.
@@ -16,6 +16,15 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
   (INTRO and PLAY on time, END without its wind-back), the session-mode text in `docs/STATES.md`, the `session` block
   in `public.json` and `studio.json`, and the session cases in `test_state_machine.py` **(seen)**.
   Checked by `test_state_machine.py`.
+
+## C. Checks at the rig
+
+- C1. The refactored app is not yet checked at the rig, Matthias there:
+  - live and back to back with `main`: its camera threads only hand over (under 1 ms per frame at p95), every sync
+    runs the pose step, the pose latency and the light's tick no worse than on `main`, its tests pass
+  - the playhead's smoothing (`playhead.tracking`, `speed_smoothing`) against the motor's phase: on `perf_counter`
+    its error is 0.26° at p95 at 32 rpm against 4.3° on `monotonic` (simulated with the motor's own code,
+    2026-11-13), so the smoothing may be stronger than it needs
 
 ## Questions
 
@@ -64,6 +73,6 @@ works is in [RECORDING.md](../../modules/recording/RECORDING.md):
 
 ## The rules it touches
 
-- `CLAUDE.md` Testing, rely on running the real-time system for integration: A1
+- `CLAUDE.md` Testing, rely on running the real-time system for integration: A1, C1
 - `CLAUDE.md` API evolution, remove obsolete pathways instead of leaving parallel legacy ones: B1
 - `CLAUDE.md` API evolution, keep settings files in sync with code changes: B1
