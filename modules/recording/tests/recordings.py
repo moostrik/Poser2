@@ -160,12 +160,16 @@ def record(root: Path, codecs: list[TrackCodec], num_cams: int, feed: Callable[[
     return folders.pop()
 
 
-def player(root: Path, num_cams: int, needs: list[TrackHeader] | None = None, nv12: bool = False) -> Player:
-    """A player of `root`'s recordings that plays the tracks `needs`, the camera's with depth for None."""
+def player(root: Path, num_cams: int, needs: list[TrackHeader] | None = None, nv12: bool = False,
+           back_buffer: float = 0.0) -> Player:
+    """A player of `root`'s recordings that plays the tracks `needs`, the camera's with depth for None; with
+    `back_buffer` s, its back buffer on."""
     settings = PlayerSettings()
     settings.video_decoder = video.Hardware.iGPU
     settings.video_path = 'recordings'
     settings.fps = 120.0
+    settings.back_buffer = back_buffer > 0.0
+    settings.back_buffer_length = back_buffer if back_buffer > 0.0 else settings.back_buffer_length
     return Player(settings, num_cams, needs if needs is not None else DEPTH_CAMERA.headers, str(root), nv12=nv12)
 
 

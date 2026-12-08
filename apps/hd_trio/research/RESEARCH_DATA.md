@@ -84,6 +84,8 @@ The old recorder kept no capture times, so the times are estimated, and `info.ti
   A frame's Unix time is `start_unix + timestamp`, which is how EEG and audio are lined up.
 - v2's files were tagged 30 fps; their true rate is about 23 (`source_fps_tag`, `measured_fps`).
 - The poses and masks were made afterwards from the video, one per frame, so they carry the video's times exactly.
+- Read a video from its start, or match its frames by the captures CSV's `timestamp`: a jump to a frame number can
+  land a frame early in some readers, ours included.
 
 ## Reading with pandas
 

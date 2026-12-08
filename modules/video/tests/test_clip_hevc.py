@@ -167,6 +167,17 @@ class TestPictureEncode(unittest.TestCase):
                                      codec=video.ClipCodec.H264)
         self.assertEqual(color, ['-c:v', 'h264_qsv', '-pix_fmt', 'yuv420p'])
 
+    def test_a_lossy_8_bit_picture_takes_the_recorder_s_codec(self) -> None:
+        masks = video.picture_encode(video.PixelFormat.GRAY, video.Fidelity.LOSSY, video.Hardware.iGPU, 30,
+                                     codec=video.ClipCodec.H264)
+        self.assertEqual(masks, ['-c:v', 'h264_qsv', '-q:v', '30', '-pix_fmt', 'nv12',
+                                 '-bsf:v', 'h264_metadata=video_full_range_flag=1', '-bf', '0'])
+
+    def test_a_lossy_12_bit_picture_stays_hevc(self) -> None:
+        depth = video.picture_encode(video.PixelFormat.GRAY12, video.Fidelity.LOSSY, video.Hardware.iGPU, 10,
+                                     codec=video.ClipCodec.H264)
+        self.assertEqual(depth[:2], ['-c:v', 'hevc_qsv'])
+
     def test_no_exact_picture_on_the_igpu_nor_12_bit_on_the_gpu(self) -> None:
         with self.assertRaises(ValueError):
             video.picture_encode(video.PixelFormat.GRAY, video.Fidelity.EXACT, video.Hardware.iGPU)

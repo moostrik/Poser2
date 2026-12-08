@@ -78,11 +78,11 @@ A recording's picture track is one stream, written by a `StreamWriter` and read 
 format its track's header names (`PixelFormat`), at the fidelity its producer asks (`Fidelity`); `picture_encode`
 picks the encode that holds them on the recorder's chip, and raises where the chip has none:
 
-| Pixel format | Taken as                       | Exact                     | Lossy                         | At the recorder's    |
-|--------------|--------------------------------|---------------------------|-------------------------------|----------------------|
-| `COLOR`      | BGR, NV12 or gray              | lossless HEVC, GPU or CPU | HEVC at the producer's `-q:v` | the recorder's codec |
-| `GRAY`       | (H, W) uint8                   | lossless HEVC, GPU or CPU | HEVC at the producer's `-q:v` | the recorder's codec |
-| `GRAY12`     | (H, W) uint16 codes, 0 to 4095 | lossless HEVC, CPU        | HEVC, iGPU or CPU             | HEVC, iGPU or CPU    |
+| Pixel format | Taken as                       | Exact                     | Lossy                                         | At the recorder's    |
+|--------------|--------------------------------|---------------------------|-----------------------------------------------|----------------------|
+| `COLOR`      | BGR, NV12 or gray              | lossless HEVC, GPU or CPU | the recorder's codec at the producer's `-q:v` | the recorder's codec |
+| `GRAY`       | (H, W) uint8                   | lossless HEVC, GPU or CPU | the recorder's codec at the producer's `-q:v` | the recorder's codec |
+| `GRAY12`     | (H, W) uint16 codes, 0 to 4095 | lossless HEVC, CPU        | HEVC, iGPU or CPU                             | HEVC, iGPU or CPU    |
 
 - A gray picture rides in the luma over a neutral chroma plane, so no range is converted on the way. Its codes span
   the full range (0 to 255, 0 to 4095), and its stream is tagged so (`color_range` `pc`) by the codec's metadata

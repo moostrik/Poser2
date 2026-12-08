@@ -63,7 +63,7 @@ class HeadersTest(unittest.TestCase):
     def test_a_gray_picture_and_a_line_both_follow_the_capture(self) -> None:
         masks_header, boxes_header = codec().headers
         self.assertEqual((masks_header.name, boxes_header.name), (SEGMENTATION_MASKS_TRACK, SEGMENTATION_BOXES_TRACK))
-        self.assertEqual(masks_header.quality, segmentation.MASK_QUALITY)
+        self.assertEqual(masks_header.quality, 0)
         self.assertEqual(boxes_header.columns, ('tile', 'track_id', 'box_x_px', 'box_y_px', 'box_width_px', 'box_height_px'))
 
 

@@ -2,7 +2,8 @@
 the stages hd_trio runs live (the person detector, an OC-SORT tracker per camera, the player selector, the box
 predictor, the crop step, RTMPose-L and RVM), wired as `apps/hd_trio/main.py` wires them, with hd_trio's settings file
 and models, each model run on every set. Each set is taken by this thread through perception, then each model is
-settled before the next stage, so no item is dropped and a rerun makes the same results.
+settled before the next stage, so no item is dropped and a rerun makes the same results. The stages are made anew
+for each recording, as each remembers earlier frames (the trackers, the selector, the segmenter's memories).
 
 What the stages make is handed to hd_trio's codecs, which write the `tracklets`, `players`, `poses`,
 `segmentation_masks` and `segmentation_boxes` tracks at each frame's capture; the recording's captures and headers
@@ -74,7 +75,7 @@ class CameraOutput:
 
 
 class OfflinePass:
-    """The stages of one settings file, made once and run over recordings; see the module docstring."""
+    """The stages of one settings file, made for one recording; see the module docstring."""
 
     def __init__(self, settings_name: str) -> None:
         self.settings = Settings()
@@ -174,7 +175,7 @@ class OfflinePass:
             timestamps: list[float] = [line.timestamp for line in captures[cam_id].lines]
             assert mask_header.pixel_format is not None and mask_header.fidelity is not None
             writer = StreamWriter(mask_header.pixel_format, mask_header.fidelity, video.video_encoder, video.keyframe_interval,
-                                  mask_header.quality)
+                                  mask_header.quality, video.video_codec)
             writer.start(str(ChunkFiles(work, cam_id, CHUNK).picture(mask_header.name)), fps)
             outputs[cam_id] = CameraOutput(timestamps, {t: i for i, t in enumerate(timestamps)}, writer,
                                            np.zeros((self.mask_size[1], self.mask_size[0] * CAM_PLAYERS), np.uint8))
@@ -327,16 +328,15 @@ def main() -> None:
     parser.add_argument('--frames', type=int, default=0, help='the sets to run; 0, all')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
-    offline = OfflinePass(args.settings)
-    offline.start()
-    try:
-        for folder in args.recordings:
-            try:
-                offline.run(folder, args.frames)
-            except Exception:
-                logger.exception('%s not run', folder)
-    finally:
-        offline.stop()
+    for folder in args.recordings:
+        offline = OfflinePass(args.settings)
+        offline.start()
+        try:
+            offline.run(folder, args.frames)
+        except Exception:
+            logger.exception('%s not run', folder)
+        finally:
+            offline.stop()
 
 
 if __name__ == '__main__':

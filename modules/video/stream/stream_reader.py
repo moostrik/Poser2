@@ -15,7 +15,7 @@ import numpy as np
 from modules.utils import Waker
 
 from .picture_format import PixelFormat, decode_pix_fmt, frame_bytes, p012_to_gray12
-from ..hardware import Hardware, hwaccel_args
+from ..hardware import DOWNLOAD_FILTER, Hardware, hwaccel_args
 from ..probe import probe
 from ..process import ErrorReader, big_pipe, popen, read_exactly
 
@@ -41,6 +41,11 @@ class FrameSchedule(Protocol):
         frame's moment after it."""
         ...
 
+    def held(self, cam_id: int, frame_id: int) -> bool:
+        """The schedule is paused short of the frame: it is not due until the schedule goes on or steps to it, and
+        its readers are woken then (`wake`)."""
+        ...
+
 
 class StreamReader:
     def __init__(self, cam_id: int, frame_type: object, frame_callback: StreamFrameCallback, color: bool,
@@ -62,6 +67,8 @@ class StreamReader:
         self.frame_type: object = frame_type
         self.channels: int = 1
         self.decoder: Hardware = decoder
+        # A chip's 8-bit picture is copied off it by a filter
+        self._on_chip: bool = pixel_format != PixelFormat.GRAY12 and bool(hwaccel_args(decoder))
 
         self.ffmpeg_process: subprocess.Popen | None = None
         self._frames_in: io.FileIO | None = None     # the decoder's frames, through the 8 MB pipe
@@ -149,6 +156,10 @@ class StreamReader:
             self._ending.set()
             process.terminate()
 
+    def wake(self) -> None:
+        """A frame waiting for its moment looks at the schedule again: it was held, or goes on."""
+        self._waker.set()
+
     def join(self) -> None:
         if self._load_thread is not None:
             self._load_thread.join()
@@ -197,8 +208,8 @@ class StreamReader:
         self.channels = 3 if self.color and not self.nv12 else 1
         self.bytes_per_frame = frame_bytes(self.pixel_format, self.frame_width, self.frame_height, self.nv12, self.color)
 
-        args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder), '-i', self.video_file,
-                           '-map', '0:v:0',
+        args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder, self._on_chip), '-i', self.video_file,
+                           '-map', '0:v:0', *(['-vf', DOWNLOAD_FILTER] if self._on_chip else []),
                            # Each frame once: a constant rate repeats the first after a seek. On the file's own clock:
                            # half a frame early, the stamps collide on one of 1 / fps
                            '-fps_mode', 'passthrough', '-enc_time_base', 'demux',
@@ -264,7 +275,7 @@ class StreamReader:
                 logged = False
             elif self._reading.is_set() and not logged and not self.stop_event.is_set():
                 logger.error('Decoder of %s gave no frame for %.0f s: %s decode, %s', self.video_file, STALL_SECONDS,
-                             self.decoder.value, ' '.join(hwaccel_args(self.decoder)) or 'software')
+                             self.decoder.value, ' '.join(hwaccel_args(self.decoder, self._on_chip)) or 'software')
                 logged = True
 
     def _close(self) -> None:
@@ -297,13 +308,18 @@ class StreamReader:
 
     def _wait_moment(self, schedule: FrameSchedule, frame_id: int, due: float) -> float | None:
         """Waits for a frame's moment as `schedule` has it when the wait ends: another reader's catch-up may move it
-        meanwhile. The moment it goes out at; None when the reader is stopped while it waits."""
-        while not self._waker.wait(due):
+        meanwhile, and while the schedule is held the frame waits for `wake`. The moment it goes out at; None when the
+        reader is stopped while it waits."""
+        while True:
+            self._waker.wait(None if schedule.held(self.cam_id, frame_id) else due)
+            if self.stop_event.is_set():
+                return None
+            if schedule.held(self.cam_id, frame_id):
+                continue
             moved: float | None = schedule.moment(self.cam_id, frame_id)
             if moved is None or moved <= time.perf_counter():
                 return due if moved is None else max(due, moved)
             due = moved
-        return None
 
     def _play_frames(self) -> None:
         frames_in = self._frames_in

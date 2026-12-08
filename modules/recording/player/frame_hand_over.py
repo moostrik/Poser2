@@ -100,6 +100,12 @@ class FrameHandOver:
             dropped, self._dropped = self._dropped, 0
         return dropped
 
+    def resend(self, captures: list[Capture]) -> None:
+        """Captures gone out before, out again as they are (`BackBuffer.moment`), on the caller's thread; none of a
+        play is handed over at the same time."""
+        for capture in captures:
+            self._capture_callbacks(capture)
+
     def submit_frame(self, cam_id: int, track: str, picture: Picture, chunk_id: int, frame_id: int) -> None:
         """A track's picture as its reader decoded it, on its reader's thread (`ChunkFrameCallback`)."""
         with self._lock:

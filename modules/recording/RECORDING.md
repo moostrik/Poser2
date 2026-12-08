@@ -85,13 +85,14 @@ depth and its confidence). The apps' producers make these:
 | `poses`              | line    | the pose stage      | a row per `track_id`: the crop's box and its 17 points' x, y and score                   |
 | `masks`              | picture | the camera pipeline | each pixel's player slot as a gray level, lossy                                          |
 | `mask_slots`         | line    | the camera pipeline | a row per slot in a frame's masks                                                        |
-| `segmentation_masks` | picture | the segmentation    | each player's alpha × 255 in a tile at the crop size, 8-bit gray, lossy at `-q:v` 10     |
+| `segmentation_masks` | picture | the segmentation    | each player's alpha × 255 in a tile at the crop size, 8-bit gray, lossy                  |
 | `segmentation_boxes` | line    | the segmentation    | a row per player in its tile's order: `tile`, `track_id`, its crop's box in image pixels |
 
 A picture's fidelity is its producer's: exact (lossless, for data that must come back bit for bit), lossy at the
-quality its data needs, or lossy at the recorder's codec and quality, for a picture that is only looked at. Its
-encode follows from its pixel format and fidelity on the recorder's chip ([VIDEO.md](../video/VIDEO.md#streams)); a
-gray track is tagged full range, as its codes are, so any reader takes them as written.
+quality its data needs in the recorder's codec (H.264 or HEVC; 12 bits in HEVC), or lossy at the recorder's codec
+and quality, for a picture that is only looked at. Its encode follows from its pixel format and fidelity on the
+recorder's chip ([VIDEO.md](../video/VIDEO.md#streams)); a gray track is tagged full range, as its codes are, so any
+reader takes them as written.
 Every picture track shares `keyframe_interval`, so a seek, which goes to a color keyframe, lands whole in all of them;
 a track with its keyframes elsewhere would come back with its references missing. The confidence keeps its own track,
 as the depth's empty chroma cannot hold it: `hevc_qsv` encodes 12 bits only as 4:2:0, which halves it to 240 × 150,
@@ -145,15 +146,27 @@ frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latenc
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many files, each written once, when its chunk ends.
 
-The segmentation masks' quality (`MASK_QUALITY`) is the one that keeps a soft edge: a synthetic moving silhouette,
-blurred (σ 3 px) with per-frame noise on its edge, 540 × 720 as at `P720`, 60 frames, through `hevc_qsv` on the
-iGPU and back, keyframes every 30; the error in levels of 255, on the edge (0 < alpha < 255) and where it is 0 or
-255. No recorded RVM mask existed to measure on; a real one, smoother, comes back at least as close **(deduction)**:
+The segmentation masks are lossy at the encoder's default quality, as the color is: a mask is estimated from the
+color, so it holds no finer edge than the color it comes from. Measured on one camera of a recorded hd_trio session
+(v4, 3:39 at 23 fps, re-encoded on the iGPU, decoded on the CPU of HDgamma); the error in levels of 255 on the edge (0 < alpha < 255),
+against the masks as recorded at `-q:v` 10:
+
+| Codec, `-q:v`   | Size    | Edge, mean | Decode, one thread | A jump of 200 frames |
+|-----------------|---------|------------|--------------------|----------------------|
+| HEVC, 10        | 63.6 MB | the base   | 7.9 s              | 179 ms               |
+| HEVC, 30        | 10.4 MB | 3.0        | 4.2 s              | 125 ms               |
+| H.264, 30       | 12.5 MB | 2.8        | 2.8 s              | 89 ms                |
+| HEVC, default   | 16.2 MB | 2.1        |                    |                      |
+| H.264, default  | 18.3 MB | 2.1        | 2.9 s              |                      |
+
+The same `-q:v` on a synthetic moving silhouette, blurred (σ 3 px) with per-frame noise on its edge, 540 × 720 as at
+`P720`, 60 frames, through `hevc_qsv` on the iGPU and back, keyframes every 30; the error in levels of 255, on the
+edge and where it is 0 or 255:
 
 | `-q:v`        | Edge, mean | Edge, 99th percentile | 0 or 255, largest | KB per frame |
 |---------------|------------|-----------------------|-------------------|--------------|
 | 0 (default)   | 3.03       | 13                    | 35                | 9.2          |
-| 10 (the used) | 0.50       | 2                     | 13                | 24.6         |
+| 10            | 0.50       | 2                     | 13                | 24.6         |
 | 18            | 1.26       | 4                     | 22                | 17.0         |
 | 24            | 2.41       | 10                    | 37                | 11.3         |
 
@@ -260,6 +273,9 @@ and at each chunk, the player compares them with the chunk's headers by name, ki
 that is needed and missing plays as never arriving, and the player's health goes amber with its reason ("<folder>
 holds no <track> track"), the light's hover, logged once per open; play goes on with what the recording holds.
 
+Its transport is the panel's: start, stop, pause, a step forward or back, a seek by fraction (the bar) or to camera 0's
+frame number (`seek_frame`, for an app that sets it from code), and the in and out markers.
+
 A chunk's readers decode the picture tracks the app needs and the chunk holds, each from its own file and decoded to the format its consumer asks (color as NV12, BGR or gray); each picture says whether it is packed NV12
 (`Picture`), which its 2-D shape alone does not, as gray is 2-D too. The hand-over hands each camera's capture on as
 one `Capture`: its capture time on the play's clock, its pictures by track with their recorded latencies, the samples
@@ -276,6 +292,9 @@ of the line tracks the app needs at its time, and the chunk's headers. The rules
 | The next chunk carries the clock on and plays as soon as it is loaded      | its readers hold each frame until its moment, so no camera's first frame is late |
 | A loop carries the clock on, its first frame one period after the last     | nothing that waits is dropped, and the stamps run on as at a chunk change        |
 | A seek, a scrub or another folder starts the clock anew, and is told       | the replays drop what waits (`add_jump_callback`)                                |
+| A pause holds the clock; its end moves the clock on by the paused time     | play goes on from the held frame; a held reader waits with no stall warning      |
+| A step forward lets the held readers' next moment out, and holds again     | it costs one decode, not a seek                                                  |
+| A step back or a paused seek loads from that frame and holds after it      | the next step forward is a held one                                              |
 | Each camera's captures go out under its own lock, in chunk and frame order | a camera never waits for another's; a capture older than one gone out is dropped |
 | A dropped capture, unpaired or out of order, counts on the panel and warns | the stage `Player frames`                                                        |
 | A camera plays the tracks its chunk has                                    | a color-only camera plays beside one with depth                                  |
@@ -388,6 +407,8 @@ headers' info and the first readings.
 | parsing a chunk's metadata at once                      | 8.3 ms                       | 597 lines with poses                            |
 | a player's poses in the metadata                        | about 400 bytes a frame      | five decimals **(deduction)**                   |
 | the detector in -sim                                    | 1 ms a frame on the GPU      | YOLOv8n                                         |
+| a step forward, paused, to every camera's next capture  | 4 to 21 ms                   | HDgamma, CPU decode, hd_trio D1 recordings      |
+| a step back or a paused seek                            | 155 to 217 ms                | the same: three cameras, color and masks        |
 
 The first rows are of a layout before, where the color's latency was `video_latency` and a chunk's metadata one file.
 By `scripts/pose_recording_probe.py` (gone), deep_flow with the PC's pose model, on `20261112-124918_hands_v2` (P800,

@@ -13,6 +13,8 @@ class _Origin:
     def __init__(self, origin: float) -> None:
         self.lock: Lock = Lock()
         self.origin: float = origin
+        self.held_at: float | None = None       # when a pause held it; None while it runs
+        self.until: float | None = None         # while held: the frames captured up to it (recorded time) are due
 
 
 class PlayClock:
@@ -24,7 +26,9 @@ class PlayClock:
     origin, so the recorded time runs on across the two while both play. The play after a loop starts one frame period
     after the last frame of the play before it (`loop_on`). A camera without recorded times (an old
     clip) is paced on the same origin at `fps`: frame `n` captured, and due, at the origin plus `n` from its first
-    over `fps`, so the cameras of such a recording come as a synced rig's do."""
+    over `fps`, so the cameras of such a recording come as a synced rig's do. A pause holds the origin (`hold`), a
+    step lets the frames up to a capture out at once and holds again (`step`), and the pause's end moves the origin on
+    by the paused time (`release`)."""
 
     def __init__(self, frames: Mapping[int, Sequence[CaptureLine]], firsts: dict[int, int], fps: float = 0.0) -> None:
         """`frames`: each camera's capture lines by frame number; `firsts`: each camera's frame number the play starts
@@ -65,6 +69,58 @@ class PlayClock:
         with origin.lock:
             start: float = origin.origin + before._last + period if before._last is not None else now
         self.start(start)
+
+    def hold(self, now: float) -> None:
+        """A pause at `now`: no frame is due until `release`. The chunks that run on from each other are held together."""
+        origin: _Origin | None = self._origin
+        if origin is None:
+            return
+        with origin.lock:
+            if origin.held_at is None:
+                origin.held_at = now
+                origin.until = None
+
+    def step(self, timestamp: float, tolerance: float, now: float) -> None:
+        """Held, at `now`: the frames captured up to `timestamp` plus `tolerance` (recorded time) are due, the one
+        captured at `timestamp` now, and the clock stays held after them."""
+        origin: _Origin | None = self._origin
+        if origin is None or self._base is None:
+            return
+        with origin.lock:
+            origin.origin = now - (timestamp - self._base)
+            origin.held_at = now
+            origin.until = timestamp + tolerance
+
+    def release(self, now: float) -> None:
+        """The pause ends at `now`: the origin moves on by the paused time, so the held frame comes next."""
+        origin: _Origin | None = self._origin
+        if origin is None:
+            return
+        with origin.lock:
+            if origin.held_at is not None:
+                origin.origin += now - origin.held_at
+                origin.held_at = None
+                origin.until = None
+
+    def paused(self) -> bool:
+        origin: _Origin | None = self._origin
+        if origin is None:
+            return False
+        with origin.lock:
+            return origin.held_at is not None
+
+    def held(self, cam_id: int, frame_id: int) -> bool:
+        """The clock is paused short of the frame: it waits for the pause's end or a step to it."""
+        origin: _Origin | None = self._origin
+        if origin is None:
+            return False
+        with origin.lock:
+            if origin.held_at is None:
+                return False
+            if origin.until is None:
+                return True
+            frame: CaptureLine | None = self._frame(cam_id, frame_id)
+            return frame is None or frame.timestamp > origin.until
 
     def catch_up(self, cam_id: int, frame_id: int, now: float) -> float:
         """The frame found overdue at `now`: the origin moves as far as the frame is still behind, and its moment

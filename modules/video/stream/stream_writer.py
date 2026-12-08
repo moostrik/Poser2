@@ -25,7 +25,7 @@ class StreamWriter:
     def __init__(self, pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, keyframe_interval: int = 0,
                  quality: int = 0, codec: ClipCodec = ClipCodec.HEVC) -> None:
         """A picture of ``pixel_format`` at ``fidelity`` on ``hardware``: ``quality`` the producer's for a lossy
-        picture, and with ``codec`` the recorder's for one at the recorder's. Raises ValueError where ``hardware`` has no
+        picture, and ``codec`` the recorder's (a 12-bit picture is HEVC). Raises ValueError where ``hardware`` has no
         encoder that holds the picture."""
         self.output_file: str = ''
         self.fps: float = 30.0
