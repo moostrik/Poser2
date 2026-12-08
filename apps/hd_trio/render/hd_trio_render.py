@@ -21,7 +21,7 @@ from modules.utils import Rect, Point2f, Color, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage, ViewportsSettings, HdTrioPoseMonitorLineSettings, \
-    HdTrioPoseMonitorSettings, HdTrioWindowManagerSettings
+    HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
 from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
@@ -161,7 +161,7 @@ class HdTrioRender(Render):
             case Monitor.POSE:
                 return render.Monitor(place=ChainLayers.pose_monitor, layers={
                     i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings),
-                                                    partial(self._pose_monitor_line_color, i, cast(HdTrioPoseMonitorSettings, settings).lines),
+                                                    partial(self._pose_monitor_line_color, i, cast(HdTrioPoseMonitorLineSettings, cast(render.PoseMonitorSettings, settings).lines)),
                                                     self._track_colors) for i in cams})
             case Monitor.MOTION_TIME:
                 return render.Monitor(place=ChainLayers.motion_time, layers={

@@ -30,7 +30,6 @@ makes stale.
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
 | tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
 | colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
-| lines card (built) | hd_trio's tests and pyright; a POSE monitor's settings save and load back with `player_color` under `color`; owed: the app started, hd_trio's lines card by eye (Matthias) |
 
 ## On location (later)
 

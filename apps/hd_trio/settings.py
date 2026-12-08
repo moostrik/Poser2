@@ -268,22 +268,13 @@ class _PerceptionMonitorSettings(render.PerceptionMonitorSettings):
     colormap: Field[Colormap] = Field(Colormap.JET, visible=False, saved=False)
     pose:     Field[PerceptionMonitorPose] = Field(PerceptionMonitorPose.RAW, description="The pose stage drawn, or off")
 
-class HdTrioPoseMonitorLineSettings(BaseSettings):
-    """The pose monitor's lines, hd_trio's own card: the render's `PoseMonitorLineSettings` fields, which the monitor
-    reads by name, with `player_color` under the `color` it switches."""
-    use_scores:   Field[bool]  = Field(False, description="Use confidence scores for line opacity")
-    use_bbox:     Field[bool]  = Field(False, visible=False, saved=False)
-    color:        Field[Color] = Field(Color(1.0, 1.0, 1.0), description="Line color")
-    player_color: Field[bool]  = Field(False, description="The lines in their player's color (the flow's color card)")
-    line_width:   Field[float] = Field(3.0, min=0.5, max=10.0, description="Line width (pixels)")
-    line_smooth:  Field[float] = Field(0.0, min=0.0, max=5.0, description="Line edge softness (pixels)")
+class HdTrioPoseMonitorLineSettings(render.PoseMonitorLineSettings):
+    """The pose monitor's lines, in their own color or their player's."""
+    player_color: Field[bool] = Field(False, description="The lines in their player's color (the flow's color card)")
 
 
-class HdTrioPoseMonitorSettings(BaseSettings):
-    """The pose monitor, hd_trio's own card: the render's `PoseMonitorSettings` fields, which the monitor reads by
-    name, with hd_trio's lines."""
-    stage:    Field[Stage]               = Field(Stage.LERP, description="The pose stage drawn")
-    features: Field[render.PoseFeatures] = Field(render.PoseFeatures.NONE, description="The features drawn over the pose")
+class _PoseMonitorSettings(render.PoseMonitorSettings):
+    stage: Field[Stage] = Field(Stage.LERP, description="The pose stage drawn")
     lines: Group[HdTrioPoseMonitorLineSettings] = Group(HdTrioPoseMonitorLineSettings, description="The pose's lines")
     data:  Group[_DataLayerSettings] = Group(_DataLayerSettings, share=[stage], description="The features over the pose")
 
@@ -406,7 +397,7 @@ MONITORS: dict[Monitor, Kind] = {
     Monitor.FLUID:           Kind(render.Monitor2DLayerSettings, {'texture': 'output.density'}),
     Monitor.FINAL:           Kind(render.EmptyLayerSettings),
     Monitor.TIME_SERIES:     Kind(render.TimeSeriesLayerSettings),
-    Monitor.POSE:            Kind(HdTrioPoseMonitorSettings),
+    Monitor.POSE:            Kind(_PoseMonitorSettings),
     Monitor.MOTION_TIME:     Kind(_MotionTimeDrawSettings),
 }
 
