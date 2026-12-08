@@ -160,9 +160,6 @@ shape loads what it holds and the rest of the group keeps its values. `presets(c
 `delete_preset(cls, name)` deletes one, and `takes_presets(root, path)` says whether a group takes them. A preset has
 no default.
 
-`scripts/settings_files.py` brings an app's settings folder from a file per tab to this shape and rewrites an older
-`.default.json`; as `.default.json` is each machine's own, it runs on each machine after the pull.
-
 The panel shows the settings files in its file button and a group's presets at its title
 ([PANEL.md, Settings files](../panel/PANEL.md#settings-files)).
 
