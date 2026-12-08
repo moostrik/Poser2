@@ -32,7 +32,7 @@ class Monitor3DAdvancedSettings(Monitor2DAdvancedSettings):
 
 class Monitor3DLayerSettings(Monitor2DLayerSettings):
     """Configuration for Monitor3DLayer: the flat monitor's, its `advanced` with the volume views'."""
-    advanced = Group(Monitor3DAdvancedSettings, description="How the monitor draws, the volume views and the orbit included")
+    advanced = Group(Monitor3DAdvancedSettings, overlay=True, description="How the monitor draws, the volume views and the orbit included")
 
 
 def box_depth(port: Port) -> float:

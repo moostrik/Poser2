@@ -1,8 +1,5 @@
-"""ChipRow — a row of chips, each dragged into a list of its group as a copy (see ``chip_row.js``).
-
-NiceGUI's `make_sortable` moves the dragged element itself into the target list, on the page and on the server; a
-chip stays in its row, so the row drags with SortableJS's own copy and tells the server where it was dropped.
-"""
+"""ChipRow — a row of chips, each dragged into a list of its group as a copy (see ``chip_row.js``,
+PANEL.md, The layer lists)."""
 
 from __future__ import annotations
 

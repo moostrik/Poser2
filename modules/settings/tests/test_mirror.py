@@ -172,11 +172,25 @@ class TestDescribe(unittest.TestCase):
 
     def test_the_group_hints(self):
         class Tree(BaseSettings):
-            child = Group(Child, description="The child", files=True, pinned=False, layers=True)
+            child = Group(Child, description="The child", files=True, pinned=False, layers=True, overlay=True)
         copy = mirror.build_mirror(mirror.describe(Tree()))
         group = getattr(type(copy), "child")
-        self.assertEqual((group.description, group.files, group.pinned, group.layers),
-                         ("The child", True, False, True))
+        self.assertEqual((group.description, group.files, group.pinned, group.layers, group.overlay),
+                         ("The child", True, False, True, True))
+
+    def test_the_group_defaults_travel_encoded(self):
+        class Inner(BaseSettings):
+            mode = Field(Mode.A)
+
+        class Outer(BaseSettings):
+            gain = Field(0.5)
+            inner = Group(Inner)
+
+        class Tree(BaseSettings):
+            outer = Group(Outer, defaults={"gain": 0.25, "inner.mode": Mode.C})
+        copy = mirror.build_mirror(mirror.describe(Tree()))
+        self.assertEqual(getattr(type(copy), "outer").defaults, {"gain": 0.25, "inner.mode": "C"})
+        self.assertEqual((copy.outer.gain, copy.outer.inner.mode.name), (0.25, "C"))
 
     def test_active_when_travels_with_its_value(self):
         class Tree(BaseSettings):
@@ -199,6 +213,46 @@ class TestDescribe(unittest.TestCase):
         copy = mirror.build_mirror(mirror.describe(tree))
         self.assertFalse(copy.inactive)
         self.assertTrue(copy.children["child"].inactive)
+
+
+class TestReset(unittest.TestCase):
+    def tree(self) -> BaseSettings:
+        class Inner(BaseSettings):
+            mode = Field(Mode.A)
+            size = Field(2)
+
+        class Outer(BaseSettings):
+            gain = Field(0.5)
+            rate = Field(30.0)
+            count = Field(3, access=Field.INIT)
+            fps = Field(0.0, access=Field.DISPLAY)
+            go = Field(False, widget=Widget.button)
+            inner = Group(Inner, defaults={"size": 4})
+
+        class Tree(BaseSettings):
+            rate = Field(60.0)
+            outer = Group(Outer, share=[rate], defaults={"gain": 0.25, "inner.mode": Mode.C})
+        return mirror.build_mirror(mirror.describe(Tree()))
+
+    def test_every_field_goes_back_to_its_starting_value(self):
+        copy = self.tree()
+        outer = copy.children["outer"]
+        inner = outer.children["inner"]
+        outer.gain = 0.9
+        inner.mode = type(inner.mode)["B"]
+        inner.size = 7
+        mirror.reset(copy, "outer")
+        self.assertEqual((outer.gain, inner.mode.name, inner.size), (0.25, "C", 4))
+
+    def test_init_display_buttons_and_shared_fields_keep_their_values(self):
+        copy = self.tree()
+        outer = copy.children["outer"]
+        outer.count = 5
+        outer.fps = 12.0
+        outer.go = True
+        outer.rate = 10.0
+        mirror.reset(copy, "outer")
+        self.assertEqual((outer.count, outer.fps, outer.go, outer.rate), (5, 12.0, True, 10.0))
 
 
 class TestValues(unittest.TestCase):

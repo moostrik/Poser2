@@ -57,12 +57,16 @@ would have two owners, so a file would hold whatever the code wrote last.
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
 replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `description` is its panel text,
 `pinned=False` keeps what it pins out of the pinned bar, `layers=True` makes its children the layers of the layer lists beside it
-([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)), and `active_when=(field name, value)` makes it live only while
+([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)), `overlay=True` opens a layer's child in an overlay
+from its row ([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)), and `active_when=(field name, value)` makes it live only while
 its parent's field holds that value. `files=True` gives a tab its own settings files ([The store](#the-store)).
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults, and by a
 dotted path (`'runner.interval'`) those of a part inside it; the field's `default`, which the panel shows, stays the
-class's.
+class's. The mirror carries them with the group's hints, as a settings file holds them. `mirror.default` gives a
+field's starting value, the outermost group's that names it, as construction applies them; `mirror.reset` sets an
+instance and its children back to those values, skipping `INIT` and `DISPLAY` fields, buttons and shared fields, whose
+value is set where it is shared from, as a write there would reach every field it is shared with.
 
 `share` lists parent fields whose value a field in the child's subtree holds too: the child's field of the same
 name, or by `field.as_('path')` the child's field of another name (`'fps'`) or a field of a part inside the child by a

@@ -16,7 +16,7 @@ from typing import Any, Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import BaseSettings, Field, Access, Group, Widget
+from modules.settings import BaseSettings, Field, Access, Group, Widget, mirror
 
 from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupActivity, GroupBox, LayerLists, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
 from .address_button import address_button
@@ -74,10 +74,12 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 
 # -- groups ------------------------------------------------------------------------------
 
-def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
-         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None, hues: bool = True) -> None:
+def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
+         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None, hues: bool = True,
+         overlays: bool = True) -> None:
     """One settings instance's content, in the current slot: its fields in blocks, then a group per child
-    with visible content but a child of layers (`Group(layers=True)`).
+    with visible content but a child of layers (`Group(layers=True)`), and without *overlays* but a child that
+    opens in an overlay (`Group(overlay=True)`, a layer's row builds it).
 
     *depth* counts from the nearest container, a tab or a layer's card: its children are group boxes a step lighter
     at each depth. A field's `block` starts a block, a wrapping row of its fields; the fields before the
@@ -85,11 +87,12 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
     *expansions* the groups, for the expand/collapse-all buttons; *layers* what the layer lists show in their rows,
     its own child of layers or else its row's. Without *hues* its top groups take no hue of their own: a layer's,
     which carry the hue of the group its list is in. A list's fold state is kept as a group's, open at first.
+    *root* is the tree *path* starts from.
     """
     for name, child in settings.children.items():
         group = getattr(type(settings), name, None)
         if isinstance(group, Group) and group.layers:
-            layers = Layers(child, partial(_layer_card, state=state, path=state.card_key(path, name),
+            layers = Layers(child, partial(_layer_card, state=state, root=root, path=state.card_key(path, name),
                                            expansions=expansions))
     with ui.column().classes("poser-body w-full"):
         fields = [(name, field) for name, field in settings.fields.items() if field.visible]
@@ -112,13 +115,14 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
         position: int = 0       # a top group's place among its container's, which picks its hue
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
-            if has_visible_content(child) and not (isinstance(group, Group) and group.layers):
-                description: str = group.description if isinstance(group, Group) else ""
-                active_when = group.active_when if isinstance(group, Group) else None
-                group_box(name, child, controls, state, depth=depth, expansions=expansions, path=path,
-                          description=description, layers=layers, hue=position if depth == 0 and hues else None,
-                          parent=settings if active_when is not None else None, active_when=active_when)
-                position += 1
+            if not has_visible_content(child) or isinstance(group, Group) and (group.layers or group.overlay and not overlays):
+                continue
+            description: str = group.description if isinstance(group, Group) else ""
+            active_when = group.active_when if isinstance(group, Group) else None
+            group_box(name, child, controls, state, root=root, depth=depth, expansions=expansions, path=path,
+                      description=description, layers=layers, hue=position if depth == 0 and hues else None,
+                      parent=settings if active_when is not None else None, active_when=active_when)
+            position += 1
 
 
 def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold | None:
@@ -129,7 +133,7 @@ def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold
     return ListFold(state.card_open(key, default=True), lambda open: state.set_card_open(key, open))
 
 
-def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
+def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
               depth: int, expansions: list[Foldable], path: str, description: str = "",
               layers: Layers | None = None, hue: int | None = None, parent: BaseSettings | None = None,
               active_when: tuple[str, Any] | None = None) -> None:
@@ -149,7 +153,7 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
     expansions.append(box)
     if parent is None or active_when is None:
         with box.body:
-            body(settings, controls, state, depth=depth + 1, expansions=inner, path=key, layers=layers)
+            body(settings, controls, state, root=root, depth=depth + 1, expansions=inner, path=key, layers=layers)
         expansions.extend(inner)
         return
 
@@ -159,7 +163,8 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
         box.body.clear()
         inner.clear()
         with box.body:
-            body(settings, activity.controls, state, depth=depth + 1, expansions=inner, path=key, layers=layers)
+            body(settings, activity.controls, state, root=root, depth=depth + 1, expansions=inner, path=key,
+                 layers=layers)
         expansions.extend(inner)
 
     activity = GroupActivity(parent, settings, active_when, build)
@@ -180,31 +185,69 @@ def fold_all(groups: list[Foldable]) -> None:
 
 
 def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
-                state: PanelState, path: str, expansions: list[Foldable]) -> None:
+                state: PanelState, root: BaseSettings, path: str, expansions: list[Foldable]) -> None:
     """A layer's row of a layer list: `header` builds its remove and its drag handle; a layer without settings is its
     row alone (`controls.CardBuilder`). *expansions* are the tab's, which take the row and its groups."""
     if settings is None:
         LayerRow(generate_label(name), header, foldable=False)
         return
-    layer_row(name, settings, controls, state, path=path, header=header, expansions=expansions)
+    layer_row(name, settings, controls, state, root=root, path=path, header=header, expansions=expansions)
 
 
-def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
+def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
               path: str, expansions: list[Foldable], header: Callable[[], None] | None = None) -> None:
     """A layer's row and, open, its settings under it (`controls.LayerRow`): its fields, then its groups as group boxes
     in the hue of the group its list is in, greyed and locked when it is inactive; with groups inside, an icon in the
-    row that opens or folds them all. The state remembers whether it is open."""
+    row that opens or folds them all. A group that opens in an overlay (`Group(overlay=True)`) is a `tune` icon in
+    the row instead (`overlay`). The state remembers whether it is open."""
     key = state.card_key(path, name)
     inner: list[Foldable] = []
-    holds_groups: bool = any(has_visible_content(child) for child in settings.children.values())
-    row = LayerRow(generate_label(name), header if header is not None else lambda: None, open=state.card_open(key),
+    label: str = generate_label(name)
+    overlays: list[tuple[str, BaseSettings]] = [
+        (child_name, child) for child_name, child in settings.children.items()
+        if _is_overlay(settings, child_name) and has_visible_content(child)]
+    holds_groups: bool = any(has_visible_content(child) for child_name, child in settings.children.items()
+                             if not _is_overlay(settings, child_name))
+
+    def icons() -> None:
+        for child_name, child in overlays:
+            overlay(label, child_name, child, controls, state, root=root, path=state.card_key(key, child_name))
+        if header is not None:
+            header()
+
+    row = LayerRow(label, icons, open=state.card_open(key),
                    on_fold=lambda open: state.set_card_open(key, open),
                    on_all=(lambda: fold_all([row, *inner])) if holds_groups else None)
     if settings.inactive:
         row.element.classes("poser-inactive")
     with row.body:
-        body(settings, controls, state, depth=1, expansions=inner, path=key, hues=False)
+        body(settings, controls, state, root=root, depth=1, expansions=inner, path=key, hues=False, overlays=False)
     expansions.extend([row, *inner])
+
+
+def _is_overlay(settings: BaseSettings, name: str) -> bool:
+    group = getattr(type(settings), name, None)
+    return isinstance(group, Group) and group.overlay
+
+
+def overlay(layer: str, name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
+            root: BaseSettings, path: str) -> None:
+    """A layer's group in an overlay, in the current slot: a `tune` icon that opens it at the row, titled
+    "<layer> · <group>", its fields and groups built as in a tab. It stays open while its controls are used and
+    closes on a click outside or on its close icon; its red reset icon asks, then sets the group back to its
+    starting values (`mirror.reset`)."""
+    title: str = f"{layer} · {generate_label(name)}"
+    ask = confirm(f"Reset {title} to defaults?", "Reset")
+    with ui.icon("o_tune").classes("poser-icon").tooltip(generate_label(name)) as icon:
+        with ui.menu().props('anchor="bottom right" self="top right" no-focus no-refocus').classes("poser-overlay poser-tab") as menu:
+            with ui.row().classes("poser-overlay-title w-full items-center no-wrap"):
+                ui.label(title).classes("poser-overlay-name")
+                ui.space()
+                reset = ui.icon("o_restart_alt").classes("poser-icon poser-icon-destructive").tooltip("Reset to defaults")
+                reset.on("click", lambda: ask(lambda: mirror.reset(root, path)))
+                ui.icon("close").classes("poser-icon").tooltip("Close").on("click", menu.close)
+            body(settings, controls, state, root=root, depth=0, expansions=[], path=path, hues=False)
+    icon.on("click.stop", lambda: None)
 
 
 # -- the header --------------------------------------------------------------------------
@@ -365,7 +408,7 @@ class TabBar:
         self.show_toggles()
         ui.add_head_html("<script>panel.keepTabScroll();</script>")   # each tab keeps its scroll position
 
-    def panels_for(self, entries: list[TabEntry], controls: list[Control]) -> None:
+    def panels_for(self, entries: list[TabEntry], controls: list[Control], root: BaseSettings) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
         with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-tab rounded").style("padding-bottom: 320px;"):
@@ -375,7 +418,7 @@ class TabBar:
                         if self.state.hidden(name, toggle.key, toggle.default):
                             panel.classes(add=toggle.css)
                     expansions: list[Foldable] = []
-                    body(settings, controls, self.state, depth=0, expansions=expansions, path=name)
+                    body(settings, controls, self.state, root=root, depth=0, expansions=expansions, path=name)
                 self.panels[name] = panel
                 self.expansions[name] = expansions
 
@@ -450,5 +493,5 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
     toggle_log.append(toggle)
 
     if entries:
-        tab_bar.panels_for(entries, controls)
+        tab_bar.panels_for(entries, controls, root)
     return len(controls)

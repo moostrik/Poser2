@@ -258,6 +258,11 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewp
   per member, named after it in lower case. That group has no box of its own. A member without a child (the final picture) is
   its row alone (not foldable): the same row, its fold arrow's place kept empty, so every row's name and icons line
   up.
+- A group of a layer declared `Group(..., overlay=True)` (a monitor's `advanced`) is not built in the row's body: a
+  `tune` icon beside remove and the grip opens it in an overlay at the row (`page.overlay`), titled "<layer> ·
+  <group>", its fields and groups built as in a tab. The overlay is a menu, so it stays open while its controls are
+  used and closes on a click outside or on its close icon. Its red `restart_alt` icon asks "Reset <layer> · <group> to
+  defaults?" and sets the group back to its starting values (`mirror.reset`, [SETTINGS.md](../settings/SETTINGS.md#groups-and-sharing)).
 - The page passes its row builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
   rows' controls when it builds its rows again.
 - The list's title sits on top, inside its box; a label "<name> · <note>" shows the note in grey (the output's

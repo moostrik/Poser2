@@ -75,6 +75,42 @@ def find(root: BaseSettings, path: str) -> BaseSettings:
     return settings
 
 
+def _field_at(settings: BaseSettings, path: str) -> Field:
+    """The field a dotted *path* names below *settings*."""
+    *parts, name = path.split(".")
+    return find(settings, ".".join(parts)).fields[name]
+
+
+# -- defaults ----------------------------------------------------------------------------
+
+def default(root: BaseSettings, path: str, name: str) -> Any:
+    """The starting value of field *name* at *path*: the outermost `Group(defaults=...)` above it that names it,
+    as the tree is built, else the field's own default."""
+    names: list[str] = path.split(".") if path else []
+    settings = root
+    for i, child in enumerate(names):
+        group = getattr(type(settings), child, None)
+        rest: str = ".".join([*names[i + 1:], name])
+        if isinstance(group, Group) and rest in group.defaults:
+            return group.defaults[rest]
+        settings = settings.children[child]
+    return settings.fields[name].default
+
+
+def reset(root: BaseSettings, path: str) -> None:
+    """Set every field of the instance at *path*, its children's included, back to its starting value (`default`).
+    An INIT or DISPLAY field, a button and a shared field keep their values: a shared field's value is set where it
+    is shared from."""
+    for sub_path, settings in walk(find(root, path), path):
+        for name, field in settings.fields.items():
+            if field.access is not Access.EDIT or field.widget is Widget.button or settings.is_shared(name):
+                continue
+            value = default(root, sub_path, name)
+            if isinstance(value, list):
+                value = list(value)
+            setattr(settings, name, Shown(value) if field.type_ is Shown else value)
+
+
 # -- the description ---------------------------------------------------------------------
 
 def _kind(type_: Any) -> tuple[str, str | None, type[Enum] | None]:
@@ -145,15 +181,17 @@ def _describe_field(settings: BaseSettings, name: str, field: Field, enums: dict
     }
 
 
-_GROUP_HINTS = ("description", "files", "pinned", "layers")      # the Group parameters carried as they are
+_GROUP_HINTS = ("description", "files", "pinned", "layers", "overlay")      # the Group parameters carried as they are
 
 
 def _group_hints(settings: BaseSettings, name: str) -> dict[str, Any]:
-    """The Group's hints; `active_when` with its value as it travels."""
+    """The Group's hints and its defaults; `active_when` and the defaults with their values as they travel."""
     group = getattr(type(settings), name, None)
     if not isinstance(group, Group):
         return {}
     hints: dict[str, Any] = {hint: getattr(group, hint) for hint in _GROUP_HINTS}
+    child: BaseSettings = settings.children[name]
+    hints["defaults"] = {path: encode_value(_field_at(child, path), value) for path, value in group.defaults.items()}
     if group.active_when is not None:
         field_name, value = group.active_when
         hints["active_when"] = [field_name, encode_value(settings.fields[field_name], value)]

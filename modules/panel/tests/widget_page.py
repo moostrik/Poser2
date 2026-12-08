@@ -92,7 +92,7 @@ def main() -> None:
         head("widgets")
         with ui.column().classes("w-full max-w-3xl mx-auto px-4"):
             pinned_bar(root, [], state)
-            body(root, [], state, depth=0, expansions=[], path="")
+            body(root, [], state, root=root, depth=0, expansions=[], path="")
         # the light's word comes after the page is drawn, as a camera's verdict does
         ui.timer(0.5, lambda: setattr(root.widgets, "status", Verdict.GREEN), once=True)
 

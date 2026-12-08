@@ -8,42 +8,6 @@ The viewports are four layer lists (`LayerList`) beside the monitors' group of l
 any `Widget.layer_list` fields of one settings instance. Checks per step: the panel tests and pyright; he opens the
 panel.
 
-B1. A row of chips, one per kind, to drag layers in. Today a layer is added only by its list's add icon, whose menu
-lists every member, so each kind shows twice (View 0, View 1, … Fluid 0, Fluid 1), and a member in two viewports is
-one layer with one settings set. The members of one kind are its slots: each keeps its own settings, saved as
-today (`monitors.fluid_0`, `monitors.fluid_1`), and the pool stays two slots a kind.
-- Kind: a member's `kind` property names its kind, an enum of the app's (`FLUID` for `FLUID_0` and `FLUID_1`), the
-  way a member's `label` names its text; the mirror sends it with each member (`_describe_enum`). A member without
-  `kind` is a kind of its own (Final, Time series). Why: the enum is the one place that declares the members, so the
-  kind sits beside them, and no name is parsed.
-- Chips: above the layer lists of one settings instance a row of chips, one per kind, in the enum's order: 28 px
-  pills, 13 px text with a grip icon, the field fill and the field edge. A chip is dragged into any list (SortableJS
-  `group` with `pull: "clone"`, the lists `put: true`); the drop takes the kind's first slot that is in no list and
-  puts it at the event's new index; the list removes the copy SortableJS dropped and builds its rows from its
-  value. Whether NiceGUI's `make_sortable` reports an add with its target list and index is checked first. A kind
-  whose slots are all in lists shows its chip dim and refuses a drop.
-- A slot that a settings file has in two lists stays so, one layer drawn twice; new drops and adds take only free
-  slots.
-- The add row at a list's end goes: a bare `add` icon (Material Icons Outlined, the row's icon size) at the right
-  of the list's title row opens a menu of the kinds and takes the next free slot, at the top. The "New viewport"
-  row (B4) keeps its own add icon.
-- A row keeps its slot's name ("Fluid 0", "Fluid 1"); a removed row frees its slot, which keeps its settings.
-- The Monitor enums of deep_flow, low_flow and hd_trio, the three apps with layer lists, get their kinds.
-- Documents: PANEL.md (the chips), SETTINGS.md (an enum member's `kind`), RENDER.md#viewports (the slots).
-
-B2. A layer's advanced settings in an overlay. Today a monitor's `advanced` group, and the fluid's `orbit` in it, are
-boxed groups inside the open layer with 14 px bold titles, louder than the layer's 13 px name, two or three boxes deep
-in a list half the tab wide. A group a layer's settings declare `Group(..., overlay=True)` is not built in the
-layer's body: a `tune` icon (Material Icons Outlined, the row's icon size) beside remove and the grip opens it in an
-overlay anchored at the row, titled "<layer> · <group>" ("Fluid 0 · advanced"), its fields and groups built as in a
-tab, `orbit` a fold in it. The overlay stays open while its sliders are dragged and closes on a click outside or on
-its close icon. A red `restart_alt` icon in its title row asks "Reset <layer> · <group> to defaults?"
-(`dialog.confirm`, the destructive action) and sets every field in it, its groups' included, back to its default:
-the field's, or the `Group(defaults=...)` value, which the mirror then carries with the group's hints
-(`_GROUP_HINTS`). An INIT or DISPLAY field keeps its value; a shared field is skipped, since its value is set where
-it is shared from and a write would reach every field it is shared with. The panel has no such action yet. The
-monitors' `advanced` (2D and 3D) declare it; the open layer shows texture and view. Documents: PANEL.md (the overlay, the reset), SETTINGS.md (the `overlay` hint).
-
 B3. A list's title at a group title's size. Today a list's title is 13 px grey, quieter than its rows. Its name
 becomes 14 px bold white, as a group's title; the note after it ("· output") stays 13 px grey. Document: PANEL.md.
 
