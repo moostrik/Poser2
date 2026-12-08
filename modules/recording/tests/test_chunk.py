@@ -1,4 +1,4 @@
-"""A chunk's layout: its headers, captures and line tracks written and read back, a missing number, its version, its
+"""A chunk's layout: its headers and the recording's info, captures and line tracks written and read back, a missing number, its version, its
 file names; its picture tracks finished from the fragmented files into plain `.mp4`s, also after a crash; a folder of
 the layout before; a recording's folder name."""
 
@@ -95,6 +95,13 @@ class HeadersTest(unittest.TestCase):
         self.assertEqual(info.pictures, (COLOR, DEPTH))
         self.assertEqual(info.lines[0].columns, ('track_id', 'x', 'label'))
         self.assertEqual(info.pictures[0].info, {'width': 320})
+
+    def test_the_recording_s_info_reads_back_and_is_left_out_when_empty(self) -> None:
+        facts = {'timing': 'estimated', 'start_unix': 1765200000.123, 'chunks': [{'frames': [230, 229, 231]}]}
+        info = parse_headers(headers_text(ChunkInfo(60.0, (COLOR, POSES), facts)))
+        self.assertEqual((info.info, info.headers), (facts, (COLOR, POSES)))
+        self.assertNotIn('info', json.loads(headers_text(INFO)))
+        self.assertEqual(parse_headers(headers_text(INFO)).info, {})
 
     def test_headers_of_another_version_or_none_are_refused(self) -> None:
         values = json.loads(headers_text(INFO))

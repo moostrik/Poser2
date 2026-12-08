@@ -8,7 +8,8 @@ A line track's file has one row per sample, and per player or track where a samp
 capture time and the producer's columns (`TrackHeader.columns`); a sample with nobody in it has no row. The captures
 have one row per capture: its frame number in the pictures, its capture time, and per track whether it came (or for a
 line track, ran) and its latency (empty: none recorded). An empty cell is a value not there, NaN for a number. The
-headers hold the layout's version, the fps and every track's header, written with the chunk's first capture.
+headers hold the layout's version, the fps, every track's header and, optionally, facts about the whole recording
+(`info`), written with the chunk's first capture.
 
 `VERSION` is the layout's number. A clip without headers is version 1 and holds only its color; a chunk of another
 version is refused, and a folder of the layout before (`.mkv` chunks, `.jsonl` lines) is converted by
@@ -22,7 +23,7 @@ import math
 import shutil
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TextIO, overload
 
@@ -123,9 +124,11 @@ def _check_version(values: dict) -> None:
 
 @dataclass(frozen=True)
 class ChunkInfo:
-    """What stays the same through a chunk: its frame rate and every track's header, the producers' order."""
+    """What stays the same through a chunk: its frame rate, every track's header, the producers' order, and facts about
+    the whole recording, by name, JSON (empty: none)."""
     fps: float
     headers: tuple[TrackHeader, ...]
+    info: dict[str, Any] = field(default_factory=dict, compare=False)
 
     @property
     def pictures(self) -> tuple[TrackHeader, ...]:
@@ -137,15 +140,18 @@ class ChunkInfo:
 
 
 def headers_text(info: ChunkInfo) -> str:
-    return json.dumps({'version': VERSION, 'fps': info.fps, 'tracks': [header.to_json() for header in info.headers]},
-                      allow_nan=False, indent=2) + '\n'
+    values: dict[str, Any] = {'version': VERSION, 'fps': info.fps}
+    if info.info:
+        values['info'] = info.info
+    return json.dumps(values | {'tracks': [header.to_json() for header in info.headers]}, allow_nan=False, indent=2) + '\n'
 
 
 def parse_headers(text: str) -> ChunkInfo:
     """A chunk's headers. Raises a `RefusedError`, and KeyError or ValueError for a text that is none."""
     values: dict = json.loads(text)
     _check_version(values)
-    return ChunkInfo(float(values['fps']), tuple(TrackHeader.from_json(header) for header in values['tracks']))
+    return ChunkInfo(float(values['fps']), tuple(TrackHeader.from_json(header) for header in values['tracks']),
+                     dict(values.get('info') or {}))
 
 
 def read_info(files: ChunkFiles) -> ChunkInfo | None:

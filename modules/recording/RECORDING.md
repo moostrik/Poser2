@@ -58,9 +58,9 @@ alone:
 | `<cam>_<track>_<chunk>.mp4`  | a picture track, one stream                                            |
 | `<cam>_<track>_<chunk>.csv`  | a line track, a row per sample and per player                          |
 | `<cam>_captures_<chunk>.csv` | a row per capture: whether each track came, and its latency            |
-| `<cam>_headers_<chunk>.json` | the layout's version, the fps and every track's header                 |
+| `<cam>_headers_<chunk>.json` | the version, the fps, every track's header, the recording's `info`     |
 
-A picture track's `.mp4` plays in any player at a constant `fps`, HEVC tagged `hvc1`; a frame lost live is a frame
+A picture track's `.mp4` plays in any player at a constant `fps`, H.264 (`avc1`) or HEVC (`hvc1`); a frame lost live is a frame
 missing from it, so another player shows the rest a frame early **(deduction)**, while ours plays the recorded times
 from its captures. A picture track is written fragmented in the temp folder, so a crash leaves what came before it
 readable, and copied when the chunk ends into a plain `.mp4` with its index and frame count (`finish_chunk`); a
@@ -121,6 +121,9 @@ frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latenc
 - The headers name each line track's columns and the producer's fixed info of a track: the color's size, lens, mirror
   and `straightened`, the depth's alignment and its codes' `step`. `RecordingFolder.probe` reads a folder's tracks
   from them without a scan.
+- The headers' optional top-level `info`, beside `version` and `fps`, holds facts about the whole recording, by name
+  (a converted recording's timing, `apps/hd_trio/research/convert_recording.py`); the recorder writes none. Facts
+  about one track are in its header's `info`.
 - The poses are the producer's, as it hands them on: each pose's crop as its box and the pose model's points in it.
   The box goes with the points, so a replay does not depend on the box smoother and predictor reproducing live's
   box: the predictor reads time, and a replay's stamps are not live's arrivals.
