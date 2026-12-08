@@ -30,6 +30,9 @@ class Group(Generic[T]):
     files : bool, optional
         For a child of the setup, a tab: it has settings files of its own, and
         the setup's file leaves it out (SETTINGS.md, The store).
+    presets : bool, optional
+        The child takes presets: named files of its values, kept per settings
+        class, loaded into any group of that class (SETTINGS.md, The store).
     pinned : bool, optional
         False keeps what the child and its children pin out of the pinned
         bar. A GUI hint.
@@ -51,6 +54,7 @@ class Group(Generic[T]):
         share: Sequence[Field | FieldAlias] | None = None,
         description: str = "",
         files: bool = False,
+        presets: bool = False,
         pinned: bool = True,
         defaults: Mapping[str, Any] | None = None,
         active_when: tuple[str, Any] | None = None,
@@ -58,6 +62,7 @@ class Group(Generic[T]):
         self.settings_type = settings_type
         self.description: str = description
         self.files: bool = files
+        self.presets: bool = presets
         self.pinned: bool = pinned
         self.defaults: dict[str, Any] = dict(defaults) if defaults else {}
         self.active_when: tuple[str, Any] | None = active_when

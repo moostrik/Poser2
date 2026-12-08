@@ -177,7 +177,7 @@ def _describe_field(settings: BaseSettings, name: str, field: Field, enums: dict
     }
 
 
-_GROUP_HINTS = ("description", "files", "pinned")      # the Group parameters carried as they are
+_GROUP_HINTS = ("description", "files", "presets", "pinned")      # the Group parameters carried as they are
 
 
 def _encode_default(settings: BaseSettings, path: str, value: Any) -> Any:

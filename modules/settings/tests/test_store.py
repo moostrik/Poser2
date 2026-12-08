@@ -37,6 +37,14 @@ class Root(BaseSettings):
     setup: Group[Setup] = Group(Setup)
 
 
+class Rig(BaseSettings):
+    """Two groups of one class with presets, and a flow with presets and a motion inside with presets of its own."""
+    input_fps: Field[float] = Field(30.0, access=Field.INIT)
+    near: Group[Motion] = Group(Motion, presets=True)
+    far: Group[Motion] = Group(Motion, presets=True)
+    flow: Group[Flow] = Group(Flow, share=[input_fps], presets=True)
+
+
 class Deep(BaseSettings):
     flow: Group[Flow] = Group(Flow, files=True)
 
@@ -59,7 +67,7 @@ class Beside(BaseSettings):
 class StoreTest(unittest.TestCase):
 
     def setUp(self) -> None:
-        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'settings'
         self.store = SettingsStore(self.folder)
 
     def read(self, group: str, name: str) -> dict:
@@ -173,6 +181,75 @@ class TestFiles(StoreTest):
         self.store.save(Root(), 'flow', 'calm')
         self.store.delete('flow', 'calm')
         self.assertEqual(self.store.scan('flow'), [])
+
+
+class TestPresets(StoreTest):
+
+    def read_preset(self, cls: str, name: str) -> dict:
+        return json.loads(self.store.preset_path(cls, name).read_text(encoding='utf-8'))
+
+    def test_a_preset_sits_beside_the_settings_folder_under_its_class(self) -> None:
+        rig = Rig()
+        rig.near.gain = 2.0
+        self.store.save_preset(rig, 'near', 'calm')
+        self.assertEqual(self.store.preset_path('Motion', 'calm'), self.folder.parent / 'presets' / 'Motion' / 'calm.json')
+        self.assertEqual(self.read_preset('Motion', 'calm'), {'gain': 2.0, 'fps': 30.0})
+
+    def test_a_preset_loads_into_any_group_of_its_class_and_only_there(self) -> None:
+        rig = Rig()
+        rig.near.gain = 2.0
+        self.store.save_preset(rig, 'near', 'calm')
+        other = Rig()
+        before = other.to_dict()
+        self.assertTrue(self.store.load_preset(other, 'far', 'calm'))
+        self.assertEqual(other.far.gain, 2.0)
+        after = other.to_dict()
+        after.pop('far')
+        before.pop('far')
+        self.assertEqual(after, before)
+
+    def test_a_value_shared_in_from_outside_the_group_is_left_out(self) -> None:
+        rig = Rig(input_fps=60.0)
+        rig.flow.motion.gain = 2.0
+        self.store.save_preset(rig, 'flow', 'fast')
+        self.assertEqual(self.read_preset('Flow', 'fast'), {'motion': {'gain': 2.0}})
+        self.store.save_preset(rig, 'flow.motion', 'fast')
+        self.assertEqual(self.read_preset('Motion', 'fast'), {'gain': 2.0})
+
+    def test_presets_nest(self) -> None:
+        rig = Rig()
+        rig.flow.motion.gain = 2.0
+        self.store.save_preset(rig, 'flow', 'outer')
+        rig.flow.motion.gain = 3.0
+        self.store.save_preset(rig, 'flow.motion', 'inner')
+        other = Rig()
+        self.store.load_preset(other, 'flow', 'outer')
+        self.assertEqual(other.flow.motion.gain, 2.0)
+        self.store.load_preset(other, 'flow.motion', 'inner')
+        self.assertEqual(other.flow.motion.gain, 3.0)
+
+    def test_an_older_shape_loads_what_it_holds_and_keeps_the_rest(self) -> None:
+        path = self.store.preset_path('Motion', 'old')
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({'gain': 2.0, 'gone': 1}), encoding='utf-8')
+        rig = Rig()
+        rig.near.fps = 50.0
+        with self.assertLogs('modules.settings', 'WARNING'):
+            self.assertTrue(self.store.load_preset(rig, 'near', 'old'))
+        self.assertEqual((rig.near.gain, rig.near.fps), (2.0, 50.0))
+
+    def test_list_delete_and_a_missing_preset(self) -> None:
+        rig = Rig()
+        for name in ('beta', 'alpha'):
+            self.store.save_preset(rig, 'near', name)
+        self.assertEqual(self.store.presets('Motion'), ['alpha', 'beta'])
+        self.assertEqual(self.store.presets('Flow'), [])
+        self.store.delete_preset('Motion', 'beta')
+        self.assertEqual(self.store.presets('Motion'), ['alpha'])
+        with self.assertLogs('modules.settings.store', 'WARNING'):
+            self.assertFalse(self.store.load_preset(rig, 'near', 'beta'))
+        with self.assertRaises(ValueError):
+            self.store.save_preset(rig, 'near', '../out')
 
 
 class TestNames(StoreTest):
