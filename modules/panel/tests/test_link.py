@@ -4,11 +4,12 @@ import tempfile
 import threading
 import time
 import unittest
+from enum import IntEnum
 from multiprocessing import Pipe
 from typing import Callable
 
 from modules.utils import DropWarning, LogRingBuffer, Verdict
-from modules.settings import BaseSettings, Field, Group, SettingsStore, Widget, mirror
+from modules.settings import BaseSettings, Field, Group, GroupList, ListOp, SettingsList, SettingsStore, Widget, mirror
 
 from ..process import AppLink
 from ..server import PanelServer, PanelSettings
@@ -170,6 +171,100 @@ class TestLink(unittest.TestCase):
         self.server._send(("stop",))
         self.assertTrue(self.ended.wait(2.0))
 
+
+class Shape(IntEnum):
+    LINE = 0
+    DOT = 1
+
+
+class Line(BaseSettings):
+    width = Field(1.0)
+
+
+class Dot(BaseSettings):
+    radius = Field(2.0)
+
+
+class Shapes(BaseSettings):
+    layers = GroupList({Shape.LINE: Line, Shape.DOT: Dot}, default=[Shape.LINE])
+
+
+class ShapeRoot(BaseSettings):
+    setup = Group(Shapes)
+
+
+class TestListLink(unittest.TestCase):
+    """A group list's add, remove and move from the panel, and a load's replace from the app."""
+
+    def setUp(self):
+        self.tree = ShapeRoot()
+        self.tree.initialize()
+        self.store = SettingsStore(self.enterContext(tempfile.TemporaryDirectory()))
+        app_end, panel_end = Pipe()
+        self.server = PanelServer(self.tree, PanelSettings(), self.store, "Test")
+        self.server._conn = app_end
+        self.thread = threading.Thread(target=self.server._link, args=(app_end,), daemon=True)
+        self.thread.start()
+        _, description, values, _, _ = panel_end.recv()
+        self.copy = mirror.build_mirror(description)
+        mirror.apply(self.copy, values)
+        self.link = AppLink(panel_end, LogRingBuffer(), on_loop=lambda call, *args: call(*args), on_end=lambda: None)
+        self.link.watch(self.copy)
+        threading.Thread(target=self.link.receive, daemon=True).start()
+        mirrored = mirror.find(self.copy, "setup.layers")
+        assert isinstance(mirrored, SettingsList)
+        self.mirrored: SettingsList = mirrored
+        self.layers: SettingsList = self.tree.setup.layers
+
+    def tearDown(self):
+        with self.assertLogs("modules.panel.server", level="INFO"):
+            self.server.stop()
+        self.thread.join(timeout=2.0)
+        self.link.close()
+
+    def test_the_mirror_starts_with_the_trees_children(self):
+        self.assertEqual(self.mirrored.ids(), self.layers.ids())
+
+    def test_an_add_reaches_the_tree_with_its_values_and_does_not_come_back(self):
+        changes: list = []
+        self.mirrored.on_change.add_callback(changes.append)
+        child_id = self.mirrored.add("DOT", 0)
+        self.assertTrue(until(lambda: self.layers.ids()[:1] == [child_id]))
+        dot = self.mirrored.children[child_id]
+        dot.radius = 5.0                    # its fields are bound
+        self.assertTrue(until(lambda: getattr(self.layers.children[child_id], "radius") == 5.0))
+        time.sleep(0.3)                     # three of the link's sends
+        self.assertEqual([c.op for c in changes], [ListOp.ADD])
+
+    def test_a_child_moved_into_another_place_keeps_its_values(self):
+        line_id = self.mirrored.ids()[0]
+        self.mirrored.children[line_id].width = 3.0
+        self.mirrored.add("DOT")
+        child = self.mirrored.remove(line_id)
+        self.mirrored.insert(line_id, "LINE", child, 1)
+        self.assertTrue(until(lambda: self.layers.ids() == self.mirrored.ids()))
+        self.assertEqual(getattr(self.layers.children[line_id], "width"), 3.0)
+
+    def test_a_move_and_a_remove_reach_the_tree(self):
+        dot_id = self.mirrored.add("DOT")
+        self.mirrored.move(dot_id, 0)
+        self.assertTrue(until(lambda: self.layers.ids()[:1] == [dot_id]))
+        self.mirrored.remove(dot_id)
+        self.assertTrue(until(lambda: dot_id not in self.layers.ids()))
+
+    def test_a_load_replaces_the_mirrors_children(self):
+        self.tree.update_from_dict({"setup": {"layers": [{"id": "a", "kind": "DOT", "radius": 4.0}]}})
+        self.assertTrue(until(lambda: self.mirrored.ids() == ["a"]))
+        self.assertTrue(until(lambda: getattr(self.mirrored.children["a"], "radius") == 4.0))
+
+    def test_a_refused_add_goes_back(self):
+        self.link._from_app = True          # the mirror holds a child without sending it
+        extra = self.mirrored.add("DOT")
+        self.link._from_app = False
+        with self.assertLogs("modules.panel.server", level="WARNING"):
+            self.link.send(("add", "setup.layers", 0, self.layers.ids()[0], "DOT", {}))     # an id it holds
+            self.assertTrue(until(lambda: extra not in self.mirrored.ids()))
+        self.assertEqual(self.mirrored.ids(), self.layers.ids())
 
 if __name__ == "__main__":
     unittest.main()

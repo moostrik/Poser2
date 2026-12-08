@@ -29,6 +29,12 @@ the client (`client.on_delete`).
 A value the user enters goes the other way at once: the control writes the mirror, the mirror's callback sends it,
 and the link thread sets it on the app's tree, where the components' own callbacks run on `panel-link`.
 
+A group list's children ([SETTINGS.md, Group lists](../settings/SETTINGS.md#group-lists)) travel as a tree patch, as
+JSON Patch does. The page's add, remove and move go as they happen, in the pipe of the values, so they keep their
+order; an add carries the child's id, kind and values, and the link binds or unbinds only that child's fields. The
+app changes a list's children only on a load, so its tick sends a changed list whole, before the values
+(`ValueDiff.lists`), and the panel replaces that list's children. A change the app refuses sends the list back.
+
 The log drawer looks for new lines every `LOG_INTERVAL` (250 ms) while it is open, and holds at most as many lines
 as its log buffer.
 

@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Any, Callable, Protocol
 
-from modules.settings import SETUP, Access, BaseSettings, SettingsStore, mirror
+from modules.settings import SETUP, Access, BaseSettings, SettingsList, SettingsStore, mirror
 from modules.utils import Broadcast
 
 logger = logging.getLogger(__name__)
@@ -175,11 +175,16 @@ class SettingsFile:
 
 def _differs(settings: BaseSettings, data: dict[str, Any], path: str) -> set[str]:
     """The paths of the values *data* holds that differ from *settings*', which sit at *path*; what it does not hold,
-    or a file is not saved with (an older file's `DISPLAY` or unsaved field), is not compared."""
+    or a file is not saved with (an older file's `DISPLAY` or unsaved field), is not compared. A group list whose
+    children differ in their ids, kinds or order differs at its own path."""
     paths: set[str] = set()
     for key, raw in data.items():
         key_path: str = f"{path}.{key}" if path else key
         child: BaseSettings | None = settings.children.get(key)
+        if isinstance(child, SettingsList):
+            if isinstance(raw, list):
+                paths |= _list_differs(child, raw, key_path)
+            continue
         if child is not None:
             if isinstance(raw, dict):
                 paths |= _differs(child, raw, key_path)
@@ -189,4 +194,15 @@ def _differs(settings: BaseSettings, data: dict[str, Any], path: str) -> set[str
             continue
         if field.to_json_value(settings) != raw:
             paths.add(key_path)
+    return paths
+
+
+def _list_differs(settings_list: SettingsList, data: list[Any], path: str) -> set[str]:
+    """`_differs` for a group list at *path* and the list of ``{id, kind, ...}`` the file holds for it."""
+    items = settings_list.items()
+    if [(item.get("id"), item.get("kind")) if isinstance(item, dict) else None for item in data] !=             [(child_id, kind.name) for child_id, kind, _ in items]:
+        return {path}
+    paths: set[str] = set()
+    for (child_id, _, child), raw in zip(items, data):
+        paths |= _differs(child, {k: v for k, v in raw.items() if k not in ("id", "kind")}, f"{path}.{child_id}")
     return paths

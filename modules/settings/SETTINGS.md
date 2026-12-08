@@ -88,6 +88,28 @@ each change of that field (`controls.GroupActivity`), as which group runs follow
 solver's by the solver picked. The mirror carries the hint's value as a settings file holds it. An app marks inactive
 the parent of such a group or above, as the panel keeps the group inactive with its parent.
 
+## Group lists
+
+A `GroupList({kind: SettingsClass, ...})` declared on a class makes a child that is an ordered list of children
+(`SettingsList`), each an instance of its kind's settings class, where a `Group` is one. The kinds are the members of
+an enum of the app's; a kind's value may be `Kind(SettingsClass, defaults)`, its starting values in place of the class
+defaults, by a dotted path into a part as `Group(defaults=...)` gives them. `default` names the kinds a new list holds,
+and a parent's `Group(defaults={"layers": [...]})` names others for its list; `description` is its panel text and
+`switch` names a bool field of the parent the panel shows at the list's title. The list cannot be replaced.
+
+Each child has an id, unique in the tree and without a dot, made when it is added (`new_id`, random, so the app and the
+panel can each make one). A child's path holds its id (`viewport_1.layers.<id>`), so a remove or a move does not shift
+another child's, and a child moved into another list (`remove`, then `insert`) keeps its id and its values. `add`,
+`insert`, `remove`, `move` and `replace` each change the list under its lock and then tell `on_change` a `ListChange`;
+a child's own fields bind as any group's, and a component that binds a child unbinds it when the child goes. A reader
+on another thread takes `items()` or `children`, copies. A new child takes its kind's starting values, the list's
+inactive mark and, after `initialize()`, the lock on its `INIT` fields. Sharing inside a child's class works as in a
+group; a share across the list's edge names no field and is refused.
+
+A file holds a list as a list of `{"id", "kind", ...}` in order, each child's fields beside its id and kind.
+`update_from_dict` replaces the children: each made new at its kind's starting values, then given its fields; one
+without an id gets one, one of an unknown kind is logged and skipped.
+
 ## Serialization and `initialize()`
 
 `to_dict()` gives the tree as plain values: each field by `Field.encode` (an enum by its name, a value object as its
@@ -134,9 +156,12 @@ The panel shows each part's files in one file button ([PANEL.md, Settings files]
 
 The panel runs in its own process and never imports an app's settings classes, which pull in the app's whole stack.
 `mirror.describe(root)` gives the tree as plain values (instances, fields, hints, labels, wiring, which instances are
-inactive, each enum by its members, with each member's `label` and `kind` where the enum has them); `mirror.build_mirror` makes a tree of the same shape from it, its enums' members keeping their labels and kinds. A member's `kind` is a member of another enum of the app's, the kind it is a slot of ([PANEL.md](../panel/PANEL.md#the-layer-lists)). `mirror.values` and `mirror.apply` carry the
+inactive, each enum by its members, with each member's `label` and `kind` where the enum has them, each group list's
+kinds in a `kinds` table, each kind's class once, and the lists' children as [id, kind] by the list's path,
+`mirror.shapes`); `mirror.build_mirror` makes a tree of the same shape from it, its enums' members keeping their labels and kinds. A member's `kind` is a member of another enum of the app's, the kind it is a slot of ([PANEL.md](../panel/PANEL.md#the-layer-lists)). `mirror.values` and `mirror.apply` carry the
 values, encoded as the files hold them and coerced by `Field.set` on arrival; `mirror.ValueDiff` gives the values
-changed since the last send. A field is addressed by its instance's path, the child names from the root joined by
+changed since the last send, and before them (`lists`) each group list whose children changed, whole, with every
+value under it unsent; `mirror.apply_shapes` sets those on the other tree. A field is addressed by its instance's path, the child names from the root joined by
 dots ("" for the root), and its name (`mirror.walk`, `mirror.find`).
 
 ## Measured

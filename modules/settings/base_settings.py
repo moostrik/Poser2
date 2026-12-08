@@ -9,18 +9,21 @@ from modules.utils import Broadcast
 
 from .field import Field, Access
 from .group import Group
+from .group_list import GroupList
 from .widget import Widget
 
 logger = logging.getLogger(__name__)
 
 
 class BaseSettings:
-    """A reactive data container: its `Field` and `Group` class attributes are its values and its children."""
+    """A reactive data container: its `Field` class attributes are its values, its `Group` and `GroupList` ones its
+    children."""
 
-    # The class's fields and groups by name, base classes' first; a name a subclass declares again keeps the base's
+    # The class's fields, groups and group lists by name, base classes' first; a name a subclass declares again keeps the base's
     # place and takes the subclass's descriptor. Built once per class (`__init_subclass__`).
-    _descriptors: ClassVar[dict[str, Field | Group]] = {}
+    _descriptors: ClassVar[dict[str, Field | Group | GroupList]] = {}
     _callbacks: dict[str, Broadcast[[Any]]]     # each field's bound callbacks, called with its new value
+    _form: ClassVar[type] = dict                # what `update_from_dict` takes
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -28,12 +31,12 @@ class BaseSettings:
         names: dict[str, None] = {}
         for klass in reversed(mro):
             for name, value in vars(klass).items():
-                if not name.startswith("_") and isinstance(value, (Field, Group)):
+                if not name.startswith("_") and isinstance(value, (Field, Group, GroupList)):
                     names.setdefault(name, None)
-        descriptors: dict[str, Field | Group] = {}
+        descriptors: dict[str, Field | Group | GroupList] = {}
         for name in names:
             value = next(vars(klass)[name] for klass in mro if name in vars(klass))
-            if isinstance(value, (Field, Group)):
+            if isinstance(value, (Field, Group, GroupList)):
                 descriptors[name] = value
         cls._descriptors = descriptors
 
@@ -48,7 +51,7 @@ class BaseSettings:
         object.__setattr__(self, "_children", {})
         object.__setattr__(self, "_inactive", False)
 
-        group_names: dict[str, Group] = {}
+        nodes: dict[str, Group | GroupList] = {}
         for attr_name, attr_value in type(self)._descriptors.items():
             if isinstance(attr_value, Field):
                 self._fields[attr_name] = attr_value
@@ -56,20 +59,26 @@ class BaseSettings:
                 self._values[attr_name] = copy.deepcopy(default) if isinstance(default, list) else default
                 self._callbacks[attr_name] = Broadcast(name=f"setting '{type(self).__name__}.{attr_name}'")
                 self._locks[attr_name] = threading.Lock()
-            elif isinstance(attr_value, Group):
-                group_names[attr_name] = attr_value
+            else:
+                nodes[attr_name] = attr_value
 
-        # Apply kwargs (init_only fields are still writable here)
+        # Apply kwargs (init_only fields are still writable here); a group list's name gives the kinds of its children
+        list_kinds: dict[str, Any] = {}
         for name, value in kwargs.items():
+            if isinstance(nodes.get(name), GroupList):
+                list_kinds[name] = value
+                continue
             if name not in self._fields:
                 raise TypeError(
                     f"{type(self).__name__}() got unexpected keyword argument '{name}'"
                 )
             self._fields[name].set(self, value)
 
-        # Create children from Group descriptors (after kwargs so shared fields have updated values)
-        for attr_name in group_names:
-            group_desc = group_names[attr_name]
+        # Create children from Group and GroupList descriptors (after kwargs so shared fields have updated values)
+        for attr_name, group_desc in nodes.items():
+            if isinstance(group_desc, GroupList):
+                self._children[attr_name] = group_desc.make(list_kinds.get(attr_name))
+                continue
             group_desc.validate_wiring(self)
             share_kwargs = group_desc.build_share_kwargs(self)
             child = group_desc.settings_type(**share_kwargs)
@@ -263,12 +272,12 @@ class BaseSettings:
         # Pass 2: forward child data
         for name, raw in child_data.items():
             child = self._children[name]
-            if isinstance(raw, dict):
+            if isinstance(raw, child._form):
                 child.update_from_dict(raw)
             else:
                 logger.warning(
-                    "%s.update_from_dict: expected dict for child '%s' — skipping",
-                    type(self).__name__, name,
+                    "%s.update_from_dict: expected %s for child '%s' — skipping",
+                    type(self).__name__, child._form.__name__, name,
                 )
         # Re-propagate shared fields to children after own fields are updated
         self._propagate_shared()

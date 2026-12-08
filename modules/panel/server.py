@@ -6,10 +6,14 @@ thread; nothing else of the panel runs in the app's process, so a page build nev
 
 What the link carries, as tuples of plain values:
 
-    app → panel   ("init", description, values, config, log entries), ("values", changes),
+    app → panel   ("init", description, values, config, log entries), ("lists", shapes), ("values", changes),
                   ("log", entries), ("reply", request, ok), ("stop",)
-    panel → app   ("set", path, name, value), ("fire", path, name), ("load" | "save", request, part, file name),
-                  ("exit",), ("log", record)
+    panel → app   ("set", path, name, value), ("fire", path, name),
+                  ("add", list path, index, id, kind name, values), ("remove", list path, id),
+                  ("move", list path, id, index), ("load" | "save", request, part, file name), ("exit",), ("log", record)
+
+A group list's children change in the app only on a load, so the app sends a changed list whole (its "lists"
+before the values); the panel sends each add, remove and move as it happens.
 """
 
 import logging
@@ -22,7 +26,7 @@ from multiprocessing.connection import Client, Connection
 from typing import Any, Callable
 
 from modules.utils import DropWarning, Verdict, get_log_buffer
-from modules.settings import BaseSettings, Field, Pinned, SettingsStore, Widget, mirror
+from modules.settings import BaseSettings, Field, Pinned, SettingsList, SettingsStore, Widget, mirror
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +175,9 @@ class PanelServer:
                 continue
             due = now + LINK_INTERVAL
             self._count_drops(now)
+            shapes = diff.lists()
+            if shapes:
+                self._send(("lists", shapes))
             changes = diff.changes()
             if changes:
                 self._send(("values", changes))
@@ -204,6 +211,8 @@ class PanelServer:
             except (KeyError, TypeError, ValueError, AttributeError):
                 logger.warning("Panel: %r for %s.%s refused", value, path, name, exc_info=True)
             diff.written(path, name, value)
+        elif kind in ("add", "remove", "move"):
+            self._change_list(message, diff)
         elif kind == "fire":
             _, path, name = message
             try:
@@ -222,6 +231,27 @@ class PanelServer:
             logging.getLogger(record.name).handle(record)
         else:
             logger.warning("Panel: unknown message %r", kind)
+
+    def _change_list(self, message: tuple, diff: mirror.ValueDiff) -> None:
+        """The panel's add, remove or move of a group list's child."""
+        kind, path = message[0], message[1]
+        try:
+            settings_list = mirror.find(self.root, path)
+            if not isinstance(settings_list, SettingsList):
+                raise KeyError(f"no group list at '{path}'")
+            if kind == "add":
+                _, _, index, child_id, kind_name, values = message
+                settings_list.add(kind_name, index, child_id)
+                mirror.apply(self.root, values)
+            elif kind == "remove":
+                settings_list.remove(message[2])
+            else:
+                settings_list.move(message[2], message[3])
+        except (KeyError, ValueError):
+            logger.warning("Panel: %s at %s refused; the list goes back", kind, path, exc_info=True)
+            diff.resend(path)
+            return
+        diff.list_written(path)
 
     def _file(self, kind: str, part: str, name: str) -> bool:
         """Load or save part *part*'s file *name* on the tree (the setup or a tab with files); whether it worked."""

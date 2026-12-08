@@ -11,13 +11,16 @@ from modules.utils import Color, Point2f, Rect
 
 from .base_settings import BaseSettings
 from .field import Access, Field
-from .group import Group
+from .group import Group, _resolve_type
+from .group_list import GroupList, Kind
 from .pinned import Pinned
+from .settings_list import SettingsList
 from .widget import Widget
 
 logger = logging.getLogger(__name__)
 
 Values = dict[str, dict[str, Any]]      # path → field name → encoded value
+Shapes = dict[str, list[list[str]]]     # a group list's path → its children's [id, kind name], in order
 
 # The kinds a field's value can have, and a value of each for a rebuilt field's type.
 _VALUE_KINDS: dict[type, str] = {
@@ -84,15 +87,19 @@ def _field_at(settings: BaseSettings, path: str) -> Field:
 # -- defaults ----------------------------------------------------------------------------
 
 def default(root: BaseSettings, path: str, name: str) -> Any:
-    """The starting value of field *name* at *path*: the outermost `Group(defaults=...)` above it that names it,
-    as the tree is built, else the field's own default."""
+    """The starting value of field *name* at *path*: the outermost `Group(defaults=...)` above it, or the kind of a
+    group list's child, that names it, as the tree is built, else the field's own default."""
     names: list[str] = path.split(".") if path else []
     settings = root
     for i, child in enumerate(names):
-        group = getattr(type(settings), child, None)
         rest: str = ".".join([*names[i + 1:], name])
-        if isinstance(group, Group) and rest in group.defaults:
-            return group.defaults[rest]
+        if isinstance(settings, SettingsList):
+            defaults: Any = settings.kinds[settings.kind_of(child)].defaults
+        else:
+            group = getattr(type(settings), child, None)
+            defaults = group.defaults if isinstance(group, Group) else {}
+        if rest in defaults:
+            return defaults[rest]
         settings = settings.children[child]
     return settings.fields[name].default
 
@@ -184,36 +191,70 @@ def _describe_field(settings: BaseSettings, name: str, field: Field, enums: dict
 _GROUP_HINTS = ("description", "files", "pinned", "layers")      # the Group parameters carried as they are
 
 
+def _encode_default(settings: BaseSettings, path: str, value: Any) -> Any:
+    """A starting value of the field *path* names below *settings* as it travels; of a group list, its kinds' names."""
+    *parts, name = path.split(".")
+    owner: BaseSettings = find(settings, ".".join(parts))
+    if isinstance(owner.children.get(name), SettingsList):
+        return [kind.name if isinstance(kind, Enum) else kind for kind in value]
+    return encode_value(owner.fields[name], value)
+
+
 def _group_hints(settings: BaseSettings, name: str) -> dict[str, Any]:
-    """The Group's hints and its defaults; `active_when` and the defaults with their values as they travel."""
+    """The Group's hints and its defaults, or the GroupList's; `active_when` and the defaults with their values as
+    they travel."""
     group = getattr(type(settings), name, None)
+    if isinstance(group, GroupList):
+        return {"description": group.description, "switch": group.switch,
+                "default": [kind.name for kind in group.default]}
     if not isinstance(group, Group):
         return {}
     hints: dict[str, Any] = {hint: getattr(group, hint) for hint in _GROUP_HINTS}
     child: BaseSettings = settings.children[name]
-    hints["defaults"] = {path: encode_value(_field_at(child, path), value) for path, value in group.defaults.items()}
+    hints["defaults"] = {path: _encode_default(child, path, value) for path, value in group.defaults.items()}
     if group.active_when is not None:
         field_name, value = group.active_when
         hints["active_when"] = [field_name, encode_value(settings.fields[field_name], value)]
     return hints
 
 
-def _describe_settings(settings: BaseSettings, enums: dict[str, Any]) -> dict[str, Any]:
+def _describe_kinds(settings_list: SettingsList, enums: dict[str, Any], kinds: dict[str, Any]) -> str:
+    """The key of the list's kinds in *kinds*, described there once: each kind's class, from an instance at its class
+    defaults, and its starting values as they travel; a kind's own lists' kinds are described before it."""
+    key: str = _describe_enum(settings_list.kind_type, enums)
+    if key not in kinds:
+        table: dict[str, Any] = {}
+        for kind, spec in settings_list.kinds.items():
+            instance: BaseSettings = spec.settings_type()
+            table[kind.name] = {
+                "settings": _describe_settings(instance, enums, kinds),
+                "defaults": {path: _encode_default(instance, path, value) for path, value in spec.defaults.items()},
+            }
+        kinds[key] = table
+    return key
+
+
+def _describe_settings(settings: BaseSettings, enums: dict[str, Any], kinds: dict[str, Any]) -> dict[str, Any]:
+    if isinstance(settings, SettingsList):     # its children are made from its kinds, by `shapes`
+        return {"type": type(settings).__name__, "inactive": settings.inactive, "fields": [], "children": [],
+                "kinds": _describe_kinds(settings, enums, kinds)}
     return {
         "type": type(settings).__name__,
         "inactive": settings.inactive,
         "fields": [_describe_field(settings, name, field, enums) for name, field in settings.fields.items()],
-        "children": [[name, _describe_settings(child, enums), _group_hints(settings, name)]
+        "children": [[name, _describe_settings(child, enums, kinds), _group_hints(settings, name)]
                      for name, child in settings.children.items()],
     }
 
 
 def describe(root: BaseSettings) -> dict[str, Any]:
-    """The tree in plain values: every instance with its fields (visible or not), their hints and
-    wiring, and the enums they use. ``build_mirror`` makes a tree from it; its values are ``values()``."""
+    """The tree in plain values: every instance with its fields (visible or not), their hints and wiring, the enums
+    they use, the kinds of its group lists, and the lists' children (`shapes`). ``build_mirror`` makes a tree from
+    it; its values are ``values()``."""
     enums: dict[str, Any] = {}
-    tree = _describe_settings(root, enums)
-    return {"enums": enums, "root": tree}
+    kinds: dict[str, Any] = {}
+    tree = _describe_settings(root, enums, kinds)
+    return {"enums": enums, "kinds": kinds, "root": tree, "shapes": shapes(root)}
 
 
 # -- the mirror --------------------------------------------------------------------------
@@ -254,7 +295,22 @@ def _make_field(description: dict[str, Any], enums: dict[str, type[Enum]]) -> Fi
     return field
 
 
-def _make_class(description: dict[str, Any], enums: dict[str, type[Enum]]) -> type[MirrorSettings]:
+def _make_kinds(table: dict[str, Any], enum_type: type[Enum], enums: dict[str, type[Enum]],
+                kinds: dict[str, dict[Enum, Kind]]) -> dict[Enum, Kind]:
+    """The kinds of a list from their description: each kind's class, and its starting values."""
+    result: dict[Enum, Kind] = {}
+    for name, kind in table.items():
+        settings_type: type[MirrorSettings] = _make_class(kind["settings"], enums, kinds)
+        defaults: dict[str, Any] = {}
+        for path, value in kind["defaults"].items():
+            field: Field | None = _resolve_type(settings_type, path)
+            defaults[path] = field._coerce(value) if field is not None else value    # a list's kinds go by name
+        result[enum_type[name]] = Kind(settings_type, defaults)
+    return result
+
+
+def _make_class(description: dict[str, Any], enums: dict[str, type[Enum]],
+                kinds: dict[str, dict[Enum, Kind]]) -> type[MirrorSettings]:
     attributes: dict[str, Any] = {"__module__": __name__}
     fields: dict[str, Field] = {}
     wiring: dict[str, tuple[bool, bool, str | None]] = {}
@@ -268,10 +324,16 @@ def _make_class(description: dict[str, Any], enums: dict[str, type[Enum]]) -> ty
             setattr(fields[field_description["name"]], ref, fields.get(other) if other is not None else None)
     for name, child, hints in description["children"]:
         hints = dict(hints)
+        if "kinds" in child:
+            list_kinds: dict[Enum, Kind] = kinds[child["kinds"]]
+            enum_type: type[Enum] = enums[child["kinds"]]
+            attributes[name] = GroupList(list_kinds, default=[enum_type[kind] for kind in hints["default"]],
+                                         description=hints["description"], switch=hints["switch"])
+            continue
         if "active_when" in hints:
             field_name, value = hints["active_when"]
             hints["active_when"] = (field_name, fields[field_name]._coerce(value))
-        attributes[name] = Group(_make_class(child, enums), **hints)
+        attributes[name] = Group(_make_class(child, enums, kinds), **hints)
     attributes["_wiring"] = wiring
     return type(description["type"], (MirrorSettings,), attributes)
 
@@ -282,8 +344,12 @@ def build_mirror(description: dict[str, Any]) -> BaseSettings:
     enums: dict[str, type[Enum]] = {}
     for key, enum in description["enums"].items():     # a kinds' enum comes before the enum of its members
         enums[key] = _make_enum(enum, enums)
-    root: BaseSettings = _make_class(description["root"], enums)()
+    kinds: dict[str, dict[Enum, Kind]] = {}
+    for key, table in description["kinds"].items():    # a kind's own lists' kinds come before it
+        kinds[key] = _make_kinds(table, enums[key], enums, kinds)
+    root: BaseSettings = _make_class(description["root"], enums, kinds)()
     _mark_inactive(root, description["root"])
+    apply_shapes(root, description["shapes"])
     return root
 
 
@@ -296,13 +362,38 @@ def _mark_inactive(settings: BaseSettings, description: dict[str, Any]) -> None:
         _mark_inactive(settings.children[name], child)
 
 
+# -- group lists -------------------------------------------------------------------------
+
+def _shape(settings_list: SettingsList) -> list[list[str]]:
+    return [[id_, kind.name] for id_, kind, _ in settings_list.items()]
+
+
+def shapes(root: BaseSettings) -> Shapes:
+    """Every group list's children, [id, kind name] in order, by the list's path; an outer list before the lists
+    inside its children."""
+    return {path: _shape(settings) for path, settings in walk(root) if isinstance(settings, SettingsList)}
+
+
+def apply_shapes(root: BaseSettings, shapes: Shapes) -> None:
+    """Each list of *shapes* replaced by children of its kinds and ids, at their kinds' starting values; the values
+    follow by `apply`. A list the tree does not hold, or a kind it does not have, is logged and skipped."""
+    for path, items in shapes.items():
+        try:
+            settings_list = find(root, path)
+            if not isinstance(settings_list, SettingsList):
+                raise KeyError(path)
+            settings_list.replace([(id_, kind) for id_, kind in items])
+        except KeyError:
+            logger.warning("No group list at '%s', or a kind it lacks; its children skipped", path, exc_info=True)
+
+
 # -- values ------------------------------------------------------------------------------
 
-def values(root: BaseSettings) -> Values:
-    """Every field's value, encoded, by instance path."""
+def values(root: BaseSettings, path: str = "") -> Values:
+    """Every field's value, encoded, by instance path; *root* sits at *path*."""
     return {
-        path: {name: encode_value(field, getattr(settings, name)) for name, field in settings.fields.items()}
-        for path, settings in walk(root)
+        sub_path: {name: encode_value(field, getattr(settings, name)) for name, field in settings.fields.items()}
+        for sub_path, settings in walk(root, path)
     }
 
 
@@ -326,15 +417,87 @@ def apply(root: BaseSettings, values: Values) -> None:
                 logger.warning("Value %r for '%s' at '%s' refused", value, name, path, exc_info=True)
 
 
+_Shape = list[tuple[str, str, BaseSettings]]    # a list's children: id, kind name, the child itself
+
+
+def _held_shape(settings_list: SettingsList) -> _Shape:
+    return [(id_, kind.name, child) for id_, kind, child in settings_list.items()]
+
+
+def _same(a: _Shape | None, b: _Shape) -> bool:
+    return a is not None and len(a) == len(b) and all(
+        x[0] == y[0] and x[1] == y[1] and x[2] is y[2] for x, y in zip(a, b))
+
+
+def _under(path: str, top: str) -> bool:
+    return path == top or path.startswith(f"{top}.")
+
+
 class ValueDiff:
-    """The values of a tree that changed since they were last sent, encoded. Read on one thread."""
+    """The values of a tree that changed since they were last sent, encoded, and its group lists whose children
+    changed (`lists`), which go first. Read on one thread."""
 
     def __init__(self, root: BaseSettings) -> None:
-        self._entries: list[tuple[str, str, BaseSettings, Field]] = [
-            (path, name, settings, field) for path, settings in walk(root) for name, field in settings.fields.items()
-        ]
-        self._index: dict[tuple[str, str], int] = {(path, name): i for i, (path, name, _, _) in enumerate(self._entries)}
-        self._sent: list[Any] = [getattr(settings, name) for _, name, settings, _ in self._entries]
+        self.root: BaseSettings = root
+        self._entries: list[tuple[str, str, BaseSettings, Field]] = []
+        self._index: dict[tuple[str, str], int] = {}
+        self._sent: list[Any] = []
+        self._lists: dict[str, tuple[SettingsList, _Shape | None]] = {}    # path → (list, children last sent)
+        self._build(sent=True)
+
+    def _build(self, sent: bool = False, written: str | None = None) -> None:
+        """The entries and lists walked again. A value held before keeps what was sent of it; a new one counts as
+        sent when *sent*, or under list *written*, else it is unsent. A list keeps the children last sent of it."""
+        old_entries, old_sent, old_index = self._entries, self._sent, self._index
+        old_lists = self._lists
+        self._entries, self._sent, self._lists = [], [], {}
+        for path, settings in walk(self.root):
+            if isinstance(settings, SettingsList):
+                held: tuple[SettingsList, _Shape | None] | None = old_lists.get(path)
+                if sent or path == written:
+                    self._lists[path] = (settings, _held_shape(settings))
+                else:
+                    self._lists[path] = (settings, held[1] if held is not None and held[0] is settings else None)
+            for name, field in settings.fields.items():
+                i: int | None = old_index.get((path, name))
+                if sent or (written is not None and _under(path, written)):
+                    value: Any = getattr(settings, name)
+                elif i is not None and old_entries[i][2] is settings:
+                    value = old_sent[i]
+                else:
+                    value = _UNSENT
+                self._entries.append((path, name, settings, field))
+                self._sent.append(value)
+        self._index = {(path, name): i for i, (path, name, _, _) in enumerate(self._entries)}
+
+    def lists(self) -> Shapes:
+        """The group lists whose children differ from the last sent, with the lists inside them; the values of their
+        children are unsent from here, so `changes` sends them after. They count as sent from here."""
+        if all(_same(shape, _held_shape(settings_list)) for settings_list, shape in self._lists.values()):
+            return {}
+        self._build()
+        changed: list[str] = [path for path, (settings_list, shape) in self._lists.items()
+                              if not _same(shape, _held_shape(settings_list))]
+        result: Shapes = {}
+        for path, (settings_list, _) in self._lists.items():
+            if any(_under(path, top) for top in changed):
+                self._lists[path] = (settings_list, _held_shape(settings_list))
+                result[path] = _shape(settings_list)
+        for i, (path, _, _, _) in enumerate(self._entries):
+            if any(_under(path, top) for top in changed):
+                self._sent[i] = _UNSENT
+        return result
+
+    def list_written(self, path: str) -> None:
+        """The other side changed list *path* (an add, remove or move), and it was done here: its children, and their
+        values, count as sent."""
+        self._build(written=path)
+
+    def resend(self, path: str) -> None:
+        """List *path* goes to the other side again, whole: what it holds there is not what it holds here."""
+        held: tuple[SettingsList, _Shape | None] | None = self._lists.get(path)
+        if held is not None:
+            self._lists[path] = (held[0], None)
 
     def changes(self) -> Values:
         """The values that differ from the last sent, encoded by path; they count as sent from here."""

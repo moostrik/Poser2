@@ -18,7 +18,7 @@ from typing import Any, Callable
 from nicegui import Client, app as nicegui_app, core, ui
 
 from modules.utils import Broadcast, LogEntry, LogRingBuffer
-from modules.settings import Access, BaseSettings, Field, SettingsStore, Widget, mirror
+from modules.settings import Access, BaseSettings, Field, ListChange, ListOp, SettingsList, SettingsStore, Widget, mirror
 
 from .app_window import APP_QUERY, SELF_CLOSE_SCRIPT, open_app_window
 from .address_button import local_ips
@@ -35,7 +35,9 @@ FILE_CHECK_INTERVAL = 0.25  # seconds between the comparisons of a written mirro
 
 
 class AppLink:
-    """The panel's end of the link: sends what the mirror is written, sets on it what the app sends.
+    """The panel's end of the link: sends what the mirror is written, sets on it what the app sends. A group list's
+    add, remove and move go as they happen, in the pipe of the values, so they keep their order; an add carries the
+    child's values. What the app sends replaces a list's children whole (`mirror.apply_shapes`).
 
     It is the page's `SettingsLink` too: a load or save waits for the app's answer, on the loop that
     called it, which the receiver thread does not need. *on_loop* runs a call on the page's loop from
@@ -49,7 +51,8 @@ class AppLink:
         self.on_end = on_end
         self._send_lock = threading.RLock()
         self._from_app = False      # set while the app's values are applied: those are not sent back
-        self._bound: list[tuple[BaseSettings, Field, Callable[[Any], None]]] = []
+        self._bound: list[tuple[str, BaseSettings, Field, Callable[[Any], None]]] = []     # path first
+        self._lists: list[tuple[str, SettingsList, Callable[[ListChange], None]]] = []
         self._replies: dict[int, tuple[threading.Event, list[bool]]] = {}
         self._request_lock = threading.Lock()
         self._next_request = 0
@@ -59,21 +62,67 @@ class AppLink:
     # -- the mirror ---------------------------------------------------------------
 
     def watch(self, root: BaseSettings) -> None:
-        """Send every write to *root*'s fields and every press of its buttons."""
+        """Send every write to *root*'s fields, every press of its buttons and every change of its group lists."""
         self.root = root
-        for path, settings in mirror.walk(root):
+        self._bind(root, "")
+
+    def close(self) -> None:
+        self._unbind("")
+
+    def _bind(self, top: BaseSettings, top_path: str) -> None:
+        """Bind the fields and lists of *top*, at *top_path*, and of its children."""
+        for path, settings in mirror.walk(top, top_path):
+            if isinstance(settings, SettingsList):
+                on_list: Callable[[ListChange], None] = partial(self._list_changed, path, settings)
+                settings.on_change.add_callback(on_list)
+                self._lists.append((path, settings, on_list))
             for name, field in settings.fields.items():
                 if field.widget is Widget.button:
                     callback: Callable[[Any], None] = partial(self._fired, path, name)
                 else:
                     callback = partial(self._written, path, name, field)
                 settings.bind(field, callback)
-                self._bound.append((settings, field, callback))
+                self._bound.append((path, settings, field, callback))
 
-    def close(self) -> None:
-        for settings, field, callback in self._bound:
-            settings.unbind(field, callback)
-        self._bound.clear()
+    def _unbind(self, top_path: str, below: bool = False) -> None:
+        """Unbind what `_bind` bound at *top_path* and under it, or with *below* only under it; the root's "" is
+        everything."""
+        def under(path: str) -> bool:
+            return not top_path or (path == top_path and not below) or path.startswith(f"{top_path}.")
+        for path, settings, field, callback in self._bound:
+            if under(path):
+                settings.unbind(field, callback)
+        for path, settings_list, on_list in self._lists:
+            if under(path):
+                settings_list.on_change.remove_callback(on_list)
+        self._bound = [entry for entry in self._bound if not under(entry[0])]
+        self._lists = [entry for entry in self._lists if not under(entry[0])]
+
+    def _list_changed(self, path: str, settings_list: SettingsList, change: ListChange) -> None:
+        """A change of the list at *path*: its children's binds follow, and the page's goes to the app."""
+        child_path: str = f"{path}.{change.id}"
+        if change.op is ListOp.ADD:
+            self._bind(settings_list.children[change.id], child_path)
+        elif change.op is ListOp.REMOVE:
+            self._unbind(child_path)
+        elif change.op is ListOp.REPLACE:
+            self._unbind(path, below=True)
+            for child_id, child in settings_list.children.items():
+                self._bind(child, f"{path}.{child_id}")
+        if self._from_app:
+            return
+        if change.op is ListOp.ADD:
+            child: BaseSettings = settings_list.children[change.id]
+            self.send(("add", path, change.index, change.id, settings_list.kind_of(change.id).name,
+                       mirror.values(child, child_path)))
+        elif change.op is ListOp.REMOVE:
+            self.send(("remove", path, change.id))
+        elif change.op is ListOp.MOVE:
+            self.send(("move", path, change.id, change.index))
+        else:
+            logger.warning("A replace of list '%s' is the app's alone; not sent", path)
+            return
+        self.on_write()
 
     def _written(self, path: str, name: str, field: Field, value: Any) -> None:
         if not self._from_app:
@@ -93,6 +142,16 @@ class AppLink:
             self._from_app = False
         if any(self._saved(path, names) for path, names in values.items()):
             self.on_write()
+
+    def _apply_shapes(self, shapes: mirror.Shapes) -> None:
+        """The app's group lists, on NiceGUI's loop, before the values that follow them."""
+        assert self.root is not None
+        self._from_app = True
+        try:
+            mirror.apply_shapes(self.root, shapes)
+        finally:
+            self._from_app = False
+        self.on_write()
 
     def _saved(self, path: str, names: dict[str, Any]) -> bool:
         """Whether any of the fields *names* at *path* can be in a settings file: a `DISPLAY` field cannot."""
@@ -145,6 +204,8 @@ class AppLink:
             kind = message[0]
             if kind == "values":
                 self.on_loop(self._apply, message[1])
+            elif kind == "lists":
+                self.on_loop(self._apply_shapes, message[1])
             elif kind == "log":
                 for entry in message[1]:
                     self.log_buffer.add(LogEntry(*entry))

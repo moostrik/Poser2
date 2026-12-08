@@ -21,7 +21,8 @@ class Marks:
     def __init__(self, root: BaseSettings, files: dict[str, SettingsFile]) -> None:
         self.root: BaseSettings = root
         self.files: dict[str, SettingsFile] = files
-        self._paths: dict[int, str] = {id(settings): path for path, settings in mirror.walk(root)}
+        self._paths: dict[int, tuple[str, BaseSettings]] = {}     # id → (path, the instance, as ids are reused)
+        self._walk()
         self._marks: list[tuple[ui.element, str, SettingsFile | None]] = []
         self._changed: set[str] = set()     # every changed path and every path above one
         for file in files.values():
@@ -29,9 +30,16 @@ class Marks:
         self._take()
 
     def path(self, settings: BaseSettings, name: str | None = None) -> str:
-        """The path of *settings* in the tree, or of its field *name*."""
-        path: str = self._paths[id(settings)]
+        """The path of *settings* in the tree, or of its field *name*; a group list's new child is found by walking
+        the tree again."""
+        held: tuple[str, BaseSettings] | None = self._paths.get(id(settings))
+        if held is None or held[1] is not settings:
+            self._walk()
+        path: str = self._paths[id(settings)][0]
         return path if name is None else f"{path}.{name}" if path else name
+
+    def _walk(self) -> None:
+        self._paths = {id(settings): (path, settings) for path, settings in mirror.walk(self.root)}
 
     def add(self, element: ui.element, settings: BaseSettings, name: str | None = None) -> None:
         """Mark *element* while a changed path is *settings*' (its field *name*'s) or lies under it."""

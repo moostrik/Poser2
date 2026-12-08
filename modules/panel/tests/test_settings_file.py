@@ -4,9 +4,10 @@ discard question. The app is a link that loads and saves on the same tree, as th
 import json
 import tempfile
 import unittest
+from enum import IntEnum
 from typing import Any, Callable
 
-from modules.settings import BaseSettings, Field, Group, SettingsStore
+from modules.settings import BaseSettings, Field, Group, GroupList, SettingsStore
 
 from ..settings_file import SettingsFile
 
@@ -15,12 +16,22 @@ class Flow(BaseSettings):
     gain: Field[float] = Field(1.0)
 
 
+class Shape(IntEnum):
+    LINE = 0
+    DOT = 1
+
+
+class Line(BaseSettings):
+    width: Field[float] = Field(1.0)
+
+
 class Setup(BaseSettings):
     width: Field[int] = Field(640, access=Field.INIT)
     speed: Field[float] = Field(1.0)
     fps: Field[float] = Field(0.0, access=Field.DISPLAY)
     files: Field[list[str]] = Field([""], access=Field.DISPLAY)
     flow: Group[Flow] = Group(Flow, files=True)
+    layers = GroupList({Shape.LINE: Line, Shape.DOT: Line}, default=[Shape.LINE])
 
 
 class Root(BaseSettings):
@@ -79,6 +90,22 @@ class TestSettingsFile(unittest.TestCase):
         tab.touch()
         tab.check()
         self.assertEqual(tab.paths, {"setup.flow.gain"})
+
+    def test_a_list_childs_value_is_a_change_at_its_path(self) -> None:
+        child_id = self.root.setup.layers.ids()[0]
+        self.write(self.root.setup.layers.children[child_id], "width", 2.0)
+        self.assertEqual(self.file.paths, {f"setup.layers.{child_id}.width"})
+
+    def test_an_added_or_moved_list_child_is_a_change_of_the_list(self) -> None:
+        layers = self.root.setup.layers
+        dot = layers.add(Shape.DOT)
+        self.file.touch()
+        self.file.check()
+        self.assertEqual(self.file.paths, {"setup.layers"})
+        layers.remove(dot)
+        self.file.touch()
+        self.file.check()
+        self.assertFalse(self.file.changed)
 
     def test_save_and_load_clear_the_paths(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
