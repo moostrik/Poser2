@@ -377,12 +377,14 @@ def read_line_samples(files: ChunkFiles, track: str) -> list[LineSample] | None:
 
 class ChunkWriter:
     """A camera's chunk's rows as the recorder writes them, in the temp folder: the captures' and each line track's
-    files, each with its columns, opened with the chunk; the headers with its first capture."""
+    files, each with its columns, opened with the chunk; the headers, with the recording's `info`, with its first
+    capture."""
 
-    def __init__(self, files: ChunkFiles, fps: float, headers: Sequence[TrackHeader]) -> None:
+    def __init__(self, files: ChunkFiles, fps: float, headers: Sequence[TrackHeader], info: dict[str, Any] | None = None) -> None:
         self.files: ChunkFiles = files
         self.fps: float = fps
         self.headers: tuple[TrackHeader, ...] = tuple(headers)
+        self.recording_info: dict[str, Any] = dict(info or {})
         self.lines: tuple[TrackHeader, ...] = tuple(header for header in headers if header.kind == TrackKind.LINE)
         self.info: ChunkInfo | None = None          # with the first capture
         self.count: int = 0                         # the captures written
@@ -397,7 +399,8 @@ class ChunkWriter:
         """A capture: the rows of each line track that ran, and its row with the latency of each track that came;
         the first writes the headers, the picture tracks' with `infos`."""
         if self.info is None:
-            self.info = ChunkInfo(self.fps, tuple(header.with_info(infos.get(header.name, header.info)) for header in self.headers))
+            self.info = ChunkInfo(self.fps, tuple(header.with_info(infos.get(header.name, header.info)) for header in self.headers),
+                                  self.recording_info)
             self.files.headers.write_text(headers_text(self.info), encoding='utf-8')
         for header in self.lines:
             if header.name in rows:
