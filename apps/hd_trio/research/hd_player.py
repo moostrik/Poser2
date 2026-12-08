@@ -34,6 +34,7 @@ SLIDER: str = 'frame'
 CHUNK: int = 0                          # a converted recording's one chunk
 MAX_CAMS: int = 8
 JUMP_SECONDS: float = 10.0
+TICK_MS: int = 16                       # Windows' timer tick, rounded up
 BAR_HEIGHT: int = 54                    # px of the readout above the pictures
 MIN_SCORE: float = 0.3                  # a point scored lower is not drawn
 MASK_OPACITY: float = 0.45
@@ -302,16 +303,29 @@ class HdPlayer:
 
     def run(self) -> None:
         while self.recording is not None:
+            key: int = -1
             if self.playing:
+                # Each place is shown once, at its capture time: the next one, or the one due now when behind
                 started, origin = self._play_origin
-                target: int = self.recording.place_at(origin + time.perf_counter() - started)
-                if target == self.recording.places - 1:
+                due_now: int = self.recording.place_at(origin + time.perf_counter() - started)
+                self.place = min(max(self.place + 1, due_now), self.recording.places - 1)
+                if self.place == self.recording.places - 1:
                     self.playing = False
-                self.place = target
-            cv2.imshow(WINDOW, self.compose())
+                image: np.ndarray = self.compose()
+                due: float = started + self.recording.time(self.place) - origin
+                # waitKeyEx ends on Windows' 15.6 ms tick: it takes the keys, a high-resolution sleep the rest
+                wait: int = int((due - time.perf_counter()) * 1000) - TICK_MS
+                if wait > 0:
+                    key = cv2.waitKeyEx(wait)
+                if key == -1 and due > time.perf_counter():
+                    time.sleep(due - time.perf_counter())
+                cv2.imshow(WINDOW, image)
+            else:
+                cv2.imshow(WINDOW, self.compose())
             self._slider_set = self.place
             cv2.setTrackbarPos(SLIDER, WINDOW, self.place)
-            key: int = cv2.waitKeyEx(5 if self.playing else 30)
+            if key == -1:
+                key = cv2.waitKeyEx(1 if self.playing else 30)
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1 or key in (ord('q'), 27):
                 break
             self.key(key)
