@@ -40,17 +40,6 @@ written; the render reads only its `mask` and `box` (`ViewMask.place`) **(seen)*
 its own picture track, 8-bit gray, lossy (`PixelFormat.GRAY`, `Fidelity.LOSSY`), declared by its producer's codec
 (`CameraTrackCodec`) **(seen)**.
 
-5. **The replay plays the masks.** Problem: `-sim` runs RVM again on the recorded video **(seen)**, so a replay
-   shows another mask than the screens had. To do: an INIT setting in hd_trio's perception group, the tab that
-   builds the segmenter, `replay_masks`, on by default, in `umu.json` and `studio.json`; it acts with
-   `camera.replay`. On: a `TrackReplay` of the codec per camera (`'Masks'`, as low_flow's) hands each capture's
-   recorded masks, each tile at its box, to the perception frame join in the segmenter's place, the masks uploaded to
-   the GPU and finished before they go on; the segmenter is not handed the crop step's sets, its group is greyed (`set_inactive`)
-   and its meters are out of the perception light. Off: RVM as today, for a recording without masks (all before B),
-   whose join would otherwise wait for masks that never come, hold `KEPT` frames, then show none **(deduction)**. Pose,
-   detector and tracker run again as today; the crop step cuts no segmentation crop and the join takes no `Crops`,
-   which nothing in hd_trio or the render reads **(seen)**. A recording replayed and recorded again records the masks
-   it played, as low_flow's.
 6. **Docs.** HD_TRIO.md's Recordings: what a recording holds (the masks) and what `-sim` plays; RECORDING.md's track
    table (the two tracks, the producer perception's segmentation, the tile row, the box's space, the quality) and "The
    recorded poses and masks" (hd_trio's masks' replay); PERCEPTION.md: RVM's masks recorded, and its line "A recording
