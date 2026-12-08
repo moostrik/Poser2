@@ -3,7 +3,6 @@ description: Naming and measurements in the flow
 paths:
   - "modules/flow/**"
   - "modules/render/modules/flow/**"
-  - "apps/hd_trio/flow/**"
   - "apps/hd_trio/render/layers/flow/**"
   - "apps/deep_flow/render/layers/view/**"
   - "apps/low_flow/render/layers/view/**"
