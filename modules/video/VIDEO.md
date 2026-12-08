@@ -102,6 +102,32 @@ picks the encode that holds them on the recorder's chip, and raises where the ch
 
 How the camera packs its depth into a picture is the camera's ([CAMERA.md](../camera/CAMERA.md#depth-in-a-recording)).
 
+### Seeks
+
+`StreamReader` starts a range with `-ss (start_frame - 0.5) / fps` and counts frames from there. ffmpeg cuts `-ss` to
+whole microseconds and rounds the offset into the stream's time base, so on a timescale of 1 / fps where half a frame
+is not a whole number of microseconds (23 fps) the seek lands one frame early, except where the rate divides
+2k − 1. A recorded track's timescale is fine enough that half a frame survives the rounding, B-frames or not.
+
+`scripts/seek_check.py` judges each seek on its picture, against the same frame read from the start by the same
+decoder (iAAi, 2026-12-09, first chunk of each recording, frames at the start, around keyframes and in the middle):
+
+| Recording                 | Track                         | Codec | B-frames | Time base | fps | CPU      | iGPU     |
+|---------------------------|-------------------------------|-------|----------|-----------|-----|----------|----------|
+| deep_flow DeepMeasurement | color                         | HEVC  | 3        | 1/16000   | 50  | 13 of 13 | 13 of 13 |
+| deep_flow DeepMeasurement | depth, confidence             | HEVC  | 0        | 1/16000   | 50  | 13 of 13 | 13 of 13 |
+| low_flow LowMes           | color                         | H.264 | 1        | 1/16000   | 50  | 13 of 13 | 13 of 13 |
+| low_flow LowMes           | masks                         | HEVC  | 0        | 1/16000   | 50  | 4 of 4   | 4 of 4   |
+| white_space ICK           | color                         | H.264 | 1        | 1/11776   | 23  | 13 of 13 | 13 of 13 |
+| smile Oak Test            | color                         | H.264 | 1        | 1/15360   | 30  | 7 of 7   | 7 of 7   |
+| hd_trio intro_2           | color                         | H.264 | 1        | 1/11776   | 23  | 4 of 4   | 4 of 4   |
+| hd_trio intro_2           | color, the converter's layout | H.264 | 1        | 1/23      | 23  | 3 of 13  |          |
+| low_flow LowMes           | color, the converter's layout | H.264 | 1        | 1/50      | 50  | 13 of 13 |          |
+
+The converter's layout is the hd_trio research converter's remux (`join_clips`: stamps in whole frames, timescale
+1 / fps). In it the three exact seeks are frames 12, 35 and 58, where 23 divides 2k − 1; every other one is one
+early. Nine of the masks' seeks land on empty masks that look alike and are left out.
+
 ## Screen recorder
 
 Each render tick the layers an app records are drawn into the screen frame, an Fbo of the recording's size;
