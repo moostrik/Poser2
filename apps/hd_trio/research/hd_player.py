@@ -12,6 +12,7 @@ It reads the recording's files through `modules.recording` and decodes its pictu
 the GPU nor a model."""
 
 import logging
+import threading
 import time
 from argparse import ArgumentParser
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ import cv2
 import numpy as np
 
 from modules.recording import ChunkFiles, LineTrack, Row, TrackHeader, read_captures, read_float, read_int, read_line_track
+from modules.utils import Waker
 
 from .provenance import commit
 
@@ -57,29 +59,84 @@ DOWN: tuple[int, ...] = (2621440, 84, ord('['))
 
 
 class Decoder:
-    """One picture track's frames by number: read on when the next is asked, sought otherwise."""
+    """One picture track's frames by number, decoded on its own thread: the asked frame and the LOOK_AHEAD after it.
+    The thread reads on to a frame up to SKIP_LIMIT ahead and seeks to any other."""
+
+    LOOK_AHEAD: int = 2
+    SKIP_LIMIT: int = 60                    # frames; a seek decodes from the keyframe before, about as many
 
     def __init__(self, path: Path) -> None:
         self.capture: cv2.VideoCapture = cv2.VideoCapture(str(path))
         if not self.capture.isOpened():
             raise RuntimeError(f'{path.name} does not open')
         self.count: int = int(self.capture.get(cv2.CAP_PROP_FRAME_COUNT))
-        self._next: int = 0                     # the frame the next read gives
-        self._last: tuple[int, np.ndarray] | None = None
+        self._next: int = 0                     # the frame the next read gives; the thread's only
+        self._frames: dict[int, np.ndarray | None] = {}     # decoded frames by number; None where the read failed
+        self._wanted: int = 0
+        self._stopped: bool = False
+        self._lock: threading.Lock = threading.Lock()
+        self._decoded: threading.Event = threading.Event()
+        self._waker: Waker = Waker()
+        self._thread: threading.Thread = threading.Thread(target=self._run, name=f'decoder {path.name}', daemon=True)
+        self._thread.start()
 
     def frame(self, number: int) -> np.ndarray | None:
-        if self._last is not None and self._last[0] == number:
-            return self._last[1]
-        if number != self._next:
-            self.capture.set(cv2.CAP_PROP_POS_FRAMES, number)
-        ok, image = self.capture.read()
-        self._next = number + 1
-        if not ok:
+        """Frame `number`, waited for when not decoded yet; None past the end or where it does not decode."""
+        if not 0 <= number < self.count:
             return None
-        self._last = number, image
-        return image
+        while True:
+            with self._lock:
+                if number in self._frames:
+                    if number != self._wanted:
+                        self._wanted = number
+                        self._waker.set()
+                    return self._frames[number]
+                self._wanted = number
+                self._decoded.clear()
+            self._waker.set()
+            self._decoded.wait()
+
+    def _run(self) -> None:
+        while True:
+            self._waker.wait(None)
+            while True:
+                with self._lock:
+                    if self._stopped:
+                        return
+                    wanted: int = self._wanted
+                    for number in [number for number in self._frames if not wanted <= number <= wanted + self.LOOK_AHEAD]:
+                        del self._frames[number]
+                    missing: list[int] = [number for number in range(wanted, min(wanted + self.LOOK_AHEAD + 1, self.count))
+                                          if number not in self._frames]
+                if not missing:
+                    break
+                image: np.ndarray | None = self._read(missing[0])
+                with self._lock:
+                    self._frames[missing[0]] = image
+                    self._decoded.set()
+
+    def _read(self, number: int) -> np.ndarray | None:
+        try:
+            if self._next < number <= self._next + self.SKIP_LIMIT:
+                while self._next < number:
+                    self.capture.grab()
+                    self._next += 1
+            elif number != self._next:
+                self.capture.set(cv2.CAP_PROP_POS_FRAMES, number)
+            ok, image = self.capture.read()
+            self._next = number + 1
+            return image if ok else None
+        except Exception as e:                 # a thread goes on with the next item
+            logger.error('Frame %d does not decode: %s', number, e)
+            self._next = -self.SKIP_LIMIT - 1          # no frame is near: the next read seeks
+            return None
 
     def release(self) -> None:
+        with self._lock:
+            self._stopped = True
+        self._waker.set()
+        self._thread.join()
+        self._waker.close()
         self.capture.release()
 
 
@@ -173,9 +230,11 @@ def draw_mask(image: np.ndarray, tiles: np.ndarray, rows: list[Row], tile_width:
         x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + width, image.shape[1]), min(y + height, image.shape[0])
         if x0 >= x1 or y0 >= y1:
             continue
-        weight: np.ndarray = (resized[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32) / 255.0 * MASK_OPACITY)[..., None]
-        region: np.ndarray = image[y0:y1, x0:x1].astype(np.float32)
-        image[y0:y1, x0:x1] = (region * (1.0 - weight) + np.array(MASK_COLOR, np.float32) * weight).astype(np.uint8)
+        weight: np.ndarray = resized[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32) * (MASK_OPACITY / 255.0)
+        region: np.ndarray = image[y0:y1, x0:x1]
+        tint: np.ndarray = np.empty_like(region)
+        tint[:] = MASK_COLOR
+        image[y0:y1, x0:x1] = cv2.blendLinear(region, tint, 1.0 - weight, weight)
 
 
 def draw_pose(image: np.ndarray, row: Row) -> None:

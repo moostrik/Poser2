@@ -1,16 +1,43 @@
-"""HD player without its window: a converted recording opened, its cameras matched by time, its places composed after
-a seek, and a pose and a mask drawn where their rows say."""
+"""HD player without its window: a decoder's frames in any order of asking, a converted recording opened, its cameras
+matched by time, its places composed after a seek, and a pose and a mask drawn where their rows say."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from apps.hd_trio.research.convert_recording import convert
-from apps.hd_trio.research.hd_player import BAR_HEIGHT, HdPlayer, Recording, draw_mask, draw_pose
+from apps.hd_trio.research.hd_player import BAR_HEIGHT, Decoder, HdPlayer, Recording, draw_mask, draw_pose
 from apps.hd_trio.research.tests.test_convert_recording import make_clip
 from modules.video import available
+
+
+@unittest.skipUnless(available(), 'ffmpeg is not installed')
+class DecoderTest(unittest.TestCase):
+    def test_frames_asked_in_any_order_are_the_frames_read_in_order(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'clip.mp4'
+            make_clip(path, 90)
+            capture = cv2.VideoCapture(str(path))
+            frames: list[np.ndarray] = []
+            while True:
+                ok, image = capture.read()
+                if not ok:
+                    break
+                frames.append(image)
+            capture.release()
+            decoder = Decoder(path)
+            try:
+                self.assertEqual(decoder.count, len(frames))
+                for number in (0, 1, 2, 5, 6, 40, 89, 3, 70, 71, 71, 10):      # on, a skip, past SKIP_LIMIT, back
+                    image = decoder.frame(number)
+                    assert image is not None
+                    np.testing.assert_array_equal(image, frames[number], f'frame {number}')
+                self.assertIsNone(decoder.frame(len(frames)))
+            finally:
+                decoder.release()
 
 
 @unittest.skipUnless(available(), 'ffmpeg is not installed')
