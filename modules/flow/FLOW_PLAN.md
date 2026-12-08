@@ -164,15 +164,10 @@ they share the bridge's settings and the fluids' injection; J4–J6 are the 3D's
   only about 0.01 looks right, and stays a fill speed there; under `FILL`, 0.3 holds a still player at 30%, over
   its whole range. The step: `OVER` and `FILL` compared on screen with the reference speed.
   Question, after the comparison: does one replace the other?
-- **J3.** The monitors' scale. Scale 1 draws 1 in the texture's unit at full, so the body's velocity (0.5 L/s at
-  most) needs 58.9 to show. A port carries its nominal value, the value drawn full at scale 1, set by the stage that
-  knows its unit (`Port.nominal_value`): the motion's and the bridge's velocities 0.5 L/s, their accelerations their
-  own, the presences and the densities 1; a port in another unit (the motion's uv per frame, the vorticity in 1/s,
-  the pressure) its own or 1. The monitor divides by it; `REFERENCE_STEP`'s mapping of an acceleration goes into
-  its nominal value. The scale stays, as a zoom. The viewports' saved scales (deep_flow, hd_trio's two, low_flow's two)
-  go back to 1, not converted: the 58.9 was there only because scale 1 showed nothing. Checked by eye: if a
-  monitor still needs about 30, the nominal value or the defaults are off, not the scale. The accelerations' nominal value waits on a
-  measurement of the bridge's acceleration on the same recording (about 5 L/s² estimated **(deduction)**).
+- **J3.** The accelerations' nominal value. A monitor draws a port over its nominal value (`Port.nominal`); an
+  acceleration's is 60 L/s² (`NOMINAL_ACCELERATION`, 1 L/s added in a reference step, as the monitor drew it
+  before), not the body's. The step: the bridge's acceleration measured on the recording of the table above, and
+  `NOMINAL_ACCELERATION` set from it (about 5 L/s² estimated **(deduction)**).
 - **J4.** The z blur. Each pixel goes into the box as its point at its z position, blurred along z by a gaussian.
   The code calls it "the slab" (`slab.glsl`), the documents "the skin"; it gets one name, the z blur.
   - The rename: `input.spread` → `z_blur`, `slab.glsl` → `z_blur.glsl`, `slab_between` → `z_blur_between`; deep_flow's
@@ -281,7 +276,7 @@ The cameras:
 - Ask to measure a time again when its pass's code or size changes: D6.
 - Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3, J3, J4, J5, J6.
 - Prefer the flow's textbook units: L, L/s, L/s², seconds: J3, J5.
-- Keep settings files in sync with code changes: J3, J5.
+- Keep settings files in sync with code changes: J5.
 - Remove obsolete pathways instead of leaving parallel legacy ones: J2.
 - Fix a problem where it is made, not where it shows: J5.
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit: J4.

@@ -13,12 +13,16 @@ from typing import Callable, Protocol, get_type_hints
 from modules.gl import Texture, Texture3D
 
 from .flow_util import FlowUtil
+from .time_step import REFERENCE_STEP
+
+NOMINAL_SPEED: float = 0.5                          # L/s: a velocity's nominal value, the body's fast pixels
+NOMINAL_ACCELERATION: float = 1.0 / REFERENCE_STEP  # L/s²: an acceleration's, 1 L/s added in a reference step
 
 
 class TextureKind(IntEnum):
     """What a texture holds, which says how a monitor draws it: an image as the picture it is; a velocity
-    (L/s) and an acceleration (L/s², shown as the velocity it adds in a reference step) by their
-    direction, as arrows and as pushes (a 2D one in RG, a 3D one in RGB); a scalar centered on mid grey."""
+    (L/s) and an acceleration (L/s²) by their direction, as arrows and as pushes (a 2D one in RG, a 3D one in
+    RGB); a scalar centered on mid grey."""
     IMAGE = 0
     VELOCITY = auto()
     SCALAR = auto()
@@ -30,6 +34,16 @@ class TextureKind(IntEnum):
     def vector(self) -> bool:
         """Whether it is a vector, drawn by its direction."""
         return self in (TextureKind.VELOCITY, TextureKind.ACCELERATION)
+
+    @property
+    def nominal(self) -> float:
+        """The value drawn full at scale 1 in its unit: a velocity's `NOMINAL_SPEED`, an acceleration's
+        `NOMINAL_ACCELERATION`, anything else 1."""
+        if self == TextureKind.VELOCITY:
+            return NOMINAL_SPEED
+        if self == TextureKind.ACCELERATION:
+            return NOMINAL_ACCELERATION
+        return 1.0
 
 
 class ColorSpace(IntEnum):
@@ -54,7 +68,8 @@ class Port:
     it with one sampler type; `extent` is its depth as a share of its width, the box a view draws it
     in, so a layer gap looks as deep as it is. `prepare`, when set, is what a view calls before it
     reads the texture: its owner brings it up to date there, once however many views ask, or learns
-    that it is shown. `light`, on a volume, is where the light it is lit by is, drawn in its box. `color_space`,
+    that it is shown. `nominal_value` is the value a monitor draws full at scale 1, set by the stage that knows
+    its unit; 0 takes its kind's (`nominal`). `light`, on a volume, is where the light it is lit by is, drawn in its box. `color_space`,
     on an image, is how its color is stored, which its image view converts back to RGB."""
     texture: Texture | Texture3D
     kind: TextureKind
@@ -64,11 +79,17 @@ class Port:
     light: LightPlace | None = None
     depth_range: tuple[float, float] | None = None     # a depth's near and far (m), the span its colormap covers
     color_space: ColorSpace = ColorSpace.RGB
+    nominal_value: float = 0.0     # drawn full at scale 1, in its unit; 0 from its kind (`nominal`)
 
     @property
     def volume(self) -> bool:
         """Whether the texture is a volume, a 3D texture."""
         return isinstance(self.texture, Texture3D)
+
+    @property
+    def nominal(self) -> float:
+        """The value drawn full at scale 1: `nominal_value` where set, else its kind's."""
+        return self.nominal_value if self.nominal_value > 0.0 else self.kind.nominal
 
     @property
     def channels(self) -> int:

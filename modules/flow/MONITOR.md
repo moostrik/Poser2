@@ -35,7 +35,7 @@ port of its stage.
 | `texture`                | the stage's port paths, in the order the data runs          | the port shown, picked in one nested list (a path select: a button with the path, opening one list in which a step expands in place, its textures underneath on the next card tint, the shown path's steps expanded; it stays open on a pick and closes on a click outside or Escape); a path the stage no longer has shows its first output |
 | `view`                   | `COLORMAP` (default), `GLYPHS`, `IMAGE`, `HISTOGRAM`, `STRIP` | how the channels are drawn, the most used first |
 | `channel`                | `X`, `Y`, `Z`, `W`, `ALL` (default)                         | which of the texture's channels are drawn   |
-| `scale`                  | 0.01 to 100, a log slider                                   | multiplier on the values, in every view; in the cube 1 after it is full |
+| `scale`                  | 0.01 to 100, a log slider                                   | zoom on the values, in every view: 1 draws the port's nominal value full; in the cube 1 after it is full |
 | `opacity`                | 0.1 to 100, a log slider, 6 (default)                       | the cube: how much a full sample hides what is behind it, per box width |
 | `depth_fade`             | 0 (default) to 10                                           | the cube: dimming per box width behind the near side |
 | `slice`                  | on, off (default)                                           | the cube: the scrolled layer framed and in focus, the rest dimmed |
@@ -74,9 +74,13 @@ The strip starts over when `stage`, `texture` or `channel` changes, or when `vie
   repeats x in y and z (its grey swizzle, `modules/gl/texture/texture_base.py`), a two-channel one has z 0. So a
   one-channel texture would draw arrows along the diagonal; the glyphs draw it as dots, whatever its
   port's kind.
-- An acceleration (L/s²) is drawn in every view as the velocity it adds in one reference step,
-  times `REFERENCE_STEP` (1/60 s), as the fluid adds a body force × dt: a quick hand's 30 L/s²
-  reads 0.5, in the range of the velocities, so one `scale` reads both. Its title says "per step".
+- Every view draws a port's values over its nominal value (`Port.nominal`), times `scale`: the value
+  drawn full at scale 1, in the port's own unit, set by the stage that knows it. A velocity's is
+  `NOMINAL_SPEED`, 0.5 L/s, the body's fast pixels (FLOW_PLAN.md's measured table); an acceleration's
+  `NOMINAL_ACCELERATION`, 60 L/s², 1 L/s added in a reference step (1/60 s); a presence's, a density's
+  and anything else's 1; a port in another unit sets its own (the Lucas–Kanade displacements in uv per
+  frame and the vorticity in 1/s, 1). So scale 1 shows every port, and `scale` is a zoom. In the text
+  below, `scale` is the one after the nominal value.
 - The histogram's height is the log of a bin's count against the log of the samples, since most of
   a flow is still and its zero bin would flatten every other. It counts 256 bins on the GPU
   (`HistogramCount`, atomic adds) over the texture's own grid, capped at 512 × 512 samples

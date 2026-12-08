@@ -19,7 +19,7 @@ class OrbitSettings(BaseSettings):
 
 class Monitor3DAdvancedSettings(Monitor2DAdvancedSettings):
     """How the 3D monitor draws: the flat monitor's, and the cube's opacity, depth fade and slice, and the orbit."""
-    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="Multiplier on the values; in the cube, 1 after it is full")
+    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="Zoom on the values: 1 draws the port's nominal value full; in the cube, 1 after it is full")
     legend: Field[bool] =           Field(True, description="The overlay: titles, log axes, the color key, and in 3D the box, its axes and the slice's frame")
     opacity: Field[float] =         Field(6.0, min=0.1, max=100.0, widget=Widget.log_slider, description="The cube: how much a full sample hides what is behind it, per box width")
     depth_fade: Field[float] =      Field(0.0, min=0.0, max=10.0, description="The cube: dimming per box width behind the near side; 0 = none")

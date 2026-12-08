@@ -1190,14 +1190,14 @@ class Fluid3D:
         extent: float = self._box[2] / self._box[0]
         light: LightPlace | None = self._light_place()
 
-        def volume(texture: Texture3D, kind: TextureKind) -> Port:
-            return Port(texture, kind, extent, light=light)
+        def volume(texture: Texture3D, kind: TextureKind, nominal_value: float = 0.0) -> Port:
+            return Port(texture, kind, extent, light=light, nominal_value=nominal_value)
 
         return {'obstacle_source': Port(self._obstacle_source, TextureKind.SCALAR),
                 'obstacle': volume(self._obstacle, TextureKind.SCALAR),
                 'velocity': volume(self._velocity, TextureKind.VELOCITY),
                 'velocity_faces': volume(self._faces.volume, TextureKind.VELOCITY),
-                'vorticity': volume(self._curl_vol, TextureKind.VELOCITY),
+                'vorticity': volume(self._curl_vol, TextureKind.VELOCITY, 1.0),      # 1/s
                 'temperature': volume(self._temperature, TextureKind.SCALAR),
                 'buoyancy': Port(self._buoyancy_force_vol, TextureKind.ACCELERATION, extent, self._show_buoyancy,
                                  light=light),

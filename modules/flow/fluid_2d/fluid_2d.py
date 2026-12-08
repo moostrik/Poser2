@@ -1019,7 +1019,7 @@ class Fluid2D:
         return {'obstacle': Port(self._density_obstacle_fbo, TextureKind.SCALAR),
                 'velocity': Port(self._velocity_fbo, TextureKind.VELOCITY),
                 'vorticity': Port(self._vorticity_curl_fbo, TextureKind.SCALAR),
-                'vorticity_force': Port(self._vorticity_force_fbo, TextureKind.VELOCITY),
+                'vorticity_force': Port(self._vorticity_force_fbo, TextureKind.VELOCITY, nominal_value=1.0),
                 'buoyancy': Port(self._buoyancy_fbo, TextureKind.ACCELERATION, prepare=self._show_buoyancy),
                 'expansion': Port(self._expansion_fbo, TextureKind.SCALAR),
                 'divergence': Port(self._divergence_fbo, TextureKind.SCALAR),

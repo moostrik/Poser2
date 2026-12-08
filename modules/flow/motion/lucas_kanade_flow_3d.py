@@ -81,8 +81,8 @@ class LucasKanadeFlow3D:
         """Its two parts under their settings groups: the x/y solve with its smoothing, and the z.
         The composed velocity is the motion stage's output."""
         return {**prefixed('xy', {**self._flow.ports,
-                                  'filtered': Port(self._filtered, TextureKind.VELOCITY, held=2),     # BA the position error, state
-                                  'followed': Port(self._followed, TextureKind.VELOCITY)}),
+                                  'filtered': Port(self._filtered, TextureKind.VELOCITY, held=2, nominal_value=1.0),     # uv per frame; BA the position error, state
+                                  'followed': Port(self._followed, TextureKind.VELOCITY, nominal_value=1.0)}),
                 **prefixed('z', self._depth_velocity.ports),
                 'z_position': Port(self._z_position, TextureKind.Z_POSITION)}
 

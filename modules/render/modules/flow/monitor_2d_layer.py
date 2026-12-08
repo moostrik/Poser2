@@ -14,7 +14,7 @@ from enum import IntEnum, auto
 from OpenGL.GL import GL_RGBA16F, GL_VIEWPORT, glGetIntegerv, glViewport
 
 from modules.gl import Colormap, Fbo, Texture, BlendState
-from modules.flow import Visualizer, Strip, ALL_CHANNELS, Legend, LegendKind, DrawnSize, Port, TextureKind, REFERENCE_STEP, ZPositionView
+from modules.flow import Visualizer, Strip, ALL_CHANNELS, Legend, LegendKind, DrawnSize, Port, TextureKind, ZPositionView
 from modules.settings import Field, BaseSettings, Group, Widget
 from ...layer_base import LayerBase
 from .shaders import DepthColormap, DepthDrawMode
@@ -65,7 +65,7 @@ class GlyphSpacing(IntEnum):
 class Monitor2DAdvancedSettings(BaseSettings):
     """How the monitor draws: the channels, the scale, the blend, the glyphs' spacing, the colormap and the legend."""
     channel: Field[Channel] =       Field(Channel.ALL, description="The channels drawn")
-    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="Multiplier on the values")
+    scale: Field[float] =           Field(1.0, min=0.01, max=100.0, widget=Widget.log_slider, description="Zoom on the values: 1 draws the port's nominal value full")
     blend_mode: Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ADD, description="How the monitor is drawn over the panel")
     glyph_spacing: Field[GlyphSpacing] = Field(GlyphSpacing.SPACING_32, description="Distance between glyphs (pixels)")
     colormap: Field[Colormap] =     Field(Colormap.JET, description="A depth's colors, from its near to its far")
@@ -192,9 +192,7 @@ class Monitor2DLayer(LayerBase):
         if channel != Channel.ALL and channel >= channels:
             self._port = None                   # a channel the port does not hold: nothing to draw
             return
-        scale: float = advanced.scale
-        if port.kind == TextureKind.ACCELERATION:
-            scale *= REFERENCE_STEP             # the velocity it adds in a step, in a velocity's units
+        scale: float = advanced.scale / port.nominal     # scale 1 draws the port's nominal value full
         self._view = view
         self._shown = None
         by_kind: bool = view == MonitorView.COLORMAP and port.kind == TextureKind.IMAGE    # an image's colormap is itself
@@ -240,11 +238,9 @@ class Monitor2DLayer(LayerBase):
         return True
 
     def _title(self, port: Port) -> str:
-        """What is shown: the stage and the port's name, the one picked when the settings name none; an
-        acceleration drawn per step says so."""
+        """What is shown: the stage and the port's name, the one picked when the settings name none."""
         name: str = next((key for key, value in self._ports().items() if value is port), self.settings.texture)
-        per_step: str = " per step" if port.kind == TextureKind.ACCELERATION else ""
-        return f"{self.stage.name.lower()} / {name}{per_step}"
+        return f"{self.stage.name.lower()} / {name}"
 
     def _render_depth(self, depth: Texture, depth_range: tuple[float, float], mode: DepthDrawMode, title: str) -> None:
         """A depth in `advanced.colormap`, on a log scale from its near to its far (its red), drawn as `mode` says:

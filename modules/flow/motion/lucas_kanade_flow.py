@@ -75,11 +75,11 @@ class LucasKanadeFlow:
     def ports(self) -> dict[str, Port]:
         """The luminance it measures on, the pyramid levels it solves coarse to fine, the solve and the displacement."""
         used: int = min(self.settings.levels, MAX_LEVELS) - 1      # the levels above the full-size solve
-        levels: dict[str, Port] = {f'level_{level}': Port(self._levels[level - 1], TextureKind.VELOCITY)
-                                   for level in range(used, 0, -1)}
+        levels: dict[str, Port] = {f'level_{level}': Port(self._levels[level - 1], TextureKind.VELOCITY, nominal_value=1.0)
+                                   for level in range(used, 0, -1)}       # uv per frame, as the solve and the displacement
         return {'luminance': Port(self._frames.luminance, TextureKind.IMAGE), **levels,
-                'solve': Port(self._solve, TextureKind.VELOCITY),
-                'displacement': Port(self._displacement, TextureKind.VELOCITY)}
+                'solve': Port(self._solve, TextureKind.VELOCITY, nominal_value=1.0),
+                'displacement': Port(self._displacement, TextureKind.VELOCITY, nominal_value=1.0)}
 
     def allocate(self, width: int, height: int) -> None:
         self._frames.allocate(width, height)
