@@ -8,14 +8,6 @@ The viewports are four layer lists (`LayerList`) beside the monitors' group of l
 any `Widget.layer_list` fields of one settings instance. Checks per step: the panel tests and pyright; he opens the
 panel.
 
-B4. Only the viewports in use. Today the panel always shows the four lists, though the render gives space only to
-viewport 0 and the viewports that hold a monitor (`Viewports.update`). The panel shows viewport 0 (the output), each
-list that holds a monitor, and after them one empty list, the first empty viewport field: one row high (40 px),
-a dashed edge, an `add` icon, "New viewport" and after it the hint "· drag new layer here" in grey; a chip dropped or a monitor added into it makes it a viewport. A
-list emptied by removing its last row disappears, viewport 0 always shows; with all four in use there is no new
-list. The lists keep their fields and their saving; no settings, mirror or render change. The maximum stays the
-`Viewport` enum's four. Document: PANEL.md.
-
 B5. A layer's main choices in its row. With `advanced` in an overlay (B2), an open layer holds only two 40 px
 fields, texture and view. A layer row shows them inline instead: after the name, a compact dropdown for each of the
 layer's own fields outside its overlay group (12 px text, 24 px high, field fill and edge, `arrow_drop_down`), then

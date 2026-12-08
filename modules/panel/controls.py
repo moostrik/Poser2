@@ -1356,7 +1356,8 @@ class LayerLists:
     members, in the enum's order, where a member's `kind` names its kind and a member without one is a kind of its
     own; the members of a kind are its slots, each with its own settings. A chip dragged into a list, or a kind picked
     in a list's add menu, adds the kind's first slot that is in no list; a kind with no slot free shows its chip dim,
-    and it does not drag."""
+    and it does not drag. The first list always shows, then each list that holds a member, then the first empty list
+    as one row that takes a new layer (`LayerList.show_use`); the other empty lists are hidden."""
 
     def __init__(self, settings: BaseSettings, names: list[str]) -> None:
         self.settings: BaseSettings = settings
@@ -1394,12 +1395,17 @@ class LayerLists:
         self.changed()
 
     def changed(self) -> None:
-        """A list changed: the chips dim or light by their free slots, and each list's add menu follows."""
+        """A list changed: the chips dim or light by their free slots, each list's add menu follows, and the lists in
+        use show, with the first empty one as the new list."""
         free: set[str] = set() if self.settings.inactive else set(self.free_kinds())
         for kind, chip in self.chips.items():
             chip.classes(remove="poser-off") if kind in free else chip.classes(add="poser-off")
-        for layer_list in self.lists:
+        new_shown: bool = False
+        for index, layer_list in enumerate(self.lists):
             layer_list._show_free()
+            used: bool = index == 0 or bool(layer_list.order)
+            layer_list.show_use(new=not used and not new_shown, hidden=not used and new_shown)
+            new_shown = new_shown or not used
 
     def _dropped(self, kind: str, list_id: int, index: int) -> None:
         target: LayerList | None = next((layer_list for layer_list in self.lists if layer_list.container.id == list_id),
@@ -1436,18 +1442,20 @@ class LayerList(SortableList):
             sortable(self.container, self._moved, group=self.lists.group)
         self._take(self.shown)
         self._rebuild()
-        self._show_free()
+        self.lists.changed()
 
     def _title(self) -> None:
         """The title row's name and note, and at its right the add icon with its menu; a click on the icon does not
-        fold the list."""
+        fold the list. As the new list it reads "New <name>" with a hint, its number left out."""
         name, _, note = self.label.partition(" · ")
         with ui.row().classes("items-baseline gap-1 no-wrap"):
             self.tooltip(ui.label(name).classes("poser-list-name"))
             if note:
-                ui.label(f"· {note}").classes("poser-field-name")
+                ui.label(f"· {note}").classes("poser-field-name poser-list-note")
+            ui.label(f"New {name.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
+            ui.label("· drag new layer here").classes("poser-field-name poser-list-new-hint")
         ui.space()
-        with ui.icon("o_add").classes("poser-icon") as self.add:
+        with ui.icon("o_add").classes("poser-icon poser-list-add") as self.add:
             ui.tooltip("Add a monitor")
             self.menu = ui.menu()
         self.add.on("click.stop", lambda: None)
@@ -1505,6 +1513,12 @@ class LayerList(SortableList):
         else:
             self.add.classes(add="poser-off")
             self.menu.props("no-parent-event")
+
+    def show_use(self, *, new: bool, hidden: bool) -> None:
+        """Shown as the new list, one row that takes a dropped chip or an added kind, or hidden, or as itself."""
+        self.list.element.classes(add="poser-list--new") if new else self.list.element.classes(remove="poser-list--new")
+        self.list.element.classes(add="poser-list--hidden") if hidden else self.list.element.classes(
+            remove="poser-list--hidden")
 
     def commit(self, value: Any) -> None:
         self.write(value)

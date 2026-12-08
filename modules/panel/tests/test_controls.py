@@ -195,6 +195,7 @@ class Look(BaseSettings):
 class ViewportLists(BaseSettings):
     viewport_0 = Field([Shown.FINAL], widget=Widget.layer_list)
     viewport_1 = Field([], element=Shown, widget=Widget.layer_list)
+    viewport_2 = Field([], element=Shown, widget=Widget.layer_list)
 
 
 class LayerRoot(BaseSettings):
@@ -212,8 +213,9 @@ class TestLayerList(unittest.TestCase):
             control.container = SimpleNamespace(id=id(control))
             control.menu = SimpleNamespace(close=lambda: None)
             control._take(control.shown)
+            control.use = ""
             control._rebuild()
-            control._show_free()
+            control.lists.changed()
 
         def rebuild(control: Any) -> None:
             control.rows = list(control.order)
@@ -221,13 +223,27 @@ class TestLayerList(unittest.TestCase):
         def show_free(control: Any) -> None:
             control.free_shown.append(control.lists.free_kinds())
 
-        self.cls: Any = type("Bare", (LayerList,), {"widget": None, "build": build, "_rebuild": rebuild, "_show_free": show_free})
+        def show_use(control: Any, *, new: bool, hidden: bool) -> None:
+            control.use = "new" if new else "hidden" if hidden else ""
+
+        self.cls: Any = type("Bare", (LayerList,), {"widget": None, "build": build, "_rebuild": rebuild,
+                                                    "_show_free": show_free, "show_use": show_use})
         self.root = LayerRoot()
         self.root.initialize()
         viewports = self.root.viewports
-        self.lists = LayerLists(viewports, ["viewport_0", "viewport_1"])
+        self.lists = LayerLists(viewports, ["viewport_0", "viewport_1", "viewport_2"])
         self.output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None, lists=self.lists)
         self.other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None, lists=self.lists)
+        self.third = self.cls(viewports, "viewport_2", viewports.fields["viewport_2"], None, lists=self.lists)
+
+    def test_the_lists_in_use_show_then_one_new_list(self) -> None:
+        self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "new", "hidden"])
+        self.lists._dropped("POSE", id(self.other), 0)
+        self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "", "new"])
+        self.output._remove(0)
+        self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "", "new"])   # the first always
+        self.other._remove(0)
+        self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "new", "hidden"])
 
     def test_a_kind_is_its_slots_and_a_member_without_one_is_its_own(self) -> None:
         self.assertEqual(self.lists.kinds, {"FINAL": [Shown.FINAL], "MOTION": [Shown.MOTION_0, Shown.MOTION_1],

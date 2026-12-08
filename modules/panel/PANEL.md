@@ -278,6 +278,12 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewp
   end, on top.
 - A slot that a settings file has in two lists stays so, one layer drawn twice; drops and adds take only free slots.
   A removed row frees its slot, which keeps its settings.
+- Of the lists of one settings instance the first shows, then each that holds a member, then the first empty one as
+  the new list: one 40 px row with a dashed edge, its add icon, "New <name>" and the hint "· drag new layer here". A
+  dropped chip or an added kind makes it a list; a list emptied of its last row goes. The other empty lists are
+  hidden, as the render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)). The new list's
+  rows lie over its row and take a drop only while a chip is held (`poser-chip-held`), so its add icon stays
+  clickable.
 - The lists of one settings instance sit two by two.
 
 ## The window
