@@ -8,9 +8,9 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, LayerLists, Layers, PinnedReadout, Order, Playlist, SortableList, SwitchList,
+from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, LayerLists, Layers, ListSource, PinnedReadout, Order, Playlist, SortableList, SwitchList,
                         control_class, format_readout, format_time, generate_label, hide_css_class)
-from ..page import cam_ids
+from ..page import _list_group, cam_ids
 
 
 class Mode(Enum):
@@ -231,7 +231,7 @@ class TestLayerList(unittest.TestCase):
         self.root = LayerRoot()
         self.root.initialize()
         viewports = self.root.viewports
-        self.lists = LayerLists(viewports, ["viewport_0", "viewport_1", "viewport_2"])
+        self.lists = LayerLists([ListSource(viewports, name) for name in ("viewport_0", "viewport_1", "viewport_2")])
         self.output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None, lists=self.lists)
         self.other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None, lists=self.lists)
         self.third = self.cls(viewports, "viewport_2", viewports.fields["viewport_2"], None, lists=self.lists)
@@ -327,7 +327,8 @@ class TestLayerList(unittest.TestCase):
 
     def test_a_kind_without_settings_goes_in_every_list_once(self) -> None:
         viewports = self.root.viewports
-        lists = LayerLists(viewports, ["viewport_0", "viewport_1", "viewport_2"], Layers(SlotMonitors(), lambda *_: None))
+        lists = LayerLists([ListSource(viewports, name) for name in ("viewport_0", "viewport_1", "viewport_2")],
+                           Layers(SlotMonitors(), lambda *_: None))
         output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None, lists=lists)
         other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None, lists=lists)
         self.assertEqual(lists.everywhere, {"FINAL"})
@@ -338,11 +339,38 @@ class TestLayerList(unittest.TestCase):
         self.assertEqual((viewports.viewport_0, viewports.viewport_1), ([Shown.FINAL], [Shown.FINAL]))
         self.assertIn("FINAL", lists.free_kinds())      # its chip stays lit
 
+    def test_a_group_of_a_switch_and_one_list_shows_as_that_list(self) -> None:
+        groups = ViewportGroups()
+        groups.initialize()
+        self.assertIsNone(_list_group("other", self.root.viewports))
+        source = _list_group("viewport_1", groups.viewport_1)
+        self.assertEqual(source, ListSource(groups.viewport_1, "layers", label="Viewport 1", switch="enabled"))
+        assert source is not None
+        lists = LayerLists([ListSource(groups.viewport_0, "layers", "Viewport 0", "enabled"), source])
+        output = self.cls(groups.viewport_0, "layers", groups.viewport_0.fields["layers"], None, lists=lists)
+        other = self.cls(groups.viewport_1, "layers", groups.viewport_1.fields["layers"], None, lists=lists)
+        self.assertEqual(other.source.label, "Viewport 1")
+        self.assertEqual(output.free_shown[-1], ["MOTION", "POSE"])
+        lists._dropped("MOTION", id(other), 0)
+        lists._dropped("MOTION", id(output), 1)
+        self.assertEqual((groups.viewport_0.layers, groups.viewport_1.layers),
+                         ([Shown.FINAL, Shown.MOTION_1], [Shown.MOTION_0]))
+
     def test_unbind_ends_it(self) -> None:
         shown = len(self.output.free_shown)
         self.output.unbind()
         self.root.viewports.viewport_0 = [Shown.POSE]
         self.assertEqual(len(self.output.free_shown), shown)
+
+
+class ViewportGroup(BaseSettings):
+    enabled = Field(True)
+    layers = Field([], element=Shown, widget=Widget.layer_list)
+
+
+class ViewportGroups(BaseSettings):
+    viewport_0 = Group(ViewportGroup, defaults={"layers": [Shown.FINAL]})
+    viewport_1 = Group(ViewportGroup)
 
 
 class LayerMonitors(BaseSettings):

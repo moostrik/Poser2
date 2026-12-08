@@ -71,6 +71,9 @@ def grid_cell_aspect_ratio(cell_aspect_ratios: list[float], columns: int, rows: 
 
 
 def make_subdivision(subdivision_rows: list[SubdivisionRow], dst_width: int, dst_height: int, align_center: bool) -> Subdivision:
+    """The rows stacked to fit the destination, each a grid of cells; without rows the destination with no cell."""
+    if not subdivision_rows:
+        return Subdivision(x=0, y=0, width=dst_width, height=dst_height, _rows={})
 
     dst_aspect_ratio: float = dst_width / dst_height
     tot_aspect_ratio: float = 1.0 / sum(1.0 / cell.tot_aspect_ratio for cell in subdivision_rows)

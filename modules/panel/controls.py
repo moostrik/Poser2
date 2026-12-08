@@ -1352,8 +1352,18 @@ class Layers(NamedTuple):
     build_card: CardBuilder
 
 
+class ListSource(NamedTuple):
+    """A layer list's field: its settings instance and its name; with *label* its title, else the field's, and with
+    *switch* the name of a bool field of the same instance switched at the title's right."""
+    settings: BaseSettings
+    name: str
+    label: str | None = None
+    switch: str | None = None
+
+
 class LayerLists:
-    """The layer lists of one settings instance and their chip row (`ChipRow`): a chip per kind of their enum's
+    """The layer lists of one settings instance, its fields or its groups of a switch and one list
+    (`ListSource`), and their chip row (`ChipRow`): a chip per kind of their enum's
     members, in the enum's order, where a member's `kind` names its kind and a member without one is a kind of its
     own; the members of a kind are its slots, each with its own settings. A chip dragged into a list, or a kind picked
     in a list's add menu, adds the kind's first slot that is in no list; a kind with no slot free shows its chip dim,
@@ -1361,10 +1371,9 @@ class LayerLists:
     hold it yet, and its chip never dims. The first list always shows, then each list that holds a member, then the first empty list
     as one row that takes a new layer (`LayerList.show_use`); the other empty lists are hidden."""
 
-    def __init__(self, settings: BaseSettings, names: list[str], layers: Layers | None = None) -> None:
-        self.settings: BaseSettings = settings
-        self.names: list[str] = names
-        enum_type = _enum_type(settings.fields[names[0]])
+    def __init__(self, sources: list[ListSource], layers: Layers | None = None) -> None:
+        self.sources: list[ListSource] = sources
+        enum_type = _enum_type(sources[0].settings.fields[sources[0].name])
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.kinds: dict[str, list[Enum]] = {}      # each kind's slots, in the enum's order
         self.labels: dict[str, str] = {}            # each kind's text
@@ -1386,8 +1395,13 @@ class LayerLists:
         if kind in self.everywhere:
             member: Enum = self.kinds[kind][0]
             return None if target is not None and member in target.order else member
-        used: set[Enum] = {member for name in self.names for member in getattr(self.settings, name)}
+        used: set[Enum] = {member for source in self.sources for member in getattr(source.settings, source.name)}
         return next((member for member in self.kinds.get(kind, []) if member not in used), None)
+
+    def source(self, settings: BaseSettings, name: str) -> ListSource:
+        """The source of the list of *settings*' field *name*; the field alone when it is none of them."""
+        return next((source for source in self.sources if source.settings is settings and source.name == name),
+                    ListSource(settings, name))
 
     def free_kinds(self, target: LayerList | None = None) -> list[str]:
         """The kinds with a slot free for *target*, or for some list, in the enum's order."""
@@ -1406,7 +1420,7 @@ class LayerLists:
     def changed(self) -> None:
         """A list changed: the chips dim or light by their free slots, each list's add menu follows, and the lists in
         use show, with the first empty one as the new list."""
-        free: set[str] = set() if self.settings.inactive else set(self.free_kinds())
+        free: set[str] = set() if self.sources[0].settings.inactive else set(self.free_kinds())
         for kind, chip in self.chips.items():
             chip.classes(remove="poser-off") if kind in free else chip.classes(add="poser-off")
         new_shown: bool = False
@@ -1435,8 +1449,10 @@ class LayerList(SortableList):
     def __init__(self, settings: BaseSettings, name: str, field: Field, layers: Layers | None,
                  fold: ListFold | None = None, lists: LayerLists | None = None) -> None:
         self.layers: Layers | None = layers
-        self.lists: LayerLists = lists if lists is not None else LayerLists(settings, [name], layers)
+        self.lists: LayerLists = lists if lists is not None else LayerLists([ListSource(settings, name)], layers)
         self.lists.lists.append(self)
+        self.source: ListSource = self.lists.source(settings, name)
+        self.switch: TitleSwitch | None = None      # the switch at the title's right
         self.card_controls: list[Control] = []      # the bound controls of the rows' layers
         self.rows: list[Enum] = []                  # the members the rows were built for
         super().__init__(settings, name, field, fold)
@@ -1445,6 +1461,8 @@ class LayerList(SortableList):
         enum_type = _enum_type(self.field)
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.members = list(enum_type)
+        if self.source.label is not None:
+            self.label = self.source.label
         self.list = ListBox(self, self.fold, title=self._title)
         self.container = self.list.rows
         if not self.locked:
@@ -1464,6 +1482,8 @@ class LayerList(SortableList):
             ui.label(f"New {name.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
             ui.label("· drag new layer here").classes("poser-field-name poser-list-new-hint")
         ui.space()
+        if self.source.switch is not None:
+            self.switch = TitleSwitch(self.settings, self.source.switch, self.settings.fields[self.source.switch])
         with ui.icon("o_add").classes("poser-icon poser-list-add") as self.add:
             ui.tooltip("Add a layer")
             self.menu = ui.menu()
@@ -1558,8 +1578,26 @@ class LayerList(SortableList):
     def unbind(self) -> None:
         super().unbind()
         unbind_all(self.card_controls)
+        if self.switch is not None:
+            self.switch.unbind()
         if self in self.lists.lists:
             self.lists.lists.remove(self)
+
+
+class TitleSwitch(Control):
+    """A bare switch in a title row, without a box or a name; a click on it does not fold what the title folds."""
+
+    def build(self) -> None:
+        self.element = ui.switch(value=self.shown).props("dense" + self.lock(readonly=False))
+        if self.description:
+            with self.element:
+                ui.tooltip(self.description).props('delay=500')
+        self.element.on("click.stop", lambda: None)
+        if not self.locked:
+            self.element.on_value_change(lambda e: self.commit(bool(e.value)) if bool(e.value) != self.value() else None)
+
+    def show(self, value: Any) -> None:
+        self.element.set_value(value)
 
 
 def member_label(member: Enum) -> str:

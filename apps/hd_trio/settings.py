@@ -411,14 +411,19 @@ class MonitorsSettings(BaseSettings):
     motion_time:  Group[_MotionTimeDrawSettings]       = Group(_MotionTimeDrawSettings, description="Each player's motion time, as text")
 
 
+class ViewportSettings(render.ViewportSettings):
+    """A viewport: whether it is on in the main window, and its monitors, the bottom layer first."""
+    layers: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="The viewport's monitors, the bottom layer first")
+
+
 class ViewportsSettings(render.ViewportsSettings):
-    """The viewports in the operator's window, each a row of the cameras with its monitors, the bottom layer first;
+    """The viewports in the operator's window, each on or off and a row of the cameras with its monitors, the bottom layer first;
     viewport 0 is the output, which windows 1-3 show, a camera each. The monitors' settings beside them;
     a tab with settings files of its own."""
-    viewport_0: Field[list[Monitor]] = Field([Monitor.FINAL], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
-    viewport_1: Field[list[Monitor]] = Field([Monitor.PERCEPTION_0, Monitor.CAMERA_READINGS], widget=Widget.layer_list, description="Viewport 1's monitors, the bottom layer first")
-    viewport_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 2's monitors, the bottom layer first")
-    viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")
+    viewport_0: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.FINAL]})
+    viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.PERCEPTION_0, Monitor.CAMERA_READINGS]})
+    viewport_2: Group[ViewportSettings] = Group(ViewportSettings)
+    viewport_3: Group[ViewportSettings] = Group(ViewportSettings)
     monitors:   Group[MonitorsSettings]  = Group(MonitorsSettings, layers=True)
 
 

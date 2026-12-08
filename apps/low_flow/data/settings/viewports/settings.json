@@ -1,13 +1,25 @@
 {
-  "viewport_0": [
-    "FINAL",
-    "PERCEPTION_0",
-    "POSE_1",
-    "POSE_0"
-  ],
-  "viewport_1": [],
-  "viewport_2": [],
-  "viewport_3": [],
+  "viewport_0": {
+    "enabled": true,
+    "layers": [
+      "FINAL",
+      "PERCEPTION_0",
+      "POSE_1",
+      "POSE_0"
+    ]
+  },
+  "viewport_1": {
+    "enabled": true,
+    "layers": []
+  },
+  "viewport_2": {
+    "enabled": true,
+    "layers": []
+  },
+  "viewport_3": {
+    "enabled": true,
+    "layers": []
+  },
   "monitors": {
     "perception_0": {
       "tracklets": true,

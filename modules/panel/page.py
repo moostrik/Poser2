@@ -18,7 +18,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import BaseSettings, Field, Access, Group, Widget, mirror
 
-from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupActivity, GroupBox, LayerLists, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
+from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupActivity, GroupBox, LayerLists, LayerRow, Layers, ListFold, ListSource, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
 from .address_button import address_button
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .dialog import ROLE_CLASSES, ActionRole, confirm
@@ -93,33 +93,51 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
             layers = Layers(child, partial(_layer_card, state=state, marks=marks, path=state.card_key(path, name)))
     with ui.column().classes("poser-body w-full"):
         fields = [(name, field) for name, field in settings.fields.items() if field.visible]
-        layer_names: list[str] = [name for name, field in fields if Widget.resolve(field) is Widget.layer_list]
-        lists: LayerLists | None = LayerLists(settings, layer_names, layers) if layer_names else None
-        if fields:
+        sources: list[ListSource] = [ListSource(settings, name) for name, field in fields
+                                     if Widget.resolve(field) is Widget.layer_list]
+        grouped: dict[str, ListSource] = {name: source for name, child in settings.children.items()
+                                          if (source := _list_group(name, child)) is not None}
+        sources += grouped.values()
+        lists: LayerLists | None = LayerLists(sources, layers) if sources else None
+        entries: list[tuple[BaseSettings, str, Field, str]] = [(settings, name, field, path) for name, field in fields]
+        entries += [(source.settings, source.name, source.settings.fields[source.name], state.card_key(path, name))
+                    for name, source in grouped.items()]
+        if entries:
             with ui.element("div").classes("poser-fields w-full"):
                 block: ui.element | None = None
-                for name, field in fields:
-                    if lists is not None and name == layer_names[0]:
+                for owner, name, field, key in entries:
+                    if sources and owner is sources[0].settings and name == sources[0].name:
+                        assert lists is not None
                         lists.build_chips()     # the chip row, on a line of its own above the layer lists
                         block = None
                     if block is None or field.block:
                         block = ui.element("div").classes("poser-block")
                     with block:
-                        control = build_entry(settings, name, field, layers, list_fold(field, state, path, name), lists)
+                        control = build_entry(owner, name, field, layers, list_fold(field, state, key, name), lists)
                     if control.title_label is not None:
-                        marks.add(control.title_label, settings, name)
+                        marks.add(control.title_label, owner, name)
                     if control.bound:
                         controls.append(control)
 
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
-            if not has_visible_content(child) or isinstance(group, Group) and group.layers:
+            if not has_visible_content(child) or isinstance(group, Group) and group.layers or name in grouped:
                 continue
             description: str = group.description if isinstance(group, Group) else ""
             active_when = group.active_when if isinstance(group, Group) else None
             group_box(name, child, controls, state, marks=marks, depth=depth, expansions=expansions, path=path,
                       description=description, layers=layers,
                       parent=settings if active_when is not None else None, active_when=active_when)
+
+
+def _list_group(name: str, settings: BaseSettings) -> ListSource | None:
+    """A group of an `enabled` switch and one layer list, shown as that list, titled with the group's name and the
+    switch at the title's right; None for any other group."""
+    fields = {field_name: field for field_name, field in settings.fields.items() if field.visible}
+    lists = [field_name for field_name, field in fields.items() if Widget.resolve(field) is Widget.layer_list]
+    if settings.children or len(fields) != 2 or len(lists) != 1 or "enabled" not in fields:
+        return None
+    return ListSource(settings, lists[0], label=generate_label(name), switch="enabled")
 
 
 def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold | None:

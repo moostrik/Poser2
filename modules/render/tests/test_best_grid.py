@@ -2,7 +2,7 @@
 
 import unittest
 
-from modules.render import best_grid, grid_cell_aspect_ratio
+from modules.render import best_grid, grid_cell_aspect_ratio, make_subdivision
 
 PORTRAIT: float = 1080 / 1920
 WIDE: float = 16 / 9
@@ -37,6 +37,13 @@ class GridCellAspectRatioTest(unittest.TestCase):
 
     def test_mixed_cells_take_the_widest_width_and_the_tallest_height(self) -> None:
         self.assertAlmostEqual(grid_cell_aspect_ratio([WIDE, PORTRAIT], 2, 1, 1200, 1000), 600 / 1000)
+
+
+class SubdivisionTest(unittest.TestCase):
+    def test_no_rows_is_the_window_without_a_cell(self) -> None:
+        subdivision = make_subdivision([], 1920, 1080, True)
+        self.assertFalse(subdivision.has("panels"))
+        self.assertEqual((subdivision.width, subdivision.height), (1920, 1080))
 
 
 if __name__ == '__main__':

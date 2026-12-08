@@ -244,14 +244,19 @@ class MonitorsSettings(BaseSettings):
     pose_1:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's second monitor, the pose after the pipeline")
 
 
+class ViewportSettings(render.ViewportSettings):
+    """A viewport: whether it is on in the main window, and its monitors, the bottom layer first."""
+    layers: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="The viewport's monitors, the bottom layer first")
+
+
 class ViewportsSettings(render.ViewportsSettings):
-    """The viewports side by side in the main window, each a list of its monitors, the bottom layer first; viewport 0 is the
+    """The viewports side by side in the main window, each on or off and a list of its monitors, the bottom layer first; viewport 0 is the
     output. The monitors' settings beside them;
     a tab with settings files of its own."""
-    viewport_0: Field[list[Monitor]] = Field([Monitor.FINAL], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
-    viewport_1: Field[list[Monitor]] = Field([Monitor.POSE_1], widget=Widget.layer_list, description="Viewport 1's monitors, the bottom layer first")
-    viewport_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 2's monitors, the bottom layer first")
-    viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")
+    viewport_0: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.FINAL]})
+    viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.POSE_1]})
+    viewport_2: Group[ViewportSettings] = Group(ViewportSettings)
+    viewport_3: Group[ViewportSettings] = Group(ViewportSettings)
     monitors:   Group[MonitorsSettings]  = Group(MonitorsSettings, layers=True)
 
 

@@ -282,7 +282,11 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewp
 - The page passes its row builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
   rows' controls when it builds its rows again.
 - The list's title sits on top, inside its box; a label "<name> · <note>" shows the name as a group's title, 14 px
-  bold white, so the list reads above its rows, and the note in grey (the output's viewport). The title's fold arrow folds the list; its open state is kept in the panel's state file.
+  bold white, so the list reads above its rows, and the note in grey. The title's fold arrow folds the list; its open state is kept in the panel's state file.
+- A group of an `enabled` switch and one layer list (a viewport, `page._list_group`) shows as that list, titled with
+  the group's name, and its switch sits bare at the right of the title, before the add icon (`TitleSwitch`). The
+  rows of a list that is off look as normal; the switch alone shows it. The page hands the lists of one settings
+  instance, its own fields and such groups, to one `LayerLists` (`ListSource`).
 - An enum's members are grouped by kind: a member's `kind` (sent by the mirror, [SETTINGS.md](../settings/SETTINGS.md#the-mirror))
   names it, and a member without one is a kind of its own. The members of one kind are its slots, each with its own
   settings (Fluid 0, Fluid 1), so one kind can be drawn twice with two looks.

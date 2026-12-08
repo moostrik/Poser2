@@ -1,14 +1,26 @@
 {
-  "viewport_0": [
-    "FINAL",
-    "POSE_0",
-    "PERCEPTION_0"
-  ],
-  "viewport_1": [
-    "FLUID_1"
-  ],
-  "viewport_2": [],
-  "viewport_3": [],
+  "viewport_0": {
+    "enabled": true,
+    "layers": [
+      "FINAL",
+      "POSE_0",
+      "PERCEPTION_0"
+    ]
+  },
+  "viewport_1": {
+    "enabled": true,
+    "layers": [
+      "FLUID_1"
+    ]
+  },
+  "viewport_2": {
+    "enabled": true,
+    "layers": []
+  },
+  "viewport_3": {
+    "enabled": true,
+    "layers": []
+  },
   "monitors": {
     "perception_0": {
       "view": "BOTH",

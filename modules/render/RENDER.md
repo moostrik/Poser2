@@ -63,9 +63,10 @@ varies*). The layout's reasons:
 ## Viewports
 
 A viewport is where you look; a monitor is a layer that a viewport shows. deep_flow, low_flow and hd_trio have four
-viewports, side by side in the main window, each a list of monitors in the Viewports tab: `viewports.viewport_0`, the
-output, to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and types the four lists on it in its
-own `ViewportsSettings`, since `modules/render` cannot know an app's enum. That class is the setup's `viewports` tab,
+viewports, side by side in the main window, each a group in the Viewports tab: `viewports.viewport_0`, the output, to
+`viewport_3`. A viewport's group (`ViewportSettings`) holds `enabled`, whether it is on in the main window, and
+`layers`, its list of monitors. Each app names its monitors in an `IntEnum`, `Monitor`, and types `layers` on it in its
+own `ViewportSettings`, since `modules/render` cannot know an app's enum. That class is the setup's `viewports` tab,
 with settings files of its own (`data/settings/viewports/<name>.json`), and the render takes it in its constructor
 beside its own settings.
 
@@ -75,13 +76,18 @@ beside its own settings.
 - A monitor's `kind` (`MonitorKind`) names what it shows; the monitors of one kind are its slots (`FLUID_0`,
   `FLUID_1`), each with its own settings, so one kind can show in two viewports with two looks. A monitor without a
   kind (the final picture) is a kind of its own.
-- A viewport is used while its list holds a monitor, and viewport 0 always; the window is divided among the used
-  viewports, so an empty one costs no screen.
+- The main window is divided among the viewports that are on and hold a monitor (`Viewports.panels`), so an empty
+  one or one that is off costs no screen; with none, the main window shows only its background. A viewport switched
+  off keeps its layers.
+- `enabled` decides only the main window: viewport 0's stack goes to the output's window and the screen recording
+  whether it is on or not. Its monitors are updated always; a monitor only in viewports that are off is not
+  (`Viewports.shown`).
 - Each monitor's settings sit beside the lists, `viewports.monitors.<name>` (`motion_1`), so they save with the
   viewports, apart from the setup, and no flow, perception or pose file touches a screen. The stages, the perception and
   the pose hold only what they compute. Viewport 0 is the output, so a viewports file decides what the audience and
   the screen recording see.
-- The Viewports tab shows each list's monitors as rows, the bottom first, each with its monitor's settings behind its
+- The Viewports tab shows each viewport as its list, with its `enabled` switch at the right of the list's title, and
+  the list's monitors as rows, the bottom first, each with its monitor's settings behind its
   `tune` icon ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
 - A viewport takes the shape of the lowest monitor in its stack.
 - The main window is cleared to `render.window.operator_background`, the operator window's look in each flow app's
