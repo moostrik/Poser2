@@ -138,18 +138,17 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
               layers: Layers | None = None, parent: BaseSettings | None = None,
               active_when: tuple[str, Any] | None = None) -> None:
     """One settings instance as a group (`controls.GroupBox`), a step lighter at each *depth*; its name in the top line, its group's `description`
-    as the name's tooltip, its body inside, greyed and locked when it is inactive; with groups inside, a button that
-    opens or folds them all; a highlighter icon picks its highlight. The state remembers whether it is open and its
+    as the name's tooltip, its body inside, greyed and locked when it is inactive; a button that opens or folds it and the
+    groups inside; a highlighter icon picks its highlight. The state remembers whether it is open and its
     highlight. A group with `active_when` follows the named
     field of its *parent* (`controls.GroupActivity`): its body is built again, greyed and locked or live, at each
     change."""
     key = state.card_key(path, name)
     inner: list[Foldable] = []
-    holds_groups: bool = any(has_visible_content(child) for child in settings.children.values())
     box = GroupBox(generate_label(name), open=state.card_open(key), description=description, depth=depth,
                    highlight=state.highlight(key), on_highlight=lambda highlight: state.set_highlight(key, highlight),
                    on_fold=lambda open: state.set_card_open(key, open),
-                   on_all=(lambda: fold_all([box, *inner])) if holds_groups else None)
+                   on_all=lambda: fold_all([box, *inner]))
     box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
     marks.add(box.title, settings)
     expansions.append(box)

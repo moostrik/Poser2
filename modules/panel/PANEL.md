@@ -177,7 +177,7 @@ and gives it a faint tint, as by depth above; the groups inside it stay grey unl
 controls inside it, its groups' included, take its hue in place of the blue. It is kept in the panel's state file
 by the group's path, beside its open state; a path that no longer exists is not asked for. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys
 when inactive. A group with `active_when` builds its body again at each change of the field it names, greyed and
-locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. A group that holds groups has an expand-all icon beside its title.
+locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. Every group has an expand-all icon beside its title: it opens or folds the group and the groups inside, so a tab of one group has one too.
 
 A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its fold arrow, its remove
 icon and its drag handle in one row, and an expand-all icon there when it has groups inside. Its body is a container,

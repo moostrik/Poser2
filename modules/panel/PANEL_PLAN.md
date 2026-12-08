@@ -2,12 +2,6 @@
 
 What is to be built in `modules/panel`: the settings panel, its process and its link to the app ([PANEL.md](PANEL.md)).
 
-## A. Highlights
-
-Today a group's expand-all icon shows only when it holds subgroups. Checks: the panel tests and pyright; he opens the panel.
-
-A3. Fold-all on every group. A group without subgroups has no expand-all icon (page.py `holds_groups`), so a tab of one such group has none. Every group box gets the icon; on a group without subgroups it opens or folds that group. Document: PANEL.md.
-
 ## B. Viewports
 
 Today a chip drop takes a free slot (two a kind; Final and Time series one), so Final, once in viewport 0, can go nowhere else and a used kind's chip dims; a flow monitor's row holds texture and view inline and a tune icon for its `advanced` overlay, while perception, pose and time series rows fold open; in a half-width list the inline dropdowns push the tune icon and the grip past the row's edge; the main window's background color sits among the viewports. The layer list follows the textbook layer panel (OBS sources, Photoshop layers): a row holds the name and its icons, and all options sit behind one properties icon. Checks per step: the panel tests and pyright (B4 also the render tests of the apps it changes); he opens the panel.
@@ -26,7 +20,7 @@ B6. A viewport on or off. A viewport takes screen space in the main window when 
 
 ## The rules it touches
 
-- A document describes what is built: A3, B1, B2, B3, B4, B5, B6
+- A document describes what is built: B1, B2, B3, B4, B5, B6
 - Remove obsolete pathways instead of leaving parallel legacy ones: B3
 - Keep settings files in sync with code changes: B4, B5, B6
 - Components take their settings object (or a `Group` of it) in the constructor, never as a global: B5
