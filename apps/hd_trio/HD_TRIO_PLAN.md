@@ -40,10 +40,6 @@ written; the render reads only its `mask` and `box` (`ViewMask.place`) **(seen)*
 its own picture track, 8-bit gray, lossy (`PixelFormat.GRAY`, `Fidelity.LOSSY`), declared by its producer's codec
 (`CameraTrackCodec`) **(seen)**.
 
-4. **hd_trio declares it.** Problem: hd_trio's recorder takes the color, the tracklets and the poses (`main.py`'s
-   `codecs`) **(seen)**. To do: the codec beside the others in `main.py`; `_on_masks` hands each camera's `Masks`, the
-   ones it gives the join, to the video recorder too; its headers in `played`, so the player reads them. Three more
-   gray encodes beside the three colors: the encoder budget is measured in A's recording run, by its drop count.
 5. **The replay plays the masks.** Problem: `-sim` runs RVM again on the recorded video **(seen)**, so a replay
    shows another mask than the screens had. To do: an INIT setting in hd_trio's perception group, the tab that
    builds the segmenter, `replay_masks`, on by default, in `umu.json` and `studio.json`; it acts with

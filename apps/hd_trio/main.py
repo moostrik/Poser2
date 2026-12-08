@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 DATA_PATH = 'apps/hd_trio/data'
 PROJECTION: Projection = Projection.PERSPECTIVE     # each camera's straight image
 SQUARE: bool = True                                 # each camera's frame square, with the detector made for it
+CAM_PLAYERS: int = 1                                # the players one camera holds
 
 
 class HDTrioMain:
@@ -55,12 +56,16 @@ class HDTrioMain:
         # BLACKBOARD
         self.board = RenderBoard()
 
-        # RECORDERS — what the app records: the camera's color, the PC's tracklets and the poses; it plays the color, which the
-        # PC's perception finds the players in again
+        # RECORDERS — what the app records: the camera's color, the PC's tracklets, the poses and the masks; it plays the
+        # color, which the PC's perception finds the players in again
+        image_sizes: list[tuple[int, int]] = [frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)
+                                              for cam in self.settings.setup.camera.cameras[:num_cams]]
+        mask_size: tuple[int, int] = segmentation.crop_size(max(height for _, height in image_sizes))   # the largest a player can be
         self.camera_codec = CameraTrackCodec(depth=False)
         self.tracklet_codec = TrackletTrackCodec(players=True)
         self.pose_codec = PoseTrackCodec()
-        codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
+        self.masks_codec = segmentation.SegmentationMasksTrackCodec(CAM_PLAYERS, mask_size, image_sizes)
+        codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec, self.masks_codec]
         played: list[TrackHeader] = [*self.camera_codec.headers]
         self.video_recorder = Recorder(self.settings.setup.sequencer.session.video, num_cams, codecs, data_path=DATA_PATH,
                                       chunks=self.settings.setup.sequencer.session.video.chunks)
@@ -100,12 +105,11 @@ class HDTrioMain:
             oc_sort_tracker = OcSortTracker(i)
             self.person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
             oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
-        self.player_selector = PlayerSelector(pc.player_selector, num_cams, max_players=1)
+        self.player_selector = PlayerSelector(pc.player_selector, num_cams, max_players=CAM_PLAYERS)
         self.pose_detector = pose.PoseDetector(PoseDetectorModel.RTMPOSE_L, pc.pose_detector, max_players, num_cams, input_fps)
         # The segmentation's crops at the cameras' delivered rows: the largest a player can be
-        rows: int = max(frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)[1] for cam in self.settings.setup.camera.cameras[:num_cams])
         self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, max_players,
-                                                     segmentation.crop_size(rows), num_cams, input_fps)
+                                                     mask_size, num_cams, input_fps)
         self.crops = CropStep(Crop(pc.pose_detector, self.pose_detector.card.width, self.pose_detector.card.height, self.pose_detector),
                               Crop(pc.person_segmenter, *self.segmenter.crop_size, self.segmenter), max_players=max_players)
         self.crops.add_set_callback(self.pose_detector.submit)
@@ -284,8 +288,11 @@ class HDTrioMain:
         self.perception_frame_join.submit(*Crops.by_camera(poses, crops, timestamps))
 
     def _on_masks(self, poses: FrameDict | None, masks: segmentation.ImageDict, timestamps: dict[int, float]) -> None:
-        """The segmentation's masks, on its thread, to the perception frame join, one result a camera."""
-        self.perception_frame_join.submit(*Masks.by_camera(poses, masks, timestamps))
+        """The segmentation's masks, on its thread, to the perception frame join and the recorder, one result a camera."""
+        results: list[Masks] = Masks.by_camera(poses, masks, timestamps)
+        self.perception_frame_join.submit(*results)
+        for result in results:
+            self.video_recorder.submit(self.masks_codec, result)
 
     def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are; it packs
