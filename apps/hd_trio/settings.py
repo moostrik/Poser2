@@ -268,8 +268,14 @@ class _PerceptionMonitorSettings(render.PerceptionMonitorSettings):
     colormap: Field[Colormap] = Field(Colormap.JET, visible=False, saved=False)
     pose:     Field[PerceptionMonitorPose] = Field(PerceptionMonitorPose.RAW, description="The pose stage drawn, or off")
 
+class HdTrioPoseMonitorLineSettings(render.PoseMonitorLineSettings):
+    """The pose monitor's lines, in their own color or their player's."""
+    player_color: Field[bool] = Field(False, description="The lines in their player's color (the flow's color card)")
+
+
 class _PoseMonitorSettings(render.PoseMonitorSettings):
     stage: Field[Stage] = Field(Stage.LERP, description="The pose stage drawn")
+    lines: Group[HdTrioPoseMonitorLineSettings] = Group(HdTrioPoseMonitorLineSettings, description="The pose's lines")
     data:  Group[_DataLayerSettings] = Group(_DataLayerSettings, share=[stage], description="The features over the pose")
 
 class SnapPoint(IntEnum):
@@ -321,7 +327,15 @@ class ForegroundSettings(BaseSettings):
 
 
 class TrackColorLayerSettings(ForegroundSettings, render.StageLayerSettings):
-    """The color stage: the reset and the foreground's color system."""
+    """The color stage: the reset, the foreground's color system and the players' colors, one per camera."""
+    player_0: Field[Color] = Field(Color(1.0, 0.0, 0.0), block=True, description="Camera 0's player's color")
+    player_1: Field[Color] = Field(Color(0.0, 0.0, 1.0), description="Camera 1's player's color")
+    player_2: Field[Color] = Field(Color(0.0, 1.0, 0.0), description="Camera 2's player's color")
+
+    @property
+    def player_colors(self) -> list[Color]:
+        """The players' colors, in camera order."""
+        return [self.player_0, self.player_1, self.player_2]
 
 
 class IntroSettings(BaseSettings):
@@ -405,10 +419,9 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the stage, the freeze, the colors, the center pose and the silhouette, and the windows."""
+    """The render: the stage, the freeze, the center pose and the silhouette, and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    colors : Group[render.ColorSettings]      = Group(render.ColorSettings)
     view_pose: Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
     silhouette: Group[_SimilaritySilhouetteLayerSettings] = Group(_SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)

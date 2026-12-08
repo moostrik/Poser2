@@ -1,22 +1,24 @@
 """Foreground: the view's image colorized (`Colorize`), the view's mask as its alpha, the color stage's part."""
 
+# Standard library imports
+from typing import Callable
+
 # Local application imports
 from modules.flow import Port, TextureKind
 from modules.gl import Texture
-from modules.render import ColorSettings
 from modules.utils import Color
 from .colorize import Colorize
 from ....settings import ForegroundSettings
 
 
 class Foreground:
-    """`process` colorizes the view's image, the view's mask as its alpha (straight); `image` is the result."""
+    """`process` colorizes the view's image toward the color `color` gives, the view's mask as its alpha (straight);
+    `image` is the result."""
 
-    def __init__(self, cam_id: int, settings: ForegroundSettings, color_settings: ColorSettings) -> None:
+    def __init__(self, settings: ForegroundSettings, color: Callable[[], Color]) -> None:
         self.settings: ForegroundSettings = settings
-        self._cam_id: int = cam_id
-        self._color_settings: ColorSettings = color_settings
-        self._look: Colorize = Colorize(cam_id, settings, color_settings)
+        self._color: Callable[[], Color] = color
+        self._look: Colorize = Colorize(settings, color)
 
     @property
     def image(self) -> Texture:
@@ -25,12 +27,11 @@ class Foreground:
 
     @property
     def made_with(self) -> tuple:
-        """The settings its image is made with, the track color included, so its owner makes it again when one
+        """The settings its image is made with, the player's color included, so its owner makes it again when one
         changes."""
         s: ForegroundSettings = self.settings
-        colors: list[Color] = self._color_settings.track_colors
         return (s.enabled, s.blend_factor, s.exposure, s.gamma, s.offset, s.contrast, s.saturation, s.levels,
-                s.smoothness, s.colorize, s.sharpen, s.use_mask, colors[self._cam_id % len(colors)])
+                s.smoothness, s.colorize, s.sharpen, s.use_mask, self._color())
 
     @property
     def ports(self) -> dict[str, Port]:

@@ -1,8 +1,8 @@
 """The color stage: hd_trio's color system, between the view and the motion.
 
 `TrackColorInput` is what the render hands it each tick: the view's image and mask and what the view was made from.
-`TrackColorOutput` is what the stages after it take: `color`, the density's color, one texel of the player's track
-color, which the bridge takes, and `foreground`, the view's image colorized toward it (`Foreground`), the view's mask
+`TrackColorOutput` is what the stages after it take: `color`, the density's color, one texel of the player's color
+(the settings' `player_0`..`player_2`, by camera), which the bridge takes, and `foreground`, the view's image colorized toward it (`Foreground`), the view's mask
 its alpha, which the silhouette takes. It runs every tick, as the view does; its foreground is made again when the
 view is, or a setting it is made with changes (`made`), as low_flow's color stage. It draws nothing; its monitors
 draw its ports."""
@@ -14,7 +14,7 @@ from OpenGL.GL import GL_RGBA16F
 
 from modules.flow import HasPorts, TextureKind
 from modules.gl import Fbo, Texture
-from modules.render import ColorSettings, StageLayer, StageOutput
+from modules.render import StageLayer, StageOutput
 from modules.utils import Color
 from .foreground import Foreground
 from ....settings import TrackColorLayerSettings
@@ -38,15 +38,14 @@ class TrackColorOutput(StageOutput):
 
 
 class TrackColorLayer(StageLayer[TrackColorInput, TrackColorOutput]):
-    """The color stage's layer for camera `cam_id`; its track color from `color_settings`. Draws nothing."""
+    """The color stage's layer for camera `cam_id`, in its player's color. Draws nothing."""
 
-    def __init__(self, cam_id: int, settings: TrackColorLayerSettings, color_settings: ColorSettings) -> None:
+    def __init__(self, cam_id: int, settings: TrackColorLayerSettings) -> None:
         super().__init__(settings)
         self.settings: TrackColorLayerSettings = settings
         self._cam_id: int = cam_id
-        self._color_settings: ColorSettings = color_settings
 
-        self._foreground: Foreground = Foreground(cam_id, settings, color_settings)
+        self._foreground: Foreground = Foreground(settings, self.player_color)
         self._color: Fbo = Fbo()
         self._filled: Color | None = None       # the color the texel holds
         self._made: tuple | None = None         # the view and the settings the foreground was made from
@@ -54,6 +53,11 @@ class TrackColorLayer(StageLayer[TrackColorInput, TrackColorOutput]):
     @property
     def output(self) -> TrackColorOutput:
         return TrackColorOutput(self._color, self._foreground.image)
+
+    def player_color(self) -> Color:
+        """Camera `cam_id`'s player's color."""
+        colors: list[Color] = self.settings.player_colors
+        return colors[self._cam_id % len(colors)]
 
     def _components(self) -> dict[str, HasPorts]:
         return {'foreground': self._foreground}
@@ -83,10 +87,9 @@ class TrackColorLayer(StageLayer[TrackColorInput, TrackColorOutput]):
         """A stage draws nothing; a monitor draws its textures."""
 
     def _update(self) -> None:
-        """The track color into its texel when it changed; the view's image colorized when the view was made again
+        """The player's color into its texel when it changed; the view's image colorized when the view was made again
         or a setting changed, its look forgotten when the view was cleared."""
-        colors: list[Color] = self._color_settings.track_colors
-        color: Color = colors[self._cam_id % len(colors)]
+        color: Color = self.player_color()
         if color != self._filled and self._color.allocated:
             self._color.clear(color.r, color.g, color.b, 1.0)
             self._filled = color

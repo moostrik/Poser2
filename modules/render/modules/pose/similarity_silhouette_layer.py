@@ -1,5 +1,8 @@
 """SimilaritySilhouetteLayer - Cross-camera mask visualization based on similarity and motion."""
 
+# Standard library imports
+from typing import Callable
+
 # Third-party imports
 from OpenGL.GL import GL_RGBA16F
 from pytweening import easeInOutSine, easeInSine
@@ -13,7 +16,6 @@ from modules.settings import Field, BaseSettings
 from modules.utils import Color
 
 from ...layer_base import LayerBase
-from ...color_settings import ColorSettings
 from .shaders import LayerComposite, AddMix
 
 
@@ -36,16 +38,16 @@ class SimilaritySilhouetteLayer(LayerBase):
         2. AddMix foreground onto tinted mask → _blend_fbo
         3. LayerComposite composites own styled result with other cameras → _fbo
 
-    Each camera's contribution is colored exactly once.
+    Each camera's contribution is colored exactly once, camera i's in color i of `track_colors`.
     """
 
-    def __init__(self, cam_id: int, board: HasFrames, foreground_texture: Texture, mask_textures: dict[int, Texture], settings: SimilaritySilhouetteLayerSettings, color_settings: ColorSettings, max_players: int) -> None:
+    def __init__(self, cam_id: int, board: HasFrames, foreground_texture: Texture, mask_textures: dict[int, Texture], settings: SimilaritySilhouetteLayerSettings, track_colors: Callable[[], list[Color]], max_players: int) -> None:
         self._cam_id: int = cam_id
         self._board: HasFrames = board
         self._mask_textures: dict[int, Texture] = mask_textures
         self._foreground_texture: Texture = foreground_texture
         self.settings: SimilaritySilhouetteLayerSettings = settings
-        self._color_settings: ColorSettings = color_settings
+        self._track_colors: Callable[[], list[Color]] = track_colors
         self._max_players: int = max_players
         self._similarity_scale: float = 1.0     # 0: the own silhouette only, 1: the full cross-camera response
 
@@ -143,7 +145,7 @@ class SimilaritySilhouetteLayer(LayerBase):
 
 
         # Step 1: Tint all cameras' masks
-        colors = self._color_settings.track_colors
+        colors = self._track_colors()
         for cam_id, mask_tex in self._mask_textures.items():
             color = colors[cam_id % len(colors)]
             self._tint_fbos[cam_id].begin()

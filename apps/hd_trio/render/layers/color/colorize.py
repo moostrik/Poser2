@@ -1,9 +1,11 @@
 """Colorize, hd_trio's copy: the view's colors blended over time, cel shaded, their hue shifted toward the
-camera's track color, sharpened, and the mask as alpha; `Foreground` runs it on the view's image."""
+camera's player's color, sharpened, and the mask as alpha; `Foreground` runs it on the view's image."""
+
+# Standard library imports
+from typing import Callable
 
 # Local application imports
 from modules.gl import SwapFbo, Texture, BlendState, shaders
-from modules.render import ColorSettings
 from modules.utils import Color
 from ....settings import ForegroundSettings
 from .shaders import CelShade
@@ -11,12 +13,11 @@ from .shaders import CelShade
 
 class Colorize:
     """The chain, into its own buffers: `process` takes a foreground and its mask, `texture` holds the result,
-    `clear` forgets what the temporal blend holds."""
+    `clear` forgets what the temporal blend holds; it colorizes toward the color `color` gives."""
 
-    def __init__(self, cam_id: int, settings: ForegroundSettings, color_settings: ColorSettings) -> None:
-        self._cam_id: int = cam_id
+    def __init__(self, settings: ForegroundSettings, color: Callable[[], Color]) -> None:
         self.settings: ForegroundSettings = settings
-        self._color_settings: ColorSettings = color_settings
+        self._color: Callable[[], Color] = color
 
         self._blend_fbo: SwapFbo = SwapFbo()
         self._effect_fbo: SwapFbo = SwapFbo()
@@ -79,11 +80,10 @@ class Colorize:
         self._cel_shade_shader.use(self._blend_fbo, s.exposure, s.gamma, s.offset, s.contrast, s.levels, s.smoothness, s.saturation)
         self._effect_fbo.end()
 
-        if s.colorize > 0.0 and self._color_settings is not None:
+        if s.colorize > 0.0:
             self._effect_fbo.swap()
             self._effect_fbo.begin()
-            color: Color = self._color_settings.track_colors[self._cam_id % len(self._color_settings.track_colors)]
-            self._colorize_shader.use(self._effect_fbo.back, color, s.colorize)
+            self._colorize_shader.use(self._effect_fbo.back, self._color(), s.colorize)
             self._effect_fbo.end()
 
         if s.sharpen > 0.0:
