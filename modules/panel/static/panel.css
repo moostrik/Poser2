@@ -16,6 +16,7 @@
     --poser-group-field: #0e0e0e;       /* ... in a group box */
     --poser-group-field-2: #131313;     /* ... in a group box in a group box */
     --poser-group-field-3: #181818;     /* ... two deep and deeper */
+    --poser-layer: #000;                /* a layer's row and a chip: pitch black */
     /* The colors a group can be highlighted in (highlight.Highlight), as r, g, b for their alpha steps: a highlighter
        marker's; no orange, which beside the amber unsaved mark reads as one */
     --poser-hue-yellow: 244, 236, 43;   /* #f4ec2b */
@@ -286,39 +287,45 @@ body { color: var(--poser-text); }
 .poser-file-check, .poser-file-command-icon { font-size: 18px; color: var(--poser-text); }
 .poser-file-delete { font-size: 16px; color: var(--poser-action-destructive); cursor: pointer; flex: none; }
 
-/* The layer lists, two by two (a span of 6); each as high as its own rows. A layer's row folds
-   open its fields and groups under it; its expand/collapse-all shows only while it is open. */
+/* The layer lists, two by two (a span of 6); each as high as its own rows, 8 px inside its edge under its title, its
+   title's icons 6 px apart. A layer's row folds open its fields and groups under it; its expand/collapse-all shows
+   only while it is open. */
 .poser-block > .poser-layer-list { display: flex; }
-.poser-layer-list > .poser-list { flex: 1 1 auto; }
-/* The new list (layer_list.LayerLists): one 40 px row with a dashed edge, "New <name>" and a grey hint; it does not
-   fold. Its rows lie over the whole box and take a dropped chip. Another empty list is hidden. */
+.poser-layer-list > .poser-list { flex: 1 1 auto; padding: 0 8px 8px; }
+.poser-layer-list > .poser-list > .poser-list-title { gap: 6px; }
+.poser-layer-list .poser-list-rows { gap: 2px; }
+/* A remove sits 12 px from the eye before it, so a tap on the eye does not hit it. */
+.poser-remove { margin-left: 6px; }
+/* The new list (layer_list.LayerLists): one 40 px row with a dashed edge, "New <name>" and a grey hint, no eye; it
+   does not fold. Its rows lie over the whole box and take a dropped chip. Another empty list is hidden. */
 .poser-layer-list:has(.poser-list--hidden) { display: none; }
 .poser-list--new { position: relative; min-height: 40px; padding-bottom: 0; border-style: dashed;
-    border-color: var(--poser-field-border); }
+    border-color: var(--poser-field-edge); }
 .poser-list--new > .poser-list-title { pointer-events: none; }
 .poser-list--new .poser-fold-arrow, .poser-list--new .poser-list-name, .poser-list--new .poser-list-note { display: none; }
 .poser-list-new-name, .poser-list-new-hint { display: none; }
 .poser-list--new .poser-list-new-name { display: block; font-size: 14px; font-weight: 600; line-height: 20px;
     color: var(--poser-text); white-space: nowrap; }
 .poser-list--new .poser-list-new-hint { display: block; }
-.poser-list--new .poser-list-remove { visibility: hidden; }
+.poser-list--new .poser-list-remove, .poser-list--new .poser-eye { visibility: hidden; }
 .poser-list--new > .poser-list-rows { display: flex; position: absolute; inset: 0; }
-/* A layer list's name is a group's title; the eye at the right end is open in the hue when on and crossed in grey
+/* A layer list's name is a group's title; the eye at the right end is open in the hue when on and crossed in white
    when off (`controls.eye`), as a layer's eye is. */
 .poser-list-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); white-space: nowrap; }
-.poser-eye { color: var(--poser-text-muted); }
+.poser-eye { color: var(--poser-text); }
 .poser-eye.poser-eye--on { color: var(--q-primary); }
-/* The chip row above the layer lists (`layer_list.LayerLists`): a pill per kind, dragged into a list; dim while the
-   lists are off, and then it does not drag. */
+/* The chip row above the layer lists (`layer_list.LayerLists`): a box per kind, a layer's row without its icons,
+   dragged whole into a list; dim while the lists are off, and then it does not drag. */
 .poser-layer-chips { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
-.poser-layer-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; box-sizing: border-box;
-    padding: 0 4px 0 10px; border-radius: 14px; background: var(--poser-field); border: 1px solid var(--poser-field-edge);
-    font-size: 13px; color: var(--poser-text); cursor: grab; user-select: none; touch-action: none; }
+.poser-layer-chip { display: inline-flex; align-items: center; color: var(--poser-text); cursor: grab; user-select: none;
+    touch-action: none; }
 .poser-layer-chip.poser-off { cursor: default; }
-/* A layer's row is a box of its own, darker than its list, 2 px apart from the next, so a row keeps its 32 px; the
-   whole row is its drag handle (`controls.sortable`). */
-.poser-layer { width: 100%; padding: 2px 0; cursor: grab; touch-action: none; }
-.poser-layer-row { user-select: none; gap: 6px; height: 28px; background: var(--poser-page-field); }
+/* A layer's row and a chip are one box: pitch black, a 1 px edge in the list's edge color, 8 px in at the left and 4
+   px at the right; the whole row is its drag handle (`controls.sortable`). */
+.poser-layer { width: 100%; cursor: grab; touch-action: none; }
+.poser-layer-row, .poser-layer-chip { height: 28px; box-sizing: border-box; padding: 0 4px 0 8px; border-radius: 3px;
+    background: var(--poser-layer); border: 1px solid var(--poser-field-edge); }
+.poser-layer-row { user-select: none; gap: 6px; }
 .poser-row-held .poser-layer-row { background: var(--poser-group); }
 
 /* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a

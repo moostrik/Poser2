@@ -90,7 +90,7 @@ app's monitors. That class is the setup's `viewports` tab, with settings files o
   one or one that is off costs no screen, and turning a layer off does not move the others; with none, the main window shows only its background. A viewport switched
   off keeps its layers.
 - `enabled` decides only the main window: viewport 0's stack goes to the output's window and the screen recording
-  whether it is on or not. Its monitors are updated always; a monitor only in viewports that are off is not
+  whether it is on or not. Viewport 0 may be empty: its stack then holds no monitor. Its monitors are updated always; a monitor only in viewports that are off is not
   (`Viewports.shown`, in the chain's order).
 - The monitors' settings save with the viewports, apart from the setup, and no flow, perception or pose file touches
   a screen. The stages, the perception and the pose hold only what they compute. Viewport 0 is the output, so a

@@ -1009,7 +1009,7 @@ DRAG_TOLERANCE = 3      # pixels the pointer moves before a press on a row becom
 
 
 def eye(enabled: bool) -> ui.icon:
-    """A bare eye icon: open in the hue when on, crossed and grey when off (`show_eye`)."""
+    """A bare eye icon: open in the hue when on, crossed and white when off (`show_eye`)."""
     icon = ui.icon("o_visibility").classes("poser-icon poser-eye")
     show_eye(icon, enabled)
     return icon

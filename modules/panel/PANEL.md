@@ -272,13 +272,14 @@ verdict's (`Widget.status`).
 draw order, the bottom first, the textbook layer list (OBS's sources, After Effects' layers): a layer is made when it
 is placed, with its own settings, and is gone when it is removed.
 
-- A row is its child's `LayerRow`: its kind's name, a `tune` icon, an eye and a remove icon, in one row that does
-  not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
+- A row is its child's `LayerRow`: its kind's name, a `tune` icon, an eye and a remove icon 12 px after the eye, so
+  a tap on the eye does not hit it, in one row that does not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
   its overlay and its unsaved mark go by the child's id.
 - A chip dropped into a list adds a new child of the kind where it is dropped, at its kind's starting values; no
   chip dims, so a list may hold two of a kind, two layers each drawn every frame. The remove icon removes the child and its settings.
 - The eye turns the layer on or off (`SettingsList.set_enabled`), as the viewport's eye does the viewport: open in
-  the hue when on, crossed and grey when off (`controls.eye`). A layer that is off is not drawn and keeps its settings.
+  the hue when on, crossed and white when off (`controls.eye`), as it can be clicked. A layer that is off is not drawn
+  and keeps its settings.
 - A row dragged moves its child within its list or into another list of the same settings instance
   (SortableJS `pull`), with its id, its settings and whether it is on. The list follows its group list's changes (`on_change`), its
   own, another client's and a load's, and builds its rows again at each.
@@ -297,17 +298,22 @@ is placed, with its own settings, and is gone when it is removed.
   arrow folds the list; its open state is kept in the panel's state file.
 - A group list shows under its own name. A group of a bool field and one group list whose `switch` names that field
   (a viewport, `page._list_place`) shows as that list, titled with the group's name. At the title's
-  right end its switch is a bare eye (`TitleSwitch`): open in the hue when on, crossed and grey when off. The rows of a list that is off look as normal; the eye alone shows it. After the eye a red remove icon asks
-  "Remove <name> and its layers?", then removes every layer and its settings, so the list goes as an emptied list
-  does; the first list, which always shows, and the new list have none. The page hands the group lists of one
-  settings instance to one `LayerLists`.
-- Each row is a box of its own, filled darker than its list, without an edge, 2 px from the next, so a row keeps its
-  32 px; the held row takes the group's fill.
+  right end its switch is a bare eye (`TitleSwitch`): open in the hue when on, crossed and white when off. The rows
+  of a list that is off look as normal; the eye alone shows it. After the eye a white remove icon takes the list out
+  at once, as a layer's does (`LayerLists.remove`): its layers and their settings go, and each later list moves one
+  down with its layers, their ids, settings and eyes, and its own eye, so viewport 1 becomes viewport 0; the last
+  list ends empty, its eye at its default. The new list has no eye and no remove. The page hands the group lists of
+  one settings instance to one `LayerLists`.
+- Each row is a box of its own, pitch black with a 1 px edge in the list's edge color (`--poser-field-edge`), 8 px in
+  at its left and 4 px at its right, 28 px high and 2 px from the next; the held row takes the group's fill. The list
+  is padded 8 px inside its edge under its title, and its title's icons are 6 px apart.
 - Above the lists of one settings instance a row of chips (`ChipRow`, `chip_row.js`), one per kind in the enum's
-  order, drags a kind into any list, where it was dropped. NiceGUI's `make_sortable` moves the dragged element
+  order, drags a kind into any list, where it was dropped. A chip is a layer's row with only its name, the same box,
+  and drags whole. NiceGUI's `make_sortable` moves the dragged element
   itself, so the row drags SortableJS's own copy and the list builds its rows again from its group list.
-- Of the lists of one settings instance the first shows, then each that holds a child, then the first empty one as
-  the new list: one 40 px row with a dashed edge, "New <name>" and the hint "· drag new layer here". A dropped chip
+- Of the lists of one settings instance each that holds a child shows, then the first empty one as the new list,
+  so with none left the new list alone shows: one 40 px row with a dashed edge in the list's edge color, "New <name>"
+  and the hint "· drag a layer here". A dropped chip
   makes it a list; a list emptied of its last row goes. The other empty lists are
   hidden, as the render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)). The new list's
   rows lie over its row and take the drop.

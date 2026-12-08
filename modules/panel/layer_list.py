@@ -12,7 +12,6 @@ from modules.settings import BaseSettings, Field, ListChange, SettingsList
 
 from .chip_row import ChipRow
 from .controls import Bound, ListBox, ListFold, TitleSwitch, eye, member_label, sortable, unbind_all
-from .dialog import confirm
 
 LayerCard = Callable[[str, str, BaseSettings, Callable[[], None], list[Bound]], None]
 """The page's row of a group list's child, built in the current slot: its id, its text, its settings, what builds the
@@ -22,9 +21,9 @@ rest of its row after its settings icon (its eye and its remove), and the list t
 class LayerLists:
     """The layer lists of one settings instance and their chip row (`ChipRow`): a chip per kind of the lists, in the
     order of the kinds' enum. A chip dragged into a list adds a new child of the kind where it is dropped, so a list
-    may hold two of a kind. The first list always shows, then each list that holds a child, then
-    the first empty list as one row that takes a new layer (`LayerList.show_use`); the other empty lists are hidden.
-    The chips are off while the lists are inactive."""
+    may hold two of a kind. Each list that holds a child shows, then the first empty list as one row that takes a new
+    layer (`LayerList.show_use`); the other empty lists are hidden. A list removed takes the place of none: the later
+    lists move one down (`remove`). The chips are off while the lists are inactive."""
 
     def __init__(self, first: SettingsList) -> None:
         self.kinds: list[Enum] = list(first.kinds)
@@ -42,7 +41,6 @@ class LayerLists:
             for kind in self.kinds:
                 with ui.element("div").classes("poser-layer-chip").props(f'data-kind="{kind.name}"') as chip:
                     ui.label(self.label(kind))
-                    ui.icon("drag_handle").classes("poser-icon")
                 if self.inactive:
                     chip.classes("poser-off")
                 self.chips[kind.name] = chip
@@ -52,9 +50,27 @@ class LayerLists:
         """A list changed: the lists in use show, with the first empty one as the new list."""
         new_shown: bool = False
         for index, layer_list in enumerate(self.lists):
-            used: bool = index == 0 or bool(layer_list.settings_list.ids())
+            used: bool = bool(layer_list.settings_list.ids())
             layer_list.show_use(new=not used and not new_shown, hidden=not used and new_shown)
             new_shown = new_shown or not used
+
+    def remove(self, removed: LayerList) -> None:
+        """*removed*'s children out, then each later list's children, with their ids, settings and whether each is on,
+        and its switch one list down; the last list ends empty, its switch at its default. Each child goes as a
+        remove and an add, as a drag moves it."""
+        at: int = self.lists.index(removed)
+        for child_id in removed.settings_list.ids():
+            removed.settings_list.remove(child_id)
+        for target, source in zip(self.lists[at:], self.lists[at + 1:]):
+            for child_id, kind, _ in source.settings_list.items():
+                enabled: bool = source.settings_list.is_enabled(child_id)
+                target.settings_list.insert(child_id, kind, source.settings_list.remove(child_id), None, enabled)
+            if target.owner is not None and target.switch_name is not None and source.owner is not None \
+                    and source.switch_name is not None:
+                setattr(target.owner, target.switch_name, getattr(source.owner, source.switch_name))
+        last: LayerList = self.lists[-1]
+        if last.owner is not None and last.switch_name is not None:
+            setattr(last.owner, last.switch_name, last.owner.fields[last.switch_name].default)
 
     def find(self, list_id: int) -> LayerList | None:
         """The list whose rows' container has id *list_id*."""
@@ -68,8 +84,9 @@ class LayerLists:
 
 class LayerList:
     """A group list's children as layers under its title, in draw order: the bottom first, each row the page's row of
-    the child (`LayerCard`) with its eye, which turns it on and off, and its remove; the whole row drags. At the title row's right the switch *switch* names on
-    *owner*, when it is given, and, but on the first list, a remove that takes out every child.
+    the child (`LayerCard`) with its eye, which turns it on and off, and its remove; the whole row drags. At the title
+    row's right the switch *switch* names on *owner*, when it is given, and a remove that takes the list out
+    (`LayerLists.remove`).
     A drag moves a child within the list or into another of *lists*, with its id and its settings. It follows the list's
     changes (`SettingsList.on_change`), its own and the app's, and builds its rows again at each; `unbind` ends that."""
 
@@ -102,24 +119,23 @@ class LayerList:
         self.lists.changed()
 
     def _title(self) -> None:
-        """The title row's name, then at the right end the switch *switch* names as an eye (`TitleSwitch`) and, but on
-        the first list, a red remove that asks, then takes out every child (`clear`); a click on an icon does not fold
-        the list. As the new list it reads "New <name>" with a hint, its number and its remove left out."""
+        """The title row's name, then at the right end the switch *switch* names as an eye (`TitleSwitch`) and a remove
+        that takes the list out (`LayerLists.remove`); a click on an icon does not fold the list. As the new list it
+        reads "New <name>" with a hint, its number, its eye and its remove left out."""
         with ui.row().classes("items-baseline gap-1 no-wrap"):
             self.title_label = ui.label(self.label).classes("poser-list-name")
             if self.description:
                 with self.title_label:
                     ui.tooltip(self.description).props('delay=500')
             ui.label(f"New {self.label.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
-            ui.label("· drag new layer here").classes("poser-field-name poser-list-new-hint")
+            ui.label("· drag a layer here").classes("poser-field-name poser-list-new-hint")
         ui.space()
         if self.owner is not None and self.switch_name is not None:
             field: Field = self.owner.fields[self.switch_name]
             self.switch = TitleSwitch(self.owner, self.switch_name, field)
-        if self.lists.lists[0] is not self and not self.locked:
-            ask = confirm(f"Remove {self.label} and its layers?", "Remove")
-            remove = ui.icon("close").classes("poser-icon poser-icon-destructive poser-list-remove").tooltip("Remove")
-            remove.on("click.stop", lambda: ask(self.clear))
+        if not self.locked:
+            remove = ui.icon("close").classes("poser-icon poser-remove poser-list-remove").tooltip("Remove")
+            remove.on("click.stop", lambda: self.lists.remove(self))
 
     def _rebuild(self) -> None:
         """A row per child, in order, the page's row of its settings; the list is as high as its rows, not padded to
@@ -152,7 +168,7 @@ class LayerList:
         """A row's remove; none when the list is locked."""
         if self.locked:
             return
-        remove = ui.icon("close").classes("poser-icon").tooltip("Remove")
+        remove = ui.icon("close").classes("poser-icon poser-remove").tooltip("Remove")
         remove.on("click.stop", lambda: self._remove(child_id))
 
     def _changed(self, _change: ListChange) -> None:
@@ -191,10 +207,6 @@ class LayerList:
         enabled: bool = self.settings_list.is_enabled(child_id)
         child: BaseSettings = self.settings_list.remove(child_id)
         target.settings_list.insert(child_id, kind, child, new, enabled)
-
-    def clear(self) -> None:
-        """Every child and its settings out: the list goes as an emptied list does."""
-        self.settings_list.replace([])
 
     def insert(self, kind: str, index: int) -> None:
         """A new child of *kind* at *index*, the end when *index* is past it."""

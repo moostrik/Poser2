@@ -88,12 +88,23 @@ class TestLayerList(unittest.TestCase):
         self.assertEqual(self.kinds(self.output), [Shape.MOTION, Shape.FINAL, Shape.FINAL, Shape.MOTION])
         self.assertEqual(len(set(self.output.rows)), 4)
 
-    def test_a_cleared_list_loses_its_layers_and_goes(self) -> None:
+    def test_a_removed_list_takes_no_place_the_later_lists_move_down(self) -> None:
         self.lists._dropped("MOTION", id(self.other), 0)
-        self.lists._dropped("FINAL", id(self.other), 1)
-        self.other.clear()
-        self.assertEqual(self.other.rows, [])
-        self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "new", "hidden"])
+        moved = self.other.rows[0]
+        self.other._enable(moved, False)
+        self.lists._dropped("FINAL", id(self.third), 0)
+        last = self.third.rows[0]
+        viewports = self.root.viewports
+        viewports.viewport_1.enabled = False
+        self.lists.remove(self.output)
+        self.assertEqual((self.output.rows, self.other.rows, self.third.rows), ([moved], [last], []))
+        self.assertFalse(self.output.settings_list.is_enabled(moved))
+        self.assertEqual((viewports.viewport_0.enabled, viewports.viewport_1.enabled, viewports.viewport_2.enabled),
+                         (False, True, True))
+        self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "", "new"])
+        self.lists.remove(self.output)
+        self.lists.remove(self.output)
+        self.assertEqual([self.output.use, self.other.use, self.third.use], ["new", "hidden", "hidden"])
 
     def test_it_moves_and_removes_a_layer(self) -> None:
         self.lists._dropped("MOTION", id(self.output), 1)
