@@ -41,7 +41,6 @@ class ViewWindow:
 
         # Configuration
         self.settings: ViewWindowSettings = settings or ViewWindowSettings()
-        self._stage: Stage | None = None     # the stage the sequencer hands; None: the user's
 
         # Geometry results
         self._cam_geometry: CamGeometry = CamGeometry(
@@ -124,16 +123,9 @@ class ViewWindow:
         """Pose points in crop space [0,1], or None if no pose."""
         return self._transformed_points
 
-    def set_stage(self, stage: Stage) -> None:
-        """Store the pose stage the view follows, in place of the user's `stage`, and show it in `stage_used`."""
-        self._stage = stage
-        if self.settings.stage_used != stage:
-            self.settings.stage_used = stage
-
     def update(self) -> None:
-        """Calculate anchor points and derived geometry from current pose."""
-        stage: Stage = self._stage if self._stage is not None else self.settings.stage
-        pose: Frame | None = self._board.get_frame(stage, self._cam_id)
+        """Calculate anchor points and derived geometry from the current pose, LERP's."""
+        pose: Frame | None = self._board.get_frame(Stage.LERP, self._cam_id)
         self._data_cache.set(pose)
         if not self.settings.follow_pose:
             self._update_fixed(pose)

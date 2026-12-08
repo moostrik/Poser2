@@ -107,8 +107,7 @@ tab follows the sequencer's and holds its card, then the video and the pose reco
 record by hand; the card's `recording` is the video recorder's own lamp. `/global/progress`, the sequencer's
 progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 
-Each state composes the layers, picks the pose stage the view follows (`ViewWindow.set_stage`, shown in
-`stage_used`) and hands the render the cross-camera response: none while the player learns the movement, rising in
+Each state composes the layers and hands the render the cross-camera response: none while the player learns the movement, rising in
 ENJOY, full in PLAY (`render_states.py`). The render weights each fluid's injections by it, the own camera's by the
 player's motion, and gives it to the silhouette. Each screen's density fades faster the more its own player moves,
 18 s still to 4 s at full motion (`FADE_TIME_STILL`, `FADE_TIME_RANGE` in `render/hd_trio_render.py`): the fluid is

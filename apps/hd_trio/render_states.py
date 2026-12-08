@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import Callable
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from pytweening import easeInOutSine, easeInQuint, easeOutQuad, easeOutSine, linear
 
@@ -12,9 +12,6 @@ from modules import render
 
 from .settings import RenderSettings, HdTrioState, Stage
 from .render.chain import ChainLayers
-
-if TYPE_CHECKING:
-    from .render.layers import ViewLayer
 
 
 # ---------------------------------------------------------------------------
@@ -83,10 +80,6 @@ class StateLayer:
             if layer in self.layers
         ])
 
-    def set_geometry_stage(self, stage: Stage) -> None:
-        """Select which pipeline stage the view's window reads poses from."""
-        cast('ViewLayer', self.layers[ChainLayers.view]).window.set_stage(stage)
-
     def set_similarity_scale(self, value: float) -> None:
         """Set how strongly other cameras contribute to the fluid and the color mask; it holds until a state sets
         another."""
@@ -118,7 +111,6 @@ class WelcomeInState(StateLayer):
     """Attract state fades away, the center pose appears."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.LERP)
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
@@ -134,7 +126,6 @@ class WelcomeState(StateLayer):
     """Center pose alone, while the welcome is spoken."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.LERP)
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
@@ -146,7 +137,6 @@ class MovementState(StateLayer):
 
     def enter(self) -> None:
         self.mark_motion_time()
-        self.set_geometry_stage(Stage.LERP)
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
@@ -171,7 +161,6 @@ class WhitePoseState(StateLayer):
     """Brings in the white example figure, which starts playing here (`intro.py`)."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.LERP)
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
@@ -186,7 +175,6 @@ class FluidState(StateLayer):
     """Brings in the fluid, alongside the white example figure."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.LERP)
         self.set_similarity_scale(0.0)
         cast(render.Fluid2DLayer, self.layers[ChainLayers.fluid]).reset()
 
@@ -203,7 +191,6 @@ class PracticeState(StateLayer):
     """Everything on — the visitor copies the white example."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.LERP)
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
@@ -219,7 +206,6 @@ class EnjoyInState(StateLayer):
     """Guidance withdraws — center pose and white example fade out."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.SMOOTH)
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
@@ -237,7 +223,6 @@ class EnjoyState(StateLayer):
     """The cross-camera response reveals itself — moving in sync starts to show."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.SMOOTH)
         # enter() runs before the layer updates and update() after, so the held
         # value is stated here too — otherwise the transition frame would still
         # carry the previous state's scale.
@@ -255,7 +240,6 @@ class PlayState(StateLayer):
     """Free play — fluid and mask at full cross-camera response."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.SMOOTH)
         self.set_similarity_scale(1.0)
 
     def update(self, progress: float) -> None:
@@ -267,7 +251,6 @@ class PlayState(StateLayer):
 
 class ConclusionState(StateLayer):
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.SMOOTH)
         self.set_similarity_scale(1.0)
 
     def update(self, progress: float) -> None:
@@ -291,7 +274,6 @@ class OutroState(StateLayer):
     """The sequencer's last cue; the sequencer ends on it, also when it is stopped."""
 
     def enter(self) -> None:
-        self.set_geometry_stage(Stage.SMOOTH)
         self.set_similarity_scale(1.0)
 
     def update(self, progress: float) -> None:

@@ -3,7 +3,6 @@
     "width": 1080,
     "height": 1920,
     "window": {
-      "stage": "SMOOTH",
       "target_x": 0.5,
       "target_y": 0.33,
       "target_size": 0.27,

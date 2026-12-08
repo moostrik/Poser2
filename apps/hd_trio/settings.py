@@ -281,8 +281,6 @@ class SnapPoint(IntEnum):
 class ViewWindowSettings(BaseSettings):
     """ViewWindow, the window the view cuts from the camera image: the player's pose pinned, sized and turned in it,
     or a fixed window."""
-    stage:              Field[Stage] = Field(Stage.SMOOTH, description="The pose stage the view follows, until the sequencer hands one")
-    stage_used:         Field[Stage] = Field(Stage.SMOOTH, access=Field.DISPLAY, description="The pose stage the sequencer has the view follow")
     target_x:           Field[float] = Field(0.5, min=0.0, max=1.0, description="Horizontal position of the pinned point in the output")
     target_y:           Field[float] = Field(0.33, min=0.0, max=1.0, description="Vertical position of the pinned point in the output")
     target_size:        Field[float] = Field(0.27, min=0.01, max=1.0, description="Torso height as a fraction of output height (zoom)")
