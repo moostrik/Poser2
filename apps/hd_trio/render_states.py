@@ -168,7 +168,7 @@ class MovementState(StateLayer):
 
 
 class WhitePoseState(StateLayer):
-    """Brings in the white example figure. Intro playback starts here (see hd_trio_render.py)."""
+    """Brings in the white example figure, which starts playing here (`intro.py`)."""
 
     def enter(self) -> None:
         self.set_geometry_stage(Stage.LERP)

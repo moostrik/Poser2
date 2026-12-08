@@ -1,7 +1,7 @@
 """Renders pose lines using the points a view placed the pose at (hd_trio's `CenterGeometry`)."""
 
 # Standard library imports
-from typing import Protocol
+from typing import Callable, Protocol
 
 # Local application imports
 from modules.settings import Field, BaseSettings
@@ -10,7 +10,6 @@ from modules.pose import PointLandmark, Points2D
 from modules.utils import Color, Point2f
 from ....layer_base import LayerBase
 from ..shaders import PosePointLines
-from ....color_settings import ColorSettings
 
 
 class ViewPoseLayerSettings(BaseSettings):
@@ -38,10 +37,9 @@ def landmark_midpoint(points: Points2D, left: PointLandmark, right: PointLandmar
 
 
 class ViewPoseLayer(LayerBase):
-    """Renders pose keypoint lines in the view `geometry` places them in."""
+    """Renders pose keypoint lines in the view `geometry` places them in, in the color `color` gives at each update."""
 
-    def __init__(self, cam_id: int, geometry: PosePlacement, settings: ViewPoseLayerSettings, color_settings: ColorSettings) -> None:
-        self._cam_id: int = cam_id
+    def __init__(self, geometry: PosePlacement, settings: ViewPoseLayerSettings, color: Callable[[], Color]) -> None:
         self._geometry: PosePlacement = geometry
         self._fbo: Fbo = Fbo()
         self._shader: PosePointLines = PosePointLines()
@@ -49,7 +47,7 @@ class ViewPoseLayer(LayerBase):
 
         # Configuration
         self.settings: ViewPoseLayerSettings = settings
-        self._color_settings: ColorSettings = color_settings
+        self._color: Callable[[], Color] = color
 
     @property
     def texture(self) -> Texture:
@@ -94,7 +92,7 @@ class ViewPoseLayer(LayerBase):
 
         self._fbo.begin()
         clear_color()
-        color = self._color_settings.track_colors[self._cam_id % len(self._color_settings.track_colors)].to_tuple()
+        color = self._color().to_tuple()
         self._shader.use(transformed_points, line_width, line_smooth, color, self.settings.use_scores)
         if self.settings.draw_anchors and positions:
             self._circle_shader.use(positions, anchor_size, anchor_smooth, anchor_color, aspect_ratio)

@@ -332,28 +332,17 @@
         "loop": false
       },
       "intro": {
-        "verbose": false,
-        "loop": true,
-        "intro_path": "intro",
-        "folder": "20260826-002802_intro",
-        "source_track": 1,
-        "record_track": 1,
-        "record_start": "WHITE_POSE",
-        "record_end": "ENJOY",
+        "player": {
+          "folder": "20261208-005437_intro_2",
+          "video_path": "intro",
+          "video_decoder": "iGPU"
+        },
+        "cam_id": 0,
         "color": {
           "r": 1.0,
           "g": 1.0,
           "b": 1.0,
           "a": 1.0
-        },
-        "recorder": {
-          "stage": "SMOOTH",
-          "features": [
-            "BBox",
-            "Points2D"
-          ],
-          "output_path": "intro",
-          "name": "intro"
         },
         "pose": {
           "line_width": 6.61,

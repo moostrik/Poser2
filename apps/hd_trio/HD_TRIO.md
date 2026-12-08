@@ -42,8 +42,7 @@ Each camera runs the modules' 2D flow ([FLOW.md](../../modules/flow/FLOW.md)) af
 chain low_flow runs: the view, the color, the motion on the view's image, gated by its mask, the bridge and one fluid
 per screen. The view (`render/layers/view/`)
 is a `StageLayer` as low_flow's, with its parts: `ViewWindow`, the window that follows the player's pose points in the
-image (`ImagePoints2D`: pinned point, torso size and turn, with no box) or a fixed window; the intro's recorded
-points, kept in their box, are set in the image as they play; `ViewCrop`, the camera image cut at it; `ViewMask`, RVM's mask, taken from
+image (`ImagePoints2D`: pinned point, torso size and turn, with no box) or a fixed window; `ViewCrop`, the camera image cut at it; `ViewMask`, RVM's mask, taken from
 the perception frame, placed at it, 0 around its box, as low_flow's. Its window
 moves with the pose every tick; the image and the mask are made once per capture, at the window of that tick, so the
 two lie on each other, and the motion and the bridge take the mask beside the image. The motion and the bridge run
@@ -118,8 +117,13 @@ each tick in place of `density.fade_time`, so the modules' fluid stays as it is.
 
 ## The intro figure
 
-A white example figure plays over WHITE_POSE to ENJOY_IN: a recorded track, the same on every screen, on the
-render's tick. It is recorded on site: armed on the panel, the next show records `record_track` from `record_start`
-to `record_end`. The window is a range in show order, so leaving it also ends a recording when the show is stopped or
-skipped. The intro's recorder is outside the session's shared start and stop, so it never starts the show, and it is
-its arm is not saved, so a settings file saved during a take does not record the first show.
+A white example figure plays over WHITE_POSE to ENJOY_IN (`INTRO_STATES` in `intro.py`): one camera's player in a
+session recording, the same figure on every screen. `Intro` holds a `Player` of its own, the intro card's (its folder
+in `data/intro`, its in and out markers kept in the folder), and a `TrackReplay` of `cam_id`'s poses track. The
+sequencer's state drives it: entering the intro states plays the recording from the in marker, leaving them stops it,
+and the player's return to the in marker at the out marker stops it too, so the figure plays once. The poses run
+through a second instance of the app's pose stages, built on the same stage settings: `CameraPoseProducer` on the
+replay is its source, its similarity hold is fed by nothing, and its LERP is ticked by the render. Its frames go only
+to the intro's own holder (`IntroFrames`), never to the board or the recorders. The render works out the figure's
+window once, on its camera's image, and draws its lines on every screen in the card's `color`. A new intro is a
+session recording: its folder is copied into `data/intro` and picked on the card.

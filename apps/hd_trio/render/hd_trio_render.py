@@ -10,7 +10,6 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 
 from modules.gl import Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
-from modules.board import HasFrames
 from modules.camera import HasCameraStatus
 from modules.flow import Domain, Port, hold_tick
 from modules.perception import Masks, PlayerGates, segmentation
@@ -19,9 +18,9 @@ from modules import render
 from modules.utils import Rect, Point2f, Color, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, IntroSequenceSettings, Monitor, MonitorsSettings, RenderSettings, HdTrioState, Stage, HdTrioWindowManagerSettings
+from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, HdTrioState, Stage, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
-from ..intro_sequence import IntroSequencePlayer, SequenceDataProxy, FixedColorProxy
+from ..intro import INTRO_STATES, Intro
 from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
@@ -30,7 +29,6 @@ OUTPUT_WIDTH: int = 1080
 OUTPUT_HEIGHT: int = 1920
 DOMAIN: Domain = Domain(OUTPUT_WIDTH / OUTPUT_HEIGHT)   # the area the flow simulates, the centered view's; every stage is a grid on it
 
-INTRO_STATES: tuple[HdTrioState, ...] = (HdTrioState.WHITE_POSE, HdTrioState.FLUID, HdTrioState.PRACTICE, HdTrioState.ENJOY_IN)    # the white example figure plays
 FADE_TIME_STILL: float = 18.0   # s: the density's fade while the player stands still
 FADE_TIME_RANGE: float = 14.0   # s: how much faster it fades at full motion
 BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each panel in the operator's window, so a black layer shows
@@ -38,10 +36,10 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class HdTrioRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: IntroSequenceSettings,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: Intro,
                  window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
-                 gates: Callable[[], PlayerGates], data_path: str = "") -> None:
-        """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the sequencer's intro figure's; `sources` the cameras, whose readings a monitor shows; `gates` the
+                 gates: Callable[[], PlayerGates]) -> None:
+        """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the intro figure, whose frames its window reads; `sources` the cameras, whose readings a monitor shows; `gates` the
         player selector's, whose areas the perception monitor shows."""
         super().__init__(window)
         self.max_players: int = max_players
@@ -56,17 +54,14 @@ class HdTrioRender(Render):
         self._states: dict[HdTrioState, list[StateLayer]] = {state: [] for state in STATES}
         self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the sequencer's
 
-        # intro sequence overlay — shared objects must exist before the per-camera loop
-        self._intro_proxy = SequenceDataProxy()
-        self._intro_player = IntroSequencePlayer(intro, self.num_cams, data_path=data_path)
-        self._intro_color_proxy = FixedColorProxy(intro)
-        self._intro_geometries: dict[int, ViewWindow] = {}
-
         frozen: render.FrozenBoard = self.frozen_board
         view_masks: dict[int, Texture] = {}
+        images: dict[int, render.PerceptionImageLayer] = {i: render.PerceptionImageLayer() for i in range(self.num_cams)}
+        # The intro figure's window, worked out once on its camera's image; its figure is drawn on every screen
+        self._intro_window: ViewWindow = ViewWindow(intro.settings.cam_id, intro.frames, images[intro.settings.cam_id].texture, flow.view.window)
         for i in range(self.num_cams):
             # One perception frame's image
-            cam_image =     self.L[ChainLayers.perception_image][i] = render.PerceptionImageLayer()
+            cam_image =     self.L[ChainLayers.perception_image][i] = images[i]
 
             # The view: the camera image and the mask, centered on the player's pose
             view =          self.L[ChainLayers.view][i] =           ViewLayer(i, frozen, cam_image.texture, flow.view)
@@ -76,10 +71,8 @@ class HdTrioRender(Render):
             color =         self.L[ChainLayers.color][i] =          TrackColorLayer(i, flow.color, settings.colors)
 
             # The final picture's layers on the view
-            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(i, view.window,                               settings.view_pose, settings.colors)
-
-            intro_geometry = self._intro_geometries[i] =            ViewWindow(i, cast(HasFrames, self._intro_proxy), cam_image.texture, flow.view.window)
-            self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(i, intro_geometry,                            intro.pose, cast(render.ColorSettings, self._intro_color_proxy))
+            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(view.window, settings.view_pose, partial(self._track_color, i))
+            self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(self._intro_window, intro.settings.pose, lambda: intro.settings.color)
 
             silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, color.output.foreground, view_masks, settings.silhouette, settings.colors, self.max_players)
 
@@ -247,7 +240,6 @@ class HdTrioRender(Render):
         for _, layer in self._monitor_layers():
             layer.deallocate()
         self._border.deallocate()
-        self._intro_player.close()
 
     def reset_flow(self) -> None:
         """Clear the view, the color, the motion, the bridge and the fluid at the next update; any thread."""
@@ -301,6 +293,11 @@ class HdTrioRender(Render):
             motion.update()
             bridge.set_input(render.BridgeInput(motion.output.velocity, interval, color.output.color, mask=view.output.mask))
             bridge.update()
+
+    def _track_color(self, cam_id: int) -> Color:
+        """`cam_id`'s player's track color."""
+        colors: list[Color] = self.settings.colors.track_colors
+        return colors[cam_id % len(colors)]
 
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
         """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""
@@ -372,19 +369,11 @@ class HdTrioRender(Render):
         self._run_flow()
         self._run_fluids()
 
-        # Intro sequence overlay — tick player while the white example is on screen
+        # The intro figure, while the intro states show it: its window once, its lines on every screen
         if state in INTRO_STATES:
-            if prev_state not in INTRO_STATES:  # first frame of intro sequence
-                self._intro_player.start(self.frame_timestamp)
-            frames = self._intro_player.update(self.frame_timestamp)
-            self._intro_proxy.set_frames(frames)
-            for i in range(self.num_cams):
-                self._intro_geometries[i].update()
-                self.L[ChainLayers.intro_pose][i].update()
-        else:
-            if self._intro_player.active:
-                self._intro_player.stop()
-            self._intro_proxy.clear()
+            self._intro_window.update()
+            for layer in self.L[ChainLayers.intro_pose].values():
+                layer.update()
 
         for _view in self.L[ChainLayers.view].values():
             mask_timestamp: float | None = cast(ViewLayer, _view).mask_timestamp
