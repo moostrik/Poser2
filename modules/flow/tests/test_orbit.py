@@ -1,18 +1,29 @@
-"""The orbit camera frames the box's center, turns with the drag, keeps its pitch and zoom in their
-limits, and knows which side of the box it is on."""
+"""The orbit camera frames the box's center, frames the box at zoom 1 from the diagonal view and keeps that
+distance as it turns, turns with the drag, keeps its pitch and zoom in their limits, and knows which side of the box
+it is on."""
 
 import math
 import unittest
 
 import numpy as np
 
-from modules.flow import Orbit, axis_labels, box_size
+from modules.flow import Orbit, axis_labels, box_size, diagonal
 
 
-def clip(orbit: Orbit, point: tuple[float, float, float], box: tuple[float, float, float]) -> np.ndarray:
-    matrix = orbit.view_projection(box, 9 / 16)
+def clip(orbit: Orbit, point: tuple[float, float, float], box: tuple[float, float, float], aspect: float = 9 / 16) -> np.ndarray:
+    matrix = orbit.view_projection(box, aspect)
     p = matrix @ np.array([*point, 1.0])
     return p[:3] / p[3]
+
+
+def corners(box: tuple[float, float, float]) -> list[tuple[float, float, float]]:
+    return [(sx * box[0] / 2, sy * box[1] / 2, sz * box[2] / 2) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+
+
+def diagonal_orbit(box: tuple[float, float, float], zoom: float = 1.0) -> Orbit:
+    """The orbit that looks from the box's diagonal view."""
+    x, y, z = diagonal(box)
+    return Orbit(math.degrees(math.atan2(x, z)), math.degrees(math.asin(y)), zoom)
 
 
 class OrbitTest(unittest.TestCase):
@@ -24,13 +35,28 @@ class OrbitTest(unittest.TestCase):
             orbit.turn(dx, dy)
             np.testing.assert_allclose(clip(orbit, (0.0, 0.0, 0.0), self.BOX)[:2], (0.0, 0.0), atol=1e-9)
 
-    def test_the_box_fits_a_narrow_view_from_any_angle(self) -> None:
-        box = box_size(64, 48, 0.5)                     # wider than the 9:16 view it is drawn in
+    def test_zoom_1_frames_the_box_from_the_diagonal_view(self) -> None:
+        for box in (box_size(288, 512, 1.0), box_size(448, 800, 0.14), box_size(64, 48, 0.5), (1.0, 1.0, 1.0)):
+            for aspect in (9 / 16, 1.0, 16 / 9):
+                with self.subTest(box=box, aspect=aspect):
+                    reach = max(max(abs(clip(diagonal_orbit(box), corner, box, aspect)[:2])) for corner in corners(box))
+                    self.assertAlmostEqual(reach, 1.0, places=9)        # every corner inside, one on the view's edge
+
+    def test_a_cube_s_diagonal_view_looks_through_a_corner(self) -> None:
+        orbit = diagonal_orbit((1.0, 1.0, 1.0))
+        self.assertAlmostEqual(orbit.yaw, 45.0)
+        self.assertAlmostEqual(orbit.pitch, math.degrees(math.atan(1 / math.sqrt(2))))
+
+    def test_the_distance_stays_as_it_turns_and_zoom_magnifies(self) -> None:
+        distance = float(np.linalg.norm(Orbit().eye(self.BOX, 9 / 16)))
+        for yaw, pitch in ((30.0, 10.0), (-120.0, -60.0), (180.0, 85.0)):
+            self.assertAlmostEqual(float(np.linalg.norm(Orbit(yaw, pitch).eye(self.BOX, 9 / 16))), distance)
+        self.assertAlmostEqual(float(np.linalg.norm(Orbit(zoom=2.0).eye(self.BOX, 9 / 16))), distance / 2)
+
+    def test_a_drag_up_comes_closer(self) -> None:
         orbit = Orbit()
-        for dx, dy in ((0.0, 0.0), (0.2, 0.12), (0.3, 0.3), (-0.6, -0.2)):
-            orbit.turn(dx, dy)
-            for corner in ((sx * 0.5, sy * box[1] / 2, sz * box[2] / 2) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)):
-                self.assertTrue(all(abs(c) <= 1.0 for c in clip(orbit, corner, box)[:2]))
+        orbit.dolly(-0.1)
+        self.assertGreater(orbit.zoom, 1.0)
 
     def test_a_drag_right_turns_the_box_right(self) -> None:
         orbit = Orbit()

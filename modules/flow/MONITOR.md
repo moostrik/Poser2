@@ -157,10 +157,13 @@ as it is.
 - The orbit is `orbit` (`yaw`, `pitch`, `zoom`) and the slice's place `slice_position`,
   settings the mouse writes, so the panel shows and sets them and a settings file keeps them. In deep_flow a drag that starts anywhere in the main window goes to every 3D monitor, so
   the main and the debug monitor stay on one view; a flat monitor takes no mouse: the left button turns (a drag across the window 180°), the right
-  zooms, scroll steps one of the fluid's `depth` layers (away from the user is further back,
+  zooms (up closer), scroll steps one of the fluid's `depth` layers (away from the user is further back,
   a volume with fewer layers showing its nearest), a middle click without a move resets to the
-  front view at the middle layer. `Orbit` frames the box by the narrower field of view, so it
-  fits a 9:16 panel.
+  front view at the middle layer. `zoom` is a magnification: at 1 the camera stands at the nearest distance from
+  which the box's eight corners, seen from its diagonal view, all fall inside the panel (`frame_distance`), as a
+  "frame all" does, and above 1 it is closer. The diagonal view looks along (h·d, w·d, w·h) for a box w × h × d,
+  where the box's projection is largest: through a corner for a cube, toward the front for a flat volume
+  (`diagonal`). The distance stays as the camera turns, so the box keeps its size and seldom crops.
 
 `scripts/monitor_harness.py` checks the monitor without an app or a camera: a hidden GL window,
 known textures and volumes with values numpy computes (a cut against numpy's layer, max and mean,

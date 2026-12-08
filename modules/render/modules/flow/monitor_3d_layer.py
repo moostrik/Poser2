@@ -14,7 +14,7 @@ class OrbitSettings(BaseSettings):
     """The 3D views' camera around the box, which the mouse turns and zooms, and the panel too."""
     yaw: Field[float] =             Field(0.0, min=-180.0, max=180.0, description="Turn around the vertical axis (degrees); 0 = from the front")
     pitch: Field[float] =           Field(0.0, min=-PITCH_LIMIT, max=PITCH_LIMIT, description="Turn up or down (degrees)")
-    zoom: Field[float] =            Field(1.0, min=ZOOM_LIMITS[0], max=ZOOM_LIMITS[1], widget=Widget.log_slider, description="1 frames the box")
+    zoom: Field[float] =            Field(1.0, min=ZOOM_LIMITS[0], max=ZOOM_LIMITS[1], widget=Widget.log_slider, description="Magnification: 1 frames the box from the diagonal, above 1 is closer")
 
 
 class Monitor3DAdvancedSettings(Monitor2DAdvancedSettings):

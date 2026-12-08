@@ -11,7 +11,7 @@ import numpy as np
 
 FOV: float = math.radians(30.0)     # the vertical field of view
 PITCH_LIMIT: float = 89.0           # degrees: never over the top, where up would flip
-ZOOM_LIMITS: tuple[float, float] = (0.4, 4.0)
+ZOOM_LIMITS: tuple[float, float] = (0.25, 4.0)
 TURN: float = 180.0                 # degrees a drag across the whole window turns
 ZOOM_RATE: float = 2.0              # a drag over the window's height zooms by e^2
 
@@ -21,8 +21,34 @@ def box_size(width: int, height: int, extent: float) -> tuple[float, float, floa
     return (1.0, height / max(width, 1), max(extent, 1e-6))
 
 
+def diagonal(box: tuple[float, float, float]) -> np.ndarray:
+    """The diagonal view's direction from the box's center, a unit vector: where the box's projection is largest.
+    For a box w × h × d it is (h·d, w·d, w·h), as the projected area w·h·|z| + w·d·|y| + h·d·|x| is largest there;
+    for a cube it looks through a corner, for a flat volume it leans toward the front."""
+    w, h, d = box
+    direction: np.ndarray = np.array([h * d, w * d, w * h])
+    return direction / np.linalg.norm(direction)
+
+
+def frame_distance(box: tuple[float, float, float], aspect: float) -> float:
+    """The nearest distance from the box's center at which its eight corners, seen from the diagonal view, all fall
+    inside a view `aspect` wide: the distance at zoom 1, as a "frame all" has it."""
+    toward: np.ndarray = diagonal(box)
+    side: np.ndarray = np.cross(-toward, np.array([0.0, 1.0, 0.0]))
+    side /= np.linalg.norm(side)
+    up: np.ndarray = np.cross(side, -toward)
+    tan_y: float = math.tan(FOV / 2.0)
+    tan_x: float = tan_y * max(aspect, 1e-6)
+    corners: np.ndarray = np.array([(sx, sy, sz) for sx in (-0.5, 0.5) for sy in (-0.5, 0.5) for sz in (-0.5, 0.5)]) * np.asarray(box)
+    near: np.ndarray = corners @ toward     # each corner's depth in front of the center, toward the camera
+    reach: np.ndarray = np.maximum(np.abs(corners @ side) / tan_x, np.abs(corners @ up) / tan_y)
+    return float(np.max(near + reach))
+
+
 class Orbit:
-    """Yaw and pitch (degrees) and zoom (1 frames the box) of a camera looking at the box's center."""
+    """Yaw and pitch (degrees) and zoom of a camera looking at the box's center. Zoom is a magnification: 1 frames the
+    box from the diagonal view (`frame_distance`), above 1 is closer; the distance stays as the camera turns, so the
+    box keeps its size."""
 
     def __init__(self, yaw: float = 0.0, pitch: float = 0.0, zoom: float = 1.0) -> None:
         self.yaw: float = yaw
@@ -40,14 +66,12 @@ class Orbit:
 
     def dolly(self, dy: float) -> None:
         """A drag of `dy` (a share of the window's height, down positive): up comes closer."""
-        self.zoom = min(max(self.zoom * math.exp(dy * ZOOM_RATE), ZOOM_LIMITS[0]), ZOOM_LIMITS[1])
+        self.zoom = min(max(self.zoom * math.exp(-dy * ZOOM_RATE), ZOOM_LIMITS[0]), ZOOM_LIMITS[1])
 
     def eye(self, box: tuple[float, float, float], aspect: float = 1.0) -> np.ndarray:
-        """Where the camera is: on a sphere around the center, far enough that the box fits a view
-        `aspect` wide from any angle at zoom 1, by the narrower of its two fields of view."""
-        radius: float = 0.5 * math.sqrt(sum(s * s for s in box))
-        across: float = 2.0 * math.atan(math.tan(FOV / 2.0) * max(aspect, 1e-6))
-        distance: float = self.zoom * radius / math.sin(min(FOV, across) / 2.0)
+        """Where the camera is: on a sphere around the center, at the distance that frames the box in a view
+        `aspect` wide (`frame_distance`) over the zoom."""
+        distance: float = frame_distance(box, aspect) / self.zoom
         yaw, pitch = math.radians(self.yaw), math.radians(self.pitch)
         return np.array([math.cos(pitch) * math.sin(yaw), math.sin(pitch), math.cos(pitch) * math.cos(yaw)]) * distance
 
