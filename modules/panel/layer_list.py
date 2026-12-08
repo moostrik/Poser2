@@ -102,9 +102,9 @@ class LayerList:
         self.lists.changed()
 
     def _title(self) -> None:
-        """The title row's name, a line to the right end, there the switch *switch* names as an eye (`TitleSwitch`) and,
-        but on the first list, a red remove that asks, then takes out every child (`clear`); a click on an icon does not
-        fold the list. As the new list it reads "New <name>" with a hint, its number, its line and its remove left out."""
+        """The title row's name, then at the right end the switch *switch* names as an eye (`TitleSwitch`) and, but on
+        the first list, a red remove that asks, then takes out every child (`clear`); a click on an icon does not fold
+        the list. As the new list it reads "New <name>" with a hint, its number and its remove left out."""
         with ui.row().classes("items-baseline gap-1 no-wrap"):
             self.title_label = ui.label(self.label).classes("poser-list-name")
             if self.description:
@@ -112,7 +112,7 @@ class LayerList:
                     ui.tooltip(self.description).props('delay=500')
             ui.label(f"New {self.label.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
             ui.label("· drag new layer here").classes("poser-field-name poser-list-new-hint")
-        ui.element("div").classes("poser-list-line")
+        ui.space()
         if self.owner is not None and self.switch_name is not None:
             field: Field = self.owner.fields[self.switch_name]
             self.switch = TitleSwitch(self.owner, self.switch_name, field)

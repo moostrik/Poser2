@@ -301,11 +301,11 @@ body { color: var(--poser-text); }
 .poser-list--new .poser-list-new-name { display: block; font-size: 14px; font-weight: 600; line-height: 20px;
     color: var(--poser-text); white-space: nowrap; }
 .poser-list--new .poser-list-new-hint { display: block; }
-.poser-list--new .poser-list-line, .poser-list--new .poser-list-remove { visibility: hidden; }
+.poser-list--new .poser-list-remove { visibility: hidden; }
 .poser-list--new > .poser-list-rows { display: flex; position: absolute; inset: 0; }
-/* A layer list's name is a group's title; a thin line runs from it to the eye at the right end, the eye open in the hue when on and crossed in grey when off (`controls.TitleSwitch`). */
+/* A layer list's name is a group's title; the eye at the right end is open in the hue when on and crossed in grey
+   when off (`controls.TitleSwitch`). */
 .poser-list-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); white-space: nowrap; }
-.poser-list-line { flex: 1 1 auto; align-self: center; height: 1px; margin: 0 6px; background: var(--poser-field-border); }
 .poser-title-switch { color: var(--poser-text-muted); }
 .poser-title-switch.poser-title-switch--on { color: var(--q-primary); }
 /* The chip row above the layer lists (`layer_list.LayerLists`): a pill per kind, dragged into a list; dim while the
@@ -317,8 +317,7 @@ body { color: var(--poser-text); }
 .poser-layer-chip.poser-off { cursor: default; }
 /* A layer's row is a box of its own, darker than its list, 2 px apart from the next, so a row keeps its 32 px. */
 .poser-layer { width: 100%; padding: 2px 0; }
-.poser-layer-row { user-select: none; gap: 6px; height: 28px; box-sizing: border-box; border: 1px solid var(--poser-field-border);
-    background: var(--poser-page-field); }
+.poser-layer-row { user-select: none; gap: 6px; height: 28px; background: var(--poser-page-field); }
 .poser-row-held .poser-layer-row { background: var(--poser-group); }
 
 /* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a
