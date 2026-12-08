@@ -103,16 +103,27 @@ def _label(member: Enum) -> str | None:
     return label if isinstance(label, str) else None
 
 
+def _member_kind(member: Enum) -> Enum | None:
+    kind = getattr(member, "kind", None)
+    return kind if isinstance(kind, Enum) else None
+
+
 def _describe_enum(enum_type: type[Enum], enums: dict[str, Any]) -> str:
-    """The enum's key in *enums*, described there once: each member's name, value and label. A value
-    that is not an int or a str travels as the member's index; only `min`/`max` filtering reads it."""
+    """The enum's key in *enums*, described there once: each member's name, value, label and kind's name, and the
+    key of the kinds' enum, described before it. A value that is not an int or a str travels as the member's index;
+    only `min`/`max` filtering reads it."""
     key = f"{enum_type.__module__}.{enum_type.__qualname__}"
     if key not in enums:
         members = list(enum_type)
+        kinds = [_member_kind(m) for m in members]
+        kind_type = next((type(kind) for kind in kinds if kind is not None), None)
+        kinds_key = _describe_enum(kind_type, enums) if kind_type is not None else None
         plain = all(isinstance(m.value, (int, str)) and not isinstance(m.value, bool) for m in members)
         enums[key] = {
             "name": enum_type.__name__,
-            "members": [[m.name, m.value if plain else i, _label(m)] for i, m in enumerate(members)],
+            "members": [[m.name, m.value if plain else i, _label(m), kind.name if kind is not None else None]
+                        for i, (m, kind) in enumerate(zip(members, kinds))],
+            "kinds": kinds_key,
         }
     return key
 
@@ -169,12 +180,18 @@ def describe(root: BaseSettings) -> dict[str, Any]:
 
 # -- the mirror --------------------------------------------------------------------------
 
-def _make_enum(description: dict[str, Any]) -> type[Enum]:
+def _make_enum(description: dict[str, Any], enums: dict[str, type[Enum]]) -> type[Enum]:
+    """The enum of *description*, its labels and kinds included; its kinds' enum is in *enums* already."""
     members: list[list[Any]] = description["members"]
-    enum_type = cast(type[Enum], Enum(description["name"], [(name, value) for name, value, _ in members]))   # the functional API makes a class
-    labels: dict[str, str] = {name: label for name, _, label in members if label is not None}
+    enum_type = cast(type[Enum], Enum(description["name"], [(name, value) for name, value, _, _ in members]))   # the functional API makes a class
+    labels: dict[str, str] = {name: label for name, _, label, _ in members if label is not None}
     if labels:
         setattr(enum_type, "label", property(lambda member: labels.get(member.name)))
+    kinds_key: str | None = description["kinds"]
+    if kinds_key is not None:
+        kind_type: type[Enum] = enums[kinds_key]
+        kinds: dict[str, Enum] = {name: kind_type[kind] for name, _, _, kind in members if kind is not None}
+        setattr(enum_type, "kind", property(lambda member: kinds.get(member.name)))
     return enum_type
 
 
@@ -224,7 +241,9 @@ def _make_class(description: dict[str, Any], enums: dict[str, type[Enum]]) -> ty
 def build_mirror(description: dict[str, Any]) -> BaseSettings:
     """A tree made from ``describe()``: its instances, fields, hints, labels, wiring and which are inactive, at the
     fields' defaults; ``apply`` gives it the values. Not initialized, so every field takes what it is sent."""
-    enums = {key: _make_enum(enum) for key, enum in description["enums"].items()}
+    enums: dict[str, type[Enum]] = {}
+    for key, enum in description["enums"].items():     # a kinds' enum comes before the enum of its members
+        enums[key] = _make_enum(enum, enums)
     root: BaseSettings = _make_class(description["root"], enums)()
     _mark_inactive(root, description["root"])
     return root

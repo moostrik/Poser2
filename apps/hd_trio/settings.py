@@ -374,6 +374,22 @@ class Monitor(IntEnum):
     POSE_1 =            auto()
     MOTION_TIME =       auto()
 
+    @property
+    def kind(self) -> render.MonitorKind | None:
+        """The kind it is a slot of; None for a monitor of its own."""
+        return _MONITOR_KINDS.get(self)
+
+
+_MONITOR_KINDS: dict[Monitor, render.MonitorKind] = {
+    Monitor.PERCEPTION_0: render.MonitorKind.PERCEPTION, Monitor.PERCEPTION_1: render.MonitorKind.PERCEPTION,
+    Monitor.VIEW_0: render.MonitorKind.VIEW, Monitor.VIEW_1: render.MonitorKind.VIEW,
+    Monitor.COLOR_0: render.MonitorKind.COLOR, Monitor.COLOR_1: render.MonitorKind.COLOR,
+    Monitor.MOTION_0: render.MonitorKind.MOTION, Monitor.MOTION_1: render.MonitorKind.MOTION,
+    Monitor.BRIDGE_0: render.MonitorKind.BRIDGE, Monitor.BRIDGE_1: render.MonitorKind.BRIDGE,
+    Monitor.FLUID_0: render.MonitorKind.FLUID, Monitor.FLUID_1: render.MonitorKind.FLUID,
+    Monitor.POSE_0: render.MonitorKind.POSE, Monitor.POSE_1: render.MonitorKind.POSE,
+}
+
 
 class MonitorsSettings(BaseSettings):
     """Each monitor's settings, named after it (`Monitor`), in the chain's order."""

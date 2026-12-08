@@ -27,6 +27,18 @@ class Viewport(IntEnum):
         return f"viewport_{self.value}"
 
 
+class MonitorKind(IntEnum):
+    """A kind of monitor a viewport can show more than once: an app's monitors of one kind are its slots, each with
+    its own settings."""
+    PERCEPTION = 0
+    VIEW = 1
+    COLOR = 2
+    MOTION = 3
+    BRIDGE = 4
+    FLUID = 5
+    POSE = 6
+
+
 OUTPUT_VIEWPORT: Viewport = Viewport.VIEWPORT_0     # the output's viewport: what the other windows show and the screen recording records
 
 

@@ -19,6 +19,7 @@ from nicegui import ui
 from modules.settings import BaseSettings, Field, Access, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
 
+from .chip_row import ChipRow
 from .drag_number import CHANGE_THROTTLE, DragNumber
 
 VALUE_DIGITS: int = 3       # the room a status badge keeps for its value
@@ -1010,10 +1011,12 @@ def grip() -> ui.icon:
     return handle
 
 
-def sortable(rows: ui.column, on_move: Callable[[int, int], None]) -> None:
+def sortable(rows: ui.column, on_move: Callable[[int, int], None], group: str | None = None) -> None:
     """Make *rows* reorderable by dragging a row's drag handle: the dragged row is held in the group's hue and an empty
-    row shows where it lands; *on_move* hears the old and the new index."""
+    row shows where it lands; *on_move* hears the old and the new index. With *group*, the rows also take a drop from
+    a chip row of that SortableJS group (`ChipRow`), and none leaves for another list."""
     rows.make_sortable(handle=".poser-grip", animation=0, ghost_class="poser-row-ghost",
+                       group={"name": group, "pull": False, "put": True} if group is not None else None,
                        options={"forceFallback": True, "fallbackClass": "poser-row-held", "fallbackOnBody": True},
                        on_end=lambda e: on_move(e.old_index, e.new_index))
 
@@ -1348,49 +1351,106 @@ class Layers(NamedTuple):
     build_card: CardBuilder
 
 
+class LayerLists:
+    """The layer lists of one settings instance and their chip row (`ChipRow`): a chip per kind of their enum's
+    members, in the enum's order, where a member's `kind` names its kind and a member without one is a kind of its
+    own; the members of a kind are its slots, each with its own settings. A chip dragged into a list, or a kind picked
+    in a list's add menu, adds the kind's first slot that is in no list; a kind with no slot free shows its chip dim,
+    and it does not drag."""
+
+    def __init__(self, settings: BaseSettings, names: list[str]) -> None:
+        self.settings: BaseSettings = settings
+        self.names: list[str] = names
+        enum_type = _enum_type(settings.fields[names[0]])
+        assert enum_type is not None    # control_class sends any other field to Fallback
+        self.kinds: dict[str, list[Enum]] = {}      # each kind's slots, in the enum's order
+        self.labels: dict[str, str] = {}            # each kind's text
+        for member in enum_type:
+            kind = getattr(member, "kind", None)
+            key: str = kind.name if isinstance(kind, Enum) else member.name
+            self.kinds.setdefault(key, []).append(member)
+            self.labels.setdefault(key, member_label(kind if isinstance(kind, Enum) else member))
+        self.group: str = f"poser-layers-{id(self)}"    # the SortableJS group of the chip row and the lists
+        self.lists: list[LayerList] = []
+        self.chips: dict[str, ui.element] = {}
+
+    def free(self, kind: str) -> Enum | None:
+        """The kind's first slot that is in no list; None when every slot is in one."""
+        used: set[Enum] = {member for name in self.names for member in getattr(self.settings, name)}
+        return next((member for member in self.kinds.get(kind, []) if member not in used), None)
+
+    def free_kinds(self) -> list[str]:
+        """The kinds with a slot free, in the enum's order."""
+        return [kind for kind in self.kinds if self.free(kind) is not None]
+
+    def build_chips(self) -> None:
+        """The chip row, in the current slot."""
+        with ChipRow(self.group).classes("poser-layer-chips").on_drop(self._dropped):
+            for kind in self.kinds:
+                with ui.element("div").classes("poser-layer-chip").props(f'data-kind="{kind}"') as chip:
+                    ui.label(self.labels[kind])
+                    ui.icon("drag_handle").classes("poser-icon")
+                self.chips[kind] = chip
+        self.changed()
+
+    def changed(self) -> None:
+        """A list changed: the chips dim or light by their free slots, and each list's add menu follows."""
+        free: set[str] = set() if self.settings.inactive else set(self.free_kinds())
+        for kind, chip in self.chips.items():
+            chip.classes(remove="poser-off") if kind in free else chip.classes(add="poser-off")
+        for layer_list in self.lists:
+            layer_list._show_free()
+
+    def _dropped(self, kind: str, list_id: int, index: int) -> None:
+        target: LayerList | None = next((layer_list for layer_list in self.lists if layer_list.container.id == list_id),
+                                        None)
+        if target is not None and not target.locked:
+            target.insert(kind, index)
+
+
 class LayerList(SortableList):
     """A list of an enum's members as layers under its title, in draw order: the bottom first, each row the layer's
-    row (`LayerRow`) with its remove and its drag handle; at the list's end an add icon whose menu holds the members
-    not in the list, and adds one at the end, on top. A title "<name> · <note>" shows the note in grey. A member can be
-    in several lists. A removed member keeps its settings. A member without settings, or every member without
-    `layers`, is its row alone."""
+    row (`LayerRow`) with its remove and its drag handle; at the title row's right an add icon whose menu holds the
+    kinds with a slot free (`LayerLists`), and adds its slot at the end, on top. A title "<name> · <note>" shows the note in
+    grey. A removed member keeps its settings. A member without settings, or every member without `layers`, is its
+    row alone."""
     widget = Widget.layer_list
     with_checkboxes = False
 
     def __init__(self, settings: BaseSettings, name: str, field: Field, layers: Layers | None,
-                 fold: ListFold | None = None) -> None:
+                 fold: ListFold | None = None, lists: LayerLists | None = None) -> None:
         self.layers: Layers | None = layers
+        self.lists: LayerLists = lists if lists is not None else LayerLists(settings, [name])
+        self.lists.lists.append(self)
         self.card_controls: list[Control] = []      # the bound controls of the rows' layers
         self.rows: list[Enum] = []                  # the members the rows were built for
         super().__init__(settings, name, field, fold)
-
-    def free(self, value: list[Enum]) -> list[Enum]:
-        """The members not in the list *value*, in the enum's order."""
-        return [member for member in self.members if member not in value]
 
     def build(self) -> None:
         enum_type = _enum_type(self.field)
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.members = list(enum_type)
         self.list = ListBox(self, self.fold, title=self._title)
-        with self.list.element:
-            with ui.row().classes("poser-list-row poser-layer-add no-wrap"):
-                with ui.icon("add").classes("poser-icon") as self.add:
-                    ui.tooltip("Add a monitor")
-                    self.menu = ui.menu()
         self.container = self.list.rows
         if not self.locked:
-            sortable(self.container, self._moved)
+            sortable(self.container, self._moved, group=self.lists.group)
         self._take(self.shown)
         self._rebuild()
-        self._show_free(self.shown)
+        self._show_free()
 
     def _title(self) -> None:
+        """The title row's name and note, and at its right the add icon with its menu; a click on the icon does not
+        fold the list."""
         name, _, note = self.label.partition(" · ")
         with ui.row().classes("items-baseline gap-1 no-wrap"):
             self.tooltip(ui.label(name).classes("poser-field-name"))
             if note:
                 ui.label(f"· {note}").classes("poser-field-name")
+        ui.space()
+        with ui.icon("o_add").classes("poser-icon") as self.add:
+            ui.tooltip("Add a monitor")
+            self.menu = ui.menu()
+        self.add.on("click.stop", lambda: None)
 
     def _rebuild(self) -> None:
         """A row per member of the list, the layer's row with its settings; one without settings is its row alone."""
@@ -1405,7 +1465,7 @@ class LayerList(SortableList):
                     continue
                 key: str = member.name.lower()
                 self.layers.build_card(key, self.layers.settings.children.get(key), buttons, self.card_controls)
-        self.list.pad(len(self.order) + 1)
+        self.list.pad(len(self.order))
 
     def _buttons(self, index: int) -> None:
         """A row's remove and its drag handle; a click on one does not unfold the row."""
@@ -1419,27 +1479,27 @@ class LayerList(SortableList):
         del self.order[index]
         self._apply()
 
-    def _add(self, name: str | None) -> None:
-        """The member named *name* at the end, on top."""
-        member: Enum | None = next((member for member in self.members if member.name == name), None)
-        if member is None or member in self.order:
+    def insert(self, kind: str, index: int) -> None:
+        """The kind's first free slot at *index*, the end when *index* is past it; nothing when no slot is free."""
+        member: Enum | None = self.lists.free(kind)
+        if member is None:
             return
-        self.order.append(member)
+        self.order.insert(min(max(index, 0), len(self.order)), member)
         self._apply()
 
-    def _pick(self, name: str) -> None:
-        """The member named *name* picked in the menu: the menu closes, the member goes at the end, on top."""
+    def _pick(self, kind: str) -> None:
+        """The kind picked in the menu: the menu closes, its free slot goes at the end, on top."""
         self.menu.close()
-        self._add(name)
+        self.insert(kind, len(self.order))
 
-    def _show_free(self, value: list[Enum]) -> None:
-        """The members it can add in the add icon's menu; with none the icon is off."""
-        free: list[Enum] = self.free(value)
+    def _show_free(self) -> None:
+        """The kinds it can add in the add icon's menu; with none the icon is off."""
+        free: list[str] = [] if self.locked else self.lists.free_kinds()
         self.menu.clear()
         with self.menu:
-            for member in free:
-                ui.menu_item(member_label(member), on_click=lambda _, name=member.name: self._pick(name)).props("dense")
-        if free and not self.locked:
+            for kind in free:
+                ui.menu_item(self.lists.labels[kind], on_click=lambda _, kind=kind: self._pick(kind)).props("dense")
+        if free:
             self.add.classes(remove="poser-off")
             self.menu.props(remove="no-parent-event")
         else:
@@ -1449,17 +1509,19 @@ class LayerList(SortableList):
     def commit(self, value: Any) -> None:
         self.write(value)
         self._rebuild()
-        self._show_free(self.shown)
+        self.lists.changed()
 
     def show(self, value: Any) -> None:
         if value != self.rows:
             self._take(value)
             self._rebuild()
-        self._show_free(value)
+        self.lists.changed()
 
     def unbind(self) -> None:
         super().unbind()
         unbind_all(self.card_controls)
+        if self in self.lists.lists:
+            self.lists.lists.remove(self)
 
 
 def member_label(member: Enum) -> str:
@@ -1630,12 +1692,12 @@ LISTS: tuple[type[Control], ...] = (SortableList, NumberList, SwitchList)     # 
 
 
 def build_control(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None,
-                  fold: ListFold | None = None) -> Control:
-    """Build the control of one field in the current slot; `layers` are what a layer list shows in its rows, `fold`
-    whether a list starts open and who hears its folds."""
+                  fold: ListFold | None = None, lists: LayerLists | None = None) -> Control:
+    """Build the control of one field in the current slot; `layers` are what a layer list shows in its rows, `lists`
+    the layer lists of its settings instance, `fold` whether a list starts open and who hears its folds."""
     cls = control_class(field)
     if issubclass(cls, LayerList):
-        return cls(settings, name, field, layers, fold)
+        return cls(settings, name, field, layers, fold, lists)
     if issubclass(cls, LISTS):
         return cast(Callable[..., Control], cls)(settings, name, field, fold)
     return cls(settings, name, field)
@@ -1649,7 +1711,7 @@ def column_span(field: Field) -> int:
 
 
 def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers | None = None,
-                fold: ListFold | None = None) -> Control:
+                fold: ListFold | None = None, lists: LayerLists | None = None) -> Control:
     """Build one visible field of a group: the control in a div carrying the field marker (`poser-field`), the classes
     the toggles hide it by, its span in the grid (`column_span`), the mark of a control that grows
     to its natural width (`Control.natural`) and its description, which a tap on its name shows on a phone
@@ -1664,7 +1726,7 @@ def build_entry(settings: BaseSettings, name: str, field: Field, layers: Layers 
         else:
             if widget is Widget.layer_list:
                 entry.classes("poser-layer-list")
-            control = build_control(settings, name, field, layers, fold)
+            control = build_control(settings, name, field, layers, fold, lists)
     if control.natural:
         entry.props["data-fit"] = "natural"
     elif control.fits:

@@ -69,6 +69,9 @@ to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and typ
 
 - Being in a list is being drawn; the list's order is the draw order, its first at the bottom (`Viewports`).
 - A monitor, the final picture included, can be in several lists; it is drawn in each and its layer is updated once a frame.
+- A monitor's `kind` (`MonitorKind`) names what it shows; the monitors of one kind are its slots (`FLUID_0`,
+  `FLUID_1`), each with its own settings, so one kind can show in two viewports with two looks. A monitor without a
+  kind (the final picture) is a kind of its own.
 - A viewport is used while its list holds a monitor, and viewport 0 always; the window is divided among the used
   viewports, so an empty one costs no screen.
 - Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no

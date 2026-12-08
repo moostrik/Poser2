@@ -290,6 +290,13 @@ body { color: var(--poser-text); }
    open its fields and groups under it; its expand/collapse-all shows only while it is open. */
 .poser-block > .poser-layer-list { align-self: stretch; display: flex; }
 .poser-layer-list > .poser-list { flex: 1 1 auto; }
+/* The chip row above the layer lists (`controls.LayerLists`): a pill per kind, dragged into a list; dim, it has no
+   slot free and does not drag. */
+.poser-layer-chips { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.poser-layer-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; box-sizing: border-box;
+    padding: 0 4px 0 10px; border-radius: 14px; background: var(--poser-field); border: 1px solid var(--poser-field-edge);
+    font-size: 13px; color: var(--poser-text); cursor: grab; user-select: none; touch-action: none; }
+.poser-layer-chip.poser-off { cursor: default; }
 .poser-layer { width: 100%; }
 .poser-layer-row { cursor: pointer; user-select: none; gap: 6px; }
 .poser-layer-body { display: none; gap: 8px; padding: 0 0 8px 0; }

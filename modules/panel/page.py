@@ -18,7 +18,7 @@ from nicegui import ui
 from modules.utils import LogRingBuffer
 from modules.settings import BaseSettings, Field, Access, Group, Widget
 
-from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupActivity, GroupBox, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
+from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupActivity, GroupBox, LayerLists, LayerRow, Layers, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
 from .address_button import address_button
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .dialog import ROLE_CLASSES, ActionRole, confirm
@@ -93,14 +93,19 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *,
                                            expansions=expansions))
     with ui.column().classes("poser-body w-full"):
         fields = [(name, field) for name, field in settings.fields.items() if field.visible]
+        layer_names: list[str] = [name for name, field in fields if Widget.resolve(field) is Widget.layer_list]
+        lists: LayerLists | None = LayerLists(settings, layer_names) if layer_names else None
         if fields:
             with ui.element("div").classes("poser-fields w-full"):
                 block: ui.element | None = None
                 for name, field in fields:
+                    if lists is not None and name == layer_names[0]:
+                        lists.build_chips()     # the chip row, on a line of its own above the layer lists
+                        block = None
                     if block is None or field.block:
                         block = ui.element("div").classes("poser-block")
                     with block:
-                        control = build_entry(settings, name, field, layers, list_fold(field, state, path, name))
+                        control = build_entry(settings, name, field, layers, list_fold(field, state, path, name), lists)
                     if control.bound:
                         controls.append(control)
 

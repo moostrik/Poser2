@@ -24,7 +24,9 @@ today (`monitors.fluid_0`, `monitors.fluid_1`), and the pool stays two slots a k
   whose slots are all in lists shows its chip dim and refuses a drop.
 - A slot that a settings file has in two lists stays so, one layer drawn twice; new drops and adds take only free
   slots.
-- The add icon's menu lists the kinds the same way and takes the next free slot, at the top.
+- The add row at a list's end goes: a bare `add` icon (Material Icons Outlined, the row's icon size) at the right
+  of the list's title row opens a menu of the kinds and takes the next free slot, at the top. The "New viewport"
+  row (B4) keeps its own add icon.
 - A row keeps its slot's name ("Fluid 0", "Fluid 1"); a removed row frees its slot, which keeps its settings.
 - The Monitor enums of deep_flow, low_flow and hd_trio, the three apps with layer lists, get their kinds.
 - Documents: PANEL.md (the chips), SETTINGS.md (an enum member's `kind`), RENDER.md#viewports (the slots).
@@ -48,7 +50,7 @@ becomes 14 px bold white, as a group's title; the note after it ("· output") st
 B4. Only the viewports in use. Today the panel always shows the four lists, though the render gives space only to
 viewport 0 and the viewports that hold a monitor (`Viewports.update`). The panel shows viewport 0 (the output), each
 list that holds a monitor, and after them one empty list, the first empty viewport field: one row high (40 px),
-a dashed edge, an `add` icon, "New viewport" and after it the hint "· drop a monitor here" in grey; a chip dropped or a monitor added into it makes it a viewport. A
+a dashed edge, an `add` icon, "New viewport" and after it the hint "· drag new layer here" in grey; a chip dropped or a monitor added into it makes it a viewport. A
 list emptied by removing its last row disappears, viewport 0 always shows; with all four in use there is no new
 list. The lists keep their fields and their saving; no settings, mirror or render change. The maximum stays the
 `Viewport` enum's four. Document: PANEL.md.

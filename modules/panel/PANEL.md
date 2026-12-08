@@ -262,9 +262,17 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewp
   rows' controls when it builds its rows again.
 - The list's title sits on top, inside its box; a label "<name> · <note>" shows the note in grey (the output's
   viewport). The title's fold arrow folds the list; its open state is kept in the panel's state file.
-- At the list's end an add icon opens a menu of the members not in that list, so a member can be in several lists;
-  an added member goes at the end, on top. It is dim when every member is in the list. An empty list is its title
-  row and the add row.
+- An enum's members are grouped by kind: a member's `kind` (sent by the mirror, [SETTINGS.md](../settings/SETTINGS.md#the-mirror))
+  names it, and a member without one is a kind of its own. The members of one kind are its slots, each with its own
+  settings (Fluid 0, Fluid 1), so one kind can be drawn twice with two looks.
+- Above the lists of one settings instance a row of chips (`ChipRow`, `chip_row.js`), one per kind in the enum's
+  order, drags a kind into any list: the drop takes the kind's first slot that is in no list and puts it where it was
+  dropped. NiceGUI's `make_sortable` moves the dragged element itself, so the row drags SortableJS's own copy and the
+  list builds its rows again from its value. A kind whose slots are all in lists shows its chip dim and takes no drop.
+- The add icon at the right of a list's title row opens a menu of the kinds with a free slot; the slot goes at the
+  end, on top.
+- A slot that a settings file has in two lists stays so, one layer drawn twice; drops and adds take only free slots.
+  A removed row frees its slot, which keeps its settings.
 - The lists of one settings instance sit two by two.
 
 ## The window

@@ -8,7 +8,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, Layers, PinnedReadout, Order, Playlist, SortableList, SwitchList,
+from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, LayerLists, Layers, PinnedReadout, Order, Playlist, SortableList, SwitchList,
                         control_class, format_readout, format_time, generate_label, hide_css_class)
 from ..page import cam_ids
 
@@ -173,11 +173,19 @@ class TestSwitchList(unittest.TestCase):
         self.assertEqual(self.shown(), [True, False, True])
 
 
+class ShownKind(Enum):
+    MOTION = 0
+
+
 class Shown(Enum):
     FINAL = 0
     MOTION_0 = 1
     MOTION_1 = 2
     POSE = 3
+
+    @property
+    def kind(self) -> ShownKind | None:
+        return ShownKind.MOTION if self.name.startswith("MOTION") else None
 
 
 class Look(BaseSettings):
@@ -195,54 +203,73 @@ class LayerRoot(BaseSettings):
 
 
 class TestLayerList(unittest.TestCase):
-    """The order a list writes, what it can add and the rows it builds; no element is drawn."""
+    """The order a list writes, the kinds it can add and the rows it builds; no element is drawn."""
 
     def setUp(self) -> None:
         def build(control: Any) -> None:
             control.members = list(Shown)
             control.free_shown = []
+            control.container = SimpleNamespace(id=id(control))
+            control.menu = SimpleNamespace(close=lambda: None)
             control._take(control.shown)
             control._rebuild()
-            control._show_free(control.shown)
+            control._show_free()
 
         def rebuild(control: Any) -> None:
             control.rows = list(control.order)
 
-        def show_free(control: Any, value: Any) -> None:
-            control.free_shown.append(control.free(value))
+        def show_free(control: Any) -> None:
+            control.free_shown.append(control.lists.free_kinds())
 
         self.cls: Any = type("Bare", (LayerList,), {"widget": None, "build": build, "_rebuild": rebuild, "_show_free": show_free})
         self.root = LayerRoot()
         self.root.initialize()
         viewports = self.root.viewports
-        self.output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None)
-        self.other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None)
+        self.lists = LayerLists(viewports, ["viewport_0", "viewport_1"])
+        self.output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None, lists=self.lists)
+        self.other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None, lists=self.lists)
 
-    def test_it_adds_one_not_in_its_list_at_the_end(self) -> None:
-        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
-        self.output._add("MOTION_1")
-        self.assertEqual(self.root.viewports.viewport_0, [Shown.FINAL, Shown.MOTION_1])
-        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.POSE])
+    def test_a_kind_is_its_slots_and_a_member_without_one_is_its_own(self) -> None:
+        self.assertEqual(self.lists.kinds, {"FINAL": [Shown.FINAL], "MOTION": [Shown.MOTION_0, Shown.MOTION_1],
+                                            "POSE": [Shown.POSE]})
+        self.assertEqual(self.lists.labels["MOTION"], "Motion")
 
-    def test_a_member_can_be_in_two_lists(self) -> None:
-        self.assertEqual(self.other.free_shown[-1], list(Shown))
-        self.other._add("FINAL")
+    def test_a_kind_adds_its_first_free_slot_at_the_end(self) -> None:
+        self.assertEqual(self.output.free_shown[-1], ["MOTION", "POSE"])
+        self.output._pick("MOTION")
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.FINAL, Shown.MOTION_0])
+        self.other._pick("MOTION")
+        self.assertEqual(self.root.viewports.viewport_1, [Shown.MOTION_1])
+        self.assertEqual(self.output.free_shown[-1], ["POSE"])
+        self.assertEqual(self.other.free_shown[-1], ["POSE"])
+
+    def test_a_drop_puts_the_slot_at_its_index(self) -> None:
+        self.output.insert("POSE", 0)
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE, Shown.FINAL])
+        self.lists._dropped("MOTION", id(self.output), 1)
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE, Shown.MOTION_0, Shown.FINAL])
+
+    def test_a_kind_without_a_free_slot_adds_nothing(self) -> None:
+        self.output.insert("FINAL", 0)
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.FINAL])
+
+    def test_a_slot_a_file_has_in_two_lists_stays(self) -> None:
+        self.root.viewports.viewport_1 = [Shown.FINAL]
         self.assertEqual((self.root.viewports.viewport_0, self.root.viewports.viewport_1), ([Shown.FINAL], [Shown.FINAL]))
-        self.assertEqual(self.other.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
-        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1, Shown.POSE])
+        self.assertEqual(self.other.rows, [Shown.FINAL])
 
     def test_it_moves_and_removes_a_layer(self) -> None:
-        self.output._add("POSE")
+        self.output._pick("POSE")
         self.output._moved(1, 0)
         self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE, Shown.FINAL])
         self.output._remove(1)
         self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE])
-        self.assertEqual(self.output.free_shown[-1], [Shown.FINAL, Shown.MOTION_0, Shown.MOTION_1])
+        self.assertEqual(self.output.free_shown[-1], ["FINAL", "MOTION"])
 
     def test_a_changed_list_rebuilds_the_rows(self) -> None:
         self.root.viewports.viewport_0 = [Shown.POSE, Shown.FINAL]
         self.assertEqual(self.output.rows, [Shown.POSE, Shown.FINAL])
-        self.assertEqual(self.output.free_shown[-1], [Shown.MOTION_0, Shown.MOTION_1])
+        self.assertEqual(self.output.free_shown[-1], ["MOTION"])
 
     def test_a_row_is_the_card_of_its_member_s_settings(self) -> None:
         built: list[tuple[str, BaseSettings | None]] = []
@@ -268,6 +295,7 @@ class TestLayerList(unittest.TestCase):
         mirror.apply(copy, mirror.values(self.root))
         control = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None)
         self.assertEqual([member.name for member in control.rows], ["FINAL"])
+        self.assertEqual(control.free_shown[-1], ["MOTION", "POSE"])
         self.assertTrue(getattr(type(copy), "monitors").layers)
 
     def test_unbind_ends_it(self) -> None:

@@ -89,6 +89,28 @@ class TestDescribe(unittest.TestCase):
         self.assertEqual([(m.name, m.value) for m in blend], [("ADD", 0), ("MULTIPLY", 1)])
         self.assertIsNone(getattr(next(iter(blend)), "label", None))
 
+    def test_an_enum_keeps_its_members_kinds(self):
+        class Kind(IntEnum):
+            VIEW = 0
+            FINAL = 1
+
+        class Layer(IntEnum):
+            VIEW_0 = 0
+            VIEW_1 = 1
+            FINAL = 2
+
+            @property
+            def kind(self) -> Kind | None:
+                return {"VIEW_0": Kind.VIEW, "VIEW_1": Kind.VIEW}.get(self.name)
+
+        class Layers(BaseSettings):
+            shown = Field([Layer.VIEW_0], widget=Widget.layer_list)
+
+        copy = mirror.build_mirror(mirror.describe(Layers()))
+        layer = copy.fields["shown"]._element_type
+        self.assertEqual([(m.name, m.kind.name if m.kind is not None else None) for m in layer],
+                         [("VIEW_0", "VIEW"), ("VIEW_1", "VIEW"), ("FINAL", None)])
+
     def test_one_enum_for_every_field_that_uses_it(self):
         _, copy = made()
         self.assertIs(copy.fields["mode"].type_, copy.fields["modes"]._element_type)

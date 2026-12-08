@@ -131,7 +131,7 @@ The panel shows each part's files in one file button ([PANEL.md, Settings files]
 
 The panel runs in its own process and never imports an app's settings classes, which pull in the app's whole stack.
 `mirror.describe(root)` gives the tree as plain values (instances, fields, hints, labels, wiring, which instances are
-inactive, each enum by its members); `mirror.build_mirror` makes a tree of the same shape from it. `mirror.values` and `mirror.apply` carry the
+inactive, each enum by its members, with each member's `label` and `kind` where the enum has them); `mirror.build_mirror` makes a tree of the same shape from it, its enums' members keeping their labels and kinds. A member's `kind` is a member of another enum of the app's, the kind it is a slot of ([PANEL.md](../panel/PANEL.md#the-layer-lists)). `mirror.values` and `mirror.apply` carry the
 values, encoded as the files hold them and coerced by `Field.set` on arrival; `mirror.ValueDiff` gives the values
 changed since the last send. A field is addressed by its instance's path, the child names from the root joined by
 dots ("" for the root), and its name (`mirror.walk`, `mirror.find`).
