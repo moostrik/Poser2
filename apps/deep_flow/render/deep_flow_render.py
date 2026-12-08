@@ -9,7 +9,7 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shaders
 from modules.window import MouseButton, Render
 from modules.video import ScreenRecorderSettings
-from modules.flow import Domain, Port, hold_tick
+from modules.flow import DepthView, Domain, Port, hold_tick
 from modules.perception import PerceptionFrame, PlayerGates
 from modules.pose import SCALAR_FEATURES
 from modules import render
@@ -388,21 +388,23 @@ class DeepFlowRender(Render):
         return color
 
     def _wire_fluid(self) -> None:
-        """Each fluid's input, one injection per bridge, at full weight."""
+        """Each fluid's input, one injection per bridge, at full weight, with its camera's view span and depth range."""
         dt: float = self._dt
         bridges: dict[int, render.Bridge3DLayer] = {i: cast(render.Bridge3DLayer, layer) for i, layer in self.L[ChainLayers.bridge].items()}
-        for i, _fluid in self.L[ChainLayers.fluid].items():
+        for _, _fluid in self.L[ChainLayers.fluid].items():
             fluid = cast(render.Fluid3DLayer, _fluid)
             injections: list[render.Injection] = []
-            for bridge in bridges.values():
+            for i, bridge in bridges.items():
                 output: render.BridgeOutput = bridge.output
+                depth: DepthView = cast(ViewLayer, self.L[ChainLayers.view][i]).output.depth
                 injections.append(render.Injection(output.velocity, output.density, output.color, output.temperature,
                                                output.acceleration,
                                                velocity_z_position=output.velocity_z_position,
                                                density_z_position=output.density_z_position,
                                                temperature_z_position=output.temperature_z_position,
                                                acceleration_z_position=output.acceleration_z_position,
-                                               expansion=output.expansion, expansion_z_position=output.expansion_z_position))
+                                               expansion=output.expansion, expansion_z_position=output.expansion_z_position,
+                                               view_span=depth.view_span, near=depth.near, far=depth.far))
             fluid.set_input(render.FluidInput(dt, injections))
 
     def _wire_monitors(self) -> None:

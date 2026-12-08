@@ -87,6 +87,7 @@ class Fluid3DLayer(FluidLayer):
 
     @staticmethod
     def _inject_into(fluid: Fluid3D, injection: Injection) -> None:
+        fluid.set_depth_range(injection.view_span, injection.near, injection.far)
         # The boundary's velocity is dragged toward, the body force's acceleration added × dt; the z (blue) of
         # each is the w. Each goes in at its own z position
         fluid.drag_velocity(injection.velocity, injection.weight, injection.velocity_z_position)

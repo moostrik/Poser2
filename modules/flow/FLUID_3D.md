@@ -60,8 +60,8 @@ read every field as it is. The GPU is a 24 GB RTX 4090, so nothing pages. Every 
 
 The layer injects the bridge's outputs before the step (`Fluid3DLayer._inject`), each at the
 injection's `weight`, blurred along z around each pixel's z position ([The z blur](#the-z-blur)),
-`input.z_blur` thick (0.2 L, its width at half its height), each cell the body's share between its faces, each velocity's z as the
-volume's w = −z, in L/s as x and y (the motion's `z_gain` its share); what the fluid does with each is
+`input.z_blur` thick (0.2 true L, its width at half its height), each cell the body's share between its faces, each velocity's z as the
+volume's w = −z, in true L/s as x and y (the motion's `z_gain` its share), taken to the box's L at its own depth; what the fluid does with each is
 [What the fluid takes](#what-the-fluid-takes).
 
 The depth scale is the box's depth over the smaller of its width and height (`depth` / 448 at 448 × 800,
@@ -128,7 +128,7 @@ brings none ([VIEW.md](VIEW.md#the-stage)). The acceleration takes no drag: it h
 
 The camera sees the body's front surface, a plane of x, y and depth, not a volume, so each pixel goes in
 as its point at its own z position, blurred along z by a gaussian (`z_blur.glsl`), `input.z_blur` its full
-width at half maximum in L, as the bridge's `blur` is the trail's in x and y: an arm reaching toward the camera
+width at half maximum in true L at the body, as the bridge's `blur` is the trail's in x and y: an arm reaching toward the camera
 pushes the water near the front and the torso further back. The box's depth is the player's depth range,
 the depth source's near to far, 0 front to 1 back, with no setting of its own. Each injection reads its
 output's z position ([BRIDGE_3D.md](BRIDGE_3D.md#the-z-positions)), red over green, at the pixel it reads
@@ -149,10 +149,16 @@ A cell takes the profile's mean between its faces. How high the profile is depen
 
 The particles take the grid's: `ADD`'s mass divided by the same area.
 
-z stays in L/s, as the motion measures it, so the water's z and the blur's place move at different
-scales: a hand's blur moves by its share of the range, the water it pushes by L at that distance;
-`z_gain` scales the push. If that shows, the fluid can convert each pixel's z by its own depth into shares
-of the box (× `view_span` × depth / (far − near)), exact per pixel.
+The motion's z is the true speed in L at the player's depth, as x and y are, but the box maps the depth range,
+near to far (m), onto its `depth_ratio` L, so a true L of z is c = `depth_ratio` × `view_span` × d / (far − near)
+of the box at depth d = near + z position × (far − near) (`ZBlur.z_scale`, `z_blur.glsl`'s `z_scale`): about
+0.31 at 1.2 m with far 3.0, 0.57 with far 1.7 **(deduction)**. Each pixel's c, from its own z position, scales the
+z of the velocity and the acceleration where they enter (`add_to_faces_3d`) and the z blur's sigma, so the
+water's z and the blur's place move on one scale. The injection carries `view_span`, near and far
+(`Injection`, from the view's `DepthView`); `Fluid3D.set_depth_range` takes them per injection, and without a
+view span c is 1. c is per pixel, not the box's depth from the crop: d differs per player and per pixel, and the
+grid and the composite follow `depth_ratio`. The bridge keeps z in true L/s, since its amounts take the length
+of x, y and z, and `z_gain` stays the motion's knob on z's size.
 
 ### The drag
 

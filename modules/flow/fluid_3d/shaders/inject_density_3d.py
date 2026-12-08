@@ -5,6 +5,8 @@ from OpenGL.GL import GL_RGBA16F, glUniform1f, glUniform1i, glUniform3i, glUsePr
 
 from modules.gl import Texture, Texture3D, ComputeShader
 from .z_position_binding import bind_z_position
+from .z_blur_binding import bind_z_blur
+from ..z_blur import ZBlur
 
 
 class InjectDensity3D(ComputeShader):
@@ -14,12 +16,11 @@ class InjectDensity3D(ComputeShader):
     WORKGROUP_SIZE_Y = 16
     WORKGROUP_SIZE_Z = 1
 
-    def use(self, amount: Texture, color: Texture, volume: Texture3D, z_blur_sigma: float, strength: float, blend: int,
+    def use(self, amount: Texture, color: Texture, volume: Texture3D, z_blur: ZBlur, strength: float, blend: int,
             release: float, oklab: bool, z_position: Texture | None = None) -> None:
-        """`amount` the bridge's (red), `color` premultiplied by its alpha; `z_blur_sigma` the z blur's sigma in the
-        depth's share; `strength` over's and fill's drag share this step, or add's dt; `blend` `DensityBlend`;
-        `release` the release's share where the cell falls (0 = never falls);
-        `oklab` the volume holds Oklab; `z_position` (red over green), a pixel without one, or every pixel
+        """`amount` the bridge's (red), `color` premultiplied by its alpha; `z_blur` the z blur; `strength` over's
+        and fill's drag share this step, or add's dt; `blend` `DensityBlend`; `release` the release's share where
+        the cell falls (0 = never falls); `oklab` the volume holds Oklab; `z_position` (red over green), a pixel without one, or every pixel
         without it, puts nothing in."""
         if not self.allocated or not self.shader_program or not amount.allocated or not color.allocated:
             return
@@ -28,7 +29,7 @@ class InjectDensity3D(ComputeShader):
         color.bind(2)
         self.bind_image_readwrite(0, volume, GL_RGBA16F)
         bind_z_position(self, 1, z_position)
-        glUniform1f(self.get_uniform_loc("uZBlurSigma"), z_blur_sigma)
+        bind_z_blur(self, z_blur)
         glUniform1f(self.get_uniform_loc("uStrength"), strength)
         glUniform1i(self.get_uniform_loc("uBlend"), blend)
         glUniform1f(self.get_uniform_loc("uRelease"), release)

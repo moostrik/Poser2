@@ -24,7 +24,9 @@ class Injection:
     `color`, `temperature`, the body force's `acceleration` and the 3D bridge's `expansion` from the
     bridge output, at `weight`, 0 to 1, the injection's share of the fluid's velocity, density and temperature, as a layer's weight in a mix. The app
     sets the weight from whatever it reads; the fluid never knows why. Both fluids take the density's `color`; the
-    `_z_position`s are the 3D's."""
+    `_z_position`s are the 3D's, and so are `view_span`, the meters one L spans per meter of depth, and `near` and
+    `far` (m), the depth range the z positions span: from them the 3D fluid takes z, in true L, to its box at each
+    pixel's depth (0 `view_span`: z as it is)."""
     velocity: Texture
     density: Texture
     color: Texture
@@ -37,6 +39,9 @@ class Injection:
     acceleration_z_position: Texture | None = None
     expansion: Texture | None = None
     expansion_z_position: Texture | None = None
+    view_span: float = 0.0
+    near: float = 0.0
+    far: float = 0.0
 
 
 @dataclass

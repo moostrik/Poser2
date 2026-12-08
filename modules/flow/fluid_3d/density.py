@@ -11,6 +11,7 @@ from ..port import ColorSpace, Port, TextureKind
 from .density_carrier import CarrierStep, DensityCarrier
 from .field_advection import FieldAdvection
 from ..density_blend import DensityBlend
+from .z_blur import ZBlur
 from .fluid_settings import Fluid3DSettings
 from .shaders import MarchLook, InjectDensity3D, Composite3D, CompositeLight
 
@@ -52,11 +53,11 @@ class Density(DensityCarrier):
     def reset(self) -> None:
         self._density.clear_all()
 
-    def add(self, amount: Texture, color: Texture, strength: float, dt: float, z_blur_sigma: float, blend: DensityBlend,
+    def add(self, amount: Texture, color: Texture, strength: float, dt: float, z_blur: ZBlur, blend: DensityBlend,
             release: float, z_position: Texture | None = None) -> None:
         if not self.allocated:
             return
-        self._inject_shader.use(amount, color, self._density, z_blur_sigma, strength, int(blend), release,
+        self._inject_shader.use(amount, color, self._density, z_blur, strength, int(blend), release,
                                 self._oklab, z_position)
         glMemoryBarrier(_BARRIER_IMAGE)
 

@@ -33,7 +33,6 @@ uniform float uRate;        // particles per texel per second where density is
 uniform float uFloor;       // the amount below which a texel spawns fewer
 uniform bool  uHasZPosition;
 uniform int   uLayers;      // the grid's layers, which place the center and sum the z blur
-uniform float uZBlurSigma;      // the z blur's sigma, a share of the depth
 uniform uint  uCount;       // the ring's size
 uniform uint  uSeed;        // the frame
 
@@ -74,7 +73,7 @@ void main() {
 
     float middle = z_blur_middle(center, uLayers);    // the blur's center in the volume's z, as the grid's layers place it
     float column = z_blur_column(center, uLayers);
-    if (uBlend == BLEND_ADD) column /= max(z_blur_area(), 1e-6);     // a source: total 1, as the grid's
+    if (uBlend == BLEND_ADD) column /= max(z_blur_area(center), 1e-6);     // a source: total 1, as the grid's
     float mass = amount * uStrength * column / max(expected, 1e-6);
     vec3 color = clamp(source.rgb / source.a, 0.0, 1.0);
     float packed_color = uintBitsToFloat(packUnorm4x8(vec4(color, 1.0)));
@@ -86,7 +85,7 @@ void main() {
         vec2 uv = (vec2(gid) + vec2(random(state), random(state))) / vec2(size);
         // a gaussian z by Box-Muller
         float r = sqrt(-2.0 * log(max(random(state), 1e-7)));
-        float z = clamp(middle + uZBlurSigma * r * cos(6.2831853 * random(state)), 0.0, 1.0);
+        float z = clamp(middle + z_blur_sigma(center) * r * cos(6.2831853 * random(state)), 0.0, 1.0);
         vec3 position = vec3(uv, z);
         particles[slot].position = vec4(position, packed_mass);
         particles[slot].previous = vec4(position, packed_color);

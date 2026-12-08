@@ -12,7 +12,8 @@
  * The z blur is centered on the input's z position at the face's place (z_blur.glsl), peak 1, a boundary's and
  * the body force's alike; without one nothing is added.
  *
- * The body's z is the volume's w turned (w away from the viewer), in L/s as x and y. A face held at 0
+ * The body's z is the volume's w turned (w away from the viewer), in true L/s as x and y, scaled to the box's
+ * L at its own depth (`z_scale`). A face held at 0
  * (a closed wall's, an obstacle's) is left.
  */
 
@@ -36,7 +37,6 @@ uniform float uSigma;         // mode 3: the lift per unit of warmth (L/s²)
 uniform float uKappa;         // mode 3: the weight per unit of amount (L/s²)
 uniform vec3  uGravity;       // mode 3: gravity's direction, the grid's frame
 uniform bool  uHasZPosition;  // modes 1, 2
-uniform float uZBlurSigma;        // modes 1, 2: the z blur's sigma, a share of the depth
 uniform float uGain;          // mode 1
 uniform float uShare;         // mode 1: 1 - exp(-dt / velocity_drag)
 uniform float uWeight;        // mode 1
@@ -47,12 +47,6 @@ uniform float uFloor;         // mode 1: L/s below which the body drags nothing
 #include "faces.glsl"
 #include "z_blur.glsl"
 
-// The z blur at `p` (cells): the body's share over a layer's length around its depth, centered on its z position;
-// 0 where it has none
-float z_blur(vec3 p) {
-    float center = z_blur_center(p.xy / vec2(uCells.xy));
-    return center == NO_Z_POSITION ? 0.0 : z_blur_at(p.z, center, uCells.z);
-}
 
 // The buoyancy at cell `j`, clamped into the grid, along axis `c`; 0 in an obstacle
 float buoyancy_at(ivec3 j, int c) {
@@ -68,10 +62,10 @@ float buoyancy_at(ivec3 j, int c) {
     return abs(force) > 0.00001 ? uGravity[c] * force : 0.0;
 }
 
-// The bridge's vector at `p` (cells), in the volume's axes: z turned into w and scaled
-vec3 body_at(vec3 p) {
+// The bridge's vector at `p` (cells), in the volume's axes: z turned into w and scaled to the box's L at `center`
+vec3 body_at(vec3 p, float center) {
     vec3 body = texture(uInput, p.xy / vec2(uCells.xy)).xyz;
-    return vec3(body.xy, -body.z);
+    return vec3(body.xy, -body.z * z_scale(center));
 }
 
 void main() {
@@ -97,9 +91,12 @@ void main() {
             v[c] += 0.5 * (buoyancy_at(left, c) + buoyancy_at(i, c)) * uStrength;
             continue;
         }
-        float s = z_blur(p);
+        // the z blur at `p`: the body's share over a layer's length around its depth, centered on its z position
+        float center = z_blur_center(p.xy / vec2(uCells.xy));
+        if (center == NO_Z_POSITION) continue;
+        float s = z_blur_at(p.z, center, uCells.z);
         if (s < 0.001) continue;
-        vec3 body = body_at(p);
+        vec3 body = body_at(p, center);
         if (uMode == 1) {
             float presence = min(length(body) / max(uFloor, 1e-6), 1.0);     // the 2D body's |xyz| as the centers' read
             float pull = uShare * presence * uWeight * s;

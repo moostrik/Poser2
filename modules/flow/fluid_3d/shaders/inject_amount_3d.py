@@ -5,6 +5,8 @@ from OpenGL.GL import GL_R16F, glUniform1f, glUniform1i, glUniform3i, glUseProgr
 
 from modules.gl import Texture, Texture3D, ComputeShader
 from .z_position_binding import bind_z_position
+from .z_blur_binding import bind_z_blur
+from ..z_blur import ZBlur
 
 
 class InjectAmount3D(ComputeShader):
@@ -15,7 +17,7 @@ class InjectAmount3D(ComputeShader):
     WORKGROUP_SIZE_Y = 16
     WORKGROUP_SIZE_Z = 1
 
-    def use(self, amount: Texture, color: Texture, volume: Texture3D, z_blur_sigma: float, strength: float, blend: int,
+    def use(self, amount: Texture, color: Texture, volume: Texture3D, z_blur: ZBlur, strength: float, blend: int,
             release: float, cubic: bool = False, z_position: Texture | None = None) -> None:
         """`strength` over's and fill's drag share this step, or add's dt; `release` the release's share where
         the cell falls (0 = never falls); `blend` `DensityBlend`; `cubic` the
@@ -27,7 +29,7 @@ class InjectAmount3D(ComputeShader):
         color.bind(2)
         self.bind_image_readwrite(0, volume, GL_R16F)
         bind_z_position(self, 1, z_position)
-        glUniform1f(self.get_uniform_loc("uZBlurSigma"), z_blur_sigma)
+        bind_z_blur(self, z_blur)
         glUniform1f(self.get_uniform_loc("uStrength"), strength)
         glUniform1i(self.get_uniform_loc("uCubic"), int(cubic))
         glUniform1i(self.get_uniform_loc("uBlend"), blend)

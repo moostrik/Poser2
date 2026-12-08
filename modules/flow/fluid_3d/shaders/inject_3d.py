@@ -7,6 +7,8 @@ from OpenGL.GL import GL_R16F, glUniform1f, glUniform1i, glUniform3i, glUseProgr
 
 from modules.gl import Texture, Texture3D, ComputeShader
 from .z_position_binding import bind_z_position
+from .z_blur_binding import bind_z_blur
+from ..z_blur import ZBlur
 
 
 class InjectMode(IntEnum):
@@ -27,7 +29,7 @@ class Inject3D(ComputeShader):
         super().__init__()
 
     def use(self, input_2d: Texture, volume: Texture3D,
-            z_blur_sigma: float, strength: float = 1.0,
+            z_blur: ZBlur, strength: float = 1.0,
             internal_format: int = GL_R16F, mode: int = 0, gain: float = 1.0,
             z_position: Texture | None = None) -> None:
         """Add the 2D input into the 3D volume.
@@ -35,7 +37,7 @@ class Inject3D(ComputeShader):
         Args:
             input_2d: 2D source texture, the scalar in red
             volume: 3D destination volume (read-write)
-            z_blur_sigma: The z blur's sigma, a share of the depth; ADD takes it at total 1, FILL at peak 1
+            z_blur: The z blur; ADD takes it at total 1, FILL at peak 1
             strength: Injection strength multiplier
             internal_format: Image format for volume binding
             mode: 0 ADD, 1 FILL (dragged toward the input, never past it, only where it is further from 0)
@@ -56,7 +58,7 @@ class Inject3D(ComputeShader):
 
         # Uniforms
         bind_z_position(self, 1, z_position)
-        glUniform1f(self.get_uniform_loc("uZBlurSigma"), z_blur_sigma)
+        bind_z_blur(self, z_blur)
         glUniform1f(self.get_uniform_loc("uStrength"), strength)
         glUniform1i(self.get_uniform_loc("uMode"), mode)
         glUniform1f(self.get_uniform_loc("uGain"), gain)

@@ -35,7 +35,7 @@
     "use_mask": true,
     "x_gain": 1.0,
     "y_gain": 1.0,
-    "z_gain": 0.4,
+    "z_gain": 0.7,
     "smooth_like_z": false,
     "xy": {
       "levels": 5,
@@ -143,7 +143,7 @@
       "z": 0.02
     },
     "input": {
-      "z_blur": 0.237,
+      "z_blur": 0.416,
       "velocity_drag": 76.0,
       "velocity_gain": 1.0,
       "acceleration_gain": 10.0,

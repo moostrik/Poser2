@@ -4,6 +4,7 @@ through the grid's velocity, faded and drawn by `draw` and `overlap`. How and wh
 """
 
 import math
+from dataclasses import replace
 
 from OpenGL.GL import (GL_COLOR, GL_COLOR_BUFFER_BIT, GL_LINEAR, GL_POINT_SIZE_RANGE, GL_PROGRAM_POINT_SIZE, GL_R32F,
                        GL_RGBA16F, GL_RGBA32F, GL_TEXTURE_FETCH_BARRIER_BIT, GL_SHADER_IMAGE_ACCESS_BARRIER_BIT,
@@ -14,6 +15,7 @@ from ..port import Port
 from ..wall_mode import WallMode
 from .density_carrier import CarrierStep, DensityCarrier
 from ..density_blend import DensityBlend
+from .z_blur import ZBlur
 from .fluid_settings import Fluid3DSettings, Overlap, ParticleDraw
 from .shaders import (RING_BYTES, MarchLook, CompositeLight, ParticleAdvect, ParticleComposite, ParticleEmit, ParticleRing, ParticleSprites, ParticleSurface, ParticleWeighted,
                       ParticleSurfaceShade, ParticleSurfaceSmooth)
@@ -57,6 +59,7 @@ class ParticleDensity(DensityCarrier):
         self._ring: StorageBuffer = StorageBuffer()
         self._count: int = 0
         self._layers: int = 1
+        self._z_blur: ZBlur | None = None   # the last emission's, whose place in the world the reference mass reads
         self._grid_width: int = 1
         self._output: tuple[int, int] = (1, 1)
         self._box: tuple[float, float, float] = (1.0, 1.0, 1.0)     # the box's sides in L
@@ -130,11 +133,11 @@ class ParticleDensity(DensityCarrier):
     def _reference_mass(self) -> float:
         """The mass a texel of fully dyed water gives each of its particles: a blob of this mass has `radius`, so
         how much dye there is changes how many drops there are, not how big a drop is."""
-        settings = self.settings
-        z_blur_sigma: float = settings.input.z_blur / FULL_WIDTH_HALF_MAXIMUM / max(self._box[2], 1e-6)     # a share of the depth
-        return z_blur_sum(REFERENCE_Z_POSITION, z_blur_sigma, self._layers) / max(self.settings.particles.rate, 1e-6)
+        sigma: float = self.settings.input.z_blur / FULL_WIDTH_HALF_MAXIMUM
+        z_blur: ZBlur = replace(self._z_blur, sigma=sigma) if self._z_blur is not None else ZBlur(sigma, self._box[2])
+        return z_blur_sum(REFERENCE_Z_POSITION, z_blur.sigma_share(REFERENCE_Z_POSITION), self._layers) / max(self.settings.particles.rate, 1e-6)
 
-    def add(self, amount: Texture, color: Texture, strength: float, dt: float, z_blur_sigma: float, blend: DensityBlend,
+    def add(self, amount: Texture, color: Texture, strength: float, dt: float, z_blur: ZBlur, blend: DensityBlend,
             release: float, z_position: Texture | None = None) -> None:
         """Particles born where the dye is, as many as its amount × the rate, their mass the share of it the blend
         adds this step: over's and fill's share counted as that share of fully dyed added, as the grid's first
@@ -144,12 +147,13 @@ class ParticleDensity(DensityCarrier):
         if not self.allocated or not amount.allocated or not color.allocated or strength <= 0.0:
             return
         self._seed += 1
+        self._z_blur = z_blur
         self._scale = (self._output[0] * self._output[1]) / max(1, color.width * color.height)
         self._emit_timer.begin()
         self._emit_shader.use(amount, color, self._particles, self._ring, self._count, strength=strength,
                               blend=int(blend), dt=dt,
                               rate=self.settings.particles.rate, floor=AMOUNT_FLOOR,
-                              layers=self._layers, z_blur_sigma=z_blur_sigma, seed=self._seed, z_position=z_position)
+                              layers=self._layers, z_blur=z_blur, seed=self._seed, z_position=z_position)
         self._emit_timer.end()
 
     def update(self, step: CarrierStep) -> None:

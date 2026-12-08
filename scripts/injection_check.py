@@ -1,7 +1,7 @@
 """The 3D fluid's injections at each pixel's z position against the z blur they should fill: the largest difference.
 
-A 2D source of ones goes into a volume by `InjectDensity3D` and `InjectAmount3D` (ADD, strength 0.05, so no cell passes 1), each column at its
-z position, half the columns without one (nothing goes in there); each cell should hold the body's share of it,
+A 2D source of ones goes into a volume by `InjectDensity3D` and `InjectAmount3D` (ADD, strength 0.04, so no cell passes 1), each column at its
+z position, with and without a view span (the blur by each column's depth), half the columns without one (nothing goes in there); each cell should hold the body's share of it,
 the gaussian's area between its faces over its length, divided by its whole area, as ADD is a source with a
 total of 1 (z_blur.glsl). Without a z position bound nothing goes in.
 No app: a hidden window gives the GL context.
@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from modules.gl import Texture, Texture3D  # noqa: E402
 from modules.flow import DensityBlend  # noqa: E402
+from modules.flow.fluid_3d import ZBlur  # noqa: E402
 from modules.flow.fluid_3d.shaders import InjectDensity3D, InjectAmount3D  # noqa: E402
 from depth_velocity_compare import context  # noqa: E402
 
@@ -46,15 +47,21 @@ def z_blur_cells(center: float, sigma: float, layers: int) -> np.ndarray:
 
 def main() -> None:
     context(False, 64, 64)
-    w, h, layers, sigma, strength = 24, 16, 24, 0.04, 0.05
+    w, h, layers, strength = 24, 16, 24, 0.04      # a whole body in one cell: 0.04 × 24 layers, under 1
+    z_blur = ZBlur(0.04, 1.0)                               # no view span: a true L is the box's
     rng = np.random.default_rng(3)
     places = rng.uniform(0.0, 1.0, (h, w))
     weights = np.where(np.arange(w)[None, :] % 2 == 0, rng.uniform(0.2, 1.0, (h, w)), 0.0)    # odd columns: none
     z_position = texture(np.stack((places * weights, weights), -1), GL_RG32F)
     source = texture(np.ones((h, w, 4)), GL_RGBA16F)
-    expected = np.stack([np.stack([z_blur_cells(places[y, x], sigma, layers) * (weights[y, x] > 0.0) for x in range(w)])
-                         for y in range(h)]) * strength   # (h, w, layers); a column without a z position holds nothing
-    expected = np.where(expected < 0.001, 0.0, expected)      # a share below this is skipped
+
+    def expected_of(z_blur: ZBlur) -> np.ndarray:
+        """(h, w, layers); a column without a z position holds nothing, a share below 0.001 is skipped."""
+        cells = np.stack([np.stack([z_blur_cells(places[y, x], z_blur.sigma_share(places[y, x]), layers) * (weights[y, x] > 0.0)
+                                    for x in range(w)]) for y in range(h)]) * strength
+        return np.where(cells < 0.001, 0.0, cells)
+
+    expected = expected_of(z_blur)
 
     passed = True
     add: int = int(DensityBlend.ADD)
@@ -63,7 +70,7 @@ def main() -> None:
     volume = Texture3D()
     volume.allocate(w, h, layers, GL_RGBA16F)
     volume.clear()
-    inject.use(source, source, volume, sigma, strength, add, 0.0, False, z_position)
+    inject.use(source, source, volume, z_blur, strength, add, 0.0, False, z_position)
     glFinish()
     got = volume.read_to_numpy()
     assert got is not None
@@ -76,7 +83,7 @@ def main() -> None:
     finer = Texture3D()
     finer.allocate(w, h, layers, GL_R16F)
     finer.clear()
-    amount.use(source, source, finer, sigma, strength, add, 0.0, z_position=z_position)
+    amount.use(source, source, finer, z_blur, strength, add, 0.0, z_position=z_position)
     glFinish()
     got = finer.read_to_numpy()
     assert got is not None
@@ -85,7 +92,17 @@ def main() -> None:
     print(f"inject amount at each column's z position: max diff {diff:.2e} {'ok' if diff < 5e-3 else 'FAIL'}")
 
     volume.clear()
-    inject.use(source, source, volume, sigma, strength, add, 0.0, False)
+    spanned = ZBlur(0.04, 1.0, 0.75, 0.1, 3.0)            # a true L of z is the box's 0.75 × d / 2.9 at depth d
+    inject.use(source, source, volume, spanned, strength, add, 0.0, False, z_position)
+    glFinish()
+    got = volume.read_to_numpy()
+    assert got is not None
+    diff = float(np.abs(np.moveaxis(got[..., 3], 0, -1) - expected_of(spanned)).max())
+    passed &= diff < 5e-3
+    print(f"inject, the z blur by each column's depth: max diff {diff:.2e} {'ok' if diff < 5e-3 else 'FAIL'}")
+
+    volume.clear()
+    inject.use(source, source, volume, z_blur, strength, add, 0.0, False)
     glFinish()
     got = volume.read_to_numpy()
     assert got is not None
