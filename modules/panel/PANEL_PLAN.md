@@ -4,11 +4,7 @@ What is to be built in `modules/panel`: the settings panel, its process and its 
 
 ## A. Highlights
 
-Today a group is highlighted from a `palette` icon with six muted OKLCH hues (teal, cyan, blue, indigo, purple, orchid; `Highlight`, highlight.py; panel.css), and a group's expand-all icon shows only when it holds subgroups. Checks per step: the panel tests and pyright; he opens the panel.
-
-A1. Highlighter colors. The muted hues read as decoration, not as a marker. The hues become the colors of highlighter markers: yellow `#f4ec2b`, pink `#ff4fa8`, green `#8af03c`, blue `#3cc8ff`, purple `#b88cff`, and "none". No orange: beside the amber unsaved marks it reads as one. The `Highlight` members and the panel.css triples change with them; edge, tint and the controls inside taking the hue stay as built. A saved pick whose name is gone is ignored. Document: PANEL.md.
-
-A2. A highlighter icon. The `palette` icon reads as "choose a theme". It becomes `sym_o_ink_highlighter` (Material Symbols Outlined, a highlighter marker), same size and color, tooltip "Highlight". The build first checks that the Symbols font NiceGUI ships holds the glyph, and reports before going on if it does not. Document: PANEL.md.
+Today a group's expand-all icon shows only when it holds subgroups. Checks: the panel tests and pyright; he opens the panel.
 
 A3. Fold-all on every group. A group without subgroups has no expand-all icon (page.py `holds_groups`), so a tab of one such group has none. Every group box gets the icon; on a group without subgroups it opens or folds that group. Document: PANEL.md.
 
@@ -30,13 +26,11 @@ B6. A viewport on or off. A viewport takes screen space in the main window when 
 
 ## The rules it touches
 
-- A document describes what is built: A1, A2, A3, B1, B2, B3, B4, B5, B6
+- A document describes what is built: A3, B1, B2, B3, B4, B5, B6
 - Remove obsolete pathways instead of leaving parallel legacy ones: B3
 - Keep settings files in sync with code changes: B4, B5, B6
 - Components take their settings object (or a `Group` of it) in the constructor, never as a global: B5
 - Name a concept by its textbook word, and use that one word everywhere the concept appears: B4
-- A small icon is a bare Material icon, no box: A2, B3
+- A small icon is a bare Material icon, no box: B3
 - An on/off switch: `enabled`; not `active` (glossary): B6
-- A group is grey until the user highlights it, and its widgets take the highlight's hue: A1
-- Green, amber and red mark a status or an action, nothing else: A1 (the Rules thread adds the highlight exception)
 - Dim is what cannot be changed now: B6 (an off viewport's rows stay as normal)

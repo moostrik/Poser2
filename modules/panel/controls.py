@@ -1229,7 +1229,7 @@ def expand_all(on_all: Callable[[], None]) -> ui.icon:
 class GroupBox:
     """A group box, built in the current slot: a thin edge with its fold arrow and white title in the top line (HTML's
     `fieldset` and `legend`), its edge grey and its fill a step lighter at each *depth* from its container, up to
-    `GROUP_DEPTHS`. With `on_highlight`, a palette icon at the title row's right picks its *highlight*, a hue in its
+    `GROUP_DEPTHS`. With `on_highlight`, a highlighter icon at the title row's right picks its *highlight*, a hue in its
     edge and tint and in the controls inside it, or none; `on_highlight` is told each pick. Folded, its top line
     alone. `on_fold` is told each open and fold; `on_all`, when
     given, gets an icon at the title row's right that opens or folds every group inside; `body` is where its content
@@ -1249,7 +1249,7 @@ class GroupBox:
                     self.title.tooltip(description)
                 ui.element("span").classes("poser-group-edge")
                 if on_highlight is not None:
-                    self._palette()
+                    self._highlighter()
                 if on_all is not None:
                     expand_all(on_all)
             legend.on("click", self.toggle)
@@ -1261,9 +1261,9 @@ class GroupBox:
         self.on_highlight = on_highlight
         self._show()
 
-    def _palette(self) -> None:
-        """The palette icon and its menu: a swatch per hue, and none; a click on the icon does not fold the group."""
-        with ui.icon("o_palette").classes("poser-icon").tooltip("Highlight") as icon:
+    def _highlighter(self) -> None:
+        """The highlighter icon and its menu: a swatch per hue, and none; a click on the icon does not fold the group."""
+        with ui.icon("sym_o_ink_highlighter").classes("poser-icon").tooltip("Highlight") as icon:
             with ui.menu() as menu:
                 for highlight in [*Highlight, None]:
                     with ui.menu_item(on_click=lambda _, h=highlight: (menu.close(), self.set_highlight(h))).props(

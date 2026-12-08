@@ -139,7 +139,7 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
               active_when: tuple[str, Any] | None = None) -> None:
     """One settings instance as a group (`controls.GroupBox`), a step lighter at each *depth*; its name in the top line, its group's `description`
     as the name's tooltip, its body inside, greyed and locked when it is inactive; with groups inside, a button that
-    opens or folds them all; a palette icon picks its highlight. The state remembers whether it is open and its
+    opens or folds them all; a highlighter icon picks its highlight. The state remembers whether it is open and its
     highlight. A group with `active_when` follows the named
     field of its *parent* (`controls.GroupActivity`): its body is built again, greyed and locked or live, at each
     change."""

@@ -169,7 +169,7 @@ glance shows where each group starts and ends and how deep it lies. Each depth c
 neutral: its edge grey, its fill the depth's grey, its title white, so a big group's subgroups are told apart by their
 names and depths, not by a hue that every one of them would share. The controls keep the one accent, blue, where they
 show what is on, chosen or how much, and on what is held while it is held (Quasar's `--q-primary` and
-`--poser-accent`); the root's hue, blue, also marks the active tab and a held row. A palette icon at the right of a
+`--poser-accent`); the root's hue, blue, also marks the active tab and a held row. A highlighter icon (`ink_highlighter`, Material Symbols) at the right of a
 group's title row highlights it (`highlight.Highlight`) in a highlighter marker's color, yellow, pink, green, blue or
 purple, or none; no orange, which beside the amber unsaved mark reads as one. A saved highlight whose name is gone
 is ignored. The highlight colors the group's edge
