@@ -9,7 +9,8 @@ Names for things that more than one package uses. Each bullet gives the name and
 
 - A component's settings object: `settings` / `self.settings`; not `config`, `_config`
 - A settings class: `<ClassName>Settings`, after the class it configures
-- The setup's or a tab's named file: "settings file"; not "preset"
+- The app's named file of the whole tree: "settings file"
+- A group's named values, loaded into any group of its class: "preset"
 - The id of a tracked person: `track_id`; not `tracklet_id`, `pose_id`
 - A time stamp: `timestamp`; not `time`, `time_stamp`
 - Camera identifiers: `cam_id`, `num_cams`, `cam_tracklets`; not `camera_id`, `num_cameras`. Class names keep `Camera` (`CameraFrame`, `CameraTracklet`)

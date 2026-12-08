@@ -76,33 +76,43 @@ itself listens on every network (NiceGUI's `0.0.0.0`).
 
 ## Settings files
 
-One file button (`file_button.file_button`) in the header holds every part with files
-([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)), as an app's File menu does, with one level of submenu
-at most; the parts stay independent files. It is a folder icon, amber while any part's values differ from its file;
-its tooltip names each part's loaded file, and its dialogs and notices name the part. Its menu has a row per part,
-the setup first, naming the part and its loaded file ("Setup · studio"), amber while unsaved; each opens the part's
-menu. With the setup alone the menu is the setup's.
+One file button (`file_button.file_button`) in the header holds the settings files, each of the whole tree
+([SETTINGS.md, The store](../settings/SETTINGS.md#the-store)), as an app's File menu does. It is a folder icon, amber
+while the values differ from the loaded file; its tooltip names the loaded file.
 
-A part's menu keeps files and commands apart, opening before saving. First a grey "Files" heading over the part's
-files, the loaded one checked: a pick loads it, after "Discard changes?" when the values differ, and a small red
-delete icon at a row's right deletes that file after "Delete …?", where it is listed, without loading it first; the
-default file's row has none, so a part always has its default file; a pick of the loaded file loads it again. Then
-Save and Save as…, each with its icon; then Set as default, the panel's own command. The default file's name, in a part's row
-and in its files, carries a small outlined star at its upper right, in the name's color. Save overwrites the loaded
-file without a question; with no file loaded, after its file was deleted, it is Save as. A dialog leaves the page
-where it is: the body's own scrollbar, which Quasar gives it, is hidden.
+A group that takes presets has a preset icon (`preset_button.preset_button`): in a group box's title line after its
+line (`GroupBox.title_end`), and for a tab in the tab row's actions while it is the active tab. A click on it does not
+fold the group.
 
-The loaded file and its comparison are the panel's (`settings_file.SettingsFile`), one per part, shared by every client: the
+Both open one menu (`file_menu.FileMenu`), which keeps names and commands apart, opening before saving. First a grey
+heading ("Files", "Presets") over the names, the loaded one checked: a pick loads it, and a small red delete icon at a
+row's right deletes it after "Delete …?", where it is listed, without loading it first; a pick of the loaded name
+loads it again. Then Save and Save as…, each with its icon. Save writes the loaded name without a question; with none
+loaded it is Save as. The Save as dialog's Save is a plain white button. The settings files' menu
+(`file_button.SettingsFileMenu`) loads a pick after "Discard changes?" when the values differ, adds Set as default,
+the panel's own command, and a "Set as default" box in Save as; the default file's row has no delete icon, so the
+default file is always there, and its name carries a small outlined star at its upper right, in the name's color. A
+preset's menu (`preset_button.PresetMenu`) loads a pick at once and has no default. A dialog leaves the page where it
+is: the body's own scrollbar, which Quasar gives it, is hidden.
+
+The presets (`presets.Presets`) are the panel's, shared by every client: per group path the preset last loaded or
+saved there in this panel session, which its menu checks and Save writes to; it is not saved. A settings file holds
+values only, never which preset is loaded, so a preset saved over later changes no settings file. A preset has no
+unsaved mark: amber means only that the values differ from the loaded settings file, which a preset's load makes
+them where it changes a value. A load and a save go to the app over the link, as a settings file's do; the app
+refuses a group that takes no presets.
+
+The loaded file and its comparison are the panel's (`settings_file.SettingsFile`), shared by every client: the
 panel compares its own mirror with the file, so the app holds nothing for it. At start the loaded file is the
 default file, when it exists. A write to the mirror, by the page or by a value of the app that a file can hold, marks
-the files for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). Only what a file is saved with is
+the file for a comparison, made every `FILE_CHECK_INTERVAL` (250 ms, `process.py`). Only what a file is saved with is
 compared: a `DISPLAY` or unsaved field an older file still holds is left out, and so are `INIT` fields, as a load cannot
 change them. After a load the app's values arrive with the next link tick, so the icon can show amber for that
 long.
 
 The comparison gives the paths of the fields that differ (`SettingsFile.paths`, ``"<instance path>.<field>"``), so the
 page marks where a change is, amber as the file button, a status (`marks.Marks`, one per client): a tab's name while
-a path lies under it, the active tab's included, or while its part has no file loaded; a group's title or a layer
+a path lies under it, the active tab's included; a group's title or a layer
 row's name while a path lies under it, folded or open; a field's name while its path is in the set; a layer's `tune`
 icon while a path lies in its overlay's group. Each element takes its path from the tree (`mirror.walk`), a layer
 row its monitor's (`monitors.fluid_0`), not its list's. A file holds a shared value only at its source, so only the
@@ -136,13 +146,12 @@ and lamp, is that reason while it is not empty, else its description. A reason f
 
 ## The tabs
 
-The tabs' row holds, at its right, the actions on the active tab: a toggle that hides its init fields, which cannot
-change after startup, then expand/collapse-all. The tabs' labels keep the names' case, as every name in the panel. A
+The tabs' row holds, at its right, the actions on the active tab: its preset icon when it takes presets, a toggle that
+hides its init fields, which cannot change after startup, then expand/collapse-all. The tabs' labels keep the names' case, as every name in the panel. A
 field's entry carries `poser-field` and the classes it is hidden by (`controls.hide_css_class`); a block or a group
 that shows no field hides by one CSS rule (`:has()` in `static/panel.css`). The tab row's expand/collapse-all opens or
-folds every group of the tab, at every level. In the flow apps the viewports and their monitors are a tab of their
-own, `viewports`, with its own settings files, so a monitor's change marks that tab, not the setup
-([RENDER.md](../render/RENDER.md#viewports)). The tabs keep their scroll arrows on a phone. The panel's state file keeps the active tab and each tab's
+folds every group of the tab, at every level. In the flow apps the viewports and their monitors are the render tab's last group,
+`render.viewports`, with presets of their own ([RENDER.md](../render/RENDER.md#viewports)). The tabs keep their scroll arrows on a phone. The panel's state file keeps the active tab and each tab's
 toggles. Each tab also keeps its scroll position, in the
 browser's memory for as long as the page is open (`panel.keepTabScroll` in `static/panel.js`): a click on another tab
 remembers the position on the active one, and the page scrolls back to the clicked tab's once its panel is drawn.

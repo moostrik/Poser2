@@ -63,16 +63,17 @@ varies*). The layout's reasons:
 ## Viewports
 
 A viewport is where you look; a monitor is a layer that a viewport shows. deep_flow, low_flow and hd_trio have four
-viewports, side by side in the main window, each a group in the Viewports tab: `viewports.viewport_0`, the output, to
-`viewport_3`. A viewport's group (`ViewportSettings`) holds `enabled`, whether it is on in the main window, and
+viewports, side by side in the main window, each a group in the render tab's viewports: `render.viewports.viewport_0`, the
+output, to `viewport_3`. A viewport's group (`ViewportSettings`) holds `enabled`, whether it is on in the main window, and
 `layers`, its monitors. An app declares `layers` in its own `ViewportSettings`, since `modules/render` cannot know an
-app's monitors. That class is the setup's `viewports` tab, with presets of its own
-(`data/presets/ViewportsSettings/<name>.json`), and the render takes it in its constructor beside its own settings.
+app's monitors. That class is the render's `viewports` group, after the render's own fields and groups, with presets of its own
+(`data/presets/ViewportsSettings/<name>.json`) and no files of its own: the settings file holds it with the rest of the
+tree. The render takes it in its constructor beside its own settings.
 
 `layers` is a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) of the app's kinds of monitor,
 `Monitor`, each with its settings class and its starting values (`MONITORS`):
 
-- Placing a monitor makes it, with its own settings, and removing it removes them, so a viewports file holds only the
+- Placing a monitor makes it, with its own settings, and removing it removes them, so a viewports preset holds only the
   placed monitors, each beside its id, kind and whether it is on. One kind may be placed in several viewports, or twice in one, each a
   monitor of its own; a flow kind starts on its stage's main output ([MONITOR.md](../flow/MONITOR.md)).
 - `Viewports` keeps each viewport's stack, its list's first at the bottom, and a monitor for each child, by its id;
@@ -92,10 +93,10 @@ app's monitors. That class is the setup's `viewports` tab, with presets of its o
 - `enabled` decides only the main window: viewport 0's stack goes to the output's window and the screen recording
   whether it is on or not. Viewport 0 may be empty: its stack then holds no monitor. Its monitors are updated always; a monitor only in viewports that are off is not
   (`Viewports.shown`, in the chain's order).
-- The monitors' settings save with the viewports, apart from the setup, and no flow, perception or pose file touches
-  a screen. The stages, the perception and the pose hold only what they compute. Viewport 0 is the output, so a
-  viewports file decides what the audience and the screen recording see.
-- The Viewports tab shows each viewport as its list, with its `enabled` switch at the right of the list's title, and
+- The monitors' settings save with the viewports, in the settings file and in a viewports preset, and no flow preset
+  touches a screen. The stages, the perception and the pose hold only what they compute. Viewport 0 is the output, so
+  the viewports decide what the audience and the screen recording see.
+- The render tab shows each viewport as its list, with its `enabled` switch at the right of the list's title, and
   the list's monitors as rows, the bottom first, each with its monitor's settings behind its
   `tune` icon ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
 - A viewport takes the shape of the lowest monitor in its stack.

@@ -55,9 +55,9 @@ would have two owners, so a file would hold whatever the code wrote last.
 ## Groups and sharing
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
-replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `description` is its panel text,
+replaced. Its keywords are panel hints but `defaults`, `share` and `presets`: `description` is its panel text,
 `pinned=False` keeps what it pins out of the pinned bar, and `active_when=(field name, value)` makes it live only while
-its parent's field holds that value. `files=True` gives a tab its own settings files ([The store](#the-store)).
+its parent's field holds that value. `presets=True`, at any depth, gives the group presets ([The store](#the-store)).
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults, and by a
 dotted path (`'runner.interval'`) those of a part inside it; the field's `default`, which the panel shows, stays the
@@ -75,7 +75,7 @@ direct child gets the value as a constructor argument; a part inside it is built
 right after. The two fields must have compatible types and be both `INIT` or both not; `validate_wiring` raises
 `TypeError` at construction otherwise, and for a path that names no field. A field has one owner: a share to a
 field that is shared already raises. A shared field is saved by its owner, under the owner's name, and left out of
-the part's dict; a part saved alone keeps the values shared into it from outside. `wiring_label` names the owner on
+the child's dict, and so out of a preset of the child. `wiring_label` names the owner on
 the part and the paths on the owner; the mirror carries it to the panel.
 
 A subclass lists its base's fields and groups first; a name it declares again keeps the base's place.
@@ -124,35 +124,47 @@ coerced are logged and skipped, so one bad key does not stop the rest. `INIT` fi
 `initialize()`. A field a file does not hold keeps its default, so a new field's key goes only into the files that need
 another value.
 
-An app builds its tree, loads its default files, sets what its launcher decides (`sim_enabled`), then calls
+An app builds its tree, loads its default file, sets what its launcher decides (`sim_enabled`), then calls
 `initialize()`, which locks the `INIT` fields of the whole tree. Every app's files depend on what these three do.
 
 ## The store
 
-An app's root holds `setup`, and the panel shows a tab for each of its children. A tab declared
-`Group(..., files=True)` has settings files of its own, apart from the setup's: in the flow apps `flow`, the flow chain,
-so a look is chosen apart from the machine and the site. Setup and tabs are independent: the setup's file names no
-tab file.
+An app's root holds `setup`, and the panel shows a tab for each of its children. A settings file holds the whole tree,
+as `to_dict` gives it, so one name is one state of the app. A group declared `Group(..., presets=True)` takes presets
+besides: named files of that group's values, kept per settings class, so a preset saved on one group loads into any
+group of its class; in the flow apps `flow`, the flow chain, and `render.viewports`, so a look or a screen layout is
+chosen apart from the machine and the site. Presets nest: a group inside a group with presets may take presets too,
+and the outer preset holds the inner group's values.
 
-`SettingsStore`, made from the app's settings folder, keeps each part's named files in its own folder:
+`SettingsStore`, made from the app's settings folder, keeps the settings files and, beside them, the presets:
 
 ```
 apps/<app>/data/settings/
-    .default.json          the default file of each part, {"setup": "settings", "flow": "mattijs"}
-    setup/<name>.json      the root without the tabs with files
-    flow/<name>.json       the flow tab itself
+    .default.json                  the default file, {"default": "settings"}; each machine's own, not in git
+    <name>.json                    a settings file, the whole tree
+apps/<app>/data/presets/
+    <SettingsClass>/<name>.json    a preset, the group's dict
 ```
 
-`save(root, part, name)` writes a part from `root.to_dict()`, atomically (a temporary file, then a replace): a tab's
-file is its dict, the setup's the root's dict without the tabs with files. `load(root, part, name)` loads a file
-through `update_from_dict`, a tab's wrapped as `{"setup": {tab: data}}`, so loading one part leaves every other field
-as it was. A shared field is in its parent's file only, so a tab's file holds nothing the setup shares into it. A part
-not named in `.default.json` starts on the store's `fallback_name` (`studio`; deep_flow's `settings`, smile's
-`Smile`). `load_default_files(root)` loads the setup first, then each tab with files; a part without its file is
-logged and starts on its fields' defaults, and the panel's Save then writes the file. It raises `ValueError` for `files` on a group that is no
-child of the setup. A name is refused when it is empty, holds a path separator or starts with a dot.
+`save(root, name)` writes `root.to_dict()`, atomically (a temporary file, then a replace); `load(root, name)` loads a
+file through `update_from_dict`. Without `.default.json` the default is the store's `fallback_name` (`studio`;
+deep_flow's and low_flow's `settings`, smile's `Smile`). `load_default_file(root)` loads the default file; without it
+the tree keeps its fields' defaults, logged, and the panel's Save then writes the file. A name is refused when it is
+empty, holds a path separator or starts with a dot.
 
-The panel shows each part's files in one file button ([PANEL.md, Settings files](../panel/PANEL.md#settings-files)).
+`save_preset(root, path, name)` writes the group at the dotted *path* (`setup.flow`) to its class's preset,
+atomically, from the group's dict without the values shared into it from outside the group, as the settings file
+holds them at their owner. `load_preset(root, path, name)` loads it through `update_from_dict` on that group alone, so
+every other value stays. A preset's `INIT` values apply at startup only, as a settings file's do; a preset of an older
+shape loads what it holds and the rest of the group keeps its values. `presets(cls)` lists a class's presets,
+`delete_preset(cls, name)` deletes one, and `takes_presets(root, path)` says whether a group takes them. A preset has
+no default.
+
+`scripts/settings_files.py` brings an app's settings folder from a file per tab to this shape and rewrites an older
+`.default.json`; as `.default.json` is each machine's own, it runs on each machine after the pull.
+
+The panel shows the settings files in its file button and a group's presets at its title
+([PANEL.md, Settings files](../panel/PANEL.md#settings-files)).
 
 ## The mirror
 
