@@ -162,6 +162,34 @@ class TestPage(unittest.TestCase):
             stack_2.locator(".poser-layer .poser-remove").click()
             self.page.locator(".poser-layer-group--new").wait_for()
 
+    def test_a_group_with_presets_has_the_preset_icon_after_its_line_and_its_menu(self) -> None:
+        legend = self.page.locator(".poser-group-legend:has(> div:text-is('Stacks'))")
+        icon = legend.locator(".poser-preset-icon")
+        self.assertEqual(icon.count(), 1)
+        edge, icon_box = legend.locator(".poser-group-edge").bounding_box(), icon.bounding_box()
+        assert edge is not None and icon_box is not None
+        self.assertGreaterEqual(icon_box["x"], edge["x"] + edge["width"] - 0.5)
+        icon.click()
+        menu = self.page.locator(".poser-file-menu:visible")
+        menu.locator(".poser-file-menu-heading").wait_for()
+        self.assertEqual(menu.locator(".poser-file-menu-heading").inner_text(), "Presets")
+        self.assertEqual([text.split()[-1] for text in menu.locator(".q-item").all_inner_texts()[-2:]],
+                         ["Save", "as…"])
+        menu.locator(".q-item", has_text="Save as…").click()
+        dialog = self.page.locator(".q-dialog")
+        dialog.locator("input").fill("calm")
+        self.assertEqual(dialog.locator(".q-checkbox").count(), 0)     # a preset has no default
+        dialog.locator(".poser-button", has_text="Save").click()
+        dialog.wait_for(state="hidden")
+        self.assertNotIn("poser-group--folded", legend.locator("xpath=..").get_attribute("class") or "")   # not folded
+        icon.click()
+        row = menu.locator(".q-item", has_text="calm")
+        row.wait_for()
+        self.assertNotIn("invisible", row.locator(".poser-file-check").get_attribute("class") or "")
+        row.locator(".poser-file-delete").click()
+        self.page.locator(".q-dialog .poser-button", has_text="Delete").click()
+        self.page.locator(".q-dialog").wait_for(state="hidden")
+
     def test_a_layer_s_settings_open_under_its_row_and_as_wide(self) -> None:
         row = self.page.locator(".poser-field[data-description=group_list] .poser-layer-row").first
         row.locator("text=tune").click()

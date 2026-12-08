@@ -1,7 +1,7 @@
 """A bare panel page with one field of every widget, open, for the browser tests: `python -m
 modules.panel.tests.widget_page <port> <state file>`. Each field's description is its name; the status light is
 pinned too, and turns green half a second after the page is drawn, then red while the switch is off, its reason
-"switch off"."""
+"switch off". The stacks take presets, kept beside the state file."""
 
 import sys
 from enum import Enum
@@ -9,12 +9,13 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from modules.settings import BaseSettings, Field, Group, GroupList, Pinned, Widget
+from modules.settings import BaseSettings, Field, Group, GroupList, Pinned, SettingsStore, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
 
 from ..log_drawer import build_log_drawer
 from ..page import STATIC_DIR, STATIC_URL, body, head, pinned_bar
 from ..marks import Marks
+from ..presets import Presets
 from ..state import PanelState
 
 
@@ -79,7 +80,28 @@ class Stacks(BaseSettings):
 
 class Root(BaseSettings):
     widgets = Group(Widgets)
-    stacks = Group(Stacks)
+    stacks = Group(Stacks, presets=True)
+
+
+class Tree:
+    """The link of a page without an app: presets load into and save from *root* itself."""
+
+    def __init__(self, store: SettingsStore, root: BaseSettings) -> None:
+        self.store = store
+        self.root = root
+
+    def load(self, part: str, name: str) -> bool:
+        return False
+
+    def save(self, part: str, name: str) -> bool:
+        return False
+
+    def load_preset(self, path: str, name: str) -> bool:
+        return self.store.load_preset(self.root, path, name)
+
+    def save_preset(self, path: str, name: str) -> bool:
+        self.store.save_preset(self.root, path, name)
+        return True
 
 
 def main() -> None:
@@ -87,6 +109,8 @@ def main() -> None:
     root = Root()
     root.initialize()
     state = PanelState(state_path)
+    store = SettingsStore(state_path.parent / "settings")
+    presets = Presets(Tree(store, root), store, root)
     for name in ("widgets", "stacks"):
         state.set_card_open(PanelState.card_key("", name), True)
     app.add_static_files(STATIC_URL, STATIC_DIR)
@@ -99,7 +123,7 @@ def main() -> None:
         head("widgets")
         with ui.column().classes("w-full max-w-3xl mx-auto px-4"):
             pinned_bar(root, [], state)
-            body(root, [], state, marks=Marks(root, {}), depth=0, expansions=[], path="")
+            body(root, [], state, marks=Marks(root, {}), presets=presets, depth=0, expansions=[], path="")
         _, toggle = build_log_drawer(None)
         ui.button("Log", on_click=toggle).classes("test-log-toggle")
         # the light's word comes after the page is drawn, as a camera's verdict does

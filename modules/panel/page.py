@@ -16,13 +16,15 @@ from typing import Any, Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import BaseSettings, Field, Access, Group, GroupList, SettingsList, Widget
+from modules.settings import BaseSettings, Field, Access, Group, GroupList, SettingsList, SettingsStore, Widget
 
 from .controls import ICON_BUTTON, LAYER_LIST_SPAN, LISTS, ActionButton, Bound, Control, Foldable, GroupActivity, GroupBox, LayerRow, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
 from .address_button import address_button
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .dialog import ROLE_CLASSES, ActionRole, confirm
 from .file_button import file_button
+from .preset_button import preset_button
+from .presets import Presets
 from .layer_list import LayerList, LayerLists
 from .settings_file import SettingsFile
 from .marks import Marks
@@ -76,7 +78,7 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 
 # -- groups ------------------------------------------------------------------------------
 
-def body(settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
+def body(settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks, presets: Presets,
          depth: int, expansions: list[Foldable], path: str) -> None:
     """One settings instance's content, in the current slot: its fields in blocks, its group lists as layer lists,
     then a group per child with visible content.
@@ -104,7 +106,8 @@ def body(settings: BaseSettings, controls: list[Bound], state: PanelState, *, ma
                     if control.bound:
                         controls.append(control)
         if places:
-            _layer_lists(list(places.values()), controls, state, marks=marks, path=path, depth=depth)
+            _layer_lists(list(places.values()), controls, state, marks=marks, presets=presets, path=path,
+                         depth=depth)
 
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
@@ -112,8 +115,8 @@ def body(settings: BaseSettings, controls: list[Bound], state: PanelState, *, ma
                 continue
             description: str = group.description if isinstance(group, Group) else ""
             active_when = group.active_when if isinstance(group, Group) else None
-            group_box(name, child, controls, state, marks=marks, depth=depth, expansions=expansions, path=path,
-                      description=description, parent=settings if active_when is not None else None,
+            group_box(name, child, controls, state, marks=marks, presets=presets, depth=depth, expansions=expansions,
+                      path=path, description=description, parent=settings if active_when is not None else None,
                       active_when=active_when)
 
 
@@ -149,7 +152,7 @@ def _list_place(name: str, parent: BaseSettings, child: BaseSettings, path: str)
 
 
 def _layer_lists(places: list[ListPlace], controls: list[Bound], state: PanelState, *, marks: Marks,
-                 path: str, depth: int) -> None:
+                 presets: Presets, path: str, depth: int) -> None:
     """The chip row and the layer lists of one instance's group lists (`layer_list.LayerLists`), in a block of the
     current grid, each a group box at *depth*; each list's fold kept as a group's, and its title marked while a value
     under it is unsaved."""
@@ -166,7 +169,8 @@ def _layer_lists(places: list[ListPlace], controls: list[Bound], state: PanelSta
                 fold = ListFold(state.card_open(place.key, default=True),
                                 lambda open, key=place.key: state.set_card_open(key, open))
                 layer_list = LayerList(place.settings_list, place.label,
-                                       partial(_child_card, state=state, marks=marks, path=place.path), lists,
+                                       partial(_child_card, state=state, marks=marks, presets=presets,
+                                               path=place.path), lists,
                                        owner=place.owner, switch=place.switch, description=place.description,
                                        fold=fold, depth=depth)
             if layer_list.title_label is not None:
@@ -175,9 +179,9 @@ def _layer_lists(places: list[ListPlace], controls: list[Bound], state: PanelSta
 
 
 def _child_card(child_id: str, label: str, settings: BaseSettings, header: Callable[[], None], controls: list[Bound],
-                *, state: PanelState, marks: Marks, path: str) -> None:
+                *, state: PanelState, marks: Marks, presets: Presets, path: str) -> None:
     """A group list's child's row (`layer_list.LayerCard`): the layer's row of its settings, kept by its id."""
-    layer_row(child_id, settings, controls, state, marks=marks, path=path, header=header, label=label)
+    layer_row(child_id, settings, controls, state, marks=marks, presets=presets, path=path, header=header, label=label)
 
 
 def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold | None:
@@ -189,27 +193,31 @@ def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold
 
 
 def group_box(name: str, settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
-              depth: int, expansions: list[Foldable], path: str, description: str = "",
+              presets: Presets, depth: int, expansions: list[Foldable], path: str, description: str = "",
               parent: BaseSettings | None = None,
               active_when: tuple[str, Any] | None = None) -> None:
     """One settings instance as a group (`controls.GroupBox`), a step lighter at each *depth*; its name in the top line, its group's `description`
     as the name's tooltip, its body inside, greyed and locked when it is inactive; a button that opens or folds it and the
-    groups inside; a highlighter icon picks its highlight. The state remembers whether it is open and its
+    groups inside; a highlighter icon picks its highlight; a group that takes presets has the preset icon after its
+    line (`preset_button`). The state remembers whether it is open and its
     highlight. A group with `active_when` follows the named
     field of its *parent* (`controls.GroupActivity`): its body is built again, greyed and locked or live, at each
     change."""
     key = state.card_key(path, name)
     inner: list[Foldable] = []
+    tree_path: str = marks.path(settings)
+    title_end = (partial(preset_button, presets, tree_path, generate_label(name))
+                 if SettingsStore.takes_presets(marks.root, tree_path) else None)
     box = GroupBox(generate_label(name), open=state.card_open(key), description=description, depth=depth,
                    highlight=state.highlight(key), on_highlight=lambda highlight: state.set_highlight(key, highlight),
                    on_fold=lambda open: state.set_card_open(key, open),
-                   on_all=lambda: fold_all([box, *inner]))
+                   on_all=lambda: fold_all([box, *inner]), title_end=title_end)
     box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
     marks.add(box.title, settings)
     expansions.append(box)
     if parent is None or active_when is None:
         with box.body:
-            body(settings, controls, state, marks=marks, depth=depth + 1, expansions=inner, path=key)
+            body(settings, controls, state, marks=marks, presets=presets, depth=depth + 1, expansions=inner, path=key)
         expansions.extend(inner)
         return
 
@@ -219,7 +227,8 @@ def group_box(name: str, settings: BaseSettings, controls: list[Bound], state: P
         box.body.clear()
         inner.clear()
         with box.body:
-            body(settings, activity.controls, state, marks=marks, depth=depth + 1, expansions=inner, path=key)
+            body(settings, activity.controls, state, marks=marks, presets=presets, depth=depth + 1, expansions=inner,
+                 path=key)
         expansions.extend(inner)
 
     activity = GroupActivity(parent, settings, active_when, build)
@@ -240,7 +249,8 @@ def fold_all(groups: list[Foldable]) -> None:
 
 
 def layer_row(name: str, settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
-              path: str, header: Callable[[], None] | None = None, label: str | None = None) -> None:
+              presets: Presets, path: str, header: Callable[[], None] | None = None,
+              label: str | None = None) -> None:
     """A layer's row (`controls.LayerRow`): its name, a `tune` icon that opens all its settings in an overlay
     (`overlay`), then what `header` builds (its eye and its remove); greyed when the layer is inactive. A layer without visible
     settings has no `tune` icon. *label* is its text, else its name's."""
@@ -248,7 +258,7 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Bound], state: P
 
     def icons() -> None:
         if has_visible_content(settings):
-            overlay(settings, controls, state, marks=marks, path=state.card_key(path, name))
+            overlay(settings, controls, state, marks=marks, presets=presets, path=state.card_key(path, name))
         if header is not None:
             header()
 
@@ -258,7 +268,8 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Bound], state: P
         row.element.classes("poser-inactive")
 
 
-def overlay(settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks, path: str) -> None:
+def overlay(settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks, presets: Presets,
+            path: str) -> None:
     """A layer's settings in an overlay, in the current slot, the layer's row: a `tune` icon that opens and closes it
     under the row and as wide as it (Quasar's `target` and `fit`), its fields and groups alone, built as in a tab. It
     stays open while its controls are used and closes on a click outside it or on Escape."""
@@ -266,7 +277,7 @@ def overlay(settings: BaseSettings, controls: list[Bound], state: PanelState, *,
     with ui.icon("o_tune").classes("poser-icon").tooltip("Settings") as icon:
         with ui.menu().props(f'target="#c{row.id}" fit anchor="bottom left" self="top left" no-parent-event no-focus '
                              'no-refocus').classes("poser-overlay poser-tab") as menu:
-            body(settings, controls, state, marks=marks, depth=0, expansions=[], path=path)
+            body(settings, controls, state, marks=marks, presets=presets, depth=0, expansions=[], path=path)
     icon.on("click.stop", menu.toggle)
     marks.add(icon, settings)
 
@@ -402,17 +413,18 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 # -- the tabs ----------------------------------------------------------------------------
 
 class TabBar:
-    """The tabs of one client and, at the right of their row, their toolbar: the init toggle and expand/collapse-all
-    act on the active tab. The state remembers the active tab and each tab's toggles. A tab's name is marked while a
+    """The tabs of one client and, at the right of their row, their toolbar: the active tab's preset icon when it takes
+    presets (`preset_button`), then the init toggle and expand/collapse-all, which act on the active tab. The state remembers the active tab and each tab's toggles. A tab's name is marked while a
     value in it differs from its file (`Marks`)."""
 
-    def __init__(self, entries: list[TabEntry], state: PanelState, marks: Marks) -> None:
+    def __init__(self, entries: list[TabEntry], state: PanelState, marks: Marks, presets: Presets) -> None:
         self.state = state
         self.active = state.active_tab([entry.path for entry in entries])
         self.panels: dict[str, ui.tab_panel] = {}
         self.expansions: dict[str, list[Foldable]] = {}
         self.tab_of: dict[str, ui.tab] = {}
         self.buttons: dict[HideToggle, ui.button] = {}
+        self.preset_icons: dict[str, ui.icon] = {}
 
         with ui.row().classes("w-full items-center no-wrap gap-1"):
             with ui.tabs().classes("flex-1 min-w-0 poser-page rounded").props(
@@ -422,6 +434,10 @@ class TabBar:
                     tab.on("click", partial(self.select, entry.path))
                     self.tab_of[entry.path] = tab
                     marks.add_tab(tab, entry.path, marks.files.get(entry.path.rsplit(".", 1)[-1]))
+            for entry in entries:
+                if SettingsStore.takes_presets(marks.root, entry.path):
+                    self.preset_icons[entry.path] = preset_button(
+                        presets, entry.path, generate_label(entry.path.rsplit(".", 1)[-1]))
             for toggle in TOGGLES:
                 self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle),
                                                  color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
@@ -431,7 +447,7 @@ class TabBar:
         self.show_toggles()
         ui.add_head_html("<script>panel.keepTabScroll();</script>")   # each tab keeps its scroll position
 
-    def panels_for(self, entries: list[TabEntry], controls: list[Bound], marks: Marks) -> None:
+    def panels_for(self, entries: list[TabEntry], controls: list[Bound], marks: Marks, presets: Presets) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
         with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-tab rounded"):
@@ -441,7 +457,8 @@ class TabBar:
                         if self.state.hidden(name, toggle.key, toggle.default):
                             panel.classes(add=toggle.css)
                     expansions: list[Foldable] = []
-                    body(settings, controls, self.state, marks=marks, depth=0, expansions=expansions, path=name)
+                    body(settings, controls, self.state, marks=marks, presets=presets, depth=0, expansions=expansions,
+                         path=name)
                 self.panels[name] = panel
                 self.expansions[name] = expansions
 
@@ -452,7 +469,9 @@ class TabBar:
         self.show_toggles()
 
     def show_toggles(self) -> None:
-        """The toggle buttons as the active tab has them: grey when hiding."""
+        """The toggle buttons as the active tab has them: grey when hiding; the active tab's preset icon alone."""
+        for path, icon in self.preset_icons.items():
+            icon.set_visibility(path == self.active)
         for toggle, button in self.buttons.items():
             # the brand color is Quasar's !important class, so a hiding toggle drops it for the faint text
             if self.state.hidden(self.active, toggle.key, toggle.default):
@@ -492,11 +511,11 @@ def unbind(controls: list[Bound]) -> None:
 
 def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
                on_exit: Callable[[], None] | None, log_buffer: LogRingBuffer | None,
-               files: dict[str, SettingsFile]) -> int:
+               files: dict[str, SettingsFile], presets: Presets) -> int:
     """Build the panel page for one client inside the current NiceGUI page context.
 
     Returns the number of bound controls. *on_exit* is called by the exit button; *log_buffer*
-    feeds the log drawer; *files* are the parts' settings files, by part."""
+    feeds the log drawer; *files* are the parts' settings files, by part; *presets* the groups' presets."""
     controls: list[Bound] = []    # the bound controls of this client
     ui.context.client.on_delete(partial(unbind, controls))     # before the build, which can fail halfway
     marks = Marks(root, files)
@@ -509,7 +528,7 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
         header(list(files.values()), state, name=name, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
-            tab_bar = TabBar(entries, state, marks)
+            tab_bar = TabBar(entries, state, marks, presets)
         else:
             ui.label("No settings registered.")
 
@@ -518,5 +537,5 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
     toggle_log.append(toggle)
 
     if entries:
-        tab_bar.panels_for(entries, controls, marks)
+        tab_bar.panels_for(entries, controls, marks, presets)
     return len(controls)

@@ -23,6 +23,7 @@ from modules.settings import Access, BaseSettings, Field, ListChange, ListOp, Se
 from .app_window import APP_QUERY, SELF_CLOSE_SCRIPT, open_app_window
 from .address_button import local_ips
 from .page import STATIC_DIR, STATIC_URL, build_page
+from .presets import Presets
 from .settings_file import SettingsFile
 from .state import STATE_FILE, PanelState
 
@@ -293,6 +294,7 @@ def main() -> None:
     files: dict[str, SettingsFile] = {part: SettingsFile(link, store, root, part) for part in SettingsStore.parts(root)}
     for file in files.values():
         link.on_write.add_callback(file.touch)
+    presets = Presets(link, store, root)
     state = PanelState(store.folder / STATE_FILE)
     state.load()
     name: str = config["name"]
@@ -314,7 +316,7 @@ def main() -> None:
         ui.add_head_html('<style>* { transition-duration: 0s !important; animation-duration: 0s !important; }</style>')
         with ui.column().classes("w-full max-w-3xl mx-auto px-4 pb-4"):     # no top padding: the header starts at the top
             controls = build_page(root, state, name=name, port=port, on_exit=link.exit, log_buffer=log_buffer,
-                                  files=files)
+                                  files=files, presets=presets)
         # The page is built on the event loop, which holds the app's values and every other client's
         # commit meanwhile: the number says whether the build must get cheaper.
         logger.info("Panel built in %.0f ms, %d bound controls", (time.perf_counter() - started) * 1000, controls)

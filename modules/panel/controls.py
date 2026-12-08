@@ -1270,7 +1270,7 @@ class GroupBox:
     def __init__(self, label: str, *, open: bool = False, description: str = "", depth: int = 0,
                  highlight: Highlight | None = None, on_highlight: Callable[[Highlight | None], None] | None = None,
                  on_fold: Callable[[bool], None] | None = None,
-                 on_all: Callable[[], None] | None = None, title_end: Callable[[], None] | None = None) -> None:
+                 on_all: Callable[[], None] | None = None, title_end: Callable[[], object] | None = None) -> None:
         self.on_fold: Callable[[bool], None] | None = on_fold
         self.element: ui.element = ui.element("fieldset").classes(group_classes(depth))
         with self.element:

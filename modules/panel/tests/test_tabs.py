@@ -1,4 +1,4 @@
-"""The panel's tabs: the children of the setup, a tab with files among them; the mirror keeps which have files."""
+"""The panel's tabs: the children of the setup, a tab with files among them; the mirror keeps which have files and which take presets."""
 
 import unittest
 
@@ -30,7 +30,7 @@ class Flow(BaseSettings):
 class Setup(BaseSettings):
     camera: Group[Camera] = Group(Camera)
     pose: Group[Pose] = Group(Pose)
-    flow: Group[Flow] = Group(Flow, files=True)
+    flow: Group[Flow] = Group(Flow, files=True, presets=True)
     panel: Group[Hidden] = Group(Hidden)
 
 
@@ -52,6 +52,11 @@ class TestTabs(unittest.TestCase):
         copy = mirror.build_mirror(mirror.describe(Root()))
         self.assertEqual([entry.path for entry in tab_entries(copy)], ["setup.camera", "setup.pose", "setup.flow"])
         self.assertEqual(SettingsStore.parts(copy), ["setup", "flow"])
+
+    def test_the_mirror_keeps_which_groups_take_presets(self):
+        copy = mirror.build_mirror(mirror.describe(Root()))
+        self.assertEqual([path for path in ("setup", "setup.camera", "setup.flow", "setup.flow.view", "setup.gone")
+                          if SettingsStore.takes_presets(copy, path)], ["setup.flow"])
 
 
 if __name__ == "__main__":
