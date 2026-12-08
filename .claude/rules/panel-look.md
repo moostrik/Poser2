@@ -17,4 +17,4 @@ paths:
 - A small icon is a bare Material icon, no box
 - In a row, the eye sits just before the remove, which is last
 - Prefer every control as one box of the row height, its name inside at the left and its control at the right
-- A control taller than a row is a whole number of rows high; a layer list is as high as its layers
+- A control taller than a row is a whole number of rows high; a layer list is as high as its layers, as a group box is
