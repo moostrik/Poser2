@@ -273,9 +273,8 @@ is placed, with its own settings, and is gone when it is removed.
 - A row is its child's `LayerRow`: its kind's name, a `tune` icon, a remove icon and a drag handle, in one row that
   does not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
   its overlay and its unsaved mark go by the child's id.
-- A chip dropped into a list, or a kind picked in the add menu at the right of its title row, adds a new child of
-  the kind at its kind's starting values; the menu lists every kind and no chip dims, so a list may hold two of a
-  kind, two layers each drawn every frame. The remove icon removes the child and its settings.
+- A chip dropped into a list adds a new child of the kind where it is dropped, at its kind's starting values; no
+  chip dims, so a list may hold two of a kind, two layers each drawn every frame. The remove icon removes the child and its settings.
 - A row dragged by its handle moves its child within its list or into another list of the same settings instance
   (SortableJS `pull`), with its id and its settings. The list follows its group list's changes (`on_change`), its
   own, another client's and a load's, and builds its rows again at each.
@@ -293,7 +292,7 @@ is placed, with its own settings, and is gone when it is removed.
   arrow folds the list; its open state is kept in the panel's state file.
 - A group list shows under its own name. A group of a bool field and one group list whose `switch` names that field
   (a viewport, `page._list_place`) shows as that list, titled with the group's name. A thin line runs from the name
-  to the add icon and, last, the switch as a bare eye (`TitleSwitch`): open in the hue when on, crossed and grey when
+  to the switch at its right end, a bare eye (`TitleSwitch`): open in the hue when on, crossed and grey when
   off. The rows of a list that is off look as normal; the eye alone shows it. The page hands the group lists of one
   settings instance to one `LayerLists`.
 - Each row is a box of its own, a thin edge around a fill darker than its list's, 2 px from the next, so a row keeps
@@ -302,11 +301,10 @@ is placed, with its own settings, and is gone when it is removed.
   order, drags a kind into any list, where it was dropped. NiceGUI's `make_sortable` moves the dragged element
   itself, so the row drags SortableJS's own copy and the list builds its rows again from its group list.
 - Of the lists of one settings instance the first shows, then each that holds a child, then the first empty one as
-  the new list: one 40 px row with a dashed edge, its add icon, "New <name>" and the hint "· drag new layer here". A
-  dropped chip or an added kind makes it a list; a list emptied of its last row goes. The other empty lists are
+  the new list: one 40 px row with a dashed edge, "New <name>" and the hint "· drag new layer here". A dropped chip
+  makes it a list; a list emptied of its last row goes. The other empty lists are
   hidden, as the render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)). The new list's
-  rows lie over its row and take a drop only while a chip is held (`poser-chip-held`), so its add icon stays
-  clickable.
+  rows lie over its row and take the drop.
 
 ## The window
 

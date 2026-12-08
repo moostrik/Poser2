@@ -73,7 +73,7 @@ body { color: var(--poser-text); }
 .q-tabs .q-tab.q-tab--active { background: rgba(var(--poser-hue), 0.45); color: var(--poser-on-emphasis); }
 .q-tabs .q-tab__indicator { display: none; }
 
-/* A hidden toggle, an add icon with nothing to add: greyed. */
+/* A hidden toggle, a control that cannot be used now: greyed. */
 .poser-off { color: var(--poser-text-very-faint) !important; }
 /* The sticky header starts at the top of the window, so it never slides before it sticks. */
 .nicegui-content { padding-top: 0; }
@@ -290,24 +290,20 @@ body { color: var(--poser-text); }
    open its fields and groups under it; its expand/collapse-all shows only while it is open. */
 .poser-block > .poser-layer-list { align-self: stretch; display: flex; }
 .poser-layer-list > .poser-list { flex: 1 1 auto; }
-/* The new list (controls.LayerLists): one 40 px row with a dashed edge, its add icon first, "New <name>" and a grey
-   hint; it does not fold. Its rows lie over the whole box and take a drop only while a chip is held, so the add icon
-   stays clickable. Another empty list is hidden. */
+/* The new list (layer_list.LayerLists): one 40 px row with a dashed edge, "New <name>" and a grey hint; it does not
+   fold. Its rows lie over the whole box and take a dropped chip. Another empty list is hidden. */
 .poser-layer-list:has(.poser-list--hidden) { display: none; }
 .poser-list--new { position: relative; min-height: 40px; padding-bottom: 0; border-style: dashed;
     border-color: var(--poser-field-border); }
 .poser-list--new > .poser-list-title { pointer-events: none; }
-.poser-list--new .poser-list-add { order: -1; pointer-events: auto; }
 .poser-list--new .poser-fold-arrow, .poser-list--new .poser-list-name, .poser-list--new .poser-list-note { display: none; }
 .poser-list-new-name, .poser-list-new-hint { display: none; }
 .poser-list--new .poser-list-new-name { display: block; font-size: 14px; font-weight: 600; line-height: 20px;
     color: var(--poser-text); white-space: nowrap; }
 .poser-list--new .poser-list-new-hint { display: block; }
 .poser-list--new .poser-list-line { visibility: hidden; }
-.poser-list--new > .poser-list-rows { display: flex; position: absolute; inset: 0; pointer-events: none; }
-.poser-chip-held .poser-list--new > .poser-list-rows { pointer-events: auto; }
-/* A layer list's name is a group's title; a thin line runs from it to the add icon and the eye at the right end, the
-   eye open in the hue when on and crossed in grey when off (`controls.TitleSwitch`). */
+.poser-list--new > .poser-list-rows { display: flex; position: absolute; inset: 0; }
+/* A layer list's name is a group's title; a thin line runs from it to the eye at the right end, the eye open in the hue when on and crossed in grey when off (`controls.TitleSwitch`). */
 .poser-list-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); white-space: nowrap; }
 .poser-list-line { flex: 1 1 auto; align-self: center; height: 1px; margin: 0 6px; background: var(--poser-field-border); }
 .poser-title-switch { color: var(--poser-text-muted); }

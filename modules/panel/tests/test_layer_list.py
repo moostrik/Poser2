@@ -1,4 +1,4 @@
-"""LayerList on a group list: what a drop, a pick, a drag and a remove do to the list, and the rows it builds; no
+"""LayerList on a group list: what a drop, a drag and a remove do to the list, and the rows it builds; no
 element is drawn."""
 
 import unittest
@@ -43,7 +43,6 @@ def bare() -> Any:
     """A LayerList that builds no element: its rows are the ids it would build them for."""
     def build(control: Any) -> None:
         control.container = SimpleNamespace(id=id(control))
-        control.menu = SimpleNamespace(close=lambda: None)
         control.use = ""
         control._rebuild()
         control.lists.changed()
@@ -82,15 +81,15 @@ class TestLayerList(unittest.TestCase):
         self.other._remove(self.other.rows[0])
         self.assertEqual([self.output.use, self.other.use, self.third.use], ["", "new", "hidden"])
 
-    def test_a_pick_or_a_drop_adds_a_new_child_and_two_of_a_kind_may_sit_in_one_list(self) -> None:
-        self.output._pick("MOTION")
+    def test_a_drop_adds_a_new_child_where_it_falls_and_two_of_a_kind_may_sit_in_one_list(self) -> None:
+        self.lists._dropped("MOTION", id(self.output), 1)
         self.lists._dropped("MOTION", id(self.output), 0)
         self.lists._dropped("FINAL", id(self.output), 1)
         self.assertEqual(self.kinds(self.output), [Shape.MOTION, Shape.FINAL, Shape.FINAL, Shape.MOTION])
         self.assertEqual(len(set(self.output.rows)), 4)
 
     def test_it_moves_and_removes_a_layer(self) -> None:
-        self.output._pick("MOTION")
+        self.lists._dropped("MOTION", id(self.output), 1)
         first, second = self.output.rows
         self.output._moved(1, 0)
         self.assertEqual(self.output.rows, [second, first])
@@ -98,7 +97,7 @@ class TestLayerList(unittest.TestCase):
         self.assertEqual(self.output.rows, [first])
 
     def test_a_row_dragged_into_another_list_moves_there_with_its_id_and_settings(self) -> None:
-        self.output._pick("MOTION")
+        self.lists._dropped("MOTION", id(self.output), 1)
         child_id = self.output.rows[1]
         child = self.output.settings_list.children[child_id]
         setattr(child, "scale", 3.0)
@@ -141,7 +140,7 @@ class TestLayerList(unittest.TestCase):
         lists = LayerLists(layers)
         control = bare()(layers, "Viewport 0", lambda *_: None, lists)
         self.assertEqual(control.rows, self.root.viewports.viewport_0.layers.ids())
-        control._pick("MOTION")
+        lists._dropped("MOTION", id(control), 1)
         self.assertEqual(len(control.rows), 2)
 
 

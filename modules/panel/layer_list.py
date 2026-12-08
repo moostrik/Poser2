@@ -20,8 +20,8 @@ rest of its row (its remove and its drag handle), and the list that collects its
 
 class LayerLists:
     """The layer lists of one settings instance and their chip row (`ChipRow`): a chip per kind of the lists, in the
-    order of the kinds' enum. A chip dragged into a list, or a kind picked in a list's add menu, adds a new child of
-    the kind, so a list may hold two of a kind. The first list always shows, then each list that holds a child, then
+    order of the kinds' enum. A chip dragged into a list adds a new child of the kind where it is dropped, so a list
+    may hold two of a kind. The first list always shows, then each list that holds a child, then
     the first empty list as one row that takes a new layer (`LayerList.show_use`); the other empty lists are hidden.
     The chips are off while the lists are inactive."""
 
@@ -68,7 +68,7 @@ class LayerLists:
 class LayerList:
     """A group list's children as layers under its title, in draw order: the bottom first, each row the page's row of
     the child (`LayerCard`) with its remove and its drag handle. At the title row's right the switch *switch* names on
-    *owner*, when it is given, and an add icon whose menu holds every kind and adds a new child at the end, on top.
+    *owner*, when it is given.
     A drag moves a child within the list or into another of *lists*, with its id and its settings. It follows the list's
     changes (`SettingsList.on_change`), its own and the app's, and builds its rows again at each; `unbind` ends that."""
 
@@ -101,9 +101,9 @@ class LayerList:
         self.lists.changed()
 
     def _title(self) -> None:
-        """The title row's name, a line to the right end, there the add icon with its menu and the switch *switch*
-        names as an eye (`TitleSwitch`); a click on an icon does not fold the list. As the new list it reads
-        "New <name>" with a hint, its number and its line left out."""
+        """The title row's name, a line to the right end, there the switch *switch* names as an eye (`TitleSwitch`); a
+        click on it does not fold the list. As the new list it reads "New <name>" with a hint, its number and its line
+        left out."""
         with ui.row().classes("items-baseline gap-1 no-wrap"):
             self.title_label = ui.label(self.label).classes("poser-list-name")
             if self.description:
@@ -112,15 +112,6 @@ class LayerList:
             ui.label(f"New {self.label.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
             ui.label("· drag new layer here").classes("poser-field-name poser-list-new-hint")
         ui.element("div").classes("poser-list-line")
-        with ui.icon("o_add").classes("poser-icon poser-list-add") as self.add:
-            ui.tooltip("Add a layer")
-            with ui.menu() as self.menu:
-                for kind in self.lists.kinds:
-                    ui.menu_item(self.lists.label(kind), on_click=lambda _, kind=kind: self._pick(kind.name)).props("dense")
-        if self.locked:
-            self.add.classes(add="poser-off")
-            self.menu.props("no-parent-event")
-        self.add.on("click.stop", lambda: None)
         if self.owner is not None and self.switch_name is not None:
             field: Field = self.owner.fields[self.switch_name]
             self.switch = TitleSwitch(self.owner, self.switch_name, field)
@@ -181,13 +172,8 @@ class LayerList:
         """A new child of *kind* at *index*, the end when *index* is past it."""
         self.settings_list.add(kind, index)
 
-    def _pick(self, kind: str) -> None:
-        """The kind picked in the menu: the menu closes, a new child goes at the end, on top."""
-        self.menu.close()
-        self.insert(kind, len(self.settings_list.ids()))
-
     def show_use(self, *, new: bool, hidden: bool) -> None:
-        """Shown as the new list, one row that takes a dropped chip or an added kind, or hidden, or as itself."""
+        """Shown as the new list, one row that takes a dropped chip, or hidden, or as itself."""
         self.list.element.classes(add="poser-list--new") if new else self.list.element.classes(remove="poser-list--new")
         self.list.element.classes(add="poser-list--hidden") if hidden else self.list.element.classes(
             remove="poser-list--hidden")
