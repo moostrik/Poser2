@@ -264,6 +264,9 @@ verdict's (`Widget.status`).
 textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewports are four of them ([RENDER.md](../render/RENDER.md#viewports)). It builds on `SortableList`'s order logic.
 
 - A row is its member's `LayerRow`, with a remove icon and a drag handle; a removed member keeps its settings.
+- A row dragged by its handle into another list of the same settings instance moves there (SortableJS `pull`); both
+  lists build their rows again from their values. When that list holds the layer already (a layer without settings),
+  it only leaves the first. A slot sits in one list.
 - A row is moved by its handle (SortableJS through NiceGUI's `make_sortable`, by pointer events, so a mouse and a
   touch alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`,
   `Order`) move their rows the same way.

@@ -6,8 +6,6 @@ What is to be built in `modules/panel`: the settings panel, its process and its 
 
 Today a chip drop takes a free slot (two a kind) and a used kind's chip dims; a flow monitor's row holds texture and view inline and a tune icon for its `advanced` overlay, while perception, pose and time series rows fold open; in a half-width list the inline dropdowns push the tune icon and the grip past the row's edge; the main window's background color sits among the viewports. The layer list follows the textbook layer panel (OBS sources, Photoshop layers): a row holds the name and its icons, and all options sit behind one properties icon. Checks per step: the panel tests and pyright (B4 also the render tests of the apps it changes); he opens the panel.
 
-B2. Move and new. A row dragged into another list moves there (today rows cannot leave their list, `pull: False`, controls.py `sortable`); a chip drop takes the kind's first slot in no list, a new layer with its own settings; the pool stays two slots a kind, fixed in the settings tree, and a kind's chip dims when both its slots are in lists. A slot sits in one list; a layer without settings (Final) goes in several. Removing a row frees its slot, which keeps its settings. Document: PANEL.md (the drags).
-
 B3. One row for every layer. A row is the name, a `tune` icon, remove and the grip; every visible setting of the layer, its fields and groups, sits in the overlay the tune icon opens, titled with the layer's name, its reset resetting the whole layer (`mirror.reset` given the layer's path in place of its `advanced` group's; INIT, DISPLAY, buttons and shared fields skipped as built). No inline dropdowns and no folds in a row; a layer without visible settings (Final) has no tune icon. The `Group(overlay=True)` hint, the inline rule (page.py `layer_row`, `INLINE`) and the compact dropdown CSS (`.poser-layer-inline`) go; the monitors' `advanced` groups stay as groups inside the overlay. The lists stay half the tab wide. The `overlay` parameter of `Group` (settings/group.py), its entry in the mirror's `_GROUP_HINTS` (settings/mirror.py) and `test_the_group_hints` change with it; `body`'s `overlays` parameter (page.py) and its use in the test widget page go. Documents: PANEL.md (the row, the overlay), SETTINGS.md (the `overlay` hint goes).
 
 B4. Operator background. The main window's background is the operator window's look, not a viewport's. `ViewportsSettings.background` (render/viewports.py) moves to the app's window manager settings as `operator_background` ("The color behind the monitors in the operator window"), in deep_flow, low_flow and hd_trio; the code that clears the main window reads it there; each app's settings files move the value. Documents: RENDER.md#viewports and the window section.
@@ -18,7 +16,7 @@ B6. A viewport on or off. A viewport takes screen space in the main window when 
 
 ## The rules it touches
 
-- A document describes what is built: B2, B3, B4, B5, B6
+- A document describes what is built: B3, B4, B5, B6
 - Remove obsolete pathways instead of leaving parallel legacy ones: B3
 - Keep settings files in sync with code changes: B4, B5, B6
 - Components take their settings object (or a `Group` of it) in the constructor, never as a global: B5

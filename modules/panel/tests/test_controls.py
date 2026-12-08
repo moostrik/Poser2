@@ -314,6 +314,17 @@ class TestLayerList(unittest.TestCase):
         self.assertEqual(control.free_shown[-1], ["MOTION", "POSE"])
         self.assertTrue(getattr(type(copy), "monitors").layers)
 
+    def test_a_row_dragged_into_another_list_moves_there(self) -> None:
+        self.output._pick("POSE")
+        self.output._carried(1, id(self.other), 0)
+        self.assertEqual((self.root.viewports.viewport_0, self.root.viewports.viewport_1), ([Shown.FINAL], [Shown.POSE]))
+        self.root.viewports.viewport_0 = [Shown.FINAL, Shown.POSE]     # as a settings file may hold it
+        self.root.viewports.viewport_1 = [Shown.FINAL]
+        self.output._carried(0, id(self.other), 0)       # the list holds it already: it only leaves the first
+        self.assertEqual((self.root.viewports.viewport_0, self.root.viewports.viewport_1), ([Shown.POSE], [Shown.FINAL]))
+        self.output._carried(0, -1, 0)                   # no such list: nothing moves
+        self.assertEqual(self.root.viewports.viewport_0, [Shown.POSE])
+
     def test_a_kind_without_settings_goes_in_every_list_once(self) -> None:
         viewports = self.root.viewports
         lists = LayerLists(viewports, ["viewport_0", "viewport_1", "viewport_2"], Layers(SlotMonitors(), lambda *_: None))

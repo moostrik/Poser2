@@ -15,6 +15,7 @@ from enum import Enum
 from typing import Any, Callable, ClassVar, NamedTuple, Protocol, TypeVar, cast, get_args
 
 from nicegui import ui
+from nicegui.events import SortableEventArguments
 
 from modules.settings import BaseSettings, Field, Access, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
@@ -1013,14 +1014,23 @@ def grip() -> ui.icon:
     return handle
 
 
-def sortable(rows: ui.column, on_move: Callable[[int, int], None], group: str | None = None) -> None:
+def sortable(rows: ui.column, on_move: Callable[[int, int], None], group: str | None = None,
+             on_carry: Callable[[int, int, int], None] | None = None) -> None:
     """Make *rows* reorderable by dragging a row's drag handle: the dragged row is held in the group's hue and an empty
     row shows where it lands; *on_move* hears the old and the new index. With *group*, the rows also take a drop from
-    a chip row of that SortableJS group (`ChipRow`), and none leaves for another list."""
+    a chip row or another list of that SortableJS group (`ChipRow`); with *on_carry* a row also leaves for another
+    list of the group, and *on_carry* hears its old index, the list's container id and its new index there."""
+
+    def ended(event: SortableEventArguments) -> None:
+        if on_carry is not None and event.target is not rows:
+            on_carry(event.old_index, event.target.id, event.new_index)
+        else:
+            on_move(event.old_index, event.new_index)
+
     rows.make_sortable(handle=".poser-grip", animation=0, ghost_class="poser-row-ghost",
-                       group={"name": group, "pull": False, "put": True} if group is not None else None,
+                       group={"name": group, "pull": on_carry is not None, "put": True} if group is not None else None,
                        options={"forceFallback": True, "fallbackClass": "poser-row-held", "fallbackOnBody": True},
-                       on_end=lambda e: on_move(e.old_index, e.new_index))
+                       on_end=ended)
 
 
 class SortableList(Control):
@@ -1479,7 +1489,7 @@ class LayerList(SortableList):
         self.list = ListBox(self, self.fold, title=self._title)
         self.container = self.list.rows
         if not self.locked:
-            sortable(self.container, self._moved, group=self.lists.group)
+            sortable(self.container, self._moved, group=self.lists.group, on_carry=self._carried)
         self._take(self.shown)
         self._rebuild()
         self.lists.changed()
@@ -1526,6 +1536,21 @@ class LayerList(SortableList):
     def _remove(self, index: int) -> None:
         del self.order[index]
         self._apply()
+
+    def _carried(self, index: int, list_id: int, new: int) -> None:
+        """Its row at *index* dragged into the list with container *list_id*, at *new*: the layer moves there, or only
+        leaves this list when that one holds it already; a locked or unknown list takes nothing and both rebuild."""
+        target: LayerList | None = next((other for other in self.lists.lists if other.container.id == list_id), None)
+        if target is None or target.locked or not 0 <= index < len(self.order):
+            self._rebuild()
+            if target is not None:
+                target._rebuild()
+            return
+        member: Enum = self.order.pop(index)
+        if member not in target.order:
+            target.order.insert(min(max(new, 0), len(target.order)), member)
+        self._apply()
+        target._apply()
 
     def insert(self, kind: str, index: int) -> None:
         """The kind's first free slot at *index*, the end when *index* is past it; nothing when no slot is free."""
