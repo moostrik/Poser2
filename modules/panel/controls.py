@@ -1264,13 +1264,13 @@ class GroupBox:
     `GROUP_DEPTHS`. With `on_highlight`, a highlighter icon at the title row's right picks its *highlight*, a hue in its
     edge and tint and in the controls inside it, or none; `on_highlight` is told each pick. Folded, its top line
     alone. `on_fold` is told each open and fold; `on_all`, when
-    given, gets an icon at the title row's right that opens or folds every group inside; `body` is where its content
-    goes."""
+    given, gets an icon at the title row's right that opens or folds every group inside; `title_end`, when given,
+    builds more of the title row after its line; `body` is where its content goes."""
 
     def __init__(self, label: str, *, open: bool = False, description: str = "", depth: int = 0,
                  highlight: Highlight | None = None, on_highlight: Callable[[Highlight | None], None] | None = None,
                  on_fold: Callable[[bool], None] | None = None,
-                 on_all: Callable[[], None] | None = None) -> None:
+                 on_all: Callable[[], None] | None = None, title_end: Callable[[], None] | None = None) -> None:
         self.on_fold: Callable[[bool], None] | None = on_fold
         self.element: ui.element = ui.element("fieldset").classes(group_classes(depth))
         with self.element:
@@ -1280,6 +1280,8 @@ class GroupBox:
                 if description:
                     self.title.tooltip(description)
                 ui.element("span").classes("poser-group-edge")
+                if title_end is not None:
+                    title_end()
                 if on_highlight is not None:
                     self._highlighter()
                 if on_all is not None:

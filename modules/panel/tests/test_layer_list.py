@@ -146,7 +146,6 @@ class TestLayerList(unittest.TestCase):
         control.build_card = lambda child_id, label, settings, header, controls: built.append((child_id, label, settings))
         control.card_controls = []
         control.container = Slot()
-        control.list = SimpleNamespace(pad=lambda count: None)
         control.locked = False
         control._rebuild()
         ((child_id, final),) = control.settings_list.children.items()

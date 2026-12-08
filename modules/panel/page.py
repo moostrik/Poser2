@@ -104,7 +104,7 @@ def body(settings: BaseSettings, controls: list[Bound], state: PanelState, *, ma
                     if control.bound:
                         controls.append(control)
         if places:
-            _layer_lists(list(places.values()), controls, state, marks=marks, path=path)
+            _layer_lists(list(places.values()), controls, state, marks=marks, path=path, depth=depth)
 
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
@@ -149,9 +149,10 @@ def _list_place(name: str, parent: BaseSettings, child: BaseSettings, path: str)
 
 
 def _layer_lists(places: list[ListPlace], controls: list[Bound], state: PanelState, *, marks: Marks,
-                 path: str) -> None:
+                 path: str, depth: int) -> None:
     """The chip row and the layer lists of one instance's group lists (`layer_list.LayerLists`), in a block of the
-    current grid; each list's fold kept as a group's, and its title marked while a value under it is unsaved."""
+    current grid, each a group box at *depth*; each list's fold kept as a group's, and its title marked while a value
+    under it is unsaved."""
     lists = LayerLists(places[0].settings_list)
     with ui.element("div").classes("poser-fields w-full"):
         lists.build_chips()     # on a line of its own above the layer lists
@@ -167,7 +168,7 @@ def _layer_lists(places: list[ListPlace], controls: list[Bound], state: PanelSta
                 layer_list = LayerList(place.settings_list, place.label,
                                        partial(_child_card, state=state, marks=marks, path=place.path), lists,
                                        owner=place.owner, switch=place.switch, description=place.description,
-                                       fold=fold)
+                                       fold=fold, depth=depth)
             if layer_list.title_label is not None:
                 marks.add(layer_list.title_label, place.settings_list)
             controls.append(layer_list)

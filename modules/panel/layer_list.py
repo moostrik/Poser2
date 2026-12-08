@@ -11,7 +11,7 @@ from nicegui import ui
 from modules.settings import BaseSettings, Field, ListChange, SettingsList
 
 from .chip_row import ChipRow
-from .controls import Bound, LayerRow, ListBox, ListFold, TitleSwitch, eye, member_label, sortable, unbind_all
+from .controls import Bound, GroupBox, LayerRow, ListFold, TitleSwitch, eye, member_label, sortable, unbind_all
 
 CHIP_SPAN = 2       # the columns of the grid a chip spans
 
@@ -86,7 +86,7 @@ class LayerLists:
 
 
 class LayerList:
-    """A group list's children as layers under its title, in draw order: the bottom first, each row the page's row of
+    """A group list's children as layers in a group box (`GroupBox`) at *depth*, in draw order: the bottom first, each row the page's row of
     the child (`LayerCard`) with its eye, which turns it on and off, and its remove; the whole row drags. At the title
     row's right the switch *switch* names on *owner*, when it is given, and a remove that takes the list out
     (`LayerLists.remove`).
@@ -95,7 +95,7 @@ class LayerList:
 
     def __init__(self, settings_list: SettingsList, label: str, build_card: LayerCard, lists: LayerLists, *,
                  owner: BaseSettings | None = None, switch: str | None = None, description: str = "",
-                 fold: ListFold | None = None) -> None:
+                 fold: ListFold | None = None, depth: int = 0) -> None:
         self.settings_list: SettingsList = settings_list
         self.label: str = label
         self.description: str = description
@@ -104,6 +104,7 @@ class LayerList:
         self.owner: BaseSettings | None = owner
         self.switch_name: str | None = switch
         self.fold: ListFold | None = fold
+        self.depth: int = depth
         self.locked: bool = settings_list.inactive
         self.switch: TitleSwitch | None = None      # the switch at the title's right
         self.title_label: ui.label | None = None
@@ -114,25 +115,24 @@ class LayerList:
         settings_list.on_change.add_callback(self._changed)
 
     def build(self) -> None:
-        self.list = ListBox(None, self.fold, title=self._title)
-        self.container = self.list.rows
+        self.box = GroupBox(self.label, open=self.fold.open if self.fold is not None else True,
+                            description=self.description, depth=self.depth,
+                            on_fold=self.fold.on_fold if self.fold is not None else None, title_end=self._title)
+        self.box.element.classes("poser-layer-group")
+        self.title_label = self.box.title
+        with self.box.body:
+            self.container = ui.column().classes("poser-layer-rows")
         if not self.locked:
             sortable(self.container, self._moved, group=self.lists.group, on_carry=self._carried, whole=True)
         self._rebuild()
         self.lists.changed()
 
     def _title(self) -> None:
-        """The title row's name, then at the right end the switch *switch* names as an eye (`TitleSwitch`) and a remove
-        that takes the list out (`LayerLists.remove`); a click on an icon does not fold the list. As the new list it
-        reads "New <name>" with a hint, its number, its eye and its remove left out."""
-        with ui.row().classes("items-baseline gap-1 no-wrap"):
-            self.title_label = ui.label(self.label).classes("poser-list-name")
-            if self.description:
-                with self.title_label:
-                    ui.tooltip(self.description).props('delay=500')
-            ui.label(f"New {self.label.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
-            ui.label("· drag a layer here").classes("poser-field-name poser-list-new-hint")
-        ui.space()
+        """The title row's right end, after the group's line: the switch *switch* names as an eye (`TitleSwitch`) and a
+        remove that takes the list out (`LayerLists.remove`); a click on an icon does not fold the list. As the new list
+        the title reads "New <name>" with a hint, its name, line, eye and remove left out."""
+        ui.label(f"New {self.label.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
+        ui.label("· drag a layer here").classes("poser-field-name poser-list-new-hint")
         if self.owner is not None and self.switch_name is not None:
             field: Field = self.owner.fields[self.switch_name]
             self.switch = TitleSwitch(self.owner, self.switch_name, field)
@@ -216,10 +216,11 @@ class LayerList:
         self.settings_list.add(kind, index)
 
     def show_use(self, *, new: bool, hidden: bool) -> None:
-        """Shown as the new list, one row that takes a dropped chip, or hidden, or as itself."""
-        self.list.element.classes(add="poser-list--new") if new else self.list.element.classes(remove="poser-list--new")
-        self.list.element.classes(add="poser-list--hidden") if hidden else self.list.element.classes(
-            remove="poser-list--hidden")
+        """Shown as the new list, one box that takes a dropped chip, or hidden, or as itself."""
+        element: ui.element = self.box.element
+        element.classes(add="poser-layer-group--new") if new else element.classes(remove="poser-layer-group--new")
+        element.classes(add="poser-layer-group--hidden") if hidden else element.classes(
+            remove="poser-layer-group--hidden")
 
     def unbind(self) -> None:
         """End the bind: the client is gone."""

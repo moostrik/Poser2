@@ -294,8 +294,9 @@ is placed, with its own settings, and is gone when it is removed.
   [SETTINGS.md](../settings/SETTINGS.md#groups-and-sharing)). A layer whose settings show nothing has no `tune` icon.
 - The page passes its row builder in (`LayerCard`), so the list imports nothing of the page; the list unbinds its
   rows' controls when it builds its rows again.
-- The list's title sits on top, inside its box, 14 px bold white, so the list reads above its rows. The title's fold
-  arrow folds the list; its open state is kept in the panel's state file.
+- The list is a group box (`controls.GroupBox`) at its place's depth, its title the group's top line with its fold
+  arrow and thin line; its open state is kept in the panel's state file. It shows while it holds layers, though
+  they are not fields.
 - A group list shows under its own name. A group of a bool field and one group list whose `switch` names that field
   (a viewport, `page._list_place`) shows as that list, titled with the group's name. At the title's
   right end its switch is a bare eye (`TitleSwitch`): open in the hue when on, crossed and white when off. The rows
@@ -305,18 +306,17 @@ is placed, with its own settings, and is gone when it is removed.
   list ends empty, its eye at its default. The new list has no eye and no remove. The page hands the group lists of
   one settings instance to one `LayerLists`.
 - Each row is the panel's normal 40 px box (`LayerRow`), filled pitch black (`--poser-layer`), 8 px from the next
-  as every box is; the held row takes the group's fill. The list is padded 8 px inside its edge under its title, and
-  its title's icons are 6 px apart.
+  as every box is; the held row takes the group's fill. The title's icons are 6 px apart.
 - Above the lists of one settings instance a row of chips (`ChipRow`, `chip_row.js`), one per kind in the enum's
   order, drags a kind into any list, where it was dropped. A chip is a `LayerRow` without icons, a field of the grid
   spanning 2 columns, and drags whole. NiceGUI's `make_sortable` moves the dragged element
   itself, so the row drags SortableJS's own copy and the list builds its rows again from its group list.
 - Of the lists of one settings instance each that holds a child shows, then the first empty one as the new list,
-  so with none left the new list alone shows: one 40 px row with a dashed edge in the list's edge color, "New <name>"
-  and the hint "· drag a layer here". A dropped chip
+  so with none left the new list alone shows: its group box one 40 px box high, with a dashed edge in the box edge
+  color and its title inside it, "New <name>" and the hint "· drag a layer here". A dropped chip
   makes it a list; a list emptied of its last row goes. The other empty lists are
   hidden, as the render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)). The new list's
-  rows lie over its row and take the drop.
+  rows lie over its box and take the drop.
 
 ## The window
 

@@ -118,7 +118,7 @@ class TestPage(unittest.TestCase):
 
     def test_a_layer_list_ends_under_its_last_layer(self) -> None:
         gap: float = self.page.evaluate("""() => {
-            const list = document.querySelector('.poser-field[data-description=group_list] .poser-list');
+            const list = document.querySelector('.poser-field[data-description=group_list] .poser-layer-group');
             const rows = list.querySelectorAll('.poser-layer');
             return list.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom;
         }""")
