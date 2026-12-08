@@ -30,6 +30,24 @@ makes stale.
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
 | tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
 | colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
+| lines card | the render's, hd_trio's and the guard tests, pyright; owed: the app started, hd_trio's lines card with `player_color` under `color`, deep_flow's and low_flow's lines cards as before (Matthias) |
+
+## B. hd_trio's pose monitor lines card in its own order
+
+Problem: `player_color` sits last on hd_trio's lines card, after `line_smooth`, away from the `color` it switches
+**(seen)**: hd_trio's `HdTrioPoseMonitorLineSettings` subclasses the render's `PoseMonitorLineSettings`, and a subclass
+keeps its base's fields first and in their place (`BaseSettings.__init_subclass__`) **(seen)**. The general card is
+the render's and stays as it is (Matthias, 2026-12-08).
+
+- **B1.** hd_trio writes its whole lines class. To do: `HdTrioPoseMonitorLineSettings` is a `BaseSettings` of its own,
+  no subclass, its fields in order `use_scores`, `use_bbox` (hidden, unsaved, as the render's), `color`,
+  `player_color`, `line_width`, `line_smooth` (`apps/hd_trio/settings.py`). The render's `PoseLineLayer` takes a
+  Protocol of the fields it reads (`use_scores`, `use_bbox`, `color`) and `PoseMonitorCompositor` one of its lines'
+  (those and `line_width`, `line_smooth`), as `DataLayerSettingsProtocol` does for the plots
+  (`modules/render/modules/pose/lines/pose_line_layer.py`, `modules/render/shared/pose_monitor_compositor.py`, the
+  render's `__init__.py`); their names to settle. `PoseMonitorLineSettings` and the deep_flow and low_flow cards stay
+  as they are; no settings file changes, since fields are saved by name. RENDER.md's pose monitor section and
+  HD_TRIO.md follow.
 
 ## On location (later)
 
@@ -53,3 +71,4 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: A, the on-location camera test
+- Use a `Protocol` for what a consumer needs from a collaborator, an `ABC` for a family of classes that share code: B1
