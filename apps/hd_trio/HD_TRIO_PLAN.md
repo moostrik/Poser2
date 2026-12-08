@@ -40,27 +40,6 @@ written; the render reads only its `mask` and `box` (`ViewMask.place`) **(seen)*
 its own picture track, 8-bit gray, lossy (`PixelFormat.GRAY`, `Fidelity.LOSSY`), declared by its producer's codec
 (`CameraTrackCodec`) **(seen)**.
 
-3. **The codec.** Problem: no codec holds RVM's mask. low_flow's `MasksTrackCodec` does not fit **(seen)**: it holds
-   the camera's hard labels, each pixel a player's slot over the frame, as gray levels read back to the nearest slot; an
-   alpha would come back as two levels, and its box would be lost. To do: a codec of perception's `Masks`, one camera's
-   result an item, in `modules/perception/segmentation/` beside the segmenter that makes it, as the pose model's
-   `PoseTrackCodec` sits in `pose/` (RECORDING.md: a producer's tracks are in its own package; `modules/camera` holds
-   the camera's own). Two tracks that follow the capture:
-   - The picture, as the confidence is: 8-bit gray (alpha × 255), lossy, a fixed row of tiles at the crop size, as
-     many as one camera holds players (the codec's constructor; one in hd_trio, whose player selector holds one a
-     camera **(seen)**, so one crop: 540 × 720 or 810 × 1080), side by side in the line's row order, a missing
-     player's tile zero; its size and the tile size in its info.
-   - The line, a row per player, in its tile's order: its slot, its `track_id` and its box, in pixels of the straight
-     image at the size the crop was cut from, the columns and the info naming that space, so the file reads without
-     our code.
-
-   Every masks message encodes the whole picture, nobody's included (all zero): a picture track without a picture
-   yet drops the whole capture, its color included (`Recorder._picture` raises) **(seen)**. Nobody: no rows; not run
-   (`masks` None): the line marked as not come, as the recorder records a track that did not come. A player whose mask
-   was dropped: its row, its tile zero. So a replay answers every image as the segmenter does. The quality is a
-   constant of its own beside `DEPTH_QUALITY` (`MASK_QUALITY`), picked from a round trip of one recorded mask at two or
-   three `-q:v` values, by the edge's error. The mask comes to the CPU in the codec's encode, on the recorder's
-   thread; it was handed on written, and is marked on the stream that reads it (`record_stream`), as `ViewMask` does.
 4. **hd_trio declares it.** Problem: hd_trio's recorder takes the color, the tracklets and the poses (`main.py`'s
    `codecs`) **(seen)**. To do: the codec beside the others in `main.py`; `_on_masks` hands each camera's `Masks`, the
    ones it gives the join, to the video recorder too; its headers in `played`, so the player reads them. Three more
