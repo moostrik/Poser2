@@ -411,7 +411,7 @@ fieldset.poser-group--folded { padding-bottom: 0; }
     height: 6px; cursor: ns-resize; background: var(--poser-separator);
     flex-shrink: 0; transition: background 0.15s;
 }
-.log-drag-handle:hover, .log-drag-handle:active { background: var(--poser-accent); }
+.log-drag-handle-held { background: var(--poser-accent); }     /* in the hue while held (panel.dragHandle) */
 
 /* A layer's settings in an overlay (page.overlay): a menu at the layer's row, a container like a tab, its title the
    layer's name as a group's title, its reset and close icons at the right. */

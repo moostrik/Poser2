@@ -210,7 +210,7 @@ window.panel = (function () {
     return document.getElementById("c" + id);
   }
 
-  // The log drawer's handle: dragging it up and down sets the drawer's height.
+  // The log drawer's handle: dragging it up and down sets the drawer's height; it is in the hue while held.
   function dragHandle(handleId, drawerId) {
     const handle = element(handleId);
     const drawer = element(drawerId);
@@ -218,6 +218,7 @@ window.panel = (function () {
     let startY = 0, startHeight = 0, dragging = false;
     handle.addEventListener("mousedown", function (e) {
       dragging = true;
+      handle.classList.add("log-drag-handle-held");
       startY = e.clientY;
       startHeight = drawer.offsetHeight;
       e.preventDefault();
@@ -227,7 +228,10 @@ window.panel = (function () {
       const height = startHeight + (startY - e.clientY);
       drawer.style.height = Math.max(100, Math.min(window.innerHeight - 60, height)) + "px";
     });
-    document.addEventListener("mouseup", function () { dragging = false; });
+    document.addEventListener("mouseup", function () {
+      dragging = false;
+      handle.classList.remove("log-drag-handle-held");
+    });
   }
 
   // Tells the server whether the log area is scrolled to its bottom (`log_scroll` event), so it
