@@ -199,7 +199,9 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Control], state:
     """A layer's row and, open, its settings under it (`controls.LayerRow`): its fields, then its groups as group boxes
     in the hue of the group its list is in, greyed and locked when it is inactive; with groups inside, an icon in the
     row that opens or folds them all. A group that opens in an overlay (`Group(overlay=True)`) is a `tune` icon in
-    the row instead (`overlay`). The state remembers whether it is open."""
+    the row instead (`overlay`). A layer whose fields are all choices (`INLINE`) and whose groups all open in
+    overlays shows its fields in the row as compact dropdowns, after its name, and does not fold. The state
+    remembers whether a row is open."""
     key = state.card_key(path, name)
     inner: list[Foldable] = []
     label: str = generate_label(name)
@@ -208,13 +210,26 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Control], state:
         if _is_overlay(settings, child_name) and has_visible_content(child)]
     holds_groups: bool = any(has_visible_content(child) for child_name, child in settings.children.items()
                              if not _is_overlay(settings, child_name))
+    fields: list[tuple[str, Field]] = [(field_name, field) for field_name, field in settings.fields.items() if field.visible]
+    inline: bool = bool(fields) and not holds_groups and all(Widget.resolve(field) in INLINE for _, field in fields)
 
     def icons() -> None:
+        if inline:
+            with ui.row().classes("poser-layer-inline no-wrap"):
+                for field_name, field in fields:
+                    control = build_control(settings, field_name, field)
+                    if control.bound:
+                        controls.append(control)
         for child_name, child in overlays:
             overlay(label, child_name, child, controls, state, root=root, path=state.card_key(key, child_name))
         if header is not None:
             header()
 
+    if inline:
+        row = LayerRow(label, icons, foldable=False)
+        if settings.inactive:
+            row.element.classes("poser-inactive")
+        return
     row = LayerRow(label, icons, open=state.card_open(key),
                    on_fold=lambda open: state.set_card_open(key, open),
                    on_all=(lambda: fold_all([row, *inner])) if holds_groups else None)
@@ -223,6 +238,10 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Control], state:
     with row.body:
         body(settings, controls, state, root=root, depth=1, expansions=inner, path=key, hues=False, overlays=False)
     expansions.extend([row, *inner])
+
+
+INLINE: tuple[Widget, ...] = (Widget.select, Widget.text_select, Widget.path_select)
+"""The widgets a layer's row shows inline, as compact dropdowns: the choices."""
 
 
 def _is_overlay(settings: BaseSettings, name: str) -> bool:

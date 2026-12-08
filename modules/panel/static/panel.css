@@ -319,6 +319,16 @@ body { color: var(--poser-text); }
 .poser-layer { width: 100%; }
 .poser-layer-row { cursor: pointer; user-select: none; gap: 6px; }
 .poser-layer-body { display: none; gap: 8px; padding: 0 0 8px 0; }
+/* A layer's choices in its row (page.layer_row): compact dropdowns after its name, 24 px high, 12 px text, the field
+   fill and edge, their names left out. */
+.poser-layer-inline { gap: 6px; flex: 0 1 auto; min-width: 0; align-items: center; }
+.poser-layer-inline .q-field { flex: 0 1 auto; min-width: 56px; max-width: 160px; font-size: 12px; cursor: pointer; }
+.poser-layer-inline .q-field__control, .poser-layer-inline .q-field__marginal,
+.poser-layer-inline .q-field__native { height: 24px; min-height: 24px; }
+.poser-layer-inline .q-field__control { padding: 0 2px 0 8px; }
+.poser-layer-inline .q-field__native { padding: 0; text-align: left; }
+.poser-layer-inline .q-field__prepend { display: none; }
+.poser-layer-inline .q-field__append .q-icon { font-size: 16px; }
 .poser-layer--open > .poser-layer-body { display: flex; }
 .poser-layer:not(.poser-layer--open) > .poser-layer-row > .poser-expand-all { display: none; }
 

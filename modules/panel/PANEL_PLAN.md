@@ -2,17 +2,6 @@
 
 What is to be built in `modules/panel`: the settings panel, its process and its link to the app ([PANEL.md](PANEL.md)).
 
-## B. The viewport panel
-
-The viewports are four layer lists (`LayerList`) beside the monitors' group of layers; the panel builds them for
-any `Widget.layer_list` fields of one settings instance. Checks per step: the panel tests and pyright; he opens the
-panel.
-
-B5. A layer's main choices in its row. With `advanced` in an overlay (B2), an open layer holds only two 40 px
-fields, texture and view. A layer row shows them inline instead: after the name, a compact dropdown for each of the
-layer's own fields outside its overlay group (12 px text, 24 px high, field fill and edge, `arrow_drop_down`), then
-tune, remove and grip; a row no longer folds open, and its fold arrow goes. Document: PANEL.md.
-
 ## C. Group colors
 
 Today each top group takes one of five Primer hues by its position (`poser-hue-N`, panel.css) and every group inside

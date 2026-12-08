@@ -258,6 +258,10 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewp
   per member, named after it in lower case. That group has no box of its own. A member without a child (the final picture) is
   its row alone (not foldable): the same row, its fold arrow's place kept empty, so every row's name and icons line
   up.
+- A layer whose fields are all choices (a select, a text select, a path select: `page.INLINE`) and whose groups all
+  open in overlays (a monitor: texture and view) is its row alone too, its fields in the row after its name as
+  compact dropdowns: 24 px high, 12 px text, the field fill and edge, their names left out. A layer with other fields
+  (a pose or perception monitor) keeps its body and folds open.
 - A group of a layer declared `Group(..., overlay=True)` (a monitor's `advanced`) is not built in the row's body: a
   `tune` icon beside remove and the grip opens it in an overlay at the row (`page.overlay`), titled "<layer> ·
   <group>", its fields and groups built as in a tab. The overlay is a menu, so it stays open while its controls are

@@ -76,7 +76,7 @@ to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and typ
   viewports, so an empty one costs no screen.
 - Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no
   flow, perception or pose file touches a screen. The stages, the perception and the pose hold only what they compute.
-- The Render tab shows each list's monitors as rows, the bottom first, each opening into its monitor's card
+- The Render tab shows each list's monitors as rows, the bottom first, each with its monitor's settings
   ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
 - A viewport takes the shape of the lowest monitor in its stack.
 - The main window is cleared to `render.viewports.background` before the viewports are drawn, so what is transparent
