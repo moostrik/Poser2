@@ -79,8 +79,8 @@ The old recorder kept no capture times, so the times are estimated, and `info.ti
 - Each camera keeps all its frames; the cameras differ by 0 to 4 frames per clip, and `info.cameras` lists each clip's
   frame count per camera.
 - `info.start_unix` is the recording's start on the Unix clock (s since 1970, UTC): from the old pose file to the
-  millisecond (`start_from` `pose_h5`), else from the folder name to the second, read in the converting computer's
-  time zone, Amsterdam on HDgamma (`folder_name`) **(deduction)**.
+  millisecond (`start_from` `POSE_H5`), else from the folder name to the second, read in the converting computer's
+  time zone, Amsterdam on HDgamma (`FOLDER_NAME`) **(deduction)**.
   A frame's Unix time is `start_unix + timestamp`, which is how EEG and audio are lined up.
 - v2's files were tagged 30 fps; their true rate is about 23 (`source_fps_tag`, `measured_fps`).
 - The poses and masks were made afterwards from the video, one per frame, so they carry the video's times exactly.

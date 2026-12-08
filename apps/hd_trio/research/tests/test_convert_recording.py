@@ -10,7 +10,7 @@ from pathlib import Path
 
 import h5py
 
-from apps.hd_trio.research.convert_recording import CHUNK_SECONDS, FPS, convert, packet_hashes, recording_start, recordings
+from apps.hd_trio.research.convert_recording import CHUNK_SECONDS, FPS, StartSource, convert, packet_hashes, recording_start, recordings
 from modules.camera import COLOR_TRACK
 from modules.recording import ChunkFiles, read_captures
 from modules.recording.player.recording_folder import RecordingFolder
@@ -71,7 +71,7 @@ class ConvertTest(unittest.TestCase):
         captures = read_captures(ChunkFiles(self.target, 1, 0))
         assert captures.info is not None
         info = captures.info.info
-        self.assertEqual((info['start_unix'], info['start_from'], info['source_fps_tag']), (START, 'pose_h5', 30.0))
+        self.assertEqual((info['start_unix'], info['start_from'], info['source_fps_tag']), (START, 'POSE_H5', 30.0))
         self.assertTrue(info['timing']['estimated'])
         self.assertEqual([chunk['frames'] for chunk in info['cameras']['2']['chunks']], FRAMES[2])
         self.assertEqual(info['cameras']['1']['chunks'][-1]['fps'], None)
@@ -94,10 +94,10 @@ class StartTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root) / '20261206-142012'
             folder.mkdir()
-            self.assertEqual(recording_start(folder), (time.mktime((2026, 12, 6, 14, 20, 12, 0, 0, -1)), 'folder_name'))
+            self.assertEqual(recording_start(folder), (time.mktime((2026, 12, 6, 14, 20, 12, 0, 0, -1)), StartSource.FOLDER_NAME))
             other = Path(root) / 'take'
             other.mkdir()
-            self.assertEqual(recording_start(other), (None, 'unknown'))
+            self.assertEqual(recording_start(other), (None, StartSource.UNKNOWN))
 
 
 if __name__ == '__main__':

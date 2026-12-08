@@ -20,6 +20,7 @@ import shutil
 import time
 from argparse import ArgumentParser
 from dataclasses import dataclass
+from enum import IntEnum
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -46,6 +47,13 @@ FOLDER_TIME: re.Pattern = re.compile(r'(\d{8})[-_](\d{6})')
 UNIX_SINCE: float = 1e9             # a stamp past this is on the Unix clock (2001), not perf_counter's
 MIRROR: bool = False                # the OAK-D's warp bakes its mirror in
 STRAIGHTENED: bool = True           # and straightens on the device
+
+
+class StartSource(IntEnum):
+    """Where a recording's start on the Unix clock comes from: its first pose file, its folder's name, or nowhere."""
+    POSE_H5 = 0
+    FOLDER_NAME = 1
+    UNKNOWN = 2
 
 
 class ConvertError(Exception):
@@ -112,7 +120,7 @@ def recordings(source: Path) -> list[Path]:
     return sorted(folder for folder in source.iterdir() if folder.is_dir() and find_clips(folder))
 
 
-def recording_start(folder: Path) -> tuple[float | None, str]:
+def recording_start(folder: Path) -> tuple[float | None, StartSource]:
     """The recording's start on the Unix clock and where it is from: the first `pose_<chunk>.h5` that holds one (to
     the millisecond), else the folder's name (to the second, on this computer's time zone), else none."""
     for path in sorted(folder.iterdir(), key=lambda p: p.name):
@@ -125,14 +133,14 @@ def recording_start(folder: Path) -> tuple[float | None, str]:
             logger.warning('%s does not read: %s', path, e)
             continue
         if start is not None and float(start) > UNIX_SINCE:
-            return float(start), 'pose_h5'
+            return float(start), StartSource.POSE_H5
     match: re.Match | None = FOLDER_TIME.search(folder.name)
     if match is not None:
         try:
-            return time.mktime(time.strptime(match[1] + match[2], '%Y%m%d%H%M%S')), 'folder_name'
+            return time.mktime(time.strptime(match[1] + match[2], '%Y%m%d%H%M%S')), StartSource.FOLDER_NAME
         except ValueError:
             pass
-    return None, 'unknown'
+    return None, StartSource.UNKNOWN
 
 
 def clip_times(clips: list[Clip], last_chunk: int, last_rate: float) -> list[float]:
@@ -227,7 +235,7 @@ def _convert(folder: Path, part: Path) -> None:
     info: dict[str, Any] = {
         'converted_from': folder.name, 'source_layout': SOURCE_LAYOUT,
         'converter': 'apps/hd_trio/research/convert_recording.py', 'commit': commit(),
-        'start_unix': start, 'start_from': start_from,
+        'start_unix': start, 'start_from': start_from.name,
         'timestamp': 'seconds from start_unix, estimated',
         'timing': {'estimated': True, 'accuracy_seconds': ACCURACY_SECONDS, 'chunk_seconds': CHUNK_SECONDS,
                    'method': 'each clip\'s frames spread evenly over its chunk_seconds; the last clip at last_chunk_fps',
