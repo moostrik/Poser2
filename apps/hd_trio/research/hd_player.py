@@ -6,8 +6,9 @@ recording is opened with the `open` button, from the command line, or through a 
     python -m apps.hd_trio.research.hd_player [RECORDING] [--height PIXELS] [--decoder CPU|iGPU|GPU]
 
 The top row holds the `open` button and a checkbox per track the recording holds; an unchecked track is hidden and
-goes on being decoded. The timeline at the bottom seeks: click or drag it. Keys: space plays and pauses, the left and
-right arrows (or `,` and `.`) step a frame, the up and down arrows (or `[` and `]`) jump 10 s, `o` opens another
+goes on being decoded. The bottom row holds the play/pause button, the timeline, which seeks (click or drag it), and
+the previous and next frame buttons. Keys: space plays and pauses, the left and right arrows (or `,` and `.`) step a
+frame, the up and down arrows (or `[` and `]`) jump 10 s, `o` opens another
 recording, `q` or Esc quits. Playback loops at the end.
 
 The tracks HD player knows are drawn: `color` under everything, `segmentation_masks` tinted where `segmentation_boxes`
@@ -76,7 +77,11 @@ LEFT: tuple[int, ...] = (2424832, 81, ord(','))         # the keys, as cv2.pollK
 RIGHT: tuple[int, ...] = (2555904, 83, ord('.'))
 UP: tuple[int, ...] = (2490368, 82, ord(']'))
 DOWN: tuple[int, ...] = (2621440, 84, ord('['))
-OPEN: str = 'open'                      # the button's control name; a checkbox's is its track's
+OPEN: str = 'open'                      # the buttons' control names; a checkbox's is its track's
+PLAY_PAUSE: str = 'play/pause'
+STEP_BACK: str = 'previous frame'
+STEP: str = 'next frame'
+BUTTON_WIDTH: int = 40                  # px of a transport button
 
 
 class Recording:
@@ -256,7 +261,7 @@ def _text(image: np.ndarray, text: str, origin: tuple[int, int], scale: float, c
 
 @dataclass(frozen=True)
 class Control:
-    """A drawn control of the top row: the `open` button or a track's checkbox, and where it is."""
+    """A drawn control: a button or a track's checkbox, and where it is in the window."""
     name: str
     x0: int
     y0: int
@@ -291,7 +296,7 @@ class HdPlayer:
         self._first: Capture | None = None          # the first camera's capture the place was last taken from
         self._tiles: dict[int, tuple[Capture, np.ndarray, list[str]]] = {}     # each camera as drawn, and its capture
         self._controls: list[Control] = []
-        self._timeline: tuple[int, int, int] = (0, 0, 1)    # the timeline's top, bottom and width
+        self._timeline: tuple[int, int, int, int] = (0, 0, 0, 1)   # the timeline's top, bottom, left and right
         self._dragging: bool = False
         self._resume: bool = False              # a drag of the timeline plays on when let go
         self._open_asked: bool = False
@@ -379,8 +384,8 @@ class HdPlayer:
         """The timeline dragged to `x`: the frame under it, shown paused."""
         if self.settings is None or self.recording is None:
             return
-        _, _, width = self._timeline
-        self.place = min(max(int(x * self.recording.places / max(width, 1)), 0), self.recording.places - 1)
+        _, _, left, right = self._timeline
+        self.place = min(max(int((x - left) * self.recording.places / max(right - left, 1)), 0), self.recording.places - 1)
         self.settings.scrub = (self.place + 0.25) / self.recording.places      # within the place: the player rounds
         self._changed()
 
@@ -399,11 +404,15 @@ class HdPlayer:
             self._open_asked = True
 
     def click(self, x: int, y: int) -> None:
-        """A click on the top row: the button, or a checkbox toggled."""
+        """A click on a control: a button pressed, or a checkbox toggled."""
         for control in self._controls:
             if control.hit(x, y):
                 if control.name == OPEN:
                     self._open_asked = True
+                elif control.name == PLAY_PAUSE:
+                    self.toggle()
+                elif control.name in (STEP_BACK, STEP):
+                    self.step(1 if control.name == STEP else -1)
                 else:
                     self.shown[control.name] = not self.shown.get(control.name, True)
                     self._tiles.clear()
@@ -411,9 +420,9 @@ class HdPlayer:
                 return
 
     def _on_mouse(self, event: int, x: int, y: int, _flags: int, _param: Any) -> None:
-        top, bottom, _ = self._timeline
+        top, bottom, left, right = self._timeline
         if event == cv2.EVENT_LBUTTONDOWN:
-            if top <= y < bottom and self.settings is not None:
+            if top <= y < bottom and left <= x < right and self.settings is not None:
                 self._dragging = True
                 self._resume = not self.settings.pause
                 self.settings.pause = True
@@ -462,7 +471,7 @@ class HdPlayer:
 
     def compose(self) -> np.ndarray:
         """The top row, each camera's latest capture side by side with an unknown track's text under it, the readout
-        and the timeline."""
+        and the bottom row."""
         assert self.recording is not None
         with self._lock:
             captures: dict[int, Capture] = dict(self._captures)
@@ -493,13 +502,13 @@ class HdPlayer:
             x += picture.shape[1]
         top: np.ndarray = self._top_row(width)
         readout: np.ndarray = self._readout(width)
-        timeline: np.ndarray = self._timeline_row(width, TOP_HEIGHT + strip.shape[0] + under.shape[0] + READOUT_HEIGHT)
-        return np.vstack((top, strip, under, readout, timeline))
+        bottom: np.ndarray = self._bottom_row(width, TOP_HEIGHT + strip.shape[0] + under.shape[0] + READOUT_HEIGHT)
+        return np.vstack((top, strip, under, readout, bottom))
 
     def _top_row(self, width: int) -> np.ndarray:
         assert self.recording is not None
         row: np.ndarray = np.full((TOP_HEIGHT, width, 3), BAR_COLOR, np.uint8)
-        controls: list[Control] = []
+        controls: list[Control] = [control for control in self._controls if control.y0 > 0]     # the bottom row's
         x: int = 8
         label_width: int = cv2.getTextSize(OPEN, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
         cv2.rectangle(row, (x, 6), (x + label_width + 16, TOP_HEIGHT - 6), TEXT_COLOR, 1)
@@ -532,13 +541,23 @@ class HdPlayer:
         _text(row, keys, (width - cv2.getTextSize(keys, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)[0][0] - 8, 18), 0.4, DIM_COLOR)
         return row
 
-    def _timeline_row(self, width: int, top: int) -> np.ndarray:
+    def _bottom_row(self, width: int, top: int) -> np.ndarray:
+        """The play/pause button, the timeline in the width left, and the previous and next frame buttons; `top`: the
+        row's place in the window."""
         assert self.recording is not None
         row: np.ndarray = np.full((TIMELINE_HEIGHT, width, 3), BAR_COLOR, np.uint8)
-        at: int = int(round(self.place / max(self.recording.places - 1, 1) * (width - 1)))
-        cv2.rectangle(row, (0, 4), (at, TIMELINE_HEIGHT - 5), PLAYED_COLOR, -1)
-        cv2.line(row, (at, 0), (at, TIMELINE_HEIGHT - 1), TEXT_COLOR, 2)
-        self._timeline = (top, top + TIMELINE_HEIGHT, width)
+        left, right = BUTTON_WIDTH, width - 2 * BUTTON_WIDTH
+        buttons: list[tuple[str, int]] = [(PLAY_PAUSE, 0), (STEP_BACK, right), (STEP, right + BUTTON_WIDTH)]
+        for name, x in buttons:
+            _draw_button(row, name, x, self.paused)
+        timeline: np.ndarray = row[:, left:right]
+        span: int = right - left
+        at: int = int(round(self.place / max(self.recording.places - 1, 1) * (span - 1)))
+        timeline[4:TIMELINE_HEIGHT - 4, :at + 1] = PLAYED_COLOR
+        cv2.line(timeline, (at, 0), (at, TIMELINE_HEIGHT - 1), TEXT_COLOR, 2)
+        self._timeline = (top, top + TIMELINE_HEIGHT, left, right)
+        self._controls = [control for control in self._controls if control.y0 == 0]     # the top row's
+        self._controls += [Control(name, x, top, x + BUTTON_WIDTH, top + TIMELINE_HEIGHT) for name, x in buttons]
         return row
 
     def draw(self, capture: Capture) -> tuple[np.ndarray, list[str]]:
@@ -573,6 +592,27 @@ class HdPlayer:
             if name not in KNOWN_TRACKS and header.kind == TrackKind.LINE and self.shown.get(name, True):
                 text += line_text(name, rows.get(name, []))
         return image, text
+
+
+def _draw_button(row: np.ndarray, name: str, x: int, paused: bool) -> None:
+    """A transport button's glyph in its `BUTTON_WIDTH` of the bottom row at `x`: play while paused, else pause; a
+    step a bar and a triangle pointing its way."""
+    middle: int = row.shape[0] // 2
+    center: int = x + BUTTON_WIDTH // 2
+    half: int = middle - 6
+    cv2.rectangle(row, (x + 2, 2), (x + BUTTON_WIDTH - 3, row.shape[0] - 3), DIM_COLOR, 1)
+    if name == PLAY_PAUSE and paused:
+        triangle = np.array([(center - half // 2, middle - half), (center - half // 2, middle + half), (center + half, middle)])
+        cv2.fillPoly(row, [triangle], TEXT_COLOR)
+    elif name == PLAY_PAUSE:
+        for bar in (center - 5, center + 2):
+            cv2.rectangle(row, (bar, middle - half), (bar + 3, middle + half), TEXT_COLOR, -1)
+    else:
+        way: int = 1 if name == STEP else -1
+        tip: int = center + way * half
+        triangle = np.array([(center - way * half // 2, middle - half), (center - way * half // 2, middle + half), (tip, middle)])
+        cv2.fillPoly(row, [triangle], TEXT_COLOR)
+        cv2.rectangle(row, (min(tip, tip + way * 3), middle - half), (max(tip, tip + way * 3), middle + half), TEXT_COLOR, -1)
 
 
 def ask_folder(start: Path | None = None) -> Path | None:

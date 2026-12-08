@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from apps.hd_trio.research.convert_recording import convert
-from apps.hd_trio.research.hd_player import READOUT_HEIGHT, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, Recording, \
+from apps.hd_trio.research.hd_player import PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, Recording, \
     draw_mask, draw_players, draw_pose, draw_tracklets, line_text
 from apps.hd_trio.research.tests.test_convert_recording import make_clip
 from modules.video import Hardware, available
@@ -64,6 +64,28 @@ class HdPlayerTest(unittest.TestCase):
         self.player.seek(5)
         self.assertTrue(wait_for(lambda: {c.source_frame.number for c in self.player._captures.values()} <= {4, 5, 6}
                                  and self.player._captures[0].source_frame.number == 5))
+
+    def test_each_transport_button_does_what_its_key_does(self) -> None:
+        self.assertTrue(self.player.open(self.target))
+        self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
+        self.player.compose()
+
+        def press(name: str) -> None:
+            button = next(control for control in self.player._controls if control.name == name)
+            self.player.click((button.x0 + button.x1) // 2, (button.y0 + button.y1) // 2)
+
+        press(PLAY_PAUSE)
+        self.assertTrue(self.player.paused)
+        time.sleep(0.3)
+        self.player.compose()
+        held: int = self.player.place
+        press(STEP)
+        self.assertTrue(wait_for(lambda: self.player._captures[0].source_frame.number == held + 1))
+        press(STEP_BACK)
+        self.assertTrue(wait_for(lambda: self.player._captures[0].source_frame.number == held))
+        self.player.compose()
+        press(PLAY_PAUSE)
+        self.assertFalse(self.player.paused)
 
     def test_a_checkbox_click_hides_its_track(self) -> None:
         self.assertTrue(self.player.open(self.target))
