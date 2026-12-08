@@ -329,6 +329,7 @@ body { color: var(--poser-text); }
 .poser-layer-inline .q-field__native { height: 24px; min-height: 24px; }
 .poser-layer-inline .q-field__control { padding: 0 2px 0 8px; }
 .poser-layer-inline .q-field__native { padding: 0; text-align: left; }
+.poser-layer-inline :is(.q-field__native, .q-field__input) { font-size: 12px; }
 .poser-layer-inline .q-field__prepend { display: none; }
 .poser-layer-inline .q-field__append .q-icon { font-size: 16px; }
 .poser-layer--open > .poser-layer-body { display: flex; }
