@@ -105,6 +105,24 @@ class TestChanges(unittest.TestCase):
         self.assertIs(other.children[child_id], child)
         self.assertEqual(other.index(child_id), 1)
 
+    def test_a_child_is_on_until_turned_off_and_tells_it(self):
+        child_id = self.list.ids()[0]
+        self.assertTrue(self.list.is_enabled(child_id))
+        self.list.set_enabled(child_id, False)
+        self.list.set_enabled(child_id, False)      # no change: told once
+        self.assertFalse(self.list.is_enabled(child_id))
+        self.assertEqual([(c.op, c.id) for c in self.changes], [(ListOp.ENABLE, child_id)])
+        with self.assertRaises(KeyError):
+            self.list.set_enabled("nobody", True)
+
+    def test_a_moved_child_keeps_being_off(self):
+        other = Root().second.layers
+        child_id = self.list.ids()[0]
+        self.list.set_enabled(child_id, False)
+        enabled = self.list.is_enabled(child_id)
+        other.insert(child_id, Shape.LINE, self.list.remove(child_id), 0, enabled)
+        self.assertFalse(other.is_enabled(child_id))
+
     def test_an_id_held_already_is_refused(self):
         with self.assertRaises(KeyError):
             self.list.add(Shape.DOT, id_=self.list.ids()[0])
@@ -135,7 +153,8 @@ class TestFiles(unittest.TestCase):
         line_id = root.first.layers.ids()[0]
         dot_id = root.first.layers.add(Shape.DOT)
         data = root.to_dict()["first"]["layers"]
-        self.assertEqual([(item["id"], item["kind"]) for item in data], [(line_id, "LINE"), (dot_id, "DOT")])
+        self.assertEqual([(item["id"], item["kind"], item["enabled"]) for item in data],
+                         [(line_id, "LINE", True), (dot_id, "DOT", True)])
         self.assertEqual(data[0]["texture"], "output.density")
         self.assertNotIn("names", data[0])      # a DISPLAY field is not saved
 
@@ -148,9 +167,18 @@ class TestFiles(unittest.TestCase):
         self.assertEqual(layers.children["a"].radius, 5.0)
         self.assertEqual(layers.children["b"].texture, "output.density")    # its kind's starting value
 
+    def test_a_child_off_is_saved_and_loads_off_and_one_without_enabled_loads_on(self):
+        root = Root()
+        root.update_from_dict({"first": {"layers": [{"id": "a", "kind": "DOT", "enabled": False},
+                                                     {"id": "b", "kind": "LINE"}]}})
+        layers = root.first.layers
+        self.assertEqual([layers.is_enabled("a"), layers.is_enabled("b")], [False, True])
+        self.assertEqual([item["enabled"] for item in root.to_dict()["first"]["layers"]], [False, True])
+
     def test_a_saved_tree_loads_back_the_same(self):
         root = Root()
         root.second.layers.children[root.second.layers.ids()[1]].radius = 9.0
+        root.second.layers.set_enabled(root.second.layers.ids()[0], False)
         again = Root()
         again.update_from_dict(root.to_dict())
         self.assertEqual(again.to_dict(), root.to_dict())
@@ -187,6 +215,14 @@ class TestMirror(unittest.TestCase):
         self.assertEqual(mirror.values(self.copy), mirror.values(self.root))     # the mirror's shares are the tree's
         self.assertEqual(mirror.shapes(self.copy), mirror.shapes(self.root))
 
+    def test_a_child_off_is_off_in_the_mirror(self):
+        child_id = self.root.first.layers.ids()[0]
+        self.root.first.layers.set_enabled(child_id, False)
+        mirror.apply_shapes(self.copy, mirror.shapes(self.root))
+        layers = mirror.find(self.copy, "first.layers")
+        assert isinstance(layers, SettingsList)
+        self.assertFalse(layers.is_enabled(child_id))
+
     def test_a_child_keeps_its_options_reference(self):
         line_id = self.root.first.layers.ids()[0]
         line = mirror.find(self.copy, f"first.layers.{line_id}")
@@ -218,7 +254,7 @@ class TestValueDiff(unittest.TestCase):
 
     def test_a_load_sends_the_list_whole_then_its_values(self):
         self.root.update_from_dict({"first": {"layers": [{"id": "a", "kind": "DOT", "radius": 5.0}]}})
-        self.assertEqual(self.diff.lists(), {"first.layers": [["a", "DOT"]]})
+        self.assertEqual(self.diff.lists(), {"first.layers": [["a", "DOT", True]]})
         changes = self.diff.changes()
         self.assertEqual(changes["first.layers.a"]["radius"], 5.0)
         self.assertEqual(changes["first.layers.a.inner"]["alpha"], 1.0)    # every value, the unchanged too
@@ -234,6 +270,11 @@ class TestValueDiff(unittest.TestCase):
         self.assertEqual((self.diff.lists(), self.diff.changes()), ({}, {}))
         self.root.first.layers.children[child_id].radius = 7.0
         self.assertEqual(self.diff.changes(), {f"first.layers.{child_id}": {"radius": 7.0}})
+
+    def test_a_child_turned_off_sends_the_list_again(self):
+        child_id = self.root.first.layers.ids()[0]
+        self.root.first.layers.set_enabled(child_id, False)
+        self.assertEqual(self.diff.lists()["first.layers"][0], [child_id, "LINE", False])
 
     def test_a_refused_change_goes_back(self):
         self.diff.resend("first.layers")

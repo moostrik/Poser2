@@ -30,8 +30,8 @@ A value the user enters goes the other way at once: the control writes the mirro
 and the link thread sets it on the app's tree, where the components' own callbacks run on `panel-link`.
 
 A group list's children ([SETTINGS.md, Group lists](../settings/SETTINGS.md#group-lists)) travel as a tree patch, as
-JSON Patch does. The page's add, remove and move go as they happen, in the pipe of the values, so they keep their
-order; an add carries the child's id, kind and values, and the link binds or unbinds only that child's fields. The
+JSON Patch does. The page's add, remove, move and enable go as they happen, in the pipe of the values, so they keep
+their order; an add carries the child's id, kind, values and whether it is on, and the link binds or unbinds only that child's fields. The
 app changes a list's children only on a load, so its tick sends a changed list whole, before the values
 (`ValueDiff.lists`), and the panel replaces that list's children. A change the app refuses sends the list back.
 
@@ -186,8 +186,8 @@ by the group's path, beside its open state; a path that no longer exists is not 
 when inactive. A group with `active_when` builds its body again at each change of the field it names, greyed and
 locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. Every group has an expand-all icon beside its title: it opens or folds the group and the groups inside, so a tab of one group has one too.
 
-A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its `tune` icon, its remove
-icon and its drag handle in one row; its settings open in an overlay, a container, so its own groups are group boxes.
+A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its eye, its `tune` icon
+and its remove icon in one row, the whole row its drag handle; its settings open in an overlay, a container, so its own groups are group boxes.
 
 ### The grid
 
@@ -270,17 +270,20 @@ verdict's (`Widget.status`).
 draw order, the bottom first, the textbook layer list (OBS's sources, After Effects' layers): a layer is made when it
 is placed, with its own settings, and is gone when it is removed.
 
-- A row is its child's `LayerRow`: its kind's name, a `tune` icon, a remove icon and a drag handle, in one row that
-  does not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
+- A row is its child's `LayerRow`: its kind's name, an eye, a `tune` icon and a remove icon, in one row that does
+  not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
   its overlay and its unsaved mark go by the child's id.
 - A chip dropped into a list adds a new child of the kind where it is dropped, at its kind's starting values; no
   chip dims, so a list may hold two of a kind, two layers each drawn every frame. The remove icon removes the child and its settings.
-- A row dragged by its handle moves its child within its list or into another list of the same settings instance
-  (SortableJS `pull`), with its id and its settings. The list follows its group list's changes (`on_change`), its
+- The eye turns the layer on or off (`SettingsList.set_enabled`), as the viewport's eye does the viewport: open in
+  the hue when on, crossed and grey when off (`controls.eye`). A layer that is off is not drawn and keeps its settings.
+- A row dragged moves its child within its list or into another list of the same settings instance
+  (SortableJS `pull`), with its id, its settings and whether it is on. The list follows its group list's changes (`on_change`), its
   own, another client's and a load's, and builds its rows again at each.
-- A row is moved by its handle (SortableJS through NiceGUI's `make_sortable`, by pointer events, so a mouse and a
-  touch alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`,
-  `Order`) move their rows the same way.
+- A layer's whole row is its handle, a drag starting once the pointer moves 3 px (`DRAG_TOLERANCE`), so a click on
+  its icons still works (SortableJS through NiceGUI's `make_sortable`, by pointer events, so a mouse and a touch
+  alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`, `Order`) move
+  their rows the same way, by a drag handle at the row's right.
 - The `tune` icon opens all the layer's settings in an overlay at the row (`page.overlay`), titled with the layer's
   name, its fields and groups built as in a tab (a monitor's `advanced` as a group box). The overlay is a menu, so it
   stays open while its controls are used and closes on a click outside or on its close icon. Its red `restart_alt`

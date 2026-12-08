@@ -73,20 +73,21 @@ app's monitors. That class is the setup's `viewports` tab, with settings files o
 `Monitor`, each with its settings class and its starting values (`MONITORS`):
 
 - Placing a monitor makes it, with its own settings, and removing it removes them, so a viewports file holds only the
-  placed monitors, each beside its id and kind. One kind may be placed in several viewports, or twice in one, each a
+  placed monitors, each beside its id, kind and whether it is on. One kind may be placed in several viewports, or twice in one, each a
   monitor of its own; a flow kind starts on its stage's main output ([MONITOR.md](../flow/MONITOR.md)).
 - `Viewports` keeps each viewport's stack, its list's first at the bottom, and a monitor for each child, by its id;
-  at each update it makes the monitor of a child that is new, or that a load made again, by the app's `make`, and
-  hands back what it made and what went (`ViewportChanges`). The render allocates a new monitor's layers on that tick,
+  at each update it makes the monitor of a child that is new, turned on, or that a load made again, by the app's
+  `make`, and hands back what it made and what went (`ViewportChanges`). A child turned off (the panel's eye) loses
+  its monitor and keeps its settings. The render allocates a new monitor's layers on that tick,
   on the main thread, and deallocates a gone one's. A child moved into another viewport keeps its monitor.
 - The final picture, the fluid's picture through the flow tab's LUT (`flow.lut`), is a kind whose monitor hands out
   a layer of the chain (`Monitor.owned` false) and has no settings (`EmptyLayerSettings`); the render keeps that
   layer when the monitor goes. In hd_trio the cameras' readings, the view's pose and the silhouette are such kinds
   too.
 
-- Being in a list is being drawn; the list's order is the draw order, its first at the bottom.
-- The main window is divided among the viewports that are on and hold a monitor (`Viewports.panels`), so an empty
-  one or one that is off costs no screen; with none, the main window shows only its background. A viewport switched
+- Being in a list and on is being drawn; the list's order is the draw order, its first at the bottom.
+- The main window is divided among the viewports that are on and hold a child (`Viewports.panels`), so an empty
+  one or one that is off costs no screen, and turning a layer off does not move the others; with none, the main window shows only its background. A viewport switched
   off keeps its layers.
 - `enabled` decides only the main window: viewport 0's stack goes to the output's window and the screen recording
   whether it is on or not. Its monitors are updated always; a monitor only in viewports that are off is not

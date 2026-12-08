@@ -64,6 +64,20 @@ class GroupListTest(unittest.TestCase):
         layers.remove(child_id)
         self.assertEqual(self.viewports.update(), ([], [pose]))
 
+    def test_a_child_turned_off_loses_its_monitor_and_keeps_its_settings(self) -> None:
+        layers = self.settings.viewport_1.layers
+        child_id = layers.add(Shown.POSE)
+        self.viewports.update()
+        pose = self.viewports.monitors[child_id]
+        child = layers.children[child_id]
+        layers.set_enabled(child_id, False)
+        self.assertEqual(self.viewports.update(), ([], [pose]))
+        self.assertEqual(self.viewports.stacks[1], [])
+        self.assertIn(1, self.viewports.panels)     # the viewport keeps its place
+        layers.set_enabled(child_id, True)
+        self.viewports.update()
+        self.assertIs(self.made[-1][1], child)
+
     def test_a_child_moved_to_another_list_keeps_its_monitor(self) -> None:
         motion_id = self.settings.viewport_1.layers.add(Shown.MOTION)
         self.viewports.update()

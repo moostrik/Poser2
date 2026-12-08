@@ -9,11 +9,12 @@ What the link carries, as tuples of plain values:
     app → panel   ("init", description, values, config, log entries), ("lists", shapes), ("values", changes),
                   ("log", entries), ("reply", request, ok), ("stop",)
     panel → app   ("set", path, name, value), ("fire", path, name),
-                  ("add", list path, index, id, kind name, values), ("remove", list path, id),
-                  ("move", list path, id, index), ("load" | "save", request, part, file name), ("exit",), ("log", record)
+                  ("add", list path, index, id, kind name, values, enabled), ("remove", list path, id),
+                  ("move", list path, id, index), ("enable", list path, id, enabled),
+                  ("load" | "save", request, part, file name), ("exit",), ("log", record)
 
 A group list's children change in the app only on a load, so the app sends a changed list whole (its "lists"
-before the values); the panel sends each add, remove and move as it happens.
+before the values); the panel sends each add, remove, move and enable as it happens.
 """
 
 import logging
@@ -211,7 +212,7 @@ class PanelServer:
             except (KeyError, TypeError, ValueError, AttributeError):
                 logger.warning("Panel: %r for %s.%s refused", value, path, name, exc_info=True)
             diff.written(path, name, value)
-        elif kind in ("add", "remove", "move"):
+        elif kind in ("add", "remove", "move", "enable"):
             self._change_list(message, diff)
         elif kind == "fire":
             _, path, name = message
@@ -233,18 +234,20 @@ class PanelServer:
             logger.warning("Panel: unknown message %r", kind)
 
     def _change_list(self, message: tuple, diff: mirror.ValueDiff) -> None:
-        """The panel's add, remove or move of a group list's child."""
+        """The panel's add, remove, move or enable of a group list's child."""
         kind, path = message[0], message[1]
         try:
             settings_list = mirror.find(self.root, path)
             if not isinstance(settings_list, SettingsList):
                 raise KeyError(f"no group list at '{path}'")
             if kind == "add":
-                _, _, index, child_id, kind_name, values = message
-                settings_list.add(kind_name, index, child_id)
+                _, _, index, child_id, kind_name, values, enabled = message
+                settings_list.insert(child_id, kind_name, settings_list.make_child(kind_name), index, enabled)
                 mirror.apply(self.root, values)
             elif kind == "remove":
                 settings_list.remove(message[2])
+            elif kind == "enable":
+                settings_list.set_enabled(message[2], bool(message[3]))
             else:
                 settings_list.move(message[2], message[3])
         except (KeyError, ValueError):

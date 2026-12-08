@@ -173,10 +173,10 @@ def _layer_lists(places: list[ListPlace], controls: list[Bound], state: PanelSta
             controls.append(layer_list)
 
 
-def _child_card(child_id: str, label: str, settings: BaseSettings, header: Callable[[], None], controls: list[Bound],
-                *, state: PanelState, marks: Marks, path: str) -> None:
+def _child_card(child_id: str, label: str, settings: BaseSettings, lead: Callable[[], None], header: Callable[[], None],
+                controls: list[Bound], *, state: PanelState, marks: Marks, path: str) -> None:
     """A group list's child's row (`layer_list.LayerCard`): the layer's row of its settings, kept by its id."""
-    layer_row(child_id, settings, controls, state, marks=marks, path=path, header=header, label=label)
+    layer_row(child_id, settings, controls, state, marks=marks, path=path, lead=lead, header=header, label=label)
 
 
 def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold | None:
@@ -239,13 +239,16 @@ def fold_all(groups: list[Foldable]) -> None:
 
 
 def layer_row(name: str, settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
-              path: str, header: Callable[[], None] | None = None, label: str | None = None) -> None:
-    """A layer's row (`controls.LayerRow`): its name, a `tune` icon that opens all its settings in an overlay
-    (`overlay`), then `header`'s remove and drag handle; greyed when the layer is inactive. A layer without visible
+              path: str, lead: Callable[[], None] | None = None, header: Callable[[], None] | None = None,
+              label: str | None = None) -> None:
+    """A layer's row (`controls.LayerRow`): its name, what `lead` builds (its eye), a `tune` icon that opens all its
+    settings in an overlay (`overlay`), then what `header` builds (its remove); greyed when the layer is inactive. A layer without visible
     settings has no `tune` icon. *label* is its text, else its name's."""
     text: str = label if label is not None else generate_label(name)
 
     def icons() -> None:
+        if lead is not None:
+            lead()
         if has_visible_content(settings):
             overlay(text, settings, controls, state, marks=marks, path=state.card_key(path, name))
         if header is not None:

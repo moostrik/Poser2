@@ -4,7 +4,8 @@
     "layers": [
       {
         "id": "c993930e",
-        "kind": "FINAL"
+        "kind": "FINAL",
+        "enabled": true
       }
     ]
   },
@@ -14,13 +15,15 @@
       {
         "id": "39a26dfe",
         "kind": "PERCEPTION",
+        "enabled": true,
         "tracklets": true,
         "areas": true,
         "pose": "RAW"
       },
       {
         "id": "fa75f35c",
-        "kind": "CAMERA_READINGS"
+        "kind": "CAMERA_READINGS",
+        "enabled": true
       }
     ]
   },

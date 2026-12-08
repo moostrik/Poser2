@@ -98,16 +98,19 @@ and a parent's `Group(defaults={"layers": [...]})` names others for its list; `d
 
 Each child has an id, unique in the tree and without a dot, made when it is added (`new_id`, random, so the app and the
 panel can each make one). A child's path holds its id (`viewport_1.layers.<id>`), so a remove or a move does not shift
-another child's, and a child moved into another list (`remove`, then `insert`) keeps its id and its values. `add`,
-`insert`, `remove`, `move` and `replace` each change the list under its lock and then tell `on_change` a `ListChange`;
+another child's, and a child moved into another list (`remove`, then `insert`) keeps its id and its values. Beside
+its kind a child is on or off (`is_enabled`, `set_enabled`): the list's user leaves a child that is off unused, and
+the child keeps its settings; a moved child keeps it too. `add`, `insert`, `remove`, `move`, `replace` and
+`set_enabled` each change the list under its lock and then tell `on_change` a `ListChange`;
 a child's own fields bind as any group's, and a component that binds a child unbinds it when the child goes. A reader
 on another thread takes `items()` or `children`, copies. A new child takes its kind's starting values, the list's
 inactive mark and, after `initialize()`, the lock on its `INIT` fields. Sharing inside a child's class works as in a
 group; a share across the list's edge names no field and is refused.
 
-A file holds a list as a list of `{"id", "kind", ...}` in order, each child's fields beside its id and kind.
-`update_from_dict` replaces the children: each made new at its kind's starting values, then given its fields; one
-without an id gets one, one of an unknown kind is logged and skipped.
+A file holds a list as a list of `{"id", "kind", "enabled", ...}` in order, each child's fields beside its id, kind
+and whether it is on. `update_from_dict` replaces the children: each made new at its kind's starting values, then
+given its fields; one without an id gets one, one without `enabled` is on, one of an unknown kind is logged and
+skipped.
 
 ## Serialization and `initialize()`
 
@@ -156,7 +159,7 @@ The panel shows each part's files in one file button ([PANEL.md, Settings files]
 The panel runs in its own process and never imports an app's settings classes, which pull in the app's whole stack.
 `mirror.describe(root)` gives the tree as plain values (instances, fields, hints, labels, wiring, which instances are
 inactive, each enum by its members, with each member's `label` where the enum has one, each group list's
-kinds in a `kinds` table, each kind's class once, and the lists' children as [id, kind] by the list's path,
+kinds in a `kinds` table, each kind's class once, and the lists' children as [id, kind, enabled] by the list's path,
 `mirror.shapes`); `mirror.build_mirror` makes a tree of the same shape from it, its enums' members keeping their labels. `mirror.values` and `mirror.apply` carry the
 values, encoded as the files hold them and coerced by `Field.set` on arrival; `mirror.ValueDiff` gives the values
 changed since the last send, and before them (`lists`) each group list whose children changed, whole, with every

@@ -4,11 +4,13 @@
     "layers": [
       {
         "id": "1b673e74",
-        "kind": "FINAL"
+        "kind": "FINAL",
+        "enabled": true
       },
       {
         "id": "692f6deb",
         "kind": "POSE",
+        "enabled": true,
         "stage": "LERP",
         "features": "NONE",
         "lines": {
@@ -30,6 +32,7 @@
       {
         "id": "5e6af77a",
         "kind": "PERCEPTION",
+        "enabled": true,
         "view": "BOTH",
         "colormap": "JET",
         "tracklets": true,
@@ -44,6 +47,7 @@
       {
         "id": "860d6d5b",
         "kind": "FLUID",
+        "enabled": true,
         "texture": "density",
         "view": "IMAGE",
         "advanced": {

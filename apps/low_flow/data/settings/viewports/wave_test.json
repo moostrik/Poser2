@@ -4,7 +4,8 @@
     "layers": [
       {
         "id": "0102caaa",
-        "kind": "FINAL"
+        "kind": "FINAL",
+        "enabled": true
       }
     ]
   },

@@ -11,12 +11,12 @@ from nicegui import ui
 from modules.settings import BaseSettings, Field, ListChange, SettingsList
 
 from .chip_row import ChipRow
-from .controls import Bound, ListBox, ListFold, TitleSwitch, grip, member_label, sortable, unbind_all
+from .controls import Bound, ListBox, ListFold, TitleSwitch, eye, member_label, sortable, unbind_all
 from .dialog import confirm
 
-LayerCard = Callable[[str, str, BaseSettings, Callable[[], None], list[Bound]], None]
-"""The page's row of a group list's child, built in the current slot: its id, its text, its settings, what builds the
-rest of its row (its remove and its drag handle), and the list that collects its bound controls."""
+LayerCard = Callable[[str, str, BaseSettings, Callable[[], None], Callable[[], None], list[Bound]], None]
+"""The page's row of a group list's child, built in the current slot: its id, its text, its settings, what builds its
+eye before its settings icon, what builds its remove after it, and the list that collects its bound controls."""
 
 
 class LayerLists:
@@ -68,7 +68,7 @@ class LayerLists:
 
 class LayerList:
     """A group list's children as layers under its title, in draw order: the bottom first, each row the page's row of
-    the child (`LayerCard`) with its remove and its drag handle. At the title row's right the switch *switch* names on
+    the child (`LayerCard`) with its eye, which turns it on and off, and its remove; the whole row drags. At the title row's right the switch *switch* names on
     *owner*, when it is given, and, but on the first list, a remove that takes out every child.
     A drag moves a child within the list or into another of *lists*, with its id and its settings. It follows the list's
     changes (`SettingsList.on_change`), its own and the app's, and builds its rows again at each; `unbind` ends that."""
@@ -97,7 +97,7 @@ class LayerList:
         self.list = ListBox(None, self.fold, title=self._title)
         self.container = self.list.rows
         if not self.locked:
-            sortable(self.container, self._moved, group=self.lists.group, on_carry=self._carried)
+            sortable(self.container, self._moved, group=self.lists.group, on_carry=self._carried, whole=True)
         self._rebuild()
         self.lists.changed()
 
@@ -129,17 +129,26 @@ class LayerList:
         self.rows = [child_id for child_id, _, _ in items]
         with self.container:
             for child_id, kind, child in items:
-                self.build_card(child_id, member_label(kind), child, lambda child_id=child_id: self._buttons(child_id),
-                                self.card_controls)
+                self.build_card(child_id, member_label(kind), child, lambda child_id=child_id: self._eye(child_id),
+                                lambda child_id=child_id: self._remove_icon(child_id), self.card_controls)
         self.list.pad(len(items))
 
-    def _buttons(self, child_id: str) -> None:
-        """A row's remove and its drag handle; a click on one does not unfold the row."""
+    def _eye(self, child_id: str) -> None:
+        """A row's eye, which turns its child on or off; greyed and still when the list is locked."""
+        enabled: bool = self.settings_list.is_enabled(child_id)
+        icon = eye(enabled).tooltip("Shown")
+        if self.locked:
+            icon.classes(add="poser-off")
+            icon.on("click.stop", lambda: None)
+        else:
+            icon.on("click.stop", lambda: self._enable(child_id, not enabled))
+
+    def _remove_icon(self, child_id: str) -> None:
+        """A row's remove; none when the list is locked."""
         if self.locked:
             return
         remove = ui.icon("close").classes("poser-icon").tooltip("Remove")
         remove.on("click.stop", lambda: self._remove(child_id))
-        grip()
 
     def _changed(self, _change: ListChange) -> None:
         self._rebuild()
@@ -151,6 +160,10 @@ class LayerList:
         if child_id in self.settings_list.ids():
             self.settings_list.remove(child_id)
 
+    def _enable(self, child_id: str, enabled: bool) -> None:
+        if child_id in self.settings_list.ids():
+            self.settings_list.set_enabled(child_id, enabled)
+
     def _moved(self, old: int, new: int) -> None:
         """A row dragged from *old* to *new*."""
         ids: list[str] = self.settings_list.ids()
@@ -160,7 +173,7 @@ class LayerList:
 
     def _carried(self, index: int, list_id: int, new: int) -> None:
         """Its row at *index* dragged into the list with container *list_id*, at *new*: the child moves there with its
-        id and its settings; a locked or unknown list takes nothing and both rebuild."""
+        id, its settings and whether it is on; a locked or unknown list takes nothing and both rebuild."""
         target: LayerList | None = self.lists.find(list_id)
         ids: list[str] = self.settings_list.ids()
         if target is None or target.locked or not 0 <= index < len(ids):
@@ -170,8 +183,9 @@ class LayerList:
             return
         child_id: str = ids[index]
         kind: Enum = self.settings_list.kind_of(child_id)
+        enabled: bool = self.settings_list.is_enabled(child_id)
         child: BaseSettings = self.settings_list.remove(child_id)
-        target.settings_list.insert(child_id, kind, child, new)
+        target.settings_list.insert(child_id, kind, child, new, enabled)
 
     def clear(self) -> None:
         """Every child and its settings out: the list goes as an emptied list does."""

@@ -36,8 +36,8 @@ FILE_CHECK_INTERVAL = 0.25  # seconds between the comparisons of a written mirro
 
 class AppLink:
     """The panel's end of the link: sends what the mirror is written, sets on it what the app sends. A group list's
-    add, remove and move go as they happen, in the pipe of the values, so they keep their order; an add carries the
-    child's values. What the app sends replaces a list's children whole (`mirror.apply_shapes`).
+    add, remove, move and enable go as they happen, in the pipe of the values, so they keep their order; an add
+    carries the child's values and whether it is on. What the app sends replaces a list's children whole (`mirror.apply_shapes`).
 
     It is the page's `SettingsLink` too: a load or save waits for the app's answer, on the loop that
     called it, which the receiver thread does not need. *on_loop* runs a call on the page's loop from
@@ -114,11 +114,13 @@ class AppLink:
         if change.op is ListOp.ADD:
             child: BaseSettings = settings_list.children[change.id]
             self.send(("add", path, change.index, change.id, settings_list.kind_of(change.id).name,
-                       mirror.values(child, child_path)))
+                       mirror.values(child, child_path), settings_list.is_enabled(change.id)))
         elif change.op is ListOp.REMOVE:
             self.send(("remove", path, change.id))
         elif change.op is ListOp.MOVE:
             self.send(("move", path, change.id, change.index))
+        elif change.op is ListOp.ENABLE:
+            self.send(("enable", path, change.id, settings_list.is_enabled(change.id)))
         else:
             logger.warning("A replace of list '%s' is the app's alone; not sent", path)
             return

@@ -66,10 +66,10 @@ MakeMonitor = Callable[[Enum, BaseSettings], Monitor]
 
 
 class Viewports:
-    """The monitors of each viewport's group list, made by the app's *make* for each child (`MakeMonitor`) and kept by
-    the child's id: `update` takes each viewport's stack from its list, the list's first at the bottom, and makes a
-    monitor for a child that is new, or that a load made again. The main window shows each viewport that is on and
-    holds a monitor (`panels`); the output's stack is drawn for the other windows and the recording whether it is on
+    """The monitors of each viewport's group list, made by the app's *make* for each child that is on (`MakeMonitor`)
+    and kept by the child's id: `update` takes each viewport's stack from its list, the list's first at the bottom,
+    and makes a monitor for a child that is new, turned on, or that a load made again; a child turned off loses its
+    monitor and keeps its settings. The main window shows each viewport that is on and holds a child (`panels`); the output's stack is drawn for the other windows and the recording whether it is on
     or not. `shown` holds the monitors drawn, the output's and those of a viewport that is on, in the chain's order.
     It reads the lists as copies (`SettingsList.items`), so it runs on the render's tick while the panel changes them."""
 
@@ -79,7 +79,7 @@ class Viewports:
         self.monitors: dict[str, Monitor] = {}      # by the child's id
         self._children: dict[str, BaseSettings] = {}    # the child each monitor was made for
         self.stacks: list[list[Monitor]] = []       # each viewport's monitors, the lowest first
-        self.panels: list[int] = []                 # the viewports in the main window: each on and with a monitor
+        self.panels: list[int] = []                 # the viewports in the main window: each on and with a child
         self.shown: list[Monitor] = []
         self.update()
 
@@ -95,7 +95,10 @@ class Viewports:
             group = getattr(self.settings, viewport.group_name)
             layers: SettingsList = group.layers
             stack: list[Monitor] = []
-            for child_id, kind, child in layers.items():
+            items = layers.items()
+            for child_id, kind, child in items:
+                if not layers.is_enabled(child_id):
+                    continue
                 monitor: Monitor | None = self.monitors.get(child_id)
                 if monitor is None or self._children.get(child_id) is not child:
                     monitor = self.make(kind, child)
@@ -103,7 +106,7 @@ class Viewports:
                 monitors[child_id], children[child_id] = monitor, child
                 stack.append(monitor)
             self.stacks.append(stack)
-            if group.enabled and stack:
+            if group.enabled and items:
                 self.panels.append(viewport)
             if group.enabled or viewport == OUTPUT_VIEWPORT:
                 placed += stack

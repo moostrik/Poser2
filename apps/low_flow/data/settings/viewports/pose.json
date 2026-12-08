@@ -1,0 +1,63 @@
+{
+  "viewport_0": {
+    "enabled": true,
+    "layers": [
+      {
+        "id": "528c321f",
+        "kind": "POSE",
+        "enabled": true,
+        "stage": "CLEAN",
+        "features": "NONE",
+        "lines": {
+          "use_scores": false,
+          "line_width": 3.0,
+          "line_smooth": 0.0
+        },
+        "data": {
+          "mode": "WINDOW",
+          "feature_field": "AngleMotion",
+          "line_width": 3.0,
+          "line_smooth": 1.0,
+          "use_scores": false,
+          "render_labels": true,
+          "use_history_color": false,
+          "angle_offset": "NONE"
+        }
+      },
+      {
+        "id": "f3e047c4",
+        "kind": "POSE",
+        "enabled": true,
+        "stage": "SMOOTH",
+        "features": "NONE",
+        "lines": {
+          "use_scores": false,
+          "line_width": 3.0,
+          "line_smooth": 0.0
+        },
+        "data": {
+          "mode": "WINDOW",
+          "feature_field": "AngleMotion",
+          "line_width": 3.0,
+          "line_smooth": 1.0,
+          "use_scores": false,
+          "render_labels": true,
+          "use_history_color": false,
+          "angle_offset": "NONE"
+        }
+      }
+    ]
+  },
+  "viewport_1": {
+    "enabled": true,
+    "layers": []
+  },
+  "viewport_2": {
+    "enabled": true,
+    "layers": []
+  },
+  "viewport_3": {
+    "enabled": true,
+    "layers": []
+  }
+}

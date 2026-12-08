@@ -4,11 +4,13 @@
     "layers": [
       {
         "id": "a137dc12",
-        "kind": "FINAL"
+        "kind": "FINAL",
+        "enabled": true
       },
       {
         "id": "cee0d0d4",
         "kind": "PERCEPTION",
+        "enabled": true,
         "tracklets": true,
         "areas": true,
         "pose": "RAW"
@@ -16,6 +18,7 @@
       {
         "id": "5083710f",
         "kind": "POSE",
+        "enabled": true,
         "stage": "RAW",
         "features": "FRAME",
         "lines": {
@@ -37,6 +40,7 @@
       {
         "id": "1e17b788",
         "kind": "POSE",
+        "enabled": true,
         "stage": "LERP",
         "features": "FRAME",
         "lines": {

@@ -1005,6 +1005,21 @@ class ListBox:
         self.element.style(f"--poser-list-height: {whole_rows(TITLE_ROW + count * ROW + GUTTER)}px")
 
 
+DRAG_TOLERANCE = 3      # pixels the pointer moves before a press on a row becomes a drag
+
+
+def eye(enabled: bool) -> ui.icon:
+    """A bare eye icon: open in the hue when on, crossed and grey when off (`show_eye`)."""
+    icon = ui.icon("o_visibility").classes("poser-icon poser-eye")
+    show_eye(icon, enabled)
+    return icon
+
+
+def show_eye(icon: ui.icon, enabled: bool) -> None:
+    icon.set_name("o_visibility" if enabled else "o_visibility_off")
+    icon.classes(add="poser-eye--on") if enabled else icon.classes(remove="poser-eye--on")
+
+
 def grip() -> ui.icon:
     """A row's drag handle, a bare white icon at its right; a click on it does nothing else."""
     handle = ui.icon("drag_handle").classes("poser-icon poser-grip")
@@ -1013,9 +1028,10 @@ def grip() -> ui.icon:
 
 
 def sortable(rows: ui.column, on_move: Callable[[int, int], None], group: str | None = None,
-             on_carry: Callable[[int, int, int], None] | None = None) -> None:
-    """Make *rows* reorderable by dragging a row's drag handle: the dragged row is held in the group's hue and an empty
-    row shows where it lands; *on_move* hears the old and the new index. With *group*, the rows also take a drop from
+             on_carry: Callable[[int, int, int], None] | None = None, whole: bool = False) -> None:
+    """Make *rows* reorderable by dragging a row's drag handle, or with *whole* the row itself, a drag starting only
+    once the pointer moves, so a click on its icons still works: the dragged row is held in the group's hue and an
+    empty row shows where it lands; *on_move* hears the old and the new index. With *group*, the rows also take a drop from
     a chip row or another list of that SortableJS group (`chip_row.ChipRow`); with *on_carry* a row also leaves for another
     list of the group, and *on_carry* hears its old index, the list's container id and its new index there."""
 
@@ -1025,9 +1041,10 @@ def sortable(rows: ui.column, on_move: Callable[[int, int], None], group: str | 
         else:
             on_move(event.old_index, event.new_index)
 
-    rows.make_sortable(handle=".poser-grip", animation=0, ghost_class="poser-row-ghost",
+    rows.make_sortable(handle=None if whole else ".poser-grip", animation=0, ghost_class="poser-row-ghost",
                        group={"name": group, "pull": on_carry is not None, "put": True} if group is not None else None,
-                       options={"forceFallback": True, "fallbackClass": "poser-row-held", "fallbackOnBody": True},
+                       options={"forceFallback": True, "fallbackClass": "poser-row-held", "fallbackOnBody": True,
+                                "fallbackTolerance": DRAG_TOLERANCE},
                        on_end=ended)
 
 
@@ -1329,8 +1346,8 @@ class GroupBox:
 
 
 class LayerRow:
-    """A layer's row of a layer list, built in the current slot: its name, then what `header` builds (its settings
-    icon, its remove and its drag handle)."""
+    """A layer's row of a layer list, built in the current slot: its name, then what `header` builds (its eye, its
+    settings icon and its remove)."""
 
     def __init__(self, label: str, header: Callable[[], None]) -> None:
         self.element: ui.element = ui.element("div").classes("poser-layer")
@@ -1345,11 +1362,11 @@ class LayerRow:
 
 
 class TitleSwitch(Control):
-    """A bool in a title row as a bare eye icon, without a box or a name: open in the hue when on, crossed and grey
-    when off; a click flips it and does not fold what the title folds."""
+    """A bool in a title row as a bare eye icon (`eye`), without a box or a name; a click flips it and does not fold
+    what the title folds."""
 
     def build(self) -> None:
-        self.element = ui.icon("o_visibility").classes("poser-icon poser-title-switch")
+        self.element = eye(bool(self.shown))
         if self.description:
             with self.element:
                 ui.tooltip(self.description).props('delay=500')
@@ -1361,8 +1378,7 @@ class TitleSwitch(Control):
         self.show(self.shown)
 
     def show(self, value: Any) -> None:
-        self.element.set_name("o_visibility" if value else "o_visibility_off")
-        self.element.classes(add="poser-title-switch--on") if value else self.element.classes(remove="poser-title-switch--on")
+        show_eye(self.element, bool(value))
 
 
 def member_label(member: Enum) -> str:

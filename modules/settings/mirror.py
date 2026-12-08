@@ -20,7 +20,7 @@ from .widget import Widget
 logger = logging.getLogger(__name__)
 
 Values = dict[str, dict[str, Any]]      # path → field name → encoded value
-Shapes = dict[str, list[list[str]]]     # a group list's path → its children's [id, kind name], in order
+Shapes = dict[str, list[list[Any]]]     # a group list's path → its children's [id, kind name, enabled], in order
 
 # The kinds a field's value can have, and a value of each for a rebuilt field's type.
 _VALUE_KINDS: dict[type, str] = {
@@ -346,12 +346,12 @@ def _mark_inactive(settings: BaseSettings, description: dict[str, Any]) -> None:
 
 # -- group lists -------------------------------------------------------------------------
 
-def _shape(settings_list: SettingsList) -> list[list[str]]:
-    return [[id_, kind.name] for id_, kind, _ in settings_list.items()]
+def _shape(settings_list: SettingsList) -> list[list[Any]]:
+    return [[id_, kind.name, settings_list.is_enabled(id_)] for id_, kind, _ in settings_list.items()]
 
 
 def shapes(root: BaseSettings) -> Shapes:
-    """Every group list's children, [id, kind name] in order, by the list's path; an outer list before the lists
+    """Every group list's children, [id, kind name, enabled] in order, by the list's path; an outer list before the lists
     inside its children."""
     return {path: _shape(settings) for path, settings in walk(root) if isinstance(settings, SettingsList)}
 
@@ -364,7 +364,8 @@ def apply_shapes(root: BaseSettings, shapes: Shapes) -> None:
             settings_list = find(root, path)
             if not isinstance(settings_list, SettingsList):
                 raise KeyError(path)
-            settings_list.replace([(id_, kind) for id_, kind in items])
+            settings_list.replace([(id_, kind) for id_, kind, _ in items],
+                                  off=[id_ for id_, _, enabled in items if not enabled])
         except KeyError:
             logger.warning("No group list at '%s', or a kind it lacks; its children skipped", path, exc_info=True)
 
@@ -399,16 +400,16 @@ def apply(root: BaseSettings, values: Values) -> None:
                 logger.warning("Value %r for '%s' at '%s' refused", value, name, path, exc_info=True)
 
 
-_Shape = list[tuple[str, str, BaseSettings]]    # a list's children: id, kind name, the child itself
+_Shape = list[tuple[str, str, BaseSettings, bool]]    # a list's children: id, kind name, the child itself, enabled
 
 
 def _held_shape(settings_list: SettingsList) -> _Shape:
-    return [(id_, kind.name, child) for id_, kind, child in settings_list.items()]
+    return [(id_, kind.name, child, settings_list.is_enabled(id_)) for id_, kind, child in settings_list.items()]
 
 
 def _same(a: _Shape | None, b: _Shape) -> bool:
     return a is not None and len(a) == len(b) and all(
-        x[0] == y[0] and x[1] == y[1] and x[2] is y[2] for x, y in zip(a, b))
+        x[0] == y[0] and x[1] == y[1] and x[2] is y[2] and x[3] == y[3] for x, y in zip(a, b))
 
 
 def _under(path: str, top: str) -> bool:

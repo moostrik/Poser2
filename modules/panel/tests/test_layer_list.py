@@ -111,9 +111,17 @@ class TestLayerList(unittest.TestCase):
         self.output._carried(1, id(self.other), 0)
         self.assertEqual(self.other.rows, [child_id])
         self.assertIs(self.other.settings_list.children[child_id], child)
+        self.assertTrue(self.other.settings_list.is_enabled(child_id))
         self.assertNotIn(child_id, self.output.rows)
         self.output._carried(0, -1, 0)      # no such list: nothing moves
         self.assertEqual(len(self.output.rows), 1)
+
+    def test_its_eye_turns_a_layer_off_and_a_carried_layer_stays_off(self) -> None:
+        child_id = self.output.rows[0]
+        self.output._enable(child_id, False)
+        self.assertFalse(self.output.settings_list.is_enabled(child_id))
+        self.output._carried(0, id(self.other), 0)
+        self.assertFalse(self.other.settings_list.is_enabled(child_id))
 
     def test_a_change_of_the_app_rebuilds_the_rows(self) -> None:
         self.root.viewports.viewport_0.layers.replace([("a", Shape.MOTION), ("b", Shape.FINAL)])
@@ -124,7 +132,7 @@ class TestLayerList(unittest.TestCase):
         rows: Any = type("Rows", (LayerList,), {"build": lambda control: None})
         control = rows.__new__(rows)
         control.settings_list = self.root.viewports.viewport_0.layers
-        control.build_card = lambda child_id, label, settings, header, controls: built.append((child_id, label, settings))
+        control.build_card = lambda child_id, label, settings, lead, header, controls: built.append((child_id, label, settings))
         control.card_controls = []
         control.container = Slot()
         control.list = SimpleNamespace(pad=lambda count: None)

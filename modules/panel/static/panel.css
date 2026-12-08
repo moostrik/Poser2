@@ -304,10 +304,10 @@ body { color: var(--poser-text); }
 .poser-list--new .poser-list-remove { visibility: hidden; }
 .poser-list--new > .poser-list-rows { display: flex; position: absolute; inset: 0; }
 /* A layer list's name is a group's title; the eye at the right end is open in the hue when on and crossed in grey
-   when off (`controls.TitleSwitch`). */
+   when off (`controls.eye`), as a layer's eye is. */
 .poser-list-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); white-space: nowrap; }
-.poser-title-switch { color: var(--poser-text-muted); }
-.poser-title-switch.poser-title-switch--on { color: var(--q-primary); }
+.poser-eye { color: var(--poser-text-muted); }
+.poser-eye.poser-eye--on { color: var(--q-primary); }
 /* The chip row above the layer lists (`layer_list.LayerLists`): a pill per kind, dragged into a list; dim while the
    lists are off, and then it does not drag. */
 .poser-layer-chips { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
@@ -315,8 +315,9 @@ body { color: var(--poser-text); }
     padding: 0 4px 0 10px; border-radius: 14px; background: var(--poser-field); border: 1px solid var(--poser-field-edge);
     font-size: 13px; color: var(--poser-text); cursor: grab; user-select: none; touch-action: none; }
 .poser-layer-chip.poser-off { cursor: default; }
-/* A layer's row is a box of its own, darker than its list, 2 px apart from the next, so a row keeps its 32 px. */
-.poser-layer { width: 100%; padding: 2px 0; }
+/* A layer's row is a box of its own, darker than its list, 2 px apart from the next, so a row keeps its 32 px; the
+   whole row is its drag handle (`controls.sortable`). */
+.poser-layer { width: 100%; padding: 2px 0; cursor: grab; touch-action: none; }
 .poser-layer-row { user-select: none; gap: 6px; height: 28px; background: var(--poser-page-field); }
 .poser-row-held .poser-layer-row { background: var(--poser-group); }
 
