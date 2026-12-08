@@ -54,6 +54,15 @@ Goal: the hd_trio research recordings on HDgamma become recordings in today's la
 1. **hd_trio records without chunks.** Problem: hd_trio's new recordings are still cut into 10 s chunks, which we no longer want. Fix: hd_trio hands its recorder no chunk settings (`chunks=None` in `apps/hd_trio/main.py`), so the video and the pose `.h5` are one file per recording; its test of the 10 s default goes; HD_TRIO.md's line on chunks follows.
 2. **Afterwards.** Ask HD Trio and Video and Camera to remove chunking from the recorder and hd_trio's pose recorder.
 
+## F. Seek speed
+
+What there is **(seen, HDgamma, CPU decode, v4 D1 recording, 2026-12-08)**: a step forward takes 4–21 ms, a step back or a seek 155–217 ms, and a drag on the timeline loads the newest place each time. A seek starts a new ffmpeg process for every picture track of every camera (`StreamReader`), which decodes from the keyframe before the place up to it. Per process, one at a time: the start is 55 ms, the open and first frame 75–84 ms, and decoding up to the place at the end of a keyframe interval takes 106 ms for color and 200 ms for the masks. The color keeps the old recorder's keyframes, every 230 frames (10 s, the old chunks), as it is copied bit for bit. The offline pass writes the masks with `keyframe_interval` 0 (`umu.json`), so the encoder puts one every 248 frames, at different frames than the color's. How players and editors solve this is textbook **(deduction, not measured here)**: the decoder stays open and seeks in place, a drag shows the nearest keyframe and decodes the exact frame on release, recent frames are kept in memory, and an editor decodes from intra-only proxies. The proxies are out, because the pictures are not encoded again. Each step below is measured against these numbers before and after.
+
+1. **Masks with short keyframe intervals.** Problem: the masks take the longest to seek, because the keyframe before the place can be up to 248 frames back. Their keyframe interval is the offline pass's own choice, and it does not match the color's. Fix: the offline pass writes the masks with a keyframe every 23 frames (1 s), its own value and not `umu.json`'s, which the live recorder uses. That costs a larger mask file, which is measured. A run over the D1 recordings again. Expected **(deduction)**: a seek's longest wait falls from about 200 ms to the color's 106 ms.
+2. **Frames kept for step back.** Problem: a step back restarts every decoder, though the frame was shown a moment ago. Fix: `Player` keeps the captures last handed over, a few seconds' worth and bounded in memory, and a step back within them hands over the kept capture without decoding. A unit test in `modules/recording/player/tests`. `modules/recording` belongs to Video and Camera, and that thread is told.
+3. **A drag shows the nearest keyframe.** Problem: a drag decodes the exact frame at every position, so it trails the mouse. Fix: while the timeline is dragged, `Player` hands over each camera's keyframe before the place, which needs no decoding forward, and on release it seeks the exact frame. HD player shows the drag's place on the timeline.
+Question, decided on F1's and F2's numbers: every seek still pays the process start and the open, about 80 ms a track. Should each track's decoder stay open across seeks, either in the process (PyAV, a new dependency of `modules/video`) or by holding the ffmpeg process? It is the largest change, in Video and Camera's `modules/video`.
+
 ## Checks
 
 | Step | Check |
@@ -67,3 +76,6 @@ Goal: the hd_trio research recordings on HDgamma become recordings in today's la
 | D1 | the scientists' feedback, written into this plan |
 | D2 | totals per version against the originals; originals unchanged |
 | E1 | hd_trio's tests; one short hd_trio recording is one chunk |
+| F1 | the D1 recordings: seek and step back time before and after, the masks' size before and after |
+| F2 | the player's tests: a step back within the kept captures decodes nothing; step back time on D1 |
+| F3 | a drag on D1 follows the mouse; on release, every camera shows the exact frame (Matthias) |
