@@ -221,7 +221,7 @@ class TestLayerList(unittest.TestCase):
             control.rows = list(control.order)
 
         def show_free(control: Any) -> None:
-            control.free_shown.append(control.lists.free_kinds())
+            control.free_shown.append(control.lists.free_kinds(control))
 
         def show_use(control: Any, *, new: bool, hidden: bool) -> None:
             control.use = "new" if new else "hidden" if hidden else ""
@@ -314,6 +314,19 @@ class TestLayerList(unittest.TestCase):
         self.assertEqual(control.free_shown[-1], ["MOTION", "POSE"])
         self.assertTrue(getattr(type(copy), "monitors").layers)
 
+    def test_a_kind_without_settings_goes_in_every_list_once(self) -> None:
+        viewports = self.root.viewports
+        lists = LayerLists(viewports, ["viewport_0", "viewport_1", "viewport_2"], Layers(SlotMonitors(), lambda *_: None))
+        output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None, lists=lists)
+        other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None, lists=lists)
+        self.assertEqual(lists.everywhere, {"FINAL"})
+        self.assertEqual(output.free_shown[-1], ["MOTION", "POSE"])     # the output holds Final already
+        self.assertEqual(other.free_shown[-1], ["FINAL", "MOTION", "POSE"])
+        lists._dropped("FINAL", id(other), 0)
+        lists._dropped("FINAL", id(other), 0)
+        self.assertEqual((viewports.viewport_0, viewports.viewport_1), ([Shown.FINAL], [Shown.FINAL]))
+        self.assertIn("FINAL", lists.free_kinds())      # its chip stays lit
+
     def test_unbind_ends_it(self) -> None:
         shown = len(self.output.free_shown)
         self.output.unbind()
@@ -323,6 +336,13 @@ class TestLayerList(unittest.TestCase):
 
 class LayerMonitors(BaseSettings):
     final = Group(Look)
+
+
+class SlotMonitors(BaseSettings):
+    """Settings for every member but Final."""
+    motion_0 = Group(Look)
+    motion_1 = Group(Look)
+    pose = Group(Look)
 
 
 class Slot:

@@ -1388,33 +1388,41 @@ class LayerLists:
     members, in the enum's order, where a member's `kind` names its kind and a member without one is a kind of its
     own; the members of a kind are its slots, each with its own settings. A chip dragged into a list, or a kind picked
     in a list's add menu, adds the kind's first slot that is in no list; a kind with no slot free shows its chip dim,
-    and it does not drag. The first list always shows, then each list that holds a member, then the first empty list
+    and it does not drag. A kind without settings in *layers* (Final) takes no slot: it goes in any list that does not
+    hold it yet, and its chip never dims. The first list always shows, then each list that holds a member, then the first empty list
     as one row that takes a new layer (`LayerList.show_use`); the other empty lists are hidden."""
 
-    def __init__(self, settings: BaseSettings, names: list[str]) -> None:
+    def __init__(self, settings: BaseSettings, names: list[str], layers: Layers | None = None) -> None:
         self.settings: BaseSettings = settings
         self.names: list[str] = names
         enum_type = _enum_type(settings.fields[names[0]])
         assert enum_type is not None    # control_class sends any other field to Fallback
         self.kinds: dict[str, list[Enum]] = {}      # each kind's slots, in the enum's order
         self.labels: dict[str, str] = {}            # each kind's text
+        self.everywhere: set[str] = set()           # the kinds without settings, which take no slot
         for member in enum_type:
             kind = getattr(member, "kind", None)
             key: str = kind.name if isinstance(kind, Enum) else member.name
             self.kinds.setdefault(key, []).append(member)
             self.labels.setdefault(key, member_label(kind if isinstance(kind, Enum) else member))
+            if layers is not None and member.name.lower() not in layers.settings.children:
+                self.everywhere.add(key)
         self.group: str = f"poser-layers-{id(self)}"    # the SortableJS group of the chip row and the lists
         self.lists: list[LayerList] = []
         self.chips: dict[str, ui.element] = {}
 
-    def free(self, kind: str) -> Enum | None:
-        """The kind's first slot that is in no list; None when every slot is in one."""
+    def free(self, kind: str, target: LayerList | None = None) -> Enum | None:
+        """The kind's first slot that is in no list; None when every slot is in one. A kind without settings is free
+        for any list but one that holds it, *target*."""
+        if kind in self.everywhere:
+            member: Enum = self.kinds[kind][0]
+            return None if target is not None and member in target.order else member
         used: set[Enum] = {member for name in self.names for member in getattr(self.settings, name)}
         return next((member for member in self.kinds.get(kind, []) if member not in used), None)
 
-    def free_kinds(self) -> list[str]:
-        """The kinds with a slot free, in the enum's order."""
-        return [kind for kind in self.kinds if self.free(kind) is not None]
+    def free_kinds(self, target: LayerList | None = None) -> list[str]:
+        """The kinds with a slot free for *target*, or for some list, in the enum's order."""
+        return [kind for kind in self.kinds if self.free(kind, target) is not None]
 
     def build_chips(self) -> None:
         """The chip row, in the current slot."""
@@ -1458,7 +1466,7 @@ class LayerList(SortableList):
     def __init__(self, settings: BaseSettings, name: str, field: Field, layers: Layers | None,
                  fold: ListFold | None = None, lists: LayerLists | None = None) -> None:
         self.layers: Layers | None = layers
-        self.lists: LayerLists = lists if lists is not None else LayerLists(settings, [name])
+        self.lists: LayerLists = lists if lists is not None else LayerLists(settings, [name], layers)
         self.lists.lists.append(self)
         self.card_controls: list[Control] = []      # the bound controls of the rows' layers
         self.rows: list[Enum] = []                  # the members the rows were built for
@@ -1521,7 +1529,7 @@ class LayerList(SortableList):
 
     def insert(self, kind: str, index: int) -> None:
         """The kind's first free slot at *index*, the end when *index* is past it; nothing when no slot is free."""
-        member: Enum | None = self.lists.free(kind)
+        member: Enum | None = self.lists.free(kind, self)
         if member is None:
             return
         self.order.insert(min(max(index, 0), len(self.order)), member)
@@ -1534,7 +1542,7 @@ class LayerList(SortableList):
 
     def _show_free(self) -> None:
         """The kinds it can add in the add icon's menu; with none the icon is off."""
-        free: list[str] = [] if self.locked else self.lists.free_kinds()
+        free: list[str] = [] if self.locked else self.lists.free_kinds(self)
         self.menu.clear()
         with self.menu:
             for kind in free:

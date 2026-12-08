@@ -291,8 +291,11 @@ textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewp
   order, drags a kind into any list: the drop takes the kind's first slot that is in no list and puts it where it was
   dropped. NiceGUI's `make_sortable` moves the dragged element itself, so the row drags SortableJS's own copy and the
   list builds its rows again from its value. A kind whose slots are all in lists shows its chip dim and takes no drop.
-- The add icon at the right of a list's title row opens a menu of the kinds with a free slot; the slot goes at the
-  end, on top.
+- A member without settings in the lists' layers group (Final; in hd_trio also the camera readings, the view's pose
+  and the silhouette) draws the same wherever it is, so it takes no slot: it goes in any list that does not hold it
+  yet, and its chip never dims.
+- The add icon at the right of a list's title row opens a menu of the kinds it can take, a free slot or a member
+  without settings it does not hold; the slot goes at the end, on top.
 - A slot that a settings file has in two lists stays so, one layer drawn twice; drops and adds take only free slots.
   A removed row frees its slot, which keeps its settings.
 - Of the lists of one settings instance the first shows, then each that holds a member, then the first empty one as

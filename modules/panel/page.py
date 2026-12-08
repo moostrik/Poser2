@@ -97,7 +97,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
     with ui.column().classes("poser-body w-full"):
         fields = [(name, field) for name, field in settings.fields.items() if field.visible]
         layer_names: list[str] = [name for name, field in fields if Widget.resolve(field) is Widget.layer_list]
-        lists: LayerLists | None = LayerLists(settings, layer_names) if layer_names else None
+        lists: LayerLists | None = LayerLists(settings, layer_names, layers) if layer_names else None
         if fields:
             with ui.element("div").classes("poser-fields w-full"):
                 block: ui.element | None = None
