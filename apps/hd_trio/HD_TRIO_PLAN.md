@@ -22,57 +22,10 @@ makes stale.
 | flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
 | view and color (built) | owed: the flow tab's fluid card without a LUT, the final picture through `flow.lut` as before, low_flow's through its new `flow.lut`, `FINAL` after the fluid's monitors in hd_trio's lists; the background color behind the monitors, windows 1–3 black (Matthias); -sim, the pose monitor on the centered view, on the player while the window turns, and low_flow's as before; the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player; no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the final picture's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the colorized player's blend, now once per capture, by eye |
 | recording | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |
-| pose (built) | owed: an old `.h5` recording plays in the intro; the similarity follower (750 ms to start) and the interpolator on each tick's time (`step` MEASURED) by eye; the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
+| pose (built) | owed: the similarity follower (750 ms to start) and the interpolator on each tick's time (`step` MEASURED) by eye; the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
 | the settings' fields (built) | owed: the app started, its log without READWRITE warnings; a sequencer run to its end ends the session's recording |
+| intro (built) | owed: -sim through WHITE_POSE to ENJOY_IN: the figure on every screen, from the in to the out marker once, against the old one by eye (Matthias); the rebuilt `20261208-005437_intro_2` copied to umu's PC by hand |
 | centering (built) | owed: -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
-
-## D. The intro
-
-The intro is a stretch of one camera's poses in a recording, played as a white figure on every screen in the intro
-states (Matthias, 2026-12-07). Today it is two halves that do not know each other: main records it with a pose
-recorder of its own into `.h5` over `record_start`..`record_end`, the render plays it over `INTRO_STATES`, two
-definitions of one span with the same defaults **(seen)**. A new file holds only `record_track`'s figure, so
-`source_track` must be matched by hand, and `_adopt_source_track` writes the user's setting when it does not
-**(seen)**. The figure reaches the window and the pose layer through two duck-typed stand-ins, cast to the board and
-to `ColorSettings` (`SequenceDataProxy`, `FixedColorProxy`), and main drives the intro recorder by firing its
-settings buttons **(seen)**. Every session recording already holds each camera's poses beside its video (the
-`poses` track, `PoseTrackCodec`) **(seen)**. D uses the session's recording and C's names.
-
-- **D1.** umu's intro rebuilt. Problem: umu plays `intro_2`'s figure 0 from `.h5` **(seen)**, which D2 no longer
-  reads; its video has no poses track, so it is rebuilt first. Its video is kept: `test_video/intro_2`, the same
-  files as `data/intro/intro_2`, three cameras, version 1 clips, 720 × 720 at 23 fps, about 29 s **(seen)**; version
-  1 has no time stamps and plays at the simulator's fps, which `input_fps` sets, 30 **(seen)**, so it would play
-  about 30 % fast **(deduction)**. To do: before anything, the old intro plays `intro_2` with `source_track` 0 beside
-  camera 0's clip, to confirm figure 0 is camera 0's player; a temporary copy of `umu.json` with `input_fps` 23 and
-  the simulator on `test_video/intro_2`, thrown away after; one -sim run, recorded by the video recorder's own start,
-  start to end (about 30 s); its folder copied into `data/intro`; the new `captures` read for 23 fps and the poses
-  track for camera 0's player. The old folders (Matthias, 2026-12-07, the played figure kept): `intro`, `intro_1`,
-  `intro_3`, `intro_4` and `intro_2`'s `.h5` files move to `data/intro/old`, untouched. `data/intro` is not in git
-  (`*.mp4` in `.gitignore`) **(seen)**, so the rebuilt folder goes to umu's PC by hand. The studio's
-  `20260826-002802_intro` has no video **(seen)**: the studio plays the rebuilt `intro_2` until Matthias records a
-  new studio intro; no `.h5` converter.
-- **D2.** An `Intro` class plays the intro. To do: `Intro` (`apps/hd_trio/intro.py`), built by main, holds a
-  general `modules/recording` `Player` of its own (`PlayerSettings`: folder, refresh, start and stop to preview by
-  hand, the `in_out` timeline, health, as the camera tab's simulator) and one `TrackReplay` of `cam_id`'s poses.
-  The sequencer's state drives it: in the intro states it plays from the in marker, on leaving them it stops, and at the out marker it stops the player (its loop callback, `add_loop_callback`), so the figure plays from in to out once and is then gone (Matthias, 2026-12-07);
-  `INTRO_STATES` is the one definition of those states. Its poses run through a second instance of hd_trio's pose
-  stages, built on the same stage settings: an adapter on the `TrackReplay` is its `FrameSource`, it has its own
-  `SimilarityResultHold`, which nothing feeds, and its own `PosePipelineSettings`, whose monitors only it writes; its
-  LERP is updated at the render's tick, as the live one; its frames go to the intro's holder only, never to the
-  board or the recorders. The figure's window is worked out once and its figure drawn on every screen; the render
-  reads its newest frame at the tick. `ViewPoseLayer` takes a plain color, and the frames come through a class that
-  meets `HasFrames`. The intro card sits beside `states` on the sequencer tab: the `Player` group (`video_path`
-  `intro`), then `cam_id`, `color` and `pose`; the in and out markers are kept in the folder (`in_out.json`)
-  **(seen)**. What goes: the intro's `PoseRecorder` and `_IntroRecorderSettings`, `arm_record`, `record_start`,
-  `record_end`, `_on_hd_trio_state`'s recording part, `_submit_intro_frames`, `source_track` and
-  `_adopt_source_track`, `IntroSequencePlayer` and its `.h5` loading, `SequenceDataProxy` and `FixedColorProxy`. The
-  player decodes the recording's three videos while the intro plays, 720 × 720 at 23 fps **(seen)**, cheap
-  **(deduction)**, and loads its chunk readers at its start **(seen)**. `umu.json` and `studio.json` point the
-  intro card at the rebuilt `intro_2`, camera 0. A new test: the intro plays in the intro states, stops on leaving
-  them and stops at the out marker. HD_TRIO.md's intro section follows.
-
-D is checked by D1's run and reads, the new test and hd_trio's tests, and Matthias's eye on the figure against the
-old one, as today's models found its poses.
 
 ## Open questions
 
@@ -115,6 +68,4 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 ## The rules it touches
 
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
-- Rely on running the real-time system for integration: A, D1, the on-location camera test
-- Settings connect the user and a component, not two components: D2
-- Remove obsolete pathways instead of leaving parallel legacy ones: D2
+- Rely on running the real-time system for integration: A, the on-location camera test
