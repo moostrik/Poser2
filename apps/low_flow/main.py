@@ -165,7 +165,7 @@ class LowFlowMain:
                                                   perception.perception_health)
 
         # RENDER
-        self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
+        self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.viewports, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
                                             self.perception.gates, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for camera in self.cameras:

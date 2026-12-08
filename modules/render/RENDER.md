@@ -62,22 +62,27 @@ varies*). The layout's reasons:
 
 ## Viewports
 
-A viewport is where you look; a monitor is a layer that a viewport shows. deep_flow and low_flow have four viewports,
-side by side in the main window, each a list of monitors in the Render tab: `render.viewports.viewport_0`, the output,
-to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and types the four lists on it in its own
-`ViewportsSettings`, since `modules/render` cannot know an app's enum.
+A viewport is where you look; a monitor is a layer that a viewport shows. deep_flow, low_flow and hd_trio have four
+viewports, side by side in the main window, each a list of monitors in the Viewports tab: `viewports.viewport_0`, the
+output, to `viewport_3`. Each app names its monitors in an `IntEnum`, `Monitor`, and types the four lists on it in its
+own `ViewportsSettings`, since `modules/render` cannot know an app's enum. That class is the setup's `viewports` tab,
+with settings files of its own (`data/settings/viewports/<name>.json`), and the render takes it in its constructor
+beside its own settings.
 
 - Being in a list is being drawn; the list's order is the draw order, its first at the bottom (`Viewports`).
-- A monitor, the final picture included, can be in several lists; it is drawn in each and its layer is updated once a frame.
+- A monitor without settings (the final picture) can be in several lists; it is drawn in each and its layer is updated
+  once a frame. A monitor with settings sits in one list.
 - A monitor's `kind` (`MonitorKind`) names what it shows; the monitors of one kind are its slots (`FLUID_0`,
   `FLUID_1`), each with its own settings, so one kind can show in two viewports with two looks. A monitor without a
   kind (the final picture) is a kind of its own.
 - A viewport is used while its list holds a monitor, and viewport 0 always; the window is divided among the used
   viewports, so an empty one costs no screen.
-- Each monitor's settings are the render's, `render.monitors.<name>` (`motion_1`), so they save with the setup and no
-  flow, perception or pose file touches a screen. The stages, the perception and the pose hold only what they compute.
-- The Render tab shows each list's monitors as rows, the bottom first, each with its monitor's settings
-  ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
+- Each monitor's settings sit beside the lists, `viewports.monitors.<name>` (`motion_1`), so they save with the
+  viewports, apart from the setup, and no flow, perception or pose file touches a screen. The stages, the perception and
+  the pose hold only what they compute. Viewport 0 is the output, so a viewports file decides what the audience and
+  the screen recording see.
+- The Viewports tab shows each list's monitors as rows, the bottom first, each with its monitor's settings behind its
+  `tune` icon ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
 - A viewport takes the shape of the lowest monitor in its stack.
 - The main window is cleared to `render.window.operator_background`, the operator window's look in each flow app's
   window manager settings, before the viewports are drawn, so what is transparent in a monitor shows that color; the

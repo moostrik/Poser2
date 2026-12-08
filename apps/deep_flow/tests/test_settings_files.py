@@ -1,5 +1,5 @@
 """deep_flow's settings files load into its settings: no unknown key, no value refused, every value kept; its groups are in the pipeline's
-order, every monitor has its settings in the render, and no flow stage holds one."""
+order, every monitor has its settings in the viewports tab, and no flow stage holds one."""
 
 import json
 import unittest
@@ -24,7 +24,7 @@ def leaves(node: dict, at: str = "") -> dict[str, Any]:
 
 class SettingsFilesTest(unittest.TestCase):
     def test_every_file_loads(self) -> None:
-        for group in ('setup', 'flow'):
+        for group in ('setup', 'flow', 'viewports'):
             names: list[str] = STORE.scan(group)
             self.assertTrue(names)
             for name in names:
@@ -35,7 +35,7 @@ class SettingsFilesTest(unittest.TestCase):
     def test_every_file_keeps_its_values(self) -> None:
         """Each file loaded gives back every key it holds at its value: no value moved to a place the file does not
         hold, so none falls back to its default."""
-        for group in ('setup', 'flow'):
+        for group in ('setup', 'flow', 'viewports'):
             for name in STORE.scan(group):
                 with self.subTest(group=group, name=name):
                     settings = Settings()
@@ -59,7 +59,7 @@ class SettingsFilesTest(unittest.TestCase):
         self.assertEqual(list(pose.lerp.children), ['interpolator', 'spring_follower', 'window'])
 
     def test_every_monitor_but_the_final_picture_has_its_settings_in_the_render(self) -> None:
-        monitors = Settings().setup.render.monitors
+        monitors = Settings().setup.viewports.monitors
         self.assertEqual(list(monitors.children), [name.name.lower() for name in Monitor if name != Monitor.FINAL])
 
     def test_no_flow_stage_holds_a_monitor_or_the_final_picture(self) -> None:

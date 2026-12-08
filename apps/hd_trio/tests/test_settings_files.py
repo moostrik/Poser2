@@ -11,7 +11,7 @@ STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data
 
 class SettingsFilesTest(unittest.TestCase):
     def test_every_file_loads(self) -> None:
-        for group in Settings().children:
+        for group in ('setup', 'viewports'):
             names: list[str] = STORE.scan(group)
             self.assertTrue(names)
             for name in names:

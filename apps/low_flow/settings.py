@@ -277,11 +277,13 @@ class MonitorsSettings(BaseSettings):
 
 class ViewportsSettings(render.ViewportsSettings):
     """The viewports side by side in the main window, each a list of its monitors, the bottom layer first; viewport 0 is the
-    output."""
+    output. The monitors' settings beside them;
+    a tab with settings files of its own."""
     viewport_0: Field[list[Monitor]] = Field([Monitor.FINAL], widget=Widget.layer_list, label="Viewport 0 · output", description="The output's monitors, the bottom layer first")
     viewport_1: Field[list[Monitor]] = Field([Monitor.POSE_1], widget=Widget.layer_list, description="Viewport 1's monitors, the bottom layer first")
     viewport_2: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 2's monitors, the bottom layer first")
     viewport_3: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="Viewport 3's monitors, the bottom layer first")
+    monitors:   Group[MonitorsSettings]  = Group(MonitorsSettings, layers=True)
 
 
 class LowFlowWindowManagerSettings(WindowManagerSettings):
@@ -292,12 +294,9 @@ class LowFlowWindowManagerSettings(WindowManagerSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the viewports, the colors, the monitors, whose cards open in the viewports' lists, the
-    recorder of the output and the window."""
+    """The render: the freeze, the colors, the recorder of the output and the window."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    viewports: Group[ViewportsSettings]          = Group(ViewportsSettings, description="The viewports in the main window, each a list of its monitors, the bottom layer first")
     colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
-    monitors: Group[MonitorsSettings]            = Group(MonitorsSettings, layers=True)
     recorder: Group[ScreenRecorderSettings]      = Group(ScreenRecorderSettings, description="The screen recorder: records the output")
     window  : Group[LowFlowWindowManagerSettings] = Group(LowFlowWindowManagerSettings)
 
@@ -328,6 +327,7 @@ class SetupSettings(BaseSettings):
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     render: Group[RenderSettings] = Group(RenderSettings)
+    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, files=True)      # the viewports and monitors, in files of their own
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)
 

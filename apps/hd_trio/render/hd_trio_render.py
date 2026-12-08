@@ -18,7 +18,7 @@ from modules import render
 from modules.utils import Rect, Point2f, Color, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, HdTrioState, Stage, HdTrioWindowManagerSettings
+from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, HdTrioState, Stage, ViewportsSettings, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
 from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
@@ -35,10 +35,10 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class HdTrioRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: Intro,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, viewports: ViewportsSettings, flow: FlowSettings, intro: Intro,
                  window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
                  gates: Callable[[], PlayerGates], pose_at: Callable[[int, float], Frame | None]) -> None:
-        """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the intro figure, whose frames its window reads; `sources` the cameras, whose readings a monitor shows; `gates` the
+        """`viewports` are the viewports' and the monitors' settings; `flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the intro figure, whose frames its window reads; `sources` the cameras, whose readings a monitor shows; `gates` the
         player selector's, whose areas the perception monitor shows; `pose_at` a player's pose at a capture's time,
         LERP's crossing read there, which places each perception frame's view."""
         super().__init__(window)
@@ -92,7 +92,7 @@ class HdTrioRender(Render):
                 self._states[state].append(cls(i, board, settings, cam_layers, partial(self._set_similarity_scale, i)))
 
         # What the viewports show: the monitors, beside the chain's layers
-        self.viewports: render.Viewports[Monitor] = render.Viewports(settings.viewports, self._make_monitors(sources, gates))
+        self.viewports: render.Viewports[Monitor] = render.Viewports(viewports, self._make_monitors(viewports.monitors, sources, gates))
 
         # The operator's window: a row of the cameras for each viewport in use
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
@@ -120,10 +120,9 @@ class HdTrioRender(Render):
         self._prev_state: HdTrioState | None = None
         self._active_states: list[StateLayer] = []
 
-    def _make_monitors(self, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
+    def _make_monitors(self, looks: MonitorsSettings, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
         """What the viewports can show, by its name, in the chain's order: the perception's monitors and the cameras'
         readings, each stage's two, the final picture, the timings, and the pose's with the motion time."""
-        looks: MonitorsSettings = self.settings.monitors
         cams: range = range(self.num_cams)
 
         def image(i: int) -> render.PerceptionImageLayer:

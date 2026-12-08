@@ -131,10 +131,11 @@ and lamp, is that reason while it is not empty, else its description. A reason f
 
 The tabs' row holds, at its right, the actions on the active tab: a toggle that hides its init fields, which cannot
 change after startup, then expand/collapse-all. The tabs' labels keep the names' case, as every name in the panel. A
-field's entry carries `poser-field` and the classes it is hidden by (`controls.hide_css_class`); a block, a group or a
-layer's row that shows no field hides by one CSS rule (`:has()` in `static/panel.css`). The tab row's
-expand/collapse-all opens or folds every group of the tab, at every level, the layers' rows and their groups
-included. The tabs keep their scroll arrows on a phone. The panel's state file keeps the active tab and each tab's
+field's entry carries `poser-field` and the classes it is hidden by (`controls.hide_css_class`); a block or a group
+that shows no field hides by one CSS rule (`:has()` in `static/panel.css`). The tab row's expand/collapse-all opens or
+folds every group of the tab, at every level. In the flow apps the viewports and their monitors are a tab of their
+own, `viewports`, with its own settings files, so a monitor's change marks that tab, not the setup
+([RENDER.md](../render/RENDER.md#viewports)). The tabs keep their scroll arrows on a phone. The panel's state file keeps the active tab and each tab's
 toggles. Each tab also keeps its scroll position, in the
 browser's memory for as long as the page is open (`panel.keepTabScroll` in `static/panel.js`): a click on another tab
 remembers the position on the active one, and the page scrolls back to the clicked tab's once its panel is drawn.

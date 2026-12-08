@@ -6,7 +6,7 @@ panel, drawn only while it is shown. `Monitor2DLayer` draws flat ports; `Monitor
 the one its ports need: the view, the color, the motion and the bridge the flat one, the fluid the 3D one. Each of
 the flow's stages has its own (`FlowStage`:
 `VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`), two in deep_flow and low_flow, their
-settings the render's (`render.monitors.<stage>_0`, `<stage>_1`), each opened in its row of a viewport's list ([RENDER.md](../render/RENDER.md#viewports)); the perception has a simple
+settings the viewports tab's (`viewports.monitors.<stage>_0`, `<stage>_1`), each opened in its row of a viewport's list ([RENDER.md](../render/RENDER.md#viewports)); the perception has a simple
 one of its own (`render.PerceptionMonitorLayer`, in deep_flow and low_flow), two of it as well, and so has the pose
 ([RENDER.md](../render/RENDER.md#the-pose-monitor)). The stages and their ports are in
 [FLOW.md](FLOW.md#the-stages-and-their-layers). "Code" is what the files show; **(deduction)**
