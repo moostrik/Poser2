@@ -170,8 +170,9 @@ neutral: its edge grey, its fill the depth's grey, its title white, so a big gro
 names and depths, not by a hue that every one of them would share. The controls keep the one accent, blue, where they
 show what is on, chosen or how much, and on what is held while it is held (Quasar's `--q-primary` and
 `--poser-accent`); the root's hue, blue, also marks the active tab and a held row. A palette icon at the right of a
-group's title row highlights it (`highlight.Highlight`): a muted palette at one OKLCH lightness and chroma (L 0.76,
-C 0.11), teal to orchid, none near the lights' red, green or amber, or none. The highlight colors the group's edge
+group's title row highlights it (`highlight.Highlight`) in a highlighter marker's color, yellow, pink, green, blue or
+purple, or none; no orange, which beside the amber unsaved mark reads as one. A saved highlight whose name is gone
+is ignored. The highlight colors the group's edge
 and gives it a faint tint, as by depth above; the groups inside it stay grey unless highlighted themselves, and the
 controls inside it, its groups' included, take its hue in place of the blue. It is kept in the panel's state file
 by the group's path, beside its open state; a path that no longer exists is not asked for. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys

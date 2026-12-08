@@ -16,14 +16,13 @@
     --poser-group-field: #0e0e0e;       /* ... in a group box */
     --poser-group-field-2: #131313;     /* ... in a group box in a group box */
     --poser-group-field-3: #181818;     /* ... two deep and deeper */
-    /* The hues a group can be highlighted in (highlight.Highlight), as r, g, b for their alpha steps: OKLCH at one
-       lightness and chroma (L 0.76, C 0.11), hue angles from teal to orchid; none near a light's red, green or amber */
-    --poser-hue-teal: 77, 200, 186;     /* #4dc8ba, h 185 */
-    --poser-hue-cyan: 77, 195, 221;     /* #4dc3dd, h 215 */
-    --poser-hue-blue: 121, 182, 244;    /* #79b6f4, h 250 */
-    --poser-hue-indigo: 157, 171, 247;  /* #9dabf7, h 275 */
-    --poser-hue-purple: 188, 161, 237;  /* #bca1ed, h 300 */
-    --poser-hue-orchid: 213, 153, 216;  /* #d599d8, h 325 */
+    /* The colors a group can be highlighted in (highlight.Highlight), as r, g, b for their alpha steps: a highlighter
+       marker's; no orange, which beside the amber unsaved mark reads as one */
+    --poser-hue-yellow: 244, 236, 43;   /* #f4ec2b */
+    --poser-hue-pink: 255, 79, 168;     /* #ff4fa8 */
+    --poser-hue-green: 138, 240, 60;    /* #8af03c */
+    --poser-hue-blue: 60, 200, 255;     /* #3cc8ff */
+    --poser-hue-purple: 184, 140, 255;  /* #b88cff */
     --poser-hue: 68, 147, 248;          /* #4493f8, Primer fgColor-accent: the root's hue, the active tab, a held row; a highlight replaces it */
     --poser-box: #181818;               /* an inner box: a list, a menu */
     --poser-border: #3a3a3a;            /* a box's edge */
@@ -357,13 +356,12 @@ fieldset.poser-group--depth-2 { --poser-fill: var(--poser-group-3); --poser-fiel
 
 /* A highlighted group (`poser-hue-<name>`, controls.GroupBox): the hue in its own edge and tint only, its edge the hue
    at 45 %, its tint the hue at 5 % at depth 0, 7 % at 1 and 10 % deeper; its title stays white and the groups inside
-   it stay grey unless highlighted themselves. A palette menu's swatch shows the hue. */
-.poser-hue-teal { --poser-hue: var(--poser-hue-teal); }
-.poser-hue-cyan { --poser-hue: var(--poser-hue-cyan); }
+   it stay grey unless highlighted themselves. A highlight menu's swatch shows the hue. */
+.poser-hue-yellow { --poser-hue: var(--poser-hue-yellow); }
+.poser-hue-pink { --poser-hue: var(--poser-hue-pink); }
+.poser-hue-green { --poser-hue: var(--poser-hue-green); }
 .poser-hue-blue { --poser-hue: var(--poser-hue-blue); }
-.poser-hue-indigo { --poser-hue: var(--poser-hue-indigo); }
 .poser-hue-purple { --poser-hue: var(--poser-hue-purple); }
-.poser-hue-orchid { --poser-hue: var(--poser-hue-orchid); }
 /* The controls inside take the hue, its inner groups' included: Quasar's primary, which every widget's color reads,
    and our accent. */
 [class*="poser-hue-"] { --q-primary: rgb(var(--poser-hue)); --poser-accent: rgb(var(--poser-hue)); }
