@@ -60,7 +60,7 @@ sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, CameraPose, CameraPoses, CameraPosesCallback, \
     CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, CameraTrackInfo, COLOR_TRACK, READINGS_TRACK, \
-    FrameReadings, FrameType, ImuSettings, Rotation, TiltCorrection, TrackingStatus, line_readings, straight_image  # noqa: E402
+    FrameReadings, FrameType, ImuSettings, Rotation, TiltCorrection, TrackingStatus, line_readings, readings_row, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
     DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4DeviceSettings, Oak4ExposureControl, Oak4ReprojectionSettings, Oak4SensorSettings, PlayerMasksReceiver, \
     PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
@@ -73,7 +73,7 @@ from modules.perception import Crop, CropStep, GpuImage, Perception, PersonDetec
     PlayerSelector, PoseDetectorModel, PoseDetectorSettings, SerialUploader, person, pose  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
 from modules.pose import FrameDict, configure_features, decode_simcc, has_points  # noqa: E402
-from modules.recording import Capture, CaptureCallback, Captures, LineSample, LineTrack, Picture, SourceFrame, TrackHeader, number, read_captures, read_line_track  # noqa: E402
+from modules.recording import Capture, CaptureCallback, Captures, ChunkFiles, LineSample, Picture, SourceFrame, TrackHeader, read_captures, read_line_samples  # noqa: E402
 from modules.recording.player.recording_folder import read_in_out  # noqa: E402
 from modules.settings import Field, Group, SettingsStore  # noqa: E402
 from modules.tracker import OcSortTracker  # noqa: E402
@@ -100,13 +100,12 @@ class RecordingClips:
 
     def __init__(self, folder: Path, fps: float, seconds: float, start: int | None, swing: float) -> None:
         self.fps: float = fps
-        chunk: Path = folder / '0_000.mkv'
+        chunk = ChunkFiles(folder, 0, 0)
         captures: Captures = read_captures(chunk)
         assert captures.info is not None, f'{chunk} holds no info'
         self.headers: dict[str, TrackHeader] = {header.name: header for header in captures.info.pictures}
         self.info: CameraTrackInfo = CameraTrackInfo.of(self.headers)
-        recorded: LineTrack | None = read_line_track(chunk, READINGS_TRACK)
-        samples = recorded.samples if recorded is not None else []
+        samples: list[LineSample] = read_line_samples(chunk, READINGS_TRACK) or []
         first: int = round(read_in_out(folder)[0] * len(captures.lines)) if start is None else start
         self.readings: list[FrameReadings | None] = []
         for n, sample in enumerate(samples[first:]):
@@ -114,8 +113,8 @@ class RecordingClips:
             self.readings.append(replace(readings, tilt=readings.tilt + swing * (n % 2)) if readings is not None else None)
         self.images: list[np.ndarray] = []
         reader = StreamReader(0, FrameType.VIDEO, lambda _c, _t, image, _chunk, _n: self.images.append(image), True,
-                              Hardware.iGPU, fps=1000.0, stream=COLOR_TRACK, nv12=True)
-        reader.load(str(chunk), 0, first, first + round(seconds * fps))
+                              Hardware.iGPU, fps=1000.0, nv12=True)
+        reader.load(str(chunk.picture(COLOR_TRACK)), 0, first, first + round(seconds * fps))
         while not reader.is_loaded():
             time.sleep(0.01)
         reader.play()
@@ -148,10 +147,8 @@ class RecordingClips:
     def _capture(self, n: int, timestamp: float) -> Capture:
         """Frame `n` as a capture at `timestamp`: its picture, its readings and the recording's headers."""
         readings: FrameReadings | None = self.readings[n] if n < len(self.readings) else None
-        value = {'readings': {'tilt': number(readings.tilt), 'roll': number(readings.roll), 'exposure': readings.exposure,
-                              'iso': readings.iso} if readings is not None else None, 'source_frame': None}
         return Capture(0, timestamp, SourceFrame(0, n), {COLOR_TRACK: Picture(self.images[n], True)}, {COLOR_TRACK: None},
-                       {READINGS_TRACK: LineSample(timestamp, None, value)}, self.headers)
+                       {READINGS_TRACK: LineSample(timestamp, None, [readings_row(readings, None)])}, self.headers)
 
     def start(self) -> None:
         self._thread.start()

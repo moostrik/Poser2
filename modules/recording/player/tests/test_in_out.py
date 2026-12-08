@@ -11,10 +11,9 @@ import numpy as np
 from modules import video
 from modules.camera import FrameType
 from modules.recording import Capture, Player, PlayerSettings, Recorder, RecorderSettings
-from modules.recording.chunk import make_chunk_name
 from modules.recording.player.recording_folder import IN_OUT_FILE, read_in_out, write_in_out
 from modules.recording.recorder import RecState
-from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, depth_frame, stream_packets, video_frame
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, depth_frame, files, stream_packets, video_frame
 
 
 class MarkerFileTest(unittest.TestCase):
@@ -57,7 +56,7 @@ def record(root: Path, count: int) -> Path:
     while rec._get_state() != RecState.IDLE and time.perf_counter() < deadline + 10.0:
         time.sleep(0.01)
     rec.stop()
-    return next((root / 'recordings').glob('*/' + make_chunk_name(0, 0))).parent
+    return next((root / 'recordings').iterdir())
 
 
 def make_player(root: Path, recording: Path) -> Player:
@@ -119,8 +118,8 @@ class PlaybackTest(unittest.TestCase):
     def test_a_seek_finds_both_streams_whole(self) -> None:
         """A seek goes to a color keyframe, so depth needs one there too, and its frames stored in
         display order: the encoder calls its forward-only frames B as well, so the type says nothing."""
-        chunk = self.recording / make_chunk_name(0, 0)
-        color, depth = stream_packets(chunk, 'color'), stream_packets(chunk, 'depth')
+        chunk = files(self.recording)
+        color, depth = stream_packets(chunk.picture('color')), stream_packets(chunk.picture('depth'))
         self.assertEqual(len(color), self.COUNT)
         stamps: list[int] = [pts for pts, _key in depth]
         self.assertEqual(stamps, sorted(stamps))

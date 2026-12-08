@@ -14,7 +14,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameType, replay
-from modules.recording import Capture, Captures, ChunkSettings, Picture, Player, PlayerSettings, Recorder, TrackHeader, read_captures
+from modules.recording import Capture, Captures, ChunkFiles, ChunkSettings, Picture, Player, PlayerSettings, Recorder, TrackHeader, read_captures
 from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
@@ -237,12 +237,12 @@ class TwoChunksTest(unittest.TestCase):
                 self.assertEqual(self.out[:len(self.whole())], self.whole())
                 self.assertEqual(self.player._drop_warning.total, 0)
 
-    def break_load(self, broken: Callable[[str, str | None], bool]) -> None:
-        """The loads of the files (and their stream) `broken` says fail from here, as of a file that cannot be read."""
-        def probe(path: str, stream: str | None = None) -> video.StreamInfo:
-            if broken(path, stream):
+    def break_load(self, broken: Callable[[str], bool]) -> None:
+        """The loads of the files `broken` says fail from here, as of a file that cannot be read."""
+        def probe(path: str) -> video.StreamInfo:
+            if broken(path):
                 raise RuntimeError('broken')
-            return video.probe(path, stream)
+            return video.probe(path)
         patcher = patch('modules.video.stream.stream_reader.probe', probe)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -263,7 +263,7 @@ class TwoChunksTest(unittest.TestCase):
 
     def test_a_chunk_change_and_a_loop_start_no_process_for_their_lines(self) -> None:
         self.make_player()
-        with patch('modules.recording.chunk.popen') as started:
+        with patch('modules.recording.chunk.run') as started:
             self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= len(self.whole()) + 100, 15.0)))
         self.assertEqual(self.out[:len(self.whole()) + 100], (self.whole() * 2)[:len(self.whole()) + 100])
         started.assert_not_called()
@@ -343,10 +343,10 @@ class TwoChunksTest(unittest.TestCase):
     def test_a_chunk_whose_captures_cannot_be_read_is_refused_and_skipped(self) -> None:
         self.make_player()
 
-        def read(path: Path) -> Captures:
-            if path.name == '0_000.mkv':
+        def read(files: ChunkFiles) -> Captures:
+            if files.chunk == 0:
                 raise OSError('no access')
-            return read_captures(path)
+            return read_captures(files)
 
         with patch('modules.recording.player.chunk_readers.read_captures', read), self.assertLogs('modules.recording.player', 'ERROR') as logs:
             self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= 10, 10.0)))
@@ -355,7 +355,7 @@ class TwoChunksTest(unittest.TestCase):
 
     def test_a_chunk_that_fails_is_skipped(self) -> None:
         self.make_player()
-        self.break_load(lambda path, _stream: path.endswith('0_000.mkv'))
+        self.break_load(lambda path: path.endswith('0_color_000.mp4'))
         loops: list[int] = []
         self.player.add_loop_callback(lambda: loops.append(0))
         with self.assertLogs('modules.recording.player', 'ERROR') as logs:
@@ -367,11 +367,11 @@ class TwoChunksTest(unittest.TestCase):
     def test_a_seek_into_a_chunk_that_fails_plays_the_next(self) -> None:
         self.make_player()
         broken: list[str] = []
-        self.break_load(lambda path, _stream: any(path.endswith(name) for name in broken))
+        self.break_load(lambda path: any(path.endswith(name) for name in broken))
 
         def seek() -> None:
             self.assertTrue(wait_for(lambda: len(self.out) > 5, 10.0))
-            broken.append('0_001.mkv')
+            broken.append('0_color_001.mp4')
             self.player.settings.seek = 0.9
             jumped: int = len(self.out)
             self.assertTrue(wait_for(lambda: len(self.out) > jumped + 10, 10.0))
@@ -382,7 +382,7 @@ class TwoChunksTest(unittest.TestCase):
 
     def test_when_no_chunk_can_play_the_player_stops_and_says_so_once(self) -> None:
         self.make_player()
-        self.break_load(lambda _path, _stream: True)
+        self.break_load(lambda _path: True)
         with self.assertLogs('modules.recording.player', 'ERROR') as logs:
             self.play(lambda: self.assertTrue(wait_for(lambda: self.player.active_folder == '' and not self.player.closing)))
         self.assertEqual(len([line for line in logs.output if 'stops: none of its chunks' in line]), 1)
@@ -398,10 +398,10 @@ class FailedTrackTest(unittest.TestCase):
                 rec.submit(DEPTH_CAMERA, depth_frame(3000, 100.0 + i / FPS, size=(160, 120)))
                 time.sleep(0.003)
 
-        def probe(path: str, stream: str | None = None) -> video.StreamInfo:
-            if stream == 'depth':
+        def probe(path: str) -> video.StreamInfo:
+            if path.endswith('_depth_000.mp4'):
                 raise RuntimeError('broken')
-            return video.probe(path, stream)
+            return video.probe(path)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             recording = record(Path(folder), [DEPTH_CAMERA], 1, feed)

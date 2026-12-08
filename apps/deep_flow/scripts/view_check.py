@@ -31,7 +31,7 @@ from OpenGL.GL import GL_CLAMP_TO_BORDER, GL_FLOAT, GL_NEAREST, GL_PACK_ALIGNMEN
 
 from scripts import monitor_harness as mh  # noqa: E402
 from modules.camera import COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, CameraFrame, CameraTrackInfo, FrameType, codes_depth  # noqa: E402
-from modules.recording import Captures, TrackHeader, read_captures  # noqa: E402
+from modules.recording import Captures, ChunkFiles, TrackHeader, read_captures  # noqa: E402
 from modules.gl import BlendState, Tensor, Texture  # noqa: E402
 from modules.perception import GpuDepth, GpuImage, SerialUploader  # noqa: E402
 from apps.deep_flow.render import DOMAIN  # noqa: E402
@@ -44,13 +44,13 @@ RECORDINGS = Path('apps/deep_flow/data/recordings')
 PRESET = Path('apps/deep_flow/data/presets/FlowSettings/settings.json')
 
 
-def frames(chunk: Path, count: int, header: TrackHeader) -> list[np.ndarray]:
+def frames(chunk: ChunkFiles, count: int, header: TrackHeader) -> list[np.ndarray]:
     """The chunk's first `count` pictures of the track `header`: color as BGR, depth as codes, the confidence grey."""
     found: list[np.ndarray] = []
     pixel_format: PixelFormat = header.pixel_format if header.pixel_format is not None else PixelFormat.COLOR
     reader = StreamReader(0, header.name, lambda _c, _t, frame, _chunk, _i: found.append(frame.copy()) if len(found) < count else None,
-                          pixel_format == PixelFormat.COLOR, fps=1000.0, stream=header.name, pixel_format=pixel_format)
-    reader.load(str(chunk), 0, 0, count)
+                          pixel_format == PixelFormat.COLOR, fps=1000.0, pixel_format=pixel_format)
+    reader.load(str(chunk.picture(header.name)), 0, 0, count)
     while not reader.is_loaded():
         time.sleep(0.01)
     reader.play()
@@ -109,7 +109,7 @@ def main() -> int:
     parser.add_argument('--npy', default='', help="save the last capture's color, float RGBA, as .npy")
     parser.add_argument('--compare', default='', help="a .npy of the color to compare the last capture's with (largest difference)")
     args = parser.parse_args()
-    chunk = RECORDINGS / args.recording / '0_000.mkv'
+    chunk = ChunkFiles(RECORDINGS / args.recording, 0, 0)
     captures: Captures = read_captures(chunk)
     assert captures.info is not None, 'the recording has no captures'
     headers: dict[str, TrackHeader] = {header.name: header for header in captures.info.pictures}

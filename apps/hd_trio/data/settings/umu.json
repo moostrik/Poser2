@@ -336,7 +336,7 @@
       },
       "intro": {
         "player": {
-          "folder": "20261208-005437_intro_2",
+          "folder": "20261208-005437_intro_2_v2",
           "video_path": "intro",
           "video_decoder": "iGPU"
         },
@@ -368,7 +368,6 @@
           "video_codec": "H264",
           "video_quality": 0,
           "keyframe_interval": 0,
-          "container": "MP4",
           "video_encoder": "iGPU",
           "temp_path": "temp",
           "chunks": {

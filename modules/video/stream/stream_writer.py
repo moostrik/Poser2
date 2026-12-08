@@ -1,7 +1,8 @@
 """A ClipWriter fed raw frames from a queue on its own thread: the writer of one picture track of a recording.
 
 It writes every frame it is given, in order, as its pixel format says, in the encode that holds that format at its
-fidelity (`picture_encode`), and says how many bytes it holds (`queued_bytes`). An encoder that dies (an error, a full
+fidelity (`picture_encode`), into a fragmented `.mp4`, which a crash leaves readable up to its last fragment, and says
+how many bytes it holds (`queued_bytes`). An encoder that dies (an error, a full
 disk) ends the writer: it says so once (`failed`), drops what is queued, and `stop` and `split` return instead of
 waiting. Design: VIDEO.md."""
 
@@ -17,6 +18,8 @@ from .picture_format import Fidelity, PixelFormat, gray12_to_p012, gray_to_nv12,
 
 logger = logging.getLogger(__name__)
 
+FRAGMENTED: list[str] = ['-movflags', '+frag_keyframe+empty_moov+default_base_moof']     # a fragment from each keyframe
+
 
 class StreamWriter:
     def __init__(self, pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, keyframe_interval: int = 0,
@@ -31,7 +34,7 @@ class StreamWriter:
         self.frames: Queue[tuple[np.ndarray, bool] | None] = Queue()     # None: the end of the file
         self.thread: Thread | None = None
         self.pixel_format: PixelFormat = pixel_format
-        self.encode: list[str] = picture_encode(pixel_format, fidelity, hardware, quality, codec, keyframe_interval)
+        self.encode: list[str] = picture_encode(pixel_format, fidelity, hardware, quality, codec, keyframe_interval) + FRAGMENTED
         self._lock: Lock = Lock()
         self._queued_bytes: int = 0
         self._failed: Event = Event()

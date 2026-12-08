@@ -1,4 +1,4 @@
-"""One camera recorded with the producers' codecs and played back through the real encoders, the merge and the player,
+"""One camera recorded with the producers' codecs and played back through the real encoders, the finish and the player,
 where the iGPU is there: a split, the recorded time and each picture's own latency, color only, two recordings, a
 chunk's tracks, a picture that never came, the straight image's tracklets and flag, the players a camera held, the
 depth's unit, captures dropped for the bound."""
@@ -19,19 +19,18 @@ from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, PLAYERS_
                             TrackletTrackCodec, line_readings, recorded_readings, replay)
 from modules.camera import track_codec
 from modules.perception import POSES_TRACK
-from modules.recording import Capture, Container, Recorder, ChunkSettings, TrackCodec, read_captures, read_line_track
-from modules.recording.chunk import CAPTURES, make_chunk_name, make_track_name, LINE_SUFFIX, tags_headers
+from modules.recording import Capture, Recorder, ChunkSettings, TrackCodec, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
 from modules.recording.tests.recordings import (CAMERA, DEPTH_CAMERA, LENS, POSES, TRACKLETS, FPS, Played, cam_frame, cam_tracklets,
-                                                collect, depth_frame, headers, player, pose_item, record, recorder, stream_frames,
-                                                stream_images, stream_packets, video_frame)
+                                                collect, depth_frame, files, headers, player, pose_item, record,
+                                                recorder, stream_frames, stream_images, stream_packets, video_frame)
 
 PICTURES: tuple[str, str, str] = (COLOR_TRACK, DEPTH_TRACK, CONFIDENCE_TRACK)
 
 
 def run(rec: Recorder, body: Callable[[], None], deadline: float = 10.0) -> None:
-    """`body` while `rec` records, then the stop and the merge waited for."""
+    """`body` while `rec` records, then the stop and the finish waited for."""
     rec.start()
     rec.settings.start = True
     end: float = time.perf_counter() + deadline
@@ -98,22 +97,24 @@ class RoundTripTest(unittest.TestCase):
             run(rec, body)
 
             recording = next((root / 'recordings').iterdir())
-            self.assertEqual(sorted(p.name for p in recording.iterdir()), [make_chunk_name(0, 0), make_chunk_name(0, 1)])
+            self.assertEqual(sorted(p.name for p in recording.iterdir()),
+                             sorted(f'0_{track}_{chunk:03d}.{suffix}' for chunk in (0, 1) for track, suffix in
+                                    (*((t, 'mp4') for t in PICTURES), ('readings', 'csv'), ('captures', 'csv'), ('headers', 'json'))))
             for chunk, count, first in ((0, 30, 0), (1, 20, 30)):
-                path = recording / make_chunk_name(0, chunk)
+                path = files(recording, chunk)
                 for track in PICTURES:
-                    self.assertEqual(stream_frames(path, track), count)
+                    self.assertEqual(stream_frames(path.picture(track)), count)
                 captures = read_captures(path)
                 self.assertEqual(len(captures.lines), count)
                 assert captures.info is not None
                 self.assertEqual([h.name for h in captures.info.pictures], list(PICTURES))
-                confidences = stream_images(path, CONFIDENCE_TRACK)
+                confidences = stream_images(path.picture(CONFIDENCE_TRACK))
                 self.assertEqual(len(confidences), count)
                 for i, image in enumerate(confidences):       # back within a few levels
                     self.assertLess(abs(float(np.median(image)) - (100 + (first + i) * 3)), 4.0)
-            readings = read_line_track(recording / make_chunk_name(0, 1), READINGS_TRACK)
+            readings = read_line_samples(files(recording, 1), READINGS_TRACK)
             assert readings is not None
-            first_readings = line_readings(readings.samples[0])
+            first_readings = line_readings(readings[0])
             assert first_readings is not None
             self.assertEqual(first_readings.tilt, 0.0)     # frame 30 opens chunk 1
             self.assertEqual(list((root / 'temp').rglob('*.*')), [])
@@ -131,11 +132,11 @@ class RoundTripTest(unittest.TestCase):
                     time.sleep(0.002)
             run(rec, body)
 
-            chunks = list((root / 'recordings').glob('*/' + make_chunk_name(0, 0)))
-            self.assertEqual(len(chunks), 1)
-            self.assertEqual(sorted(p.name for p in chunks[0].parent.iterdir()), [make_chunk_name(0, 0)])
-            self.assertEqual(video.probe(str(chunks[0]), COLOR_TRACK).frames, count)
-            captures = read_captures(chunks[0])
+            recordings = list((root / 'recordings').iterdir())
+            self.assertEqual(len(recordings), 1)
+            chunk = files(recordings[0])
+            self.assertEqual(video.probe(str(chunk.picture(COLOR_TRACK))).frames, count)
+            captures = read_captures(chunk)
             assert captures.info is not None
             self.assertEqual(captures.info.fps, 60.0)
             color = captures.info.pictures[0]
@@ -143,13 +144,13 @@ class RoundTripTest(unittest.TestCase):
             line = captures.lines[3]
             self.assertAlmostEqual(line.latencies[COLOR_TRACK] or 0.0, 0.01)
             self.assertAlmostEqual(line.latencies[DEPTH_TRACK] or 0.0, 0.02)
-            readings = read_line_track(chunks[0], READINGS_TRACK)
+            readings = read_line_samples(chunk, READINGS_TRACK)
             assert readings is not None
-            self.assertEqual(line_readings(readings.samples[3]), FrameReadings(-27.0, 1.0, 1000, 100))
-            self.assertAlmostEqual(readings.samples[3].latency or 0.0, 0.01)
+            self.assertEqual(line_readings(readings[3]), FrameReadings(-27.0, 1.0, 1000, 100))
+            self.assertAlmostEqual(readings[3].latency or 0.0, 0.01)
 
             play = player(root, 1)
-            play.settings.folder = chunks[0].parent.name
+            play.settings.folder = recordings[0].name
             played: list[Played] = []
             moments: list[tuple[float, float]] = []      # when each capture came, and its capture on the play's clock
             collect(play, played)
@@ -187,14 +188,16 @@ class RoundTripTest(unittest.TestCase):
                     time.sleep(0.002)
             run(rec, body)
 
-            chunks = list((root / 'recordings').glob('*/' + make_chunk_name(0, 0)))
-            self.assertEqual(len(chunks), 1)
-            self.assertEqual(stream_frames(chunks[0], COLOR_TRACK), count)
-            captures = read_captures(chunks[0])
+            recordings = list((root / 'recordings').iterdir())
+            self.assertEqual(len(recordings), 1)
+            chunk = files(recordings[0])
+            self.assertEqual(stream_frames(chunk.picture(COLOR_TRACK)), count)
+            self.assertFalse(chunk.picture(DEPTH_TRACK).exists())
+            captures = read_captures(chunk)
             assert captures.info is not None
             self.assertEqual([h.name for h in captures.info.pictures], [COLOR_TRACK])
             self.assertEqual(len(captures.lines), count)
-            self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK})
+            self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK, READINGS_TRACK})
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
@@ -214,9 +217,9 @@ class MissingPictureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             recording = record(root, [DEPTH_CAMERA], 1, feed)
-            path = recording / make_chunk_name(0, 0)
+            path = files(recording)
             captures = read_captures(path)
-            frames = [stream_frames(path, track) for track in PICTURES]
+            frames = [stream_frames(path.picture(track)) for track in PICTURES]
             play = player(root, 1)
             play.settings.folder = recording.name
             played: list[Capture] = []
@@ -251,14 +254,14 @@ class ConfidencePlaybackTest(unittest.TestCase):
                     time.sleep(0.002)
             run(rec, body)
 
-            chunk = next((root / 'recordings').glob('*/' + make_chunk_name(0, 0)))
-            keyframes = [sorted(pts for pts, key in stream_packets(chunk, track) if key) for track in PICTURES]
+            recording = next((root / 'recordings').iterdir())
+            keyframes = [sorted(pts for pts, key in stream_packets(files(recording).picture(track)) if key) for track in PICTURES]
             self.assertEqual(keyframes[2], keyframes[0])
             self.assertEqual(keyframes[1], keyframes[0])
 
             play = player(root, 1)
             play.settings.fps = 30.0
-            play.settings.folder = chunk.parent.name
+            play.settings.folder = recording.name
             depths: list[tuple[int, float | None]] = []      # each depth's frame, and its confidence's median
 
             def on_capture(capture: Capture) -> None:
@@ -293,7 +296,7 @@ class ConfidencePlaybackTest(unittest.TestCase):
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
 class HevcChunkTest(unittest.TestCase):
     def test_an_hevc_chunk_keeps_its_rate_and_frames(self) -> None:
-        """The color part is an mkv whatever the codec: a raw .hevc has no timestamps, and the merge refuses it."""
+        """The color is an `.mp4` whatever the codec, HEVC tagged `hvc1`."""
         count: int = 30
 
         def color(rec: Recorder) -> None:
@@ -303,9 +306,9 @@ class HevcChunkTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             recording = record(Path(folder), [CAMERA], 1, color, codec=video.ClipCodec.HEVC)
-            chunk = recording / make_chunk_name(0, 0)
+            chunk = files(recording).picture(COLOR_TRACK)
             self.assertTrue(chunk.is_file())
-            info = video.probe(str(chunk), COLOR_TRACK)
+            info = video.probe(str(chunk))
             self.assertEqual(info.frames, count)
             self.assertAlmostEqual(info.fps, FPS)
 
@@ -381,29 +384,25 @@ class TrackTest(unittest.TestCase):
             root = Path(folder)
             held = record(root, [CAMERA, TRACKLETS, POSES], 1, with_parts([]), 'held')
             none = record(root, [CAMERA], 1, with_parts([]), 'none')
-            beside = record(root, [CAMERA, TRACKLETS], 1, with_parts([]), 'beside', Container.MP4)
             folders = RecordingFolder.find(root / 'recordings')
-            held_chunk = held / make_chunk_name(0, 0)
-            tags = tags_headers(video.probe(str(held_chunk), COLOR_TRACK).tags)
+            held_chunk = files(held)
             held_captures = read_captures(held_chunk)
-            tracklets = read_line_track(held_chunk, TRACKLETS_TRACK)
-            poses = read_line_track(held_chunk, POSES_TRACK)
-            none_tracklets = read_line_track(none / make_chunk_name(0, 0), TRACKLETS_TRACK)
-            beside_files = sorted(p.name for p in beside.iterdir())
-            probed = {name: folders[name].probe() for name in (held.name, none.name, beside.name)}
+            tracklets = read_line_samples(held_chunk, TRACKLETS_TRACK)
+            poses = read_line_samples(held_chunk, POSES_TRACK)
+            none_tracklets = read_line_samples(files(none), TRACKLETS_TRACK)
+            held_files = sorted(p.name for p in held.iterdir())
+            probed = {name: folders[name].probe() for name in (held.name, none.name)}
 
-        assert tags is not None and tracklets is not None and poses is not None
-        self.assertEqual([h.name for h in tags], [COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK, POSES_TRACK])
+        assert held_captures.info is not None and tracklets is not None and poses is not None
+        self.assertEqual([h.name for h in held_captures.info.headers], [COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK, POSES_TRACK])
         self.assertIsNone(none_tracklets)
         times = [line.timestamp for line in held_captures.lines]
-        self.assertEqual([s.timestamp for s in tracklets.samples], times)
-        self.assertTrue(poses.samples and all(s.timestamp in times for s in poses.samples))
-        self.assertEqual(beside_files, sorted([*(make_track_name(0, track, 0, LINE_SUFFIX)
-                                                 for track in (CAPTURES, READINGS_TRACK, TRACKLETS_TRACK)),
-                                               make_track_name(0, COLOR_TRACK, 0, Container.MP4.value)]))
+        self.assertEqual([s.timestamp for s in tracklets], times)
+        self.assertTrue(poses and all(s.timestamp in times for s in poses))
+        self.assertEqual(held_files, ['0_captures_000.csv', '0_color_000.mp4', '0_headers_000.json', '0_poses_000.csv',
+                                      '0_readings_000.csv', '0_tracklets_000.csv'])
         self.assertEqual(set(probed[held.name].headers), {COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK, POSES_TRACK})
         self.assertEqual(set(probed[none.name].headers), {COLOR_TRACK, READINGS_TRACK})
-        self.assertEqual(set(probed[beside.name].headers), {COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK})
         self.assertEqual(probed[held.name].chunk_frames, [20])
 
 
@@ -427,7 +426,7 @@ class StraightImageTest(unittest.TestCase):
             results: dict[bool, tuple[CameraTrackInfo, list[CameraTracklets], list[CameraFrame]]] = {}
             for straightened in (True, False):
                 recording = record(root, [CAMERA, TRACKLETS], 1, feed(straightened), f'straight_{straightened}')
-                info = read_captures(recording / make_chunk_name(0, 0)).info
+                info = read_captures(files(recording)).info
                 assert info is not None
                 play = player(root, 1, headers([CAMERA, TRACKLETS]))
                 play.settings.folder = recording.name
@@ -467,7 +466,7 @@ class StraightImageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             recording = record(root, [CAMERA], 1, oak_d)
-            readings = read_line_track(recording / make_chunk_name(0, 0), READINGS_TRACK)
+            readings = read_line_samples(files(recording), READINGS_TRACK)
             play = player(root, 1, CAMERA.headers)
             play.settings.folder = recording.name
             events: list[tuple[str, Capture]] = []
@@ -476,7 +475,7 @@ class StraightImageTest(unittest.TestCase):
             play_until(play, lambda: len(events) >= 3)
 
         assert readings is not None
-        self.assertEqual([line_readings(s) for s in readings.samples], [FrameReadings(15.0 + i, -1.0, 8000, 400) for i in range(10)])
+        self.assertEqual([line_readings(s) for s in readings], [FrameReadings(15.0 + i, -1.0, 8000, 400) for i in range(10)])
         kind, first = events[0]
         self.assertEqual(kind, 'info')
         info = CameraTrackInfo.of(first.headers)
@@ -509,7 +508,7 @@ class PlayersTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             recording = record(root, [CAMERA, recorded], 1, feed, 'players')
-            assert read_line_track(recording / make_chunk_name(0, 0), PLAYERS_TRACK) is not None
+            assert read_line_samples(files(recording), PLAYERS_TRACK)
             play = player(root, 1, headers([CAMERA, codec]))
             play.settings.folder = recording.name
             settings = replay_settings()
@@ -563,7 +562,7 @@ class DepthStepTest(unittest.TestCase):
             root = Path(folder)
             with patch.object(track_codec, 'DEPTH_STEP_MM', 6), patch.object(track_codec, 'depth_codes', lambda d: codes(d, 6)):
                 recording = record(root, [DEPTH_CAMERA], 1, with_depth)
-            info = read_captures(recording / make_chunk_name(0, 0)).info
+            info = read_captures(files(recording)).info
             play = player(root, 1)
             play.settings.folder = recording.name
             played: list[Played] = []
@@ -590,11 +589,11 @@ class DroppedCaptureTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             recording = record(Path(folder), [DEPTH_CAMERA], 1, flood)
-            path = recording / make_chunk_name(0, 0)
+            path = files(recording)
             lines = len(read_captures(path).lines)
             self.assertLess(lines, 120)             # some were dropped
             for track in PICTURES:
-                self.assertEqual(stream_frames(path, track), lines)
+                self.assertEqual(stream_frames(path.picture(track)), lines)
 
     def test_captures_whose_depth_has_no_confidence_are_dropped_and_the_tracks_stay_alike(self) -> None:
         """The chunk's first capture among them."""
@@ -614,9 +613,9 @@ class DroppedCaptureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             with self.assertLogs('modules.recording.recorder', 'ERROR'):
                 recording = record(Path(folder), [DEPTH_CAMERA], 1, faulty)
-            path = recording / make_chunk_name(0, 0)
+            path = files(recording)
             captures = read_captures(path)
-            frames = [stream_frames(path, track) for track in PICTURES]
+            frames = [stream_frames(path.picture(track)) for track in PICTURES]
         assert captures.info is not None
         self.assertEqual(counted, [2])
         self.assertEqual([h.name for h in captures.info.pictures], list(PICTURES))

@@ -61,7 +61,7 @@
         }
       },
       "simulator": {
-        "folder": "20261203-114356_DeepMeasurement",
+        "folder": "20261203-114356_DeepMeasurement_v2",
         "video_path": "recordings",
         "video_decoder": "iGPU"
       },
@@ -70,7 +70,6 @@
         "video_codec": "HEVC",
         "video_quality": 24,
         "keyframe_interval": 50,
-        "container": "MKV",
         "video_encoder": "iGPU",
         "temp_path": "temp",
         "output_path": "recordings"

@@ -2,7 +2,7 @@
 
 The video package writes and reads clips through ffmpeg. Its root holds ffmpeg itself, a file per subject: the
 process and its pipes (`process.py`), the chips (`hardware.py`), the encoders (`encoder.py`), what ffprobe says
-(`probe.py`), an `.mkv`'s attachment, read without it (`matroska.py`), the clip writer (`clip_writer.py`), the clip decode (`clip_decode.py`) and audio (`audio.py`).
+(`probe.py`), the clip writer (`clip_writer.py`), the clip decode (`clip_decode.py`) and audio (`audio.py`).
 `stream/` holds the recordings' picture streams (`stream_writer.py`, `stream_reader.py`, `picture_format.py`); `screen/`
 the screen recorder (`screen_recorder.py`, `screen_format.py`, `screen_frame.py`, `screen_frame_store.py`,
 `screen_size.py`). This document holds the streams' and the screen recorder's design; the screen capture, which
@@ -30,8 +30,8 @@ decoded a recording's chunk (2999 frames, 992 × 800 H.264) on the iGPU in 6.3 s
 | iGPU (d3d12va)   | 0 of 1000   | 22.5           | 70.3 %     | 43 of 1195       |
 | CPU              | 0 of 1000   | 22.5           | 72.7 %     | 50 of 1197       |
 
-A camera recording's color part is an `.mkv` whatever its codec: a raw `.hevc` has no timestamps, and
-the merge into the chunk refuses it.
+A recording's picture track is an `.mp4` whatever its codec, written fragmented (`StreamWriter`), so a crash leaves
+what came before it readable; a raw `.hevc` has no timestamps.
 
 The chip a clip is encoded on is picked by a one-frame trial encode (`encoder_works`, `pick_encoder`): the encoder
 list alone does not prove the driver works. Audio is transcoded or read by one `run` each (`audio.py`); AAC
@@ -93,6 +93,7 @@ picks the encode that holds them on the recorder's chip, and raises where the ch
   depth's frames came out in the wrong order **(site fact)**.
 - Every stream of a recording shares its keyframe interval, set exactly (`-g` and `-keyint_min`), so they seek
   together.
+- HEVC is tagged `hvc1`, so Windows and QuickTime play the file.
 
 How the camera packs its depth into a picture is the camera's ([CAMERA.md](../camera/CAMERA.md#depth-in-a-recording)).
 

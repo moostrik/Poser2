@@ -12,12 +12,11 @@ import numpy as np
 from modules import video
 from modules.camera import COLOR_TRACK, DEPTH_TRACK, TRACKLETS_TRACK, FrameType
 from modules.perception import POSES_TRACK
-from modules.recording import Capture, Recorder, ChunkSettings, TrackCodec, read_captures, read_line_track
-from modules.recording.chunk import make_chunk_name
+from modules.recording import Capture, ChunkFiles, Recorder, ChunkSettings, TrackCodec, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
-from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, POSES, TRACKLETS, depth_frame, stream_frames, cam_frame, \
-    cam_tracklets, headers, pose_item, record, player, Played, collect, FPS, SPLIT, COUNT
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, POSES, TRACKLETS, depth_frame, files, \
+    stream_frames, cam_frame, cam_tracklets, headers, pose_item, record, player, Played, collect, FPS, SPLIT, COUNT
 
 
 def split(rec: Recorder) -> None:
@@ -43,15 +42,19 @@ def two_cameras(rec: Recorder) -> None:
         time.sleep(0.003)
 
 
-def times(path: Path) -> list[float]:
+def times(chunk: ChunkFiles) -> list[float]:
     """A chunk's recorded capture times."""
-    return [line.timestamp for line in read_captures(path).lines]
+    return [line.timestamp for line in read_captures(chunk).lines]
 
 
-def line_times(path: Path, track: str) -> list[float]:
+def line_times(chunk: ChunkFiles, track: str) -> list[float]:
     """The recorded capture times of a chunk's samples of a line track; none for a track it does not hold."""
-    found = read_line_track(path, track)
-    return [sample.timestamp for sample in found.samples] if found is not None else []
+    return [sample.timestamp for sample in read_line_samples(chunk, track) or []]
+
+
+def color_names(recording: Path, cam: str = '*') -> list[str]:
+    """The names of a recording's color files, a camera's for `cam`."""
+    return sorted(p.name for p in recording.glob(f'{cam}_{COLOR_TRACK}_*.mp4'))
 
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
@@ -70,20 +73,19 @@ class SeveralCamerasTest(unittest.TestCase):
         cls.folder.cleanup()
 
     def test_the_chunks_are_cut_at_one_capture_time(self) -> None:
-        names = sorted(p.name for p in self.recording.iterdir() if p.suffix == '.mkv')
-        self.assertEqual(names, [make_chunk_name(c, k) for c in (0, 1) for k in (0, 1)])
+        self.assertEqual(color_names(self.recording), [files(self.recording, k, c).picture(COLOR_TRACK).name for c in (0, 1) for k in (0, 1)])
         lost = lambda lo, hi: sum(1 for i in range(lo, hi) if i % 5 == 4)
         for cam, chunk, count, follows in ((0, 0, SPLIT, True), (0, 1, COUNT - SPLIT, True),
                                            (1, 0, SPLIT - lost(0, SPLIT), False), (1, 1, COUNT - SPLIT - lost(SPLIT, COUNT), False)):
-            path = self.recording / make_chunk_name(cam, chunk)
+            path = files(self.recording, chunk, cam)
             self.assertEqual(len(times(path)), count, (cam, chunk))
-            self.assertEqual(stream_frames(path, COLOR_TRACK), count)
+            self.assertEqual(stream_frames(path.picture(COLOR_TRACK)), count)
             self.assertEqual(bool(line_times(path, TRACKLETS_TRACK)), follows)
             self.assertEqual(bool(line_times(path, POSES_TRACK)), follows)
         cut: float = 100.0 + (SPLIT - 0.5) / FPS
         for cam in (0, 1):
-            self.assertLess(times(self.recording / make_chunk_name(cam, 0))[-1], cut)
-            self.assertGreater(times(self.recording / make_chunk_name(cam, 1))[0], cut)
+            self.assertLess(times(files(self.recording, 0, cam))[-1], cut)
+            self.assertGreater(times(files(self.recording, 1, cam))[0], cut)
 
     def test_both_play_on_the_recorded_time_with_their_own_tracks(self) -> None:
         play = player(self.root, 2, headers(self.CODECS))
@@ -179,17 +181,17 @@ class RigTest(unittest.TestCase):
             root = Path(folder)
             recording = record(root, codecs, RIG, rig(camera, with_depth), chunks=True)
 
-            names = sorted(p.name for p in recording.iterdir() if p.suffix == '.mkv')
-            self.assertEqual(names, sorted(make_chunk_name(c, k) for c in range(RIG) for k in (0, 1)))
+            self.assertEqual(color_names(recording), sorted(files(recording, k, c).picture(COLOR_TRACK).name
+                                                            for c in range(RIG) for k in (0, 1)))
             cut: float = 100.0 + (SPLIT - 0.5) / FPS
             for cam in range(RIG):
                 for chunk, (lo, hi) in enumerate(((0, SPLIT), (SPLIT, COUNT))):
-                    path = recording / make_chunk_name(cam, chunk)
+                    path = files(recording, chunk, cam)
                     captured = times(path)
                     self.assertEqual(len(captured), kept(cam, lo, hi), (cam, chunk))
-                    self.assertEqual(stream_frames(path, COLOR_TRACK), len(captured))
+                    self.assertEqual(stream_frames(path.picture(COLOR_TRACK)), len(captured))
                     if with_depth:
-                        self.assertEqual(stream_frames(path, DEPTH_TRACK), len(captured))
+                        self.assertEqual(stream_frames(path.picture(DEPTH_TRACK)), len(captured))
                     self.assertEqual(line_times(path, TRACKLETS_TRACK), captured)
                     self.assertEqual(line_times(path, POSES_TRACK), captured)
                     # one cut for the rig: every camera's chunk 0 ends and chunk 1 starts at the same moment
@@ -271,11 +273,12 @@ class SplitStopTest(unittest.TestCase):
             recording = record(Path(folder), [CAMERA], 2, feed, chunks=True)
             out: dict[int, list[list[float]]] = {}
             for cam in (0, 1):
-                names = sorted(p.name for p in recording.glob(f'{cam}_*.mkv'))
-                self.assertEqual(names, [make_chunk_name(cam, k) for k in range(len(names))])
-                for name in names:
-                    captured = times(recording / name)
-                    self.assertEqual(stream_frames(recording / name, COLOR_TRACK), len(captured))
+                names = color_names(recording, str(cam))
+                self.assertEqual(names, [files(recording, k, cam).picture(COLOR_TRACK).name for k in range(len(names))])
+                for chunk in range(len(names)):
+                    path = files(recording, chunk, cam)
+                    captured = times(path)
+                    self.assertEqual(stream_frames(path.picture(COLOR_TRACK)), len(captured))
                     out.setdefault(cam, []).append(captured)
             return out
 

@@ -1,84 +1,68 @@
-"""One recorded chunk of a camera: its picture tracks, its line tracks and its captures, as one `.mkv` or as the
-picture track's `.mp4` with the lines beside it (`Container`).
+"""One recorded chunk of a camera: a file per track, `<cam>_<track>_<chunk>`, a picture track an `.mp4` and a line
+track a `.csv`, the captures in `<cam>_captures_<chunk>.csv` and the tracks' headers in `<cam>_headers_<chunk>.json`.
 
-The tracks are recorded apart, in the temp folder, `<cam>_<track>_<chunk>`, and for a `.mkv` merged by stream copy when
-the chunk ends: each picture track a stream titled by its track's name, each line track a jsonl attached under
-`<track>.jsonl`, the headers in the file's tags. Beside an `.mp4` chunk's clip each line track is
-`<cam>_<track>_<chunk>.jsonl`.
+A picture track is written fragmented in the temp folder, so a crash leaves it readable, and copied when the chunk
+ends (`finish_chunk`) into a plain `.mp4` with its index and frame count; the rows move as they are.
 
-A line track's file holds its header on the first line, then one line per sample: its capture time, its latency and
-its value; a sample that never came is absent. The recorder's own line track, `captures`, holds the chunk's info (the
-layout's version, the fps and the picture tracks' headers) on its first line, then one line per capture: its frame
-number in the pictures, its capture time and the latency of each picture track that came (absent: never came; null:
-none recorded). A sample's capture time is its capture's, so the lines and the pictures
-match by time.
+A line track's file has one row per sample, and per player or track where a sample holds several: its frame, its
+capture time and the producer's columns (`TrackHeader.columns`); a sample with nobody in it has no row. The captures
+have one row per capture: its frame number in the pictures, its capture time, and per track whether it came (or for a
+line track, ran) and its latency (empty: none recorded). An empty cell is a value not there, NaN for a number. The
+headers hold the layout's version, the fps and every track's header, written with the chunk's first capture.
 
-`VERSION` is the layout's number, in the info line, the headers' lines and the tags. A clip without metadata is
-version 1 and holds no number; metadata of another version is refused (`scripts/convert_recording.py` converts version
-2)."""
+`VERSION` is the layout's number. A clip without headers is version 1 and holds only its color; a chunk of another
+version is refused, and a folder of the layout before (`.mkv` chunks, `.jsonl` lines) is converted by
+`scripts/convert_recording.py`."""
 
+import csv
+import io
 import json
 import logging
 import math
 import shutil
-import subprocess
 import time
-from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import Enum
 from pathlib import Path
-from typing import Any, overload
+from typing import Any, TextIO, overload
 
-from modules.video import popen, read_attachment
+from modules.video import run
 
-from .track import LineSample, TrackHeader, TrackKind
+from .track import LineSample, Row, TrackHeader, TrackKind
 
 logger = logging.getLogger(__name__)
 
-VERSION: int = 3        # the layout written; a field added keeps it, a field whose meaning changes raises it
+VERSION: int = 2                    # the layout written; a field added keeps it, a field whose meaning changes raises it
 
-LINE_MIMETYPE: str = 'application/x-ndjson'
-LINE_SUFFIX: str = '.jsonl'
-PICTURE_SUFFIX: str = '.mkv'        # a picture track's file while the chunk is recorded, but an `.mp4` chunk's clip
-CAPTURES: str = 'captures'          # the recorder's own line track
-
-
-class Container(Enum):
-    """The file a chunk ends as: one `.mkv` of its tracks, or its one picture track as an `.mp4` any player plays, with
-    its line tracks beside it."""
-    MKV = '.mkv'
-    MP4 = '.mp4'
+PICTURE_SUFFIX: str = '.mp4'
+LINE_SUFFIX: str = '.csv'
+HEADERS_SUFFIX: str = '.json'
+CAPTURES: str = 'captures'          # the recorder's own rows
+HEADERS: str = 'headers'            # the chunk's headers
+RESERVED: tuple[str, ...] = (CAPTURES, HEADERS)
+FRAME: str = 'frame'                # the columns every line track's file starts with
+TIMESTAMP: str = 'timestamp'
+LATENCY: str = '_latency'           # after a track's name: its latency's column in the captures
+OLD_SUFFIXES: tuple[str, ...] = ('.mkv', '.jsonl')     # the files of the layout before
+FINISH_TIMEOUT: float = 600.0       # s a picture track's copy may take
 
 
 def make_track_name(cam_id: int, track: str, chunk: int, suffix: str) -> str:
-    """A track's file while the chunk is recorded; an `.mp4` chunk's clip and the lines beside it."""
+    """A track's file of a chunk."""
     return f"{cam_id}_{track}_{chunk:03d}{suffix}"
 
 
-def make_chunk_name(cam_id: int, chunk: int) -> str:
-    """The one file an `.mkv` chunk ends as."""
-    return f"{cam_id}_{chunk:03d}.mkv"
-
-
-def attachment_name(track: str) -> str:
-    """A line track's file name, attached to an `.mkv` chunk."""
-    return f"{track}{LINE_SUFFIX}"
-
-
 def parse_name(stem: str) -> tuple[int, int] | None:
-    """The camera and the chunk number of a chunk's file name, `<cam>_<chunk>` or `<cam>_<track>_<chunk>`; None for
-    another name."""
+    """The camera and the chunk number of a chunk's file name, `<cam>_<track>_<chunk>`; None for another name."""
     parts: list[str] = stem.split('_')
-    if len(parts) < 2 or not (parts[0].isdigit() and parts[-1].isdigit()) or (len(parts) > 2 and not all(parts[1:-1])):
+    if len(parts) < 3 or not (parts[0].isdigit() and parts[-1].isdigit()) or not all(parts[1:-1]):
         return None
     return int(parts[0]), int(parts[-1])
 
 
 def track_of(stem: str) -> str | None:
-    """The track of a `<cam>_<track>_<chunk>` file name; None for a chunk's own name or another."""
-    parts: list[str] = stem.split('_')
-    return '_'.join(parts[1:-1]) if len(parts) > 2 and parse_name(stem) is not None else None
+    """The track of a `<cam>_<track>_<chunk>` file name; None for another."""
+    return '_'.join(stem.split('_')[1:-1]) if parse_name(stem) is not None else None
 
 
 def make_folder_name(name: str = "", parent: Path | None = None) -> str:
@@ -94,95 +78,171 @@ def make_folder_name(name: str = "", parent: Path | None = None) -> str:
     return f"{folder}-{count}"
 
 
+@dataclass(frozen=True)
+class ChunkFiles:
+    """A camera's chunk in a folder: where each of its files is."""
+    folder: Path
+    cam_id: int
+    chunk: int
+
+    def picture(self, track: str) -> Path:
+        return self.folder / make_track_name(self.cam_id, track, self.chunk, PICTURE_SUFFIX)
+
+    def line(self, track: str) -> Path:
+        return self.folder / make_track_name(self.cam_id, track, self.chunk, LINE_SUFFIX)
+
+    @property
+    def captures(self) -> Path:
+        return self.line(CAPTURES)
+
+    @property
+    def headers(self) -> Path:
+        return self.folder / make_track_name(self.cam_id, HEADERS, self.chunk, HEADERS_SUFFIX)
+
+    def clip(self) -> Path | None:
+        """A version 1 chunk's clip, its one `.mp4`; None where it has none."""
+        return next(iter(sorted(self.folder.glob(f'{self.cam_id}_*_{self.chunk:03d}{PICTURE_SUFFIX}'))), None)
+
+
 class RefusedError(Exception):
     """A chunk that does not play: nothing of it is read."""
 
 
 class VersionError(RefusedError):
-    """A chunk of another version than this reader's, or with metadata and no version."""
+    """A chunk of another version than this reader's, or with headers and no version."""
 
 
 def _check_version(values: dict) -> None:
-    """Refuses an info line's, a header line's or the tags' values of another version than this reader's."""
+    """Refuses headers of another version than this reader's."""
     version: int | None = values.get('version')
     if version is None:
-        raise VersionError('the chunk has metadata and no version: scripts/convert_recording.py converts its recording')
-    if version < VERSION:
-        raise VersionError(f'the chunk is version {version}: scripts/convert_recording.py converts its recording to {VERSION}')
-    if version > VERSION:
+        raise VersionError('the chunk has headers and no version')
+    if version != VERSION:
         raise VersionError(f'the chunk is version {version}, this reader knows {VERSION}')
 
 
 @dataclass(frozen=True)
 class ChunkInfo:
-    """What stays the same through a chunk: its frame rate and its picture tracks' headers, in the order of its
-    streams; the first line of its captures."""
+    """What stays the same through a chunk: its frame rate and every track's header, the producers' order."""
     fps: float
-    pictures: tuple[TrackHeader, ...]
+    headers: tuple[TrackHeader, ...]
+
+    @property
+    def pictures(self) -> tuple[TrackHeader, ...]:
+        return tuple(header for header in self.headers if header.kind == TrackKind.PICTURE)
+
+    @property
+    def lines(self) -> tuple[TrackHeader, ...]:
+        return tuple(header for header in self.headers if header.kind == TrackKind.LINE)
 
 
-def info_line(info: ChunkInfo) -> str:
-    return json.dumps({'version': VERSION, 'fps': info.fps, 'tracks': [header.to_json() for header in info.pictures]},
-                      allow_nan=False) + '\n'
+def headers_text(info: ChunkInfo) -> str:
+    return json.dumps({'version': VERSION, 'fps': info.fps, 'tracks': [header.to_json() for header in info.headers]},
+                      allow_nan=False, indent=2) + '\n'
 
 
-def chunk_info(values: dict) -> ChunkInfo:
-    """The captures' info line as a `ChunkInfo`. Raises a `RefusedError`, and KeyError or ValueError for a line that
-    is none."""
+def parse_headers(text: str) -> ChunkInfo:
+    """A chunk's headers. Raises a `RefusedError`, and KeyError or ValueError for a text that is none."""
+    values: dict = json.loads(text)
     _check_version(values)
     return ChunkInfo(float(values['fps']), tuple(TrackHeader.from_json(header) for header in values['tracks']))
 
 
-def header_line(header: TrackHeader) -> str:
-    return json.dumps({'version': VERSION, **header.to_json()}, allow_nan=False) + '\n'
-
-
-def capture_line(number: int, timestamp: float, latencies: dict[str, float | None]) -> str:
-    """A capture's line: its frame number, its capture time and the latency of each picture track that came, null
-    where none was recorded."""
-    return json.dumps({'frame': number, 'timestamp': timestamp, 'latency': latencies}, allow_nan=False) + '\n'
-
-
-def sample_line(sample: LineSample) -> str:
-    """A sample's line, JSON: a value with a missing number (NaN) is refused, as a producer writes it null."""
-    return json.dumps({'timestamp': sample.timestamp, 'latency': sample.latency, 'value': sample.value}, allow_nan=False) + '\n'
-
-
-def tag_values(info: ChunkInfo, lines: Sequence[TrackHeader]) -> dict[str, str]:
-    """The chunk's tags: the layout's version, its fps and every track's header, its pictures' and its lines'."""
-    return {'version': str(VERSION), 'fps': str(info.fps),
-            'tracks': json.dumps([header.to_json() for header in (*info.pictures, *lines)], allow_nan=False)}
-
-
-def tags_headers(tags: dict[str, str]) -> list[TrackHeader] | None:
-    """Every track's header from a chunk's tags, as `merge_chunk` writes them, by their names in lower case; None for a
-    chunk whose tags lack them. Raises a `RefusedError`."""
-    if 'version' not in tags and 'tracks' not in tags:
+def read_info(files: ChunkFiles) -> ChunkInfo | None:
+    """A chunk's headers; None for a clip without them (version 1). Raises a `RefusedError`, also for headers that do
+    not read, and OSError for a file that cannot be read."""
+    if not files.headers.is_file():
         return None
     try:
-        _check_version({'version': int(tags['version'])} if 'version' in tags else {})
-        return [TrackHeader.from_json(header) for header in json.loads(tags['tracks'])]
+        return parse_headers(files.headers.read_text(encoding='utf-8'))
     except (ValueError, TypeError, KeyError) as e:
-        logger.warning('Chunk tags without its headers: %s', e)
-        return None
+        raise RefusedError(f'{files.headers.name} does not read: {e}') from e
 
 
-class _Lines[T](Sequence[T]):
-    """A file's lines after its first, each parsed when it is first read and kept. A last line that does not parse is
-    left out: a chunk cut off by a crash stops there, and what came before it is good."""
+# CELLS: a value as the CSV holds it, and back
 
-    def __init__(self, lines: list[str], name: str) -> None:
+def cell(value: Any) -> str:
+    """A value as a cell: empty for None and NaN, 1 or 0 for a truth, a number as Python writes it back exactly."""
+    if value is None or (isinstance(value, float) and not math.isfinite(value)):
+        return ''
+    if isinstance(value, bool):
+        return '1' if value else '0'
+    return str(value)
+
+
+def read_float(value: Any) -> float:
+    """A cell's number, NaN where it is empty."""
+    return float(value) if value not in ('', None) else math.nan
+
+
+def read_int(value: Any) -> int:
+    return int(value)
+
+
+def read_optional_int(value: Any) -> int | None:
+    """A cell's whole number, None where it is empty."""
+    return int(value) if value not in ('', None) else None
+
+
+def read_bool(value: Any) -> bool:
+    return value in ('1', 1, True)
+
+
+def csv_line(cells: Sequence[Any]) -> str:
+    """One row of a CSV file, its cells as `cell` writes them, quoted only where a cell needs it."""
+    out: io.StringIO = io.StringIO()
+    csv.writer(out, lineterminator='\n').writerow([cell(value) for value in cells])
+    return out.getvalue()
+
+
+def capture_columns(info: ChunkInfo) -> list[str]:
+    """The captures' columns: the frame, its capture time, and per track whether it came and its latency."""
+    return [FRAME, TIMESTAMP, *(column for header in info.headers for column in (header.name, header.name + LATENCY))]
+
+
+def line_columns(header: TrackHeader) -> list[str]:
+    """A line track's columns: the frame, its capture time and the producer's."""
+    return [FRAME, TIMESTAMP, *header.columns]
+
+
+def capture_line(info: ChunkInfo, frame: int, timestamp: float, latencies: dict[str, float | None]) -> str:
+    """A capture's row: its frame number, its capture time, and per track whether it came, by `latencies`, which holds
+    the latency of each that came (None: none recorded)."""
+    cells: list[Any] = [frame, timestamp]
+    for header in info.headers:
+        came: bool = header.name in latencies
+        cells += [came, latencies[header.name] if came else None]
+    return csv_line(cells)
+
+
+def row_lines(header: TrackHeader, frame: int, timestamp: float, rows: Sequence[Row]) -> str:
+    """A sample's rows in a line track's file."""
+    return ''.join(csv_line([frame, timestamp, *(row.get(column) for column in header.columns)]) for row in rows)
+
+
+class _Rows[T](Sequence[T]):
+    """A CSV file's rows after its header, each parsed when it is first read and kept. A last row cut short is left
+    out: a chunk cut off by a crash stops there, and what came before it is good."""
+
+    def __init__(self, lines: list[str], columns: list[str], name: str) -> None:
+        self._columns: list[str] = columns
         self._lines: list[str] = lines
         while self._lines:
             try:
-                self._parse(json.loads(self._lines[-1]))
+                self._parse(self._fields(self._lines[-1]))
                 break
             except (ValueError, TypeError, KeyError) as e:
                 logger.warning('%s cut short: %s', name, e)
                 self._lines.pop()
         self._parsed: list[T | None] = [None] * len(self._lines)
 
-    def _parse(self, values: dict) -> T:
+    def _fields(self, line: str) -> dict[str, str]:
+        fields: list[str] = next(csv.reader([line]))
+        if len(fields) != len(self._columns):
+            raise ValueError(f'{len(fields)} cells, not {len(self._columns)}')
+        return dict(zip(self._columns, fields))
+
+    def _parse(self, fields: dict[str, str]) -> T:
         raise NotImplementedError
 
     def __len__(self) -> int:
@@ -198,202 +258,206 @@ class _Lines[T](Sequence[T]):
             return [self[i] for i in range(*index.indices(len(self)))]
         parsed: T | None = self._parsed[index]
         if parsed is None:
-            parsed = self._parse(json.loads(self._lines[index]))
+            parsed = self._parse(self._fields(self._lines[index]))
             self._parsed[index] = parsed
         return parsed
 
 
 @dataclass(frozen=True)
 class CaptureLine:
-    """One capture of a chunk: its frame number in the pictures, its capture time and the latency of each picture
-    track that came, by name (absent: it never came; None: none was recorded)."""
+    """One capture of a chunk: its frame number in the pictures, its capture time and the latency of each track that
+    came, by name (absent: it never came; None: none was recorded)."""
     frame: int
     timestamp: float
     latencies: dict[str, float | None]
 
 
-class CaptureLines(_Lines[CaptureLine]):
-    def _parse(self, values: dict) -> CaptureLine:
-        latencies: dict[str, Any] = values['latency']
-        return CaptureLine(int(values['frame']), float(values['timestamp']),
-                           {str(name): float(latency) if latency is not None else None for name, latency in latencies.items()})
+class CaptureLines(_Rows[CaptureLine]):
+    def __init__(self, lines: list[str], columns: list[str], tracks: Sequence[str]) -> None:
+        self._tracks: tuple[str, ...] = tuple(tracks)
+        super().__init__(lines, columns, 'Chunk captures')
 
-
-class SampleLines(_Lines[LineSample]):
-    def _parse(self, values: dict) -> LineSample:
-        latency: float | None = values.get('latency')
-        return LineSample(float(values['timestamp']), latency, values.get('value'))
+    def _parse(self, fields: dict[str, str]) -> CaptureLine:
+        latencies: dict[str, float | None] = {}
+        for track in self._tracks:
+            if read_bool(fields[track]):
+                latency: str = fields[track + LATENCY]
+                latencies[track] = float(latency) if latency else None
+        return CaptureLine(int(fields[FRAME]), float(fields[TIMESTAMP]), latencies)
 
 
 @dataclass(frozen=True)
 class Captures:
-    """A chunk's captures: its info, None for a chunk whose first line a crash cut off, and one line per capture, by
-    frame number."""
+    """A chunk's captures: its info, None for a clip without it, and one row per capture, by frame number."""
     info: ChunkInfo | None
     lines: Sequence[CaptureLine]
 
 
-@dataclass(frozen=True)
-class LineTrack:
-    """A chunk's line track: its header, and its samples in the order of their captures."""
-    header: TrackHeader
-    samples: Sequence[LineSample]
-
-    def at(self, timestamp: float) -> LineSample | None:
-        """The sample of the capture at `timestamp`; None where none came."""
-        index: int = bisect_left(self.samples, timestamp, key=lambda sample: sample.timestamp)
-        if index < len(self.samples) and self.samples[index].timestamp == timestamp:
-            return self.samples[index]
-        return None
-
-
-def parse_captures(text: str) -> Captures:
-    """The info line and one `CaptureLine` per following line. Raises a `RefusedError`."""
-    lines: list[str] = text.splitlines()
-    try:
-        info: ChunkInfo | None = chunk_info(json.loads(lines[0])) if lines else None
-    except (ValueError, TypeError, KeyError) as e:
-        logger.warning('Chunk captures without their info line: %s', e)
-        return Captures(None, [])
-    return Captures(info, CaptureLines(lines[1:], 'Chunk captures'))
-
-
-def parse_line_track(text: str) -> LineTrack | None:
-    """The header and the samples of a line track's file; None for one without its header. Raises a `RefusedError`."""
+def _header_row(text: str) -> tuple[list[str], list[str]]:
+    """A CSV file's columns and its lines after them."""
     lines: list[str] = text.splitlines()
     if not lines:
-        logger.warning('A line track without its header: the file is empty')
-        return None
-    try:
-        values: dict = json.loads(lines[0])
-        _check_version(values)
-        header: TrackHeader = TrackHeader.from_json(values)
-    except (ValueError, TypeError, KeyError) as e:
-        logger.warning('A line track without its header: %s', e)
-        return None
-    return LineTrack(header, SampleLines(lines[1:], f'Line track {header.name}'))
+        return [], []
+    return next(csv.reader([lines[0]])), lines[1:]
 
 
-def number(value: float) -> float | None:
-    """A number for a line, None for one that is missing."""
-    return value if math.isfinite(value) else None
+def parse_captures(info: ChunkInfo, text: str) -> Captures:
+    """The captures' rows of a chunk of `info`."""
+    columns, lines = _header_row(text)
+    if columns != capture_columns(info):
+        logger.warning('Chunk captures with other columns than its headers name: %s', ', '.join(columns))
+        return Captures(info, [])
+    return Captures(info, CaptureLines(lines, columns, [header.name for header in info.headers]))
 
 
-def read_number(value: float | None) -> float:
-    """A line's number, NaN for null."""
-    return value if value is not None else math.nan
-
-
-def line_text(path: Path, track: str) -> str | None:
-    """A chunk's line track as its lines: attached to its `.mkv`, or beside its `.mp4` clip; None when it has none.
-    Raises OSError for a file that cannot be read."""
-    if path.suffix != Container.MKV.value:
-        beside: Path = line_beside(path, track)
-        return beside.read_text(encoding='utf-8') if beside.is_file() else None
-    data: bytes | None = read_attachment(path, attachment_name(track))
-    return data.decode('utf-8').replace('\r\n', '\n') if data is not None else None
-
-
-def read_captures(path: Path) -> Captures:
+def read_captures(files: ChunkFiles) -> Captures:
     """A chunk's captures; empty for a clip without them. Raises a `RefusedError`, and OSError for a file that cannot
     be read."""
-    text: str | None = line_text(path, CAPTURES)
-    return parse_captures(text) if text is not None else Captures(None, [])
+    info: ChunkInfo | None = read_info(files)
+    if info is None:
+        return Captures(None, [])
+    if not files.captures.is_file():
+        return Captures(info, [])
+    return parse_captures(info, files.captures.read_text(encoding='utf-8'))
 
 
-def read_line_track(path: Path, track: str) -> LineTrack | None:
-    """A chunk's line track; None where it has none. Raises a `RefusedError`, and OSError for a file that cannot be
-    read."""
-    text: str | None = line_text(path, track)
-    return parse_line_track(text) if text is not None else None
+class LineTrack:
+    """A chunk's line track: its header, and its rows by frame, parsed when a frame's sample is first read."""
+
+    def __init__(self, header: TrackHeader, text: str) -> None:
+        self.header: TrackHeader = header
+        columns, lines = _header_row(text)
+        self._columns: list[str] = columns
+        self._lines: dict[int, list[str]] = {}
+        if columns[:2] != [FRAME, TIMESTAMP]:
+            logger.warning('Line track %s without its columns', header.name)
+            return
+        for line in lines:
+            frame: str = line.split(',', 1)[0]
+            if frame.isdigit():
+                self._lines.setdefault(int(frame), []).append(line)
+
+    def rows(self, frame: int) -> list[Row]:
+        """A frame's rows, their cells as text, by column; a row cut short is left out."""
+        return [dict(zip(self._columns, fields)) for fields in csv.reader(self._lines.get(frame, ()))
+                if len(fields) == len(self._columns)]
+
+    def sample(self, line: CaptureLine) -> LineSample | None:
+        """The sample of a capture: its rows; None where the track did not run."""
+        if self.header.name not in line.latencies:
+            return None
+        return LineSample(line.timestamp, line.latencies[self.header.name], self.rows(line.frame))
 
 
-def line_beside(clip: Path, track: str) -> Path:
-    """A line track's file beside an `.mp4` chunk's clip: `0_poses_001.jsonl` beside `0_color_001.mp4`."""
-    name: tuple[int, int] | None = parse_name(clip.stem)
-    if name is None:
-        raise ValueError(f'Not a chunk file: {clip.name}')
-    return clip.with_name(make_track_name(name[0], track, name[1], LINE_SUFFIX))
+def read_line_track(files: ChunkFiles, header: TrackHeader) -> LineTrack | None:
+    """A chunk's line track of `header`, the chunk's own; None where its file is missing. Raises OSError for a file
+    that cannot be read."""
+    path: Path = files.line(header.name)
+    return LineTrack(header, path.read_text(encoding='utf-8')) if path.is_file() else None
 
 
-def line_headers(paths: Sequence[Path]) -> list[TrackHeader]:
-    """The headers of line track files, each its first line; one without is left out."""
-    headers: list[TrackHeader] = []
-    for path in paths:
-        try:
-            with path.open(encoding='utf-8') as file:
-                values: dict = json.loads(file.readline())
-            if values.get('version') == VERSION:
-                headers.append(TrackHeader.from_json(values))
-        except (OSError, ValueError, TypeError, KeyError) as e:
-            logger.warning('No header in %s: %s', path.name, e)
-    return headers
+def read_line_samples(files: ChunkFiles, track: str) -> list[LineSample] | None:
+    """A chunk's samples of the line track `track`, one per capture it ran on; None where the chunk holds no such
+    track."""
+    captures: Captures = read_captures(files)
+    header: TrackHeader | None = held_headers(captures.info).get(track)
+    lines: LineTrack | None = read_line_track(files, header) if header is not None and header.kind == TrackKind.LINE else None
+    if lines is None:
+        return None
+    return [sample for line in captures.lines if (sample := lines.sample(line)) is not None]
 
 
-def _run(args: list[str]) -> bool:
-    process: subprocess.Popen = popen(args, subprocess.DEVNULL, subprocess.DEVNULL, background=True)
-    _, errors = process.communicate()
-    if process.returncode != 0:
-        logger.error('ffmpeg failed: %s', errors.decode(errors='replace').strip())
-        return False
-    return True
+# WRITING: a chunk's files while it is recorded, and the chunk finished
+
+class ChunkWriter:
+    """A camera's chunk's rows as the recorder writes them, in the temp folder: the captures' and each line track's
+    files, each with its columns, opened with the chunk; the headers with its first capture."""
+
+    def __init__(self, files: ChunkFiles, fps: float, headers: Sequence[TrackHeader]) -> None:
+        self.files: ChunkFiles = files
+        self.fps: float = fps
+        self.headers: tuple[TrackHeader, ...] = tuple(headers)
+        self.lines: tuple[TrackHeader, ...] = tuple(header for header in headers if header.kind == TrackKind.LINE)
+        self.info: ChunkInfo | None = None          # with the first capture
+        self.count: int = 0                         # the captures written
+        self._files: dict[str, TextIO] = {CAPTURES: files.captures.open('w', encoding='utf-8', newline='')}
+        self._files[CAPTURES].write(csv_line(capture_columns(ChunkInfo(fps, self.headers))))
+        for header in self.lines:
+            self._files[header.name] = files.line(header.name).open('w', encoding='utf-8', newline='')
+            self._files[header.name].write(csv_line(line_columns(header)))
+
+    def write(self, timestamp: float, rows: dict[str, list[Row]], latencies: dict[str, float | None],
+              infos: dict[str, dict[str, Any]]) -> None:
+        """A capture: the rows of each line track that ran, and its row with the latency of each track that came;
+        the first writes the headers, the picture tracks' with `infos`."""
+        if self.info is None:
+            self.info = ChunkInfo(self.fps, tuple(header.with_info(infos.get(header.name, header.info)) for header in self.headers))
+            self.files.headers.write_text(headers_text(self.info), encoding='utf-8')
+        for header in self.lines:
+            if header.name in rows:
+                self._files[header.name].write(row_lines(header, self.count, timestamp, rows[header.name]))
+        self._files[CAPTURES].write(capture_line(self.info, self.count, timestamp, latencies))
+        self.count += 1
+
+    def close(self) -> None:
+        for file in self._files.values():
+            file.close()
+        self._files.clear()
 
 
-def merge_args(pictures: Sequence[str], lines: Sequence[tuple[str, Path]], info: ChunkInfo | None,
-               headers: Sequence[TrackHeader]) -> list[str]:
-    """ffmpeg's arguments that title each picture stream by its track, attach each line track's file under its
-    track's name, and put the headers into the tags."""
-    args: list[str] = []
-    for i, name in enumerate(pictures):
-        args += [f'-metadata:s:v:{i}', f'title={name}']
-    for i, (name, path) in enumerate(lines):
-        args += ['-attach', str(path), f'-metadata:s:t:{i}', f'mimetype={LINE_MIMETYPE}',
-                 f'-metadata:s:t:{i}', f'filename={attachment_name(name)}']
-    if info is not None:
-        for key, value in tag_values(info, headers).items():
-            args += ['-metadata', f'{key}={value}']
-    return args
-
-
-def merge_chunk(pictures: Sequence[tuple[str, Path]], lines: Sequence[tuple[str, Path]], output: Path) -> bool:
-    """The picture tracks by stream copy into the `.mkv` at `output`, in their order, each titled by its track's name,
-    and the line tracks attached (`captures` among them), their headers in the tags. The parts are removed only when
-    the file is there; False leaves them."""
-    captures: Path | None = next((path for name, path in lines if name == CAPTURES), None)
-    info: ChunkInfo | None = parse_captures(captures.read_text(encoding='utf-8')).info if captures is not None else None
-    headers: list[TrackHeader] = line_headers([path for name, path in lines if name != CAPTURES])
-    inputs: list[str] = [arg for _, path in pictures for arg in ('-i', str(path))]
-    maps: list[str] = [arg for i in range(len(pictures)) for arg in ('-map', f'{i}:v:0')]
-    done: bool = _run(['-y', *inputs, *maps, '-c', 'copy', *merge_args([name for name, _ in pictures], lines, info, headers),
-                       str(output)])
-    if done:
-        for _, part in (*pictures, *lines):
-            part.unlink(missing_ok=True)
-    return done
-
-
-def keep_chunk(clip: Path, lines: Sequence[Path], output_folder: Path) -> bool:
-    """`clip` and its line tracks' files moved as they are into `output_folder`: an `.mp4` chunk; False when a move
-    failed."""
+def _copy_picture(part: Path, output: Path) -> bool:
+    """A fragmented picture track copied, stream by stream, into a plain `.mp4`; False where ffmpeg failed."""
     try:
-        for part in (clip, *lines):
-            shutil.move(part, output_folder / part.name)
-    except OSError as e:
-        logger.error('Chunk %s not kept: %s', clip.name, e)
+        run(['-y', '-i', str(part), '-map', '0:v:0', '-c', 'copy', str(output)], timeout=FINISH_TIMEOUT)
+    except (RuntimeError, OSError) as e:
+        logger.error('%s not copied: %s', part.name, e)
         return False
     return True
 
 
-def finish_unmerged(folders: list[Path], output_path: Path, container: Container = Container.MKV) -> None:
-    """Finish what a crash left in the temp `folders` as `container`: a chunk whose captures and every picture track
-    their info names are there. A picture track cut off mid-write has no playable file, so its merge fails and its parts
-    stay."""
+def finish_chunk(files: ChunkFiles, output_folder: Path) -> bool:
+    """A chunk's files from the temp folder into `output_folder`: each picture track its headers name copied into a
+    plain `.mp4`, the rows and the headers moved. The parts are removed only when all are there; False leaves them. A
+    chunk without headers got no capture, and its parts are removed."""
+    info: ChunkInfo | None = read_info(files)
+    parts: list[Path] = [path for path in files.folder.glob(f'{files.cam_id}_*_{files.chunk:03d}.*')
+                         if parse_name(path.stem) == (files.cam_id, files.chunk)]
+    if info is None:
+        for part in parts:
+            part.unlink(missing_ok=True)
+        return True
+    output: ChunkFiles = ChunkFiles(output_folder, files.cam_id, files.chunk)
+    done: bool = all(_copy_picture(files.picture(header.name), output.picture(header.name)) for header in info.pictures
+                     if files.picture(header.name).is_file())
+    if not done:
+        return False
+    try:
+        for part in parts:
+            if part.suffix != PICTURE_SUFFIX:
+                shutil.move(part, output_folder / part.name)
+    except OSError as e:
+        logger.error('Chunk %d of camera %d not finished: %s', files.chunk, files.cam_id, e)
+        return False
+    for part in parts:
+        part.unlink(missing_ok=True)
+    return True
+
+
+def finish_unfinished(folders: list[Path], output_path: Path) -> None:
+    """Finish what a crash left in the temp `folders`: each chunk with headers, its picture tracks up to the last
+    fragment written."""
     for folder in folders:
-        for captures in folder.glob(f'*_{CAPTURES}_*{LINE_SUFFIX}'):
+        for headers in folder.glob(f'*_{HEADERS}_*{HEADERS_SUFFIX}'):
+            name: tuple[int, int] | None = parse_name(headers.stem)
+            if name is None:
+                continue
+            target: Path = output_path / folder.name
             try:
-                _finish_unmerged_chunk(folder, captures, output_path, container)
+                target.mkdir(parents=True, exist_ok=True)
+                logger.info('Finishing chunk %s of %s', headers.name, folder.name)
+                finish_chunk(ChunkFiles(folder, *name), target)
             except Exception:
-                logger.exception('Chunk %s of %s not finished', captures.name, folder.name)
+                logger.exception('Chunk %s of %s not finished', headers.name, folder.name)
         try:
             if not any(folder.iterdir()):
                 shutil.rmtree(folder, ignore_errors=True)
@@ -401,28 +465,14 @@ def finish_unmerged(folders: list[Path], output_path: Path, container: Container
             logger.exception('Temp folder %s not removed', folder)
 
 
-def _finish_unmerged_chunk(folder: Path, captures: Path, output_path: Path, container: Container) -> None:
-    """One chunk a crash left in `folder`, by its captures, once all its picture tracks are there."""
-    name: tuple[int, int] | None = parse_name(captures.stem)
-    if name is None:
-        return
-    cam, chunk = name
-    info: ChunkInfo | None = parse_captures(captures.read_text(encoding='utf-8')).info
-    if info is None:
-        return
-    suffix: str = container.value if container == Container.MP4 else PICTURE_SUFFIX
-    pictures: list[tuple[str, Path]] = [(header.name, folder / make_track_name(cam, header.name, chunk, suffix))
-                                        for header in info.pictures]
-    if not pictures or not all(path.is_file() for _, path in pictures):
-        return
-    lines: list[tuple[str, Path]] = [(track_of(path.stem) or '', path) for path in sorted(folder.glob(f'{cam}_*_{chunk:03d}{LINE_SUFFIX}'))]
-    target: Path = output_path / folder.name
-    target.mkdir(parents=True, exist_ok=True)
-    logger.info('Finishing chunk %s of %s', captures.name, folder.name)
-    if container == Container.MP4:
-        keep_chunk(pictures[0][1], [path for _, path in lines], target)
-    else:
-        merge_chunk(pictures, lines, target / make_chunk_name(cam, chunk))
+def older_layout(folder: Path) -> bool:
+    """A folder of the layout before: `.mkv` chunks or `.jsonl` lines, which `scripts/convert_recording.py` converts."""
+    return any(path.suffix in OLD_SUFFIXES for path in folder.iterdir() if path.is_file())
+
+
+def held_headers(info: ChunkInfo | None) -> dict[str, TrackHeader]:
+    """The headers a chunk holds, by name: every track its info names; none for a clip without it."""
+    return {header.name: header for header in info.headers} if info is not None else {}
 
 
 def picture_headers(headers: Sequence[TrackHeader]) -> list[TrackHeader]:
@@ -431,14 +481,3 @@ def picture_headers(headers: Sequence[TrackHeader]) -> list[TrackHeader]:
 
 def line_track_headers(headers: Sequence[TrackHeader]) -> list[TrackHeader]:
     return [header for header in headers if header.kind == TrackKind.LINE]
-
-
-def held_headers(captures: Captures, lines: dict[str, LineTrack]) -> dict[str, TrackHeader]:
-    """The headers a chunk holds, by name: its pictures', from its captures' info, and its line tracks'."""
-    held: dict[str, TrackHeader] = {header.name: header for header in captures.info.pictures} if captures.info is not None else {}
-    return held | {name: track.header for name, track in lines.items()}
-
-
-def jsonable(value: Any) -> Any:
-    """A value as JSON holds it: a tuple as a list."""
-    return json.loads(json.dumps(value))

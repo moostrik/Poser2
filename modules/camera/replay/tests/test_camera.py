@@ -11,8 +11,10 @@ from unittest.mock import patch
 import numpy as np
 
 from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, READINGS_TRACK, TRACKLETS_TRACK, CameraFrame,
-                            CameraTrackCodec, CameraTracklets, FrameType, TrackletTrackCodec, replay)
+                            CameraTrackCodec, CameraTracklet, CameraTracklets, FrameReadings, FrameType, TrackingStatus,
+                            TrackletTrackCodec, readings_row, replay, tracklet_row)
 from modules.recording import Capture, CaptureCallback, LineSample, Picture, SourceFrame, TrackHeader
+from modules.utils import Rect
 
 LENS: list[list[float]] = [[538.0, 0.0, 3.0], [0.0, 538.0, 2.0], [0.0, 0.0, 1.0]]
 CODEC: CameraTrackCodec = CameraTrackCodec(depth=True)
@@ -53,16 +55,14 @@ def capture(timestamp: float, cam_id: int = 1, color: float | None | bool = None
     if color is not False:
         pictures[COLOR_TRACK] = Picture(np.zeros((4, 6, 3), np.uint8))
         latencies[COLOR_TRACK] = color if not isinstance(color, bool) else None
-        value = {'tilt': readings[0], 'roll': readings[1], 'exposure': readings[2], 'iso': readings[3]} if readings else None
-        lines[READINGS_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], {'readings': value, 'source_frame': None})
+        lines[READINGS_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], [readings_row(FrameReadings(*readings) if readings else None, None)])
     if depth is not False:
         pictures[DEPTH_TRACK] = Picture(np.full((4, 6), 500, np.uint16))
         pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))
         latencies[DEPTH_TRACK] = latencies[CONFIDENCE_TRACK] = depth if not isinstance(depth, bool) else None
     if tracklets is not False:
-        roi = [0.1, 0.2, 0.3, 0.4]
-        lines[TRACKLETS_TRACK] = LineSample(10.0, tracklets if not isinstance(tracklets, bool) else None,
-                                            [{'id': 5, 'status': 'TRACKED', 'roi': roi, 'age': 9, 'track_id': None}])
+        tracklet = CameraTracklet(cam_id=cam_id, id=5, status=TrackingStatus.TRACKED, roi=Rect(0.1, 0.2, 0.3, 0.4), age=9, timestamp=10.0)
+        lines[TRACKLETS_TRACK] = LineSample(10.0, tracklets if not isinstance(tracklets, bool) else None, [tracklet_row(tracklet)])
     headers: dict[str, TrackHeader] = {h.name: h for h in (*CODEC.headers, *TRACKLET_CODEC.headers)}
     if info is not None:
         headers[COLOR_TRACK] = headers[COLOR_TRACK].with_info(info)

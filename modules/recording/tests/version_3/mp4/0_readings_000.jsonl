@@ -1,0 +1,11 @@
+{"version": 3, "name": "readings", "kind": "LINE", "role": "COMPLETES", "info": {}}
+{"timestamp": 100.0, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.01666666666667, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.03333333333333, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.05, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.06666666666666, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.08333333333333, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.1, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.11666666666666, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.13333333333334, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}
+{"timestamp": 100.15, "latency": 0.010000000000005116, "value": {"readings": {"tilt": 0.0, "roll": 1.0, "exposure": 1000, "iso": 100}, "source_frame": null}}

@@ -6,9 +6,9 @@ chunk's readers load at once and start together.
 The range is given in camera 0's frames (the timeline's) and found in every other camera by recorded time: each
 camera plays its frames captured from half a frame period before camera 0's first frame to half a period after
 its last; a range from a chunk's start or to its end takes every camera's from its start or to its end, where the
-recorder cut them all at one time. A picture track is found in an `.mkv` by its stream's title; an `.mp4` holds one,
-and a clip without captures (version 1) holds a color track, the app's first. A camera whose chunk is refused
-(`RefusedError`), or whose file cannot be read, plays nothing of it."""
+recorder cut them all at one time. A picture track is its own file; a clip without headers (version 1) holds a color
+track, the app's first. A camera whose chunk is refused (`RefusedError`), or whose file cannot be read, plays nothing
+of it."""
 
 import logging
 from collections.abc import Sequence
@@ -18,7 +18,7 @@ from typing import Callable, cast
 
 from modules.video import Hardware, PixelFormat, StreamReader
 
-from ..chunk import CaptureLine, Captures, Container, LineTrack, RefusedError, held_headers, line_track_headers, \
+from ..chunk import CaptureLine, Captures, ChunkFiles, LineTrack, RefusedError, held_headers, line_track_headers, \
     picture_headers, read_captures, read_line_track
 from ..track import Picture, TrackHeader
 from .play_clock import PlayClock
@@ -54,29 +54,34 @@ def first_at(frames: Sequence[CaptureLine], timestamp: float) -> int:
 
 @dataclass(frozen=True)
 class CameraChunk:
-    """A camera's chunk as it is read before it plays: its file, its captures, the line tracks the app needs that it
-    holds, and the headers of every track it holds, by name."""
-    path: Path
+    """A camera's chunk as it is read before it plays: its files, its captures, the line tracks the app needs that it
+    holds, the headers of every track it holds, by name, and each picture track's file."""
+    files: ChunkFiles
     captures: Captures
     lines: dict[str, LineTrack]
     held: dict[str, TrackHeader]
+    pictures: dict[str, Path]
 
 
-def read_camera_chunk(path: Path, needs: Sequence[TrackHeader]) -> CameraChunk:
-    """A camera's chunk at `path`: a clip without captures holds the app's first color track. Raises a
-    `RefusedError`, and OSError for a file that cannot be read."""
-    captures: Captures = read_captures(path)
+def read_camera_chunk(files: ChunkFiles, needs: Sequence[TrackHeader]) -> CameraChunk:
+    """A camera's chunk: a clip without headers holds the app's first color track. Raises a `RefusedError`, and
+    OSError for a file that cannot be read."""
+    captures: Captures = read_captures(files)
+    held: dict[str, TrackHeader] = held_headers(captures.info)
     lines: dict[str, LineTrack] = {}
     for header in line_track_headers(needs):
-        track: LineTrack | None = read_line_track(path, header.name)
+        own: TrackHeader | None = held.get(header.name)
+        track: LineTrack | None = read_line_track(files, own) if own is not None else None
         if track is not None:
             lines[header.name] = track
-    held: dict[str, TrackHeader] = held_headers(captures, lines)
+    pictures: dict[str, Path] = {header.name: files.picture(header.name) for header in picture_headers(list(held.values()))}
     if captures.info is None:
         color: TrackHeader | None = next((h for h in picture_headers(needs) if h.pixel_format == PixelFormat.COLOR), None)
-        if color is not None:
+        clip: Path | None = files.clip()
+        if color is not None and clip is not None:
             held[color.name] = color
-    return CameraChunk(path, captures, lines, held)
+            pictures[color.name] = clip
+    return CameraChunk(files, captures, lines, held, pictures)
 
 
 class ChunkReaders:
@@ -99,13 +104,14 @@ class ChunkReaders:
             self._refused = set(known._refused)
         else:
             for c in range(num_cams):
-                path: Path | None = folder.chunk_file(c, chunk)
-                if path is None:
-                    logger.warning('Camera %d has no chunk %d in %s', c, chunk, folder.name)
-                    self._refused.add(c)
-                    continue
+                files: ChunkFiles = folder.chunk_files(c, chunk)
                 try:
-                    self.cameras[c] = read_camera_chunk(path, needs)
+                    camera: CameraChunk = read_camera_chunk(files, needs)
+                    if not camera.pictures:
+                        logger.warning('Camera %d has no chunk %d in %s', c, chunk, folder.name)
+                        self._refused.add(c)
+                        continue
+                    self.cameras[c] = camera
                 except (RefusedError, OSError) as e:
                     logger.error('Camera %d plays nothing of chunk %d of %s: %s', c, chunk, folder.name, e)
                     self._refused.add(c)
@@ -120,10 +126,10 @@ class ChunkReaders:
             first, end = ranges[c]
             for header in picture_headers(needs):
                 held: TrackHeader | None = camera.held.get(header.name)
-                if held is None or not held.matches(header):
+                path: Path | None = camera.pictures.get(header.name)
+                if held is None or not held.matches(header) or path is None or not path.is_file():
                     continue
-                stream: str | None = header.name if camera.path.suffix == Container.MKV.value and camera.captures.info is not None else None
-                self._load(c, header, camera.path, stream, first, end, frame_callback, decoding)
+                self._load(c, header, path, first, end, frame_callback, decoding)
 
     def _range(self, cam_id: int, lo: int, hi: int | None) -> tuple[int, int | None]:
         """Camera 0's frames `lo` to `hi` as this camera's, by recorded time; as they are without the times."""
@@ -141,14 +147,15 @@ class ChunkReaders:
         end: int = first_at(own.captures.lines, frames[hi - 1].timestamp + half)
         return first, max(end, first)
 
-    def _load(self, cam_id: int, header: TrackHeader, path: Path, stream: str | None, lo: int, hi: int | None,
+    def _load(self, cam_id: int, header: TrackHeader, path: Path, lo: int, hi: int | None,
               frame_callback: ChunkFrameCallback, decoding: Decoding) -> None:
-        """A reader of the picture track `header`, the file's stream of that title (None: its first)."""
+        """A reader of the picture track `header`, its file at `path`."""
         pixel_format: PixelFormat = header.pixel_format if header.pixel_format is not None else PixelFormat.COLOR
         color: bool = pixel_format == PixelFormat.COLOR and not decoding.gray
         reader = StreamReader(cam_id, header.name, lambda c, track, image, chunk, frame:
                               frame_callback(c, cast(str, track), Picture(image, reader.nv12), chunk, frame),
-                              color, decoding.decoder, decoding.fps, stream, pixel_format, self.clock, color and decoding.nv12)
+                              color, decoding.decoder, decoding.fps, pixel_format=pixel_format, schedule=self.clock,
+                              nv12=color and decoding.nv12)
         reader.load(str(path), self.chunk, lo, hi)
         self._readers.append(reader)
         self.tracks.setdefault(cam_id, set()).add(header.name)

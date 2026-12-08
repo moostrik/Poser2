@@ -10,8 +10,7 @@ from pathlib import Path
 
 from modules.video import StreamInfo, probe
 
-from ..chunk import CAPTURES, LINE_SUFFIX, Container, RefusedError, line_beside, line_headers, make_chunk_name, \
-    parse_captures, parse_name, tags_headers, track_of
+from ..chunk import PICTURE_SUFFIX, ChunkFiles, ChunkInfo, RefusedError, older_layout, parse_name, read_info
 from ..track import TrackHeader
 
 logger = logging.getLogger(__name__)
@@ -40,7 +39,7 @@ def write_in_out(folder: Path, in_out: list[float]) -> None:
 
 
 def _probe(path: Path) -> StreamInfo | None:
-    """A chunk's first video stream and its tags; None when it cannot be read."""
+    """A picture track's first video stream; None when it cannot be read."""
     try:
         return probe(str(path))
     except (RuntimeError, OSError, ValueError) as e:
@@ -51,8 +50,8 @@ def _probe(path: Path) -> StreamInfo | None:
 @dataclass(frozen=True)
 class FolderProbe:
     """A recording's chunks as its first camera's files tell them, without decoding: each chunk's frame count, by
-    chunk number, and the headers of the tracks its chunks hold, by name, from an `.mkv`'s tags or the lines beside an
-    `.mp4`: a folder holds a track when one of its chunks does. A clip without its lines holds no header."""
+    chunk number, and the headers of the tracks its chunks hold, by name: a folder holds a track when one of its
+    chunks does. A clip without headers holds none."""
     chunk_frames: list[int]
     headers: dict[str, TrackHeader]
 
@@ -66,44 +65,46 @@ class RecordingFolder:
 
     @staticmethod
     def find(video_path: Path) -> dict[str, 'RecordingFolder']:
-        """The recordings in `video_path`: every folder with a chunk, `0_000.mkv` or an `.mp4` clip, `0_color_000.mp4`."""
+        """The recordings in `video_path`: every folder with a picture track, `0_color_000.mp4`, or a clip,
+        `0_C_000.mp4`; a folder of the layout before is left out, logged."""
         folders: dict[str, RecordingFolder] = {}
         if not video_path.is_dir():
             return folders
         for folder in video_path.iterdir():
-            if folder.is_dir():
-                max_chunk: int = -1
-                for file in folder.iterdir():
-                    if file.is_file() and file.suffix in (Container.MKV.value, Container.MP4.value):
-                        name: tuple[int, int] | None = parse_name(file.stem)
-                        if name is not None:
-                            max_chunk = max(max_chunk, name[1])
-                if max_chunk >= 0:
-                    folders[folder.name] = RecordingFolder(folder.name, folder, max_chunk)
+            if not folder.is_dir():
+                continue
+            if older_layout(folder):
+                logger.warning('%s is of the layout before: scripts/convert_recording.py converts it', folder.name)
+                continue
+            max_chunk: int = -1
+            for file in folder.iterdir():
+                if file.is_file() and file.suffix == PICTURE_SUFFIX:
+                    name: tuple[int, int] | None = parse_name(file.stem)
+                    if name is not None:
+                        max_chunk = max(max_chunk, name[1])
+            if max_chunk >= 0:
+                folders[folder.name] = RecordingFolder(folder.name, folder, max_chunk)
         return folders
 
-    def chunk_file(self, cam_id: int, chunk: int) -> Path | None:
-        """A camera's chunk: its `.mkv`, else its `.mp4` clip; None where it has neither."""
-        path: Path = self.path / make_chunk_name(cam_id, chunk)
-        if path.is_file():
-            return path
-        return next((clip for clip in sorted(self.path.glob(f'{cam_id}_*_{chunk:03d}{Container.MP4.value}'))), None)
+    def chunk_files(self, cam_id: int, chunk: int) -> ChunkFiles:
+        return ChunkFiles(self.path, cam_id, chunk)
 
     def probe(self) -> FolderProbe:
-        """Each chunk's frame count (camera 0) and the headers of the tracks its chunks hold; 0 frames for a chunk that
-        is missing or cannot be read, or is refused (`RefusedError`)."""
+        """Each chunk's frame count (camera 0's first picture track) and the headers of the tracks its chunks hold; 0
+        frames for a chunk that is missing or cannot be read, or is refused (`RefusedError`)."""
         frames: list[int] = []
         headers: dict[str, TrackHeader] = {}
         for chunk in range(self.last_chunk + 1):
-            path: Path | None = self.chunk_file(0, chunk)
-            found: StreamInfo | None = _probe(path) if path is not None else None
+            files: ChunkFiles = self.chunk_files(0, chunk)
+            found: StreamInfo | None = None
             try:
-                if found is not None and path is not None:
-                    held: list[TrackHeader] = (tags_headers(found.tags) or [] if path.suffix == Container.MKV.value
-                                               else clip_headers(path))
-                    headers |= {header.name: header for header in held if header.name not in headers}
-            except RefusedError as e:
-                logger.error('%s does not play: %s', path, e)
+                info: ChunkInfo | None = read_info(files)
+                path: Path | None = files.clip() if info is None else files.picture(info.pictures[0].name) if info.pictures else None
+                found = _probe(path) if path is not None and path.is_file() else None
+                if found is not None and info is not None:
+                    headers |= {header.name: header for header in info.headers if header.name not in headers}
+            except (RefusedError, OSError) as e:
+                logger.error('Chunk %d of %s does not play: %s', chunk, self.name, e)
                 found = None
             frames.append(found.frames if found is not None else 0)
         return FolderProbe(frames, headers)
@@ -113,19 +114,6 @@ class RecordingFolder:
 
     def write_markers(self, in_out: list[float]) -> None:
         write_in_out(self.path, in_out)
-
-
-def clip_headers(clip: Path) -> list[TrackHeader]:
-    """The headers of an `.mp4` chunk's tracks, from the lines beside it: its picture's from its captures' info, each
-    line track's from its first line. Raises a `RefusedError`."""
-    captures: Path = line_beside(clip, CAPTURES)
-    if not captures.is_file():
-        return []
-    with captures.open(encoding='utf-8') as file:
-        info = parse_captures(file.readline()).info
-    lines: list[Path] = [path for path in clip.parent.glob(f'{clip.stem.split("_")[0]}_*_{clip.stem.split("_")[-1]}{LINE_SUFFIX}')
-                         if track_of(path.stem) not in (None, CAPTURES)]
-    return [*(info.pictures if info is not None else ()), *line_headers(lines)]
 
 
 @dataclass(frozen=True)

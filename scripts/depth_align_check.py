@@ -22,7 +22,7 @@ from OpenGL.GL import GL_NEAREST, GL_R32F, GL_R32UI, GL_RED, GL_FLOAT, GL_TEXTUR
 import monitor_harness as mh  # noqa: E402
 from modules.camera import (DEPTH_TRACK, READINGS_TRACK, CameraTrackInfo, DepthAlignment, FrameType, Reprojection,  # noqa: E402
                            TiltCorrection, aligned_depth_size, codes_depth, depth_projection, line_readings)
-from modules.recording import Captures, LineTrack, read_captures, read_line_track  # noqa: E402
+from modules.recording import Captures, ChunkFiles, LineSample, read_captures, read_line_samples  # noqa: E402
 from modules.gl import Image, Texture  # noqa: E402
 from modules.perception import DepthAligner, depth_meters  # noqa: E402
 from modules.perception.upload.map_mesh import straight_mesh  # noqa: E402
@@ -32,11 +32,11 @@ from modules.video import PixelFormat, StreamReader  # noqa: E402
 RECORDINGS = Path('apps/deep_flow/data/recordings')
 
 
-def depth_frames(chunk: Path, count: int, step_mm: int) -> list[np.ndarray]:
+def depth_frames(chunk: ChunkFiles, count: int, step_mm: int) -> list[np.ndarray]:
     frames: list[np.ndarray] = []
     reader = StreamReader(0, FrameType.DEPTH, lambda _c, _t, codes, _chunk, _i: frames.append(codes_depth(codes, step_mm)) if len(frames) < count else None,
-                          False, fps=1000.0, stream=DEPTH_TRACK, pixel_format=PixelFormat.GRAY12)
-    reader.load(str(chunk), 0, 0, count)
+                          False, fps=1000.0, pixel_format=PixelFormat.GRAY12)
+    reader.load(str(chunk.picture(DEPTH_TRACK)), 0, 0, count)
     while not reader.is_loaded():
         time.sleep(0.01)
     reader.play()
@@ -67,12 +67,12 @@ def main() -> int:
     parser.add_argument('recording', nargs='?', default='20261111-123241')
     parser.add_argument('--frames', type=int, default=40)
     args = parser.parse_args()
-    chunk = RECORDINGS / args.recording / '0_000.mkv'
+    chunk = ChunkFiles(RECORDINGS / args.recording, 0, 0)
     captures: Captures = read_captures(chunk)
     assert captures.info is not None, 'the recording has no captures'
     info = CameraTrackInfo.of({header.name: header for header in captures.info.pictures})
     assert info.alignment is not None and info.size is not None, 'the recording has no depth alignment'
-    recorded: LineTrack | None = read_line_track(chunk, READINGS_TRACK)
+    recorded: list[LineSample] = read_line_samples(chunk, READINGS_TRACK) or []
     frames = depth_frames(chunk, args.frames, info.step_mm)
     depth_size = (frames[0].shape[1], frames[0].shape[0])
     alignment: DepthAlignment = info.alignment
@@ -110,7 +110,7 @@ def main() -> int:
             for i, frame in enumerate(frames):
                 reprojection: Reprojection | None = None
                 if extra is not None:
-                    readings = line_readings(recorded.samples[i]) if recorded is not None and i < len(recorded.samples) else None
+                    readings = line_readings(recorded[i]) if i < len(recorded) else None
                     tilt = readings.tilt if readings is not None else 0.0
                     roll = readings.roll if readings is not None else 0.0
                     correction = TiltCorrection(True)

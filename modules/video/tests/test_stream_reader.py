@@ -389,12 +389,12 @@ class SeekTest(unittest.TestCase):
         centers: list[int] = [(2 * bit + 1) * len(row) // (2 * self.BITS) for bit in range(self.BITS)]
         return sum(1 << bit for bit, center in enumerate(centers) if row[center] > middle)
 
-    def check(self, path: str, stream: str | None, pixel_format: video.PixelFormat, decoder: video.Hardware) -> None:
+    def check(self, path: str, pixel_format: video.PixelFormat, decoder: video.Hardware) -> None:
         """Each frame from `FIRST` on comes once, and is the one its number says."""
         read: list[tuple[int, int]] = []
         middle: int = 2000 if pixel_format == video.PixelFormat.GRAY12 else 128
         reader = StreamReader(0, 'stream', lambda _c, _t, frame, _chunk, number: read.append((number, self.number(frame, middle))),
-                              pixel_format == video.PixelFormat.COLOR, decoder, 1000.0, stream, pixel_format)
+                              pixel_format == video.PixelFormat.COLOR, decoder, 1000.0, pixel_format)
         reader.load(path, 0, self.FIRST)
         self.assertTrue(wait_for(reader.is_loaded))
         with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
@@ -404,38 +404,35 @@ class SeekTest(unittest.TestCase):
         self.assertEqual(read, [(number, number) for number in range(self.FIRST, self.COUNT)])
 
     @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
-    def test_a_recorded_chunk_by_its_titles(self) -> None:
+    def test_a_recorded_track_s_file_of_each_pixel_format(self) -> None:
         shape: tuple[int, int] = (304, 480)
         tracks: list[tuple[str, video.PixelFormat, video.Fidelity, int, Callable[[int], np.ndarray]]] = [
             ('color', video.PixelFormat.COLOR, video.Fidelity.RECORDER, 0,
              lambda i: np.stack([self.picture(i, shape, 30, 220)] * 3, axis=2)),
             ('depth', video.PixelFormat.GRAY12, video.Fidelity.LOSSY, 10, lambda i: self.picture(i, shape, 1000, 3000)),
             ('confidence', video.PixelFormat.GRAY, video.Fidelity.LOSSY, 0, lambda i: self.picture(i, shape, 30, 220))]
-        parts: list[str] = []
         for title, pixel_format, fidelity, quality, picture in tracks:
-            parts.append(os.path.join(self.folder.name, f'{title}.mkv'))
+            part: str = os.path.join(self.folder.name, f'{title}.part.mp4')
             writer = video.StreamWriter(pixel_format, fidelity, video.Hardware.iGPU, keyframe_interval=30, quality=quality,
                                         codec=video.ClipCodec.H264)
-            writer.start(parts[-1], 60.0)           # its frames' stamps, in ms, are rounded
+            writer.start(part, 60.0)                # its frames' stamps, in ms, are rounded
             for i in range(self.COUNT):
                 writer.submit_frame(picture(i))
             writer.stop()
             self.assertFalse(writer.failed)
-        path: str = os.path.join(self.folder.name, '0_000.mkv')
-        maps: list[str] = [arg for s in range(len(parts)) for arg in ('-map', f'{s}:v:0')]
-        titles: list[str] = [arg for s, track in enumerate(tracks) for arg in (f'-metadata:s:v:{s}', f'title={track[0]}')]
-        run([*(arg for part in parts for arg in ('-i', part)), *maps, '-c', 'copy', *titles, path])
-        for title, pixel_format, _, _, _ in reversed(tracks):
-            self.check(path, title, pixel_format, video.Hardware.iGPU)
+            path: str = os.path.join(self.folder.name, f'0_{title}_000.mp4')
+            run(['-i', part, '-map', '0:v:0', '-c', 'copy', path])     # as the recorder finishes a chunk
+            with self.subTest(track=title):
+                self.check(path, pixel_format, video.Hardware.iGPU)
 
     @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
-    def test_an_untitled_clip_plays_its_first_stream(self) -> None:
+    def test_a_clip_plays(self) -> None:
         path: str = os.path.join(self.folder.name, '0_color_000.mp4')
         writer = video.ClipWriter(path, 30.0, video.h264_encode(video.Hardware.CPU))
         for i in range(self.COUNT):
             writer.add(np.stack([self.picture(i, (48, 64), 30, 220)] * 3, axis=2))
         writer.close()
-        self.check(path, None, video.PixelFormat.COLOR, video.Hardware.CPU)
+        self.check(path, video.PixelFormat.COLOR, video.Hardware.CPU)
 
 
 if __name__ == '__main__':

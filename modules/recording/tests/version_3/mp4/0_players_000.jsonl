@@ -1,0 +1,11 @@
+{"version": 3, "name": "players", "kind": "LINE", "role": "FOLLOWS", "info": {}}
+{"timestamp": 100.0, "latency": 0.030000000000001137, "value": null}
+{"timestamp": 100.01666666666667, "latency": 0.030000000000001137, "value": {"0": {"track_id": 0, "status": "TRACKED", "roi": [0.1, 0.2, 0.3, 0.4], "timestamp": 100.01666666666667, "created_at": 100.0, "last_active": 100.01666666666667, "device_id": 1, "device_age": 1}}}
+{"timestamp": 100.03333333333333, "latency": 0.030000000000001137, "value": {"0": {"track_id": 0, "status": "TRACKED", "roi": [0.1, 0.2, 0.3, 0.4], "timestamp": 100.03333333333333, "created_at": 100.0, "last_active": 100.03333333333333, "device_id": 1, "device_age": 2}}}
+{"timestamp": 100.05, "latency": 0.030000000000001137, "value": {}}
+{"timestamp": 100.06666666666666, "latency": 0.030000000000001137, "value": {"0": {"track_id": 0, "status": "TRACKED", "roi": [0.1, 0.2, 0.3, 0.4], "timestamp": 100.06666666666666, "created_at": 100.0, "last_active": 100.06666666666666, "device_id": 1, "device_age": 4}}}
+{"timestamp": 100.08333333333333, "latency": 0.030000000000001137, "value": {"0": {"track_id": 0, "status": "TRACKED", "roi": [0.1, 0.2, 0.3, 0.4], "timestamp": 100.08333333333333, "created_at": 100.0, "last_active": 100.08333333333333, "device_id": 1, "device_age": 5}}}
+{"timestamp": 100.1, "latency": 0.030000000000001137, "value": null}
+{"timestamp": 100.11666666666666, "latency": 0.030000000000001137, "value": {"0": {"track_id": 0, "status": "TRACKED", "roi": [0.1, 0.2, 0.3, 0.4], "timestamp": 100.11666666666666, "created_at": 100.0, "last_active": 100.11666666666666, "device_id": 1, "device_age": 7}}}
+{"timestamp": 100.13333333333334, "latency": 0.030000000000001137, "value": {"0": {"track_id": 0, "status": "TRACKED", "roi": [0.1, 0.2, 0.3, 0.4], "timestamp": 100.13333333333334, "created_at": 100.0, "last_active": 100.13333333333334, "device_id": 1, "device_age": 8}}}
+{"timestamp": 100.15, "latency": 0.030000000000001137, "value": null}

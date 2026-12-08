@@ -99,7 +99,6 @@
         "temp_path": "temp",
         "video_encoder": "iGPU",
         "video_codec": "H264",
-        "container": "MP4",
         "video_quality": 0,
         "output_path": "recordings",
         "name": ""
@@ -108,7 +107,7 @@
         "fps": 30.0,
         "video_path": "recordings",
         "video_decoder": "iGPU",
-        "folder": "20261121-194424_Oak Test_v2"
+        "folder": "20261121-194424_Oak Test_v2_v2"
       },
       "replay": {}
     },

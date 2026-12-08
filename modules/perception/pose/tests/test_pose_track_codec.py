@@ -1,15 +1,16 @@
 """`PoseTrackCodec`: an image set's poses through its encode, one sample per camera, and back through its decode as the
-camera's poses, as a recording keeps them (JSON)."""
+camera's poses, as a recording keeps them (CSV)."""
 
-import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
 from modules.camera import CameraPoses
 from modules.perception import POSES_TRACK, PoseTrackCodec
 from modules.pose import BBox, Frame, FrameDict, Points2D
-from modules.recording import Capture, LineSample, SourceFrame
+from modules.recording import Capture, ChunkFiles, ChunkWriter, LineSample, SourceFrame, read_captures, read_line_track
 from modules.utils import Rect
 
 BOX: Rect = Rect(0.1, 0.2, 0.3, 0.4)
@@ -24,10 +25,21 @@ def pose(track_id: int, cam_id: int, timestamp: float, points: bool = True) -> F
 
 
 def played(codec: PoseTrackCodec, frames: FrameDict, timestamps: dict[int, float], cam_id: int, played_at: float) -> Capture:
-    """The set through the codec as a recording keeps it, camera `cam_id`'s sample played at `played_at`."""
+    """The set through the codec, camera `cam_id`'s sample written to a chunk's files and read back, played at
+    `played_at`."""
     [sample] = [s for s in codec.samples((frames, timestamps)) if s.cam_id == cam_id]
-    value = json.loads(json.dumps(codec.encode(sample)[POSES_TRACK]))
-    return Capture(cam_id, played_at, SourceFrame(0, 0), {}, {}, {POSES_TRACK: LineSample(sample.timestamp, 0.05, value)}, {})
+    with tempfile.TemporaryDirectory() as folder:
+        files = ChunkFiles(Path(folder), cam_id, 0)
+        writer = ChunkWriter(files, 60.0, codec.headers)
+        writer.write(sample.timestamp, {name: rows for name, rows in codec.encode(sample).items() if isinstance(rows, list)},
+                     {POSES_TRACK: 0.05}, {})
+        writer.close()
+        [line] = read_captures(files).lines
+        track = read_line_track(files, codec.headers[0])
+        assert track is not None
+        played_sample: LineSample | None = track.sample(line)
+    assert played_sample is not None
+    return Capture(cam_id, played_at, SourceFrame(0, 0), {}, {}, {POSES_TRACK: played_sample}, {})
 
 
 class PoseTrackCodecTest(unittest.TestCase):

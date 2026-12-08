@@ -81,7 +81,7 @@ def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hard
                    codec: ClipCodec = ClipCodec.HEVC, keyframe_interval: int = 0) -> list[str]:
     """ffmpeg's output options for a picture track on `hardware` (not AUTO): exact, lossless, on the GPU or the CPU;
     lossy at the producer's `quality` in HEVC; at the recorder's `codec` and `quality` (0: the encoder's default). A
-    12-bit picture is HEVC, on the iGPU or the CPU. Only the recorder's pictures have B-frames, so every other stream's
+    12-bit picture is HEVC, on the iGPU or the CPU, and HEVC is tagged `hvc1`. Only the recorder's pictures have B-frames, so every other stream's
     frames are stored in their order. A keyframe every `keyframe_interval` frames exactly (0: as the encoder likes).
     Raises ValueError where `hardware` has no encoder that holds the picture."""
     twelve: bool = pixel_format == PixelFormat.GRAY12
@@ -102,6 +102,8 @@ def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hard
     else:
         args = ['-c:v', encoder_name(ClipCodec.HEVC if twelve else codec, hardware)] + (['-q:v', str(quality)] if quality > 0 else [])
     args += ['-pix_fmt', pix_fmt]
+    if args[1].startswith('hevc') or args[1] == 'libx265':
+        args += ['-tag:v', 'hvc1']          # an HEVC `.mp4` as Apple's players take it
     if fidelity != Fidelity.RECORDER:
         args += ['-bf', '0']
     if keyframe_interval > 0:

@@ -11,7 +11,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from modules.camera import TRACKLETS_TRACK  # noqa: E402
-from modules.recording import LineTrack, read_line_track  # noqa: E402
+from modules.recording import ChunkFiles, LineSample, read_float, read_line_samples  # noqa: E402
 
 
 def main() -> int:
@@ -20,12 +20,11 @@ def main() -> int:
     parser.add_argument('--app', default='deep_flow')
     args = parser.parse_args()
     folder: Path = Path(__file__).resolve().parent.parent / 'apps' / args.app / 'data' / 'recordings' / args.folder
-    track: LineTrack | None = read_line_track(folder / '0_000.mkv', TRACKLETS_TRACK)
-    samples = track.samples if track is not None else []
+    samples: list[LineSample] = read_line_samples(ChunkFiles(folder, 0, 0), TRACKLETS_TRACK) or []
     centers: list[tuple[float, float, float]] = []
     for sample in samples:
-        if sample.value:
-            x, y, w, h = sample.value[0]['roi']
+        if sample.rows:
+            x, y, w, h = (read_float(sample.rows[0][column]) for column in ('x', 'y', 'width', 'height'))
             centers.append((sample.timestamp - samples[0].timestamp, x + w / 2.0, y + h / 2.0))
     if len(centers) < 2:
         print('no player in the recording')

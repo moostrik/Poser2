@@ -48,7 +48,7 @@
         }
       },
       "simulator": {
-        "folder": "20261207-002218_LowMes",
+        "folder": "20261207-002218_LowMes_v2",
         "video_path": "recordings",
         "video_decoder": "iGPU"
       },
@@ -57,7 +57,6 @@
         "video_codec": "H264",
         "video_quality": 24,
         "keyframe_interval": 50,
-        "container": "MKV",
         "video_encoder": "iGPU",
         "temp_path": "temp",
         "output_path": "recordings"

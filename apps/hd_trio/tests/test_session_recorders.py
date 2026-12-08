@@ -12,7 +12,7 @@ import numpy as np
 from modules import video
 from modules.camera import CameraFrame, CameraTrackCodec, FrameType
 from modules.pose import BBox, Frame, PoseRecorder, PoseRecorderSettings, configure_features, read_chunk
-from modules.recording import Recorder, RecorderSettings, read_captures
+from modules.recording import ChunkFiles, Recorder, RecorderSettings, read_captures
 from modules.utils import Rect
 
 from apps.hd_trio.session import Session
@@ -34,7 +34,6 @@ class SessionRecordersTest(unittest.TestCase):
         self.settings.update_from_dict({'setup': {'num_cams': CAMS}})
         self.session: SessionGroup = self.settings.setup.sequencer.session
         self.session.video.video_encoder = video.Hardware.iGPU
-        self.session.video.container = type(self.session.video.container).MP4
         self.session.video.temp_path = str(self.root / 'temp')
         self.session.pose.stage = Stage.RAW
         self.camera_codec = CameraTrackCodec(depth=False)
@@ -103,10 +102,11 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertTrue(folders[0].name.endswith('_group'))
         names = sorted(p.name for p in folders[0].iterdir())
         self.assertEqual(names, sorted([f'{c}_{label}_{chunk:03d}.{suffix}' for c in range(CAMS) for chunk in (0, 1)
-                                        for label, suffix in (('color', 'mp4'), ('captures', 'jsonl'), ('readings', 'jsonl'))]
+                                        for label, suffix in (('color', 'mp4'), ('captures', 'csv'), ('readings', 'csv'),
+                                                              ('headers', 'json'))]
                                        + ['pose_000.h5', 'pose_001.h5']))
         for chunk, expected in ((0, times[:15]), (1, times[15:])):
-            np.testing.assert_allclose([line.timestamp for line in read_captures(folders[0] / f'0_color_{chunk:03d}.mp4').lines], expected)
+            np.testing.assert_allclose([line.timestamp for line in read_captures(ChunkFiles(folders[0], 0, chunk)).lines], expected)
             np.testing.assert_allclose(self.pose_captures(folders[0], chunk), expected)
 
     def test_a_video_recorder_that_does_not_start_records_no_poses(self) -> None:

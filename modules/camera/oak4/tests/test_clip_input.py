@@ -14,7 +14,7 @@ import depthai as dai
 import numpy as np
 
 from modules.camera import COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, READINGS_TRACK, CameraFrame, CameraSettings, CameraTrackCodec, \
-    CameraTracklets, DepthAlignment, FrameReadings, FrameType, ImuSettings, depth_codes
+    CameraTracklets, DepthAlignment, FrameReadings, FrameType, ImuSettings, depth_codes, readings_row
 from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import CLIP_WINDOW, ClipInput, FRAME_STREAM, WARP_STREAM
@@ -77,8 +77,7 @@ def capture(number: int = 0, image: np.ndarray | None = None, cam_id: int = 0, r
     if color:
         picture: np.ndarray = nv12() if image is None else image
         pictures[COLOR_TRACK] = Picture(picture, picture.ndim == 2)
-        value = {'tilt': read.tilt, 'roll': read.roll, 'exposure': read.exposure, 'iso': read.iso} if read is not None else None
-        lines[READINGS_TRACK] = LineSample(12.5, 0.03, {'readings': value, 'source_frame': None})
+        lines[READINGS_TRACK] = LineSample(12.5, 0.03, [readings_row(read, None)])
     if depth:
         pictures[DEPTH_TRACK] = Picture(depth_codes(np.full((4, 6), depth_mm(number), np.uint16)))
         pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))

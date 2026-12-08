@@ -1,8 +1,10 @@
 """The camera's track codecs: a camera's frames, its tracklets and a pipeline's masks through their encode and back
-through their decode, as a recording keeps them (the lines as JSON), the depth's codes and the masks' levels."""
+through their decode, as a recording keeps them (the lines as CSV, the headers as JSON), the depth's codes and the
+masks' levels."""
 
-import json
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -11,30 +13,46 @@ from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, MASK_SLO
                             READINGS_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec, CameraTracklet,
                             CameraTracklets, CameraTrackInfo, DepthAlignment, FrameReadings, FrameType, MasksTrackCodec,
                             TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, level_slots, slot_levels)
-from modules.recording import Capture, CaptureRole, LineSample, Picture, SourceFrame, TrackHeader, TrackKind
+from modules.recording import Capture, CaptureRole, ChunkFiles, ChunkWriter, LineSample, Picture, Row, SourceFrame, TrackHeader, \
+    TrackKind, read_captures, read_line_track
 from modules.utils import Rect
 
 LENS: list[list[float]] = [[538.0, 0.0, 450.0], [0.0, 538.0, 360.0], [0.0, 0.0, 1.0]]
 
 
 def played(codec: Any, items: list[Any], timestamp: float, played_at: float) -> Capture:
-    """The items through the codec as a recording keeps them, played as one capture at `played_at` on the play's
-    clock."""
+    """The items through the codec, their rows and headers written to a chunk's files and read back, played as one
+    capture at `played_at` on the play's clock."""
     pictures: dict[str, Picture] = {}
-    lines: dict[str, LineSample] = {}
+    rows: dict[str, list[Row]] = {}
+    latencies: dict[str, float | None] = {}
     infos: dict[str, dict[str, Any]] = {}
     for item in items:
         for sample in codec.samples(item):
             infos |= codec.info(sample)
             latency: float | None = sample.arrival - sample.timestamp if sample.arrival is not None else None
             for name, value in codec.encode(sample).items():
+                latencies[name] = latency
                 if isinstance(value, Picture):
                     pictures[name] = value
                 else:
-                    lines[name] = LineSample(timestamp, latency, json.loads(json.dumps(value)))
-    headers: dict[str, TrackHeader] = {h.name: h.with_info(json.loads(json.dumps(infos.get(h.name, {}))))
-                                       for h in codec.headers}
-    return Capture(0, played_at, SourceFrame(0, 7), pictures, {name: None for name in pictures}, lines, headers)
+                    rows[name] = value
+    with tempfile.TemporaryDirectory() as folder:
+        files = ChunkFiles(Path(folder), 0, 0)
+        writer = ChunkWriter(files, 60.0, codec.headers)
+        writer.write(timestamp, rows, latencies, infos)
+        writer.close()
+        captures = read_captures(files)
+        assert captures.info is not None
+        headers: dict[str, TrackHeader] = {h.name: h for h in captures.info.headers}
+        [line] = captures.lines
+        lines: dict[str, LineSample] = {}
+        for header in captures.info.lines:
+            track = read_line_track(files, header)
+            sample: LineSample | None = track.sample(line) if track is not None else None
+            if sample is not None:
+                lines[header.name] = sample
+    return Capture(0, played_at, SourceFrame(0, 7), pictures, {name: line.latencies[name] for name in pictures}, lines, headers)
 
 
 def color(timestamp: float, straightened: bool = False, readings: FrameReadings | None = None) -> CameraFrame:
@@ -212,10 +230,8 @@ class MasksTrackCodecTest(unittest.TestCase):
         codec = MasksTrackCodec(2)
         [sample] = codec.samples(masks(2.0, 0, image=False))
         self.assertNotIn(MASKS_TRACK, codec.encode(sample))
-        capture = played(codec, [masks(2.0, 0, image=False)], 2.0, 3.0)
-        recorder_fill = Capture(0, 3.0, SourceFrame(0, 7), {MASKS_TRACK: Picture(np.zeros((48, 64), np.uint8))}, {}, capture.lines,
-                                capture.headers)
-        [back] = codec.decode(recorder_fill)
+        capture = played(codec, [masks(2.0, 0, image=False)], 2.0, 3.0)      # its fill recorded as never come: left out
+        [back] = codec.decode(capture)
         self.assertIsNone(back.image)
         self.assertEqual(back.slots, frozenset())
 

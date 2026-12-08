@@ -27,14 +27,16 @@ class TimelineTest(unittest.TestCase):
 
 
 class RecordingFolderTest(unittest.TestCase):
-    def test_a_folder_without_chunks_is_no_recording(self) -> None:
+    def test_a_folder_without_chunks_or_of_the_layout_before_is_no_recording(self) -> None:
         with tempfile.TemporaryDirectory() as root:
-            (Path(root) / 'empty').mkdir()
-            (Path(root) / 'clip').mkdir()
-            (Path(root) / 'clip' / '0_002.mkv').write_bytes(b'')
-            folders = RecordingFolder.find(Path(root))
-            self.assertEqual(list(folders), ['clip'])
-            self.assertEqual(folders['clip'].last_chunk, 2)
+            for folder, name in (('empty', None), ('chunks', '0_color_002.mp4'), ('before', '0_002.mkv')):
+                (Path(root) / folder).mkdir()
+                if name is not None:
+                    (Path(root) / folder / name).write_bytes(b'')
+            with self.assertLogs('modules.recording.player.recording_folder', 'WARNING'):
+                folders = RecordingFolder.find(Path(root))
+            self.assertEqual(list(folders), ['chunks'])
+            self.assertEqual(folders['chunks'].last_chunk, 2)
 
 
 if __name__ == '__main__':

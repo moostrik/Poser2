@@ -1,6 +1,6 @@
-"""An `MP4` recording through the real encoders, where the iGPU is there: the color clip any player plays, at a
-constant rate, with its line tracks beside it, and no other picture; played back at its recorded times. And a version 1
-recording, such clips without lines."""
+"""A recording's color `.mp4` through the real encoders, where the iGPU is there: the clip any player plays, at a
+constant rate, with the other tracks beside it in files of their own; played back at its recorded times. And a version 1
+recording, such clips without the rest."""
 
 import subprocess
 import tempfile
@@ -14,14 +14,12 @@ import numpy as np
 from modules import video
 from modules.camera import (COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTracklets, CameraTrackInfo, FrameType, TiltCorrection, replay, straight_image)
-from modules.recording import Capture, Container, read_captures, read_line_track
-from modules.recording.chunk import CAPTURES, LINE_SUFFIX, make_track_name
+from modules.recording import Capture, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, TRACKLETS, FPS, Played, cam_frame, cam_tracklets, collect, \
-    depth_frame, headers, player, record
+    depth_frame, files, headers, player, record
 
 COUNT: int = 30
-CLIP: str = make_track_name(0, COLOR_TRACK, 0, Container.MP4.value)
 
 
 def feed(rec) -> None:
@@ -74,29 +72,30 @@ def replayed(play, camera: replay.Camera, count: int) -> list[CameraFrame]:
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
 class Mp4Test(unittest.TestCase):
-    def test_an_mp4_chunk_is_the_color_clip_with_its_lines_beside(self) -> None:
+    def test_the_color_is_a_clip_with_the_other_tracks_beside(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            with self.assertLogs('modules.recording.recorder', 'WARNING'):     # depth asked for: color only
-                recording = record(Path(folder), [DEPTH_CAMERA, TRACKLETS], 1, feed, container=Container.MP4)
+            recording = record(Path(folder), [DEPTH_CAMERA, TRACKLETS], 1, feed)
             names = sorted(p.name for p in recording.iterdir())
-            clip = recording / CLIP
+            chunk = files(recording)
+            clip = chunk.picture(COLOR_TRACK)
             codec, rate, average, frames = (probe(clip, entry) for entry in ('codec_name', 'r_frame_rate', 'avg_frame_rate', 'nb_frames'))
-            captures = read_captures(clip)
-            tracklets = read_line_track(clip, TRACKLETS_TRACK)
-        self.assertEqual(names, sorted([CLIP, *(make_track_name(0, track, 0, LINE_SUFFIX)
-                                                for track in (CAPTURES, READINGS_TRACK, TRACKLETS_TRACK))]))
+            captures = read_captures(chunk)
+            tracklets = read_line_samples(chunk, TRACKLETS_TRACK)
+        self.assertEqual(names, ['0_captures_000.csv', '0_color_000.mp4', '0_confidence_000.mp4', '0_depth_000.mp4',
+                                 '0_headers_000.json', '0_readings_000.csv', '0_tracklets_000.csv'])
         self.assertEqual((codec, rate, average, frames), ('h264', '60/1', '60/1', str(COUNT)))   # constant: any player plays it at fps
         assert captures.info is not None and tracklets is not None
-        self.assertEqual([h.name for h in captures.info.pictures], [COLOR_TRACK])
+        self.assertEqual([h.name for h in captures.info.pictures], [COLOR_TRACK, 'depth', 'confidence'])
         self.assertEqual(len(captures.lines), COUNT)
         self.assertAlmostEqual(captures.lines[5].timestamp, 100.0 + 5 / FPS)
-        self.assertEqual(set(captures.lines[5].latencies), {COLOR_TRACK})
-        self.assertIsNotNone(tracklets.at(captures.lines[5].timestamp))
+        self.assertEqual(set(captures.lines[5].latencies), {COLOR_TRACK, READINGS_TRACK, 'depth', 'confidence', TRACKLETS_TRACK})
+        self.assertEqual(tracklets[5].timestamp, captures.lines[5].timestamp)
+        self.assertEqual(len(tracklets[5].rows), 1)
 
-    def test_an_mp4_chunk_plays_at_its_recorded_times_with_its_lines(self) -> None:
+    def test_a_color_clip_plays_at_its_recorded_times_with_its_lines(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            recording = record(root, [CAMERA, TRACKLETS], 1, color_and_tracklets, container=Container.MP4)
+            recording = record(root, [CAMERA, TRACKLETS], 1, color_and_tracklets)
             play = player(root, 1, headers([CAMERA, TRACKLETS]))
             play.settings.folder = recording.name
             played: list[Played] = []
@@ -129,8 +128,8 @@ class Mp4Test(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            recording = record(root, [CAMERA], 1, turned, container=Container.MP4)
-            info = read_captures(recording / CLIP).info
+            recording = record(root, [CAMERA], 1, turned)
+            info = read_captures(files(recording)).info
             assert info is not None
             track_info = CameraTrackInfo.of({h.name: h for h in info.pictures})
             self.assertEqual(track_info.size, (320, 240))     # as delivered
@@ -156,10 +155,12 @@ class Mp4Test(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            recording = record(root, [CAMERA], 1, mirrored, container=Container.MP4)
-            for path in recording.glob(f'*{LINE_SUFFIX}'):
-                path.unlink()
-            (recording / CLIP).rename(recording / '0_C_000.mp4')
+            recording = record(root, [CAMERA], 1, mirrored)
+            clip = files(recording).picture(COLOR_TRACK)
+            for path in recording.iterdir():
+                if path != clip:
+                    path.unlink()
+            clip.rename(recording / '0_C_000.mp4')
             found = RecordingFolder.find(root / 'recordings')
             held = found[recording.name].probe()
 

@@ -50,22 +50,27 @@ Every item carries its capture time (`timestamp`) and the moment its producer ha
 capture as it came live.
 
 A recording is a folder named after its start time (and the panel's `name`), with a counter (`-2`, `-3`) when a
-recording of that second has the name already. Its chunks are in the recorder's `container`:
+recording of that second has the name already. A chunk of a camera is a file per track, so any tool reads each one
+alone:
 
-| `container` | Files per camera and chunk                                       | Holds                               |
-|-------------|------------------------------------------------------------------|-------------------------------------|
-| `MKV`       | `<cam>_<chunk>.mkv`                                              | every picture track, lines attached |
-| `MP4`       | `<cam>_<track>_<chunk>.mp4` and `<cam>_<track>_<chunk>.jsonl`    | one picture track, lines beside it  |
+| File                         | Holds                                                                  |
+|------------------------------|------------------------------------------------------------------------|
+| `<cam>_<track>_<chunk>.mp4`  | a picture track, one stream                                            |
+| `<cam>_<track>_<chunk>.csv`  | a line track, a row per sample and per player                          |
+| `<cam>_captures_<chunk>.csv` | a row per capture: whether each track came, and its latency            |
+| `<cam>_headers_<chunk>.json` | the layout's version, the fps and every track's header                 |
 
-An `MP4` chunk's clip plays in any player, h264 at a constant `fps`; a frame lost live is a frame missing from it, so
-another player shows the rest a frame early **(deduction)**, while ours plays the recorded times from its captures.
-An `MP4` chunk holds one picture track, the first header's, and warns once when the app has more.
+A picture track's `.mp4` plays in any player at a constant `fps`, HEVC tagged `hvc1`; a frame lost live is a frame
+missing from it, so another player shows the rest a frame early **(deduction)**, while ours plays the recorded times
+from its captures. A picture track is written fragmented in the temp folder, so a crash leaves what came before it
+readable, and copied when the chunk ends into a plain `.mp4` with its index and frame count (`finish_chunk`); a
+fragmented file has no frame count ffprobe reads without a scan.
 
 ### The tracks
 
-A track is a timed sequence of one kind of data, named by its producer (`TrackHeader`): a picture track is a stream of
-the chunk, titled by its name; a line track is a jsonl of its own, attached to an `.mkv` as `<track>.jsonl`. Each
-header says how a capture takes its track: it completes the capture (color, depth, confidence, readings) or follows
+A track is a timed sequence of one kind of data, named by its producer (`TrackHeader`): a picture track is an `.mp4`
+of its own, a line track a `.csv` of its own, its columns named in its header. Each header says how a capture takes
+its track: it completes the capture (color, depth, confidence, readings) or follows
 it, a later one ending the wait (tracklets, players, poses, masks). One item may fill several tracks (a depth frame its
 depth and its confidence). The apps' producers make these:
 
@@ -75,11 +80,11 @@ depth and its confidence). The apps' producers make these:
 | `depth`      | picture | the camera          | 12-bit codes, lossy at `-q:v` 10 ([Depth](../camera/CAMERA.md#depth-in-a-recording)) |
 | `confidence` | picture | the camera          | the depth's confidence, 8-bit gray, lossy                                        |
 | `readings`   | line    | the camera          | tilt and roll (°), exposure (µs), ISO, and the recorded frame a fed frame was    |
-| `tracklets`  | line    | the camera pipeline | the tracklets: `id`, `status`, `roi`, `age`, `track_id` (the slot, or null)      |
-| `players`    | line    | the camera pipeline | per slot, the players a camera that picks its players held                       |
-| `poses`      | line    | the pose stage      | per `track_id`, the crop's box (x, y, width, height) and 17 × (x, y, score)      |
+| `tracklets`  | line    | the camera pipeline | a row per tracklet: `id`, `status`, its box, `age`, `track_id` (the slot)        |
+| `players`    | line    | the camera pipeline | a row per slot of the players a camera that picks its players held              |
+| `poses`      | line    | the pose stage      | a row per `track_id`: the crop's box and its 17 points' x, y and score           |
 | `masks`      | picture | the camera pipeline | each pixel's player slot as a gray level, lossy                                  |
-| `mask_slots` | line    | the camera pipeline | the slots of a frame's masks, and whether its mask came                          |
+| `mask_slots` | line    | the camera pipeline | a row per slot in a frame's masks                                                |
 
 A picture's fidelity is its producer's: exact (lossless, for data that must come back bit for bit), lossy at the
 quality its data needs, or lossy at the recorder's codec and quality, for a picture that is only looked at. Its
@@ -89,29 +94,30 @@ a track with its keyframes elsewhere would come back with its references missing
 as the depth's empty chroma cannot hold it: `hevc_qsv` encodes 12 bits only as 4:2:0, which halves it to 240 × 150,
 and 4:4:4 only up to 10 bits, which would take the depth from 3 mm to 12 mm steps.
 
-A line track's file holds its header on the first line, then one line per sample: its capture time, its latency (s)
-and its value. A sample that never came is absent. The recorder writes one line track of its own, `captures`: the
-layout's version, the fps and the picture tracks' headers on its first line, then one line per capture, its frame
-number in the pictures, its capture time and the latency of each picture track that came:
+A line track's file is tidy data: one row per sample, and one per player or tracklet where a sample holds several,
+each with its capture's `frame` and `timestamp`, then the producer's columns. The recorder writes the captures beside
+them: one row per capture, its frame number in the pictures and its capture time, then per track whether it came
+(`1`, `0`) and its latency (s):
 
 ```
-{"version": 3, "name": "poses", "kind": "LINE", "role": "FOLLOWS", "info": {}}
-{"timestamp": 192940.6518372, "latency": 0.0275, "value": {}}
+frame,timestamp,track_id,box_x,box_y,box_width,box_height,nose_x,nose_y,nose_score,…
+212,192940.6518372,1,0.41172,0.11328,0.30898,0.85352,0.52101,0.10466,0.93125,…
 
-{"frame": 0, "timestamp": 234081.8201616, "latency": {"color": 0.0126, "depth": null, "confidence": null}}
+frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latency,…,poses,poses_latency
+0,234081.8201616,1,0.0126,1,0.0126,1,0.0219,…,1,0.0275
 ```
 
-- One captures line per capture, always, so a line's place is its frame's number in the pictures.
-- A picture track absent from a capture's `latency` never came: the recorder filled it with an empty picture of its
-  format (the camera's last, zeroed), so the streams still count alike, and the player leaves it out. `null` is a
-  picture that came without a recorded latency, as a converted chunk's depth.
-- A sample's capture time is its capture's, so the lines and the pictures match by time without our player.
-- In a value, `null` is a value not there: a pose's points the model did not give, a tilt without an IMU reading.
-  JSON has no NaN, so a missing number is `null` too, read back as NaN. An empty value is a capture sampled with
-  nobody in it.
-- The headers name the producer's fixed info of a track: the color's size, lens, mirror and `straightened`, the
-  depth's alignment and its codes' `step`. The headers of every track are in the `.mkv`'s tags too, where
-  `RecordingFolder.probe` reads a folder's tracks without a scan.
+- One captures row per capture, always, so a row's place is its frame's number in the pictures.
+- A picture track that did not come (`0`) was filled by the recorder with an empty picture of its format (the
+  camera's last, zeroed), so the files still count alike, and the player leaves it out. A line track that did not
+  come did not run on that capture; one that came with no rows ran with nobody in it.
+- An empty latency is none recorded, as a sample that came with its capture.
+- A sample's capture time is its capture's, so the lines and the pictures match by frame and time without our player.
+- An empty cell is a value not there, read back as NaN for a number: a pose's points the model did not give, a tilt
+  without an IMU reading.
+- The headers name each line track's columns and the producer's fixed info of a track: the color's size, lens, mirror
+  and `straightened`, the depth's alignment and its codes' `step`. `RecordingFolder.probe` reads a folder's tracks
+  from them without a scan.
 - The poses are the producer's, as it hands them on: each pose's crop as its box and the pose model's points in it.
   The box goes with the points, so a replay does not depend on the box smoother and predictor reproducing live's
   box: the predictor reads time, and a replay's stamps are not live's arrivals.
@@ -122,37 +128,44 @@ number in the pictures, its capture time and the latency of each picture track t
 - Not recorded: the reprojection, the rotation and `view_tilt` (a playback makes its own, from the recorded tilt, the
   app's rotation and its `view_tilt`), the camera pipeline, the camera's settings.
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
-  of settings file; not in the chunks: a recording is many chunk files, ffmpeg changes a file's tags only by writing
-  the whole file anew, and `mkvpropedit`, which edits them in place, is not installed.
+  of settings file; not in the chunks: a recording is many files, each written once, when its chunk ends.
 
 ### Reading a chunk without our player
 
-ffprobe lists the streams by title and the attachments by file name. The line tracks come out as their files:
+A line track and the captures read as tables, a player's or tracklet's row by its `frame`:
+
+```python
+import pandas as pd
+poses = pd.read_csv('0_poses_000.csv')                  # empty cells as NaN
+captures = pd.read_csv('0_captures_000.csv')
+first = poses[poses.frame == 0]
+```
+
+Frame `n` of every picture track is the capture with `frame` `n`. The depth's codes are the luma of 12-bit HEVC,
+stored as `yuv420p12le` and tagged TV range though they use the full range: a reader takes the luma plane as stored,
+where a conversion to gray (`gray12le`) compresses the range and OpenCV's default reader makes 8-bit BGR.
 
 ```
-ffmpeg -dump_attachment:t "" -i 0_000.mkv
-mkvextract 0_000.mkv attachments 1 2 3
+ffmpeg -i 0_depth_000.mp4 -f rawvideo -pix_fmt yuv420p12le depth.raw
 ```
 
-`mkvmerge -i` lists the attachments' ids for `mkvextract`. A picture track comes out by its title, by stream copy: `ffmpeg -i 0_000.mkv -map 0:v:m:title:depth -c copy
-depth.mkv`. Frame `n` of every stream is the capture on line `n + 1` of `captures.jsonl`; a line track's sample of it
-is the one with its `timestamp`. The depth's codes become millimeters by the depth header's `step`
+Each frame is then width × height × 1.5 uint16, its first width × height the codes. PyAV gives the same plane as
+`frame.planes[0]` of a `yuv420p12le` frame **(deduction)**. The codes become millimeters by the depth header's `step`
 ([Depth](../camera/CAMERA.md#depth-in-a-recording)).
 
 ### The versions
 
-| Version | What it is                                           | Its mark                                  | Plays                                       |
-|---------|------------------------------------------------------|-------------------------------------------|---------------------------------------------|
-| 1       | a color clip alone, `<cam>_C_<chunk>.mp4`            | no metadata                               | color, its frames as stored, paced at `fps` |
-| 2       | one jsonl of every kind, streams by number           | `version` 2 in the info line and tags     | refused; converted                          |
-| 3       | the tracks described here                            | `version` 3 in every header and the tags  | every track the app needs and it holds      |
+| Version | What it is                                  | Its mark                     | Plays                                       |
+|---------|---------------------------------------------|------------------------------|---------------------------------------------|
+| 1       | a color clip alone, `<cam>_C_<chunk>.mp4`   | no headers file              | color, its frames as stored, paced at `fps` |
+| 2       | a file per track, described here            | `version` 2 in the headers   | every track the app needs and it holds      |
 
-- A field added keeps the version; a field whose meaning changes raises it.
-- A chunk of another version than the reader's, or with metadata and no `version`, is refused, and the log says why.
-  An older layout is converted by `scripts/convert_recording.py` into a new folder beside it, not read: the streams
-  by stream copy, titled, and its one jsonl split into `captures` and a jsonl per line track. A converted chunk's
-  depth and confidence have no recorded latency; a version 2 recording without a `version` loses its poses, whose
-  lines do not tell a frame not cut from one with nobody in it.
+- A column added keeps the version; a column whose meaning changes raises it.
+- A chunk of another version, or whose headers do not read, is refused, and the log says why.
+- A folder of the layout before (`.mkv` chunks, `.jsonl` lines) is left out of the recordings, with a warning.
+  `scripts/convert_recording.py` converts it into a new folder beside it, `<folder>_v2`: the pictures by stream copy,
+  each line track's samples into the producers' rows. A sample that never came recorded no latency, and the player
+  then reads none.
 - `test_mp4` plays version 1.
 
 ## Recording
@@ -199,8 +212,8 @@ track, and the panel's `silent_tracks` names each camera's silent tracks. A decl
 no capture, counted and named: the recorder fills a picture from the track's last, and it has none. The join's inbox shows as `join_queued`, and is
 warned of once a recording past three items of `KEPT` captures per camera: the join's thread is then a whole `KEPT`
 window behind, where captures leave without their items anyway **(deduction)**. An encoder that dies ends its writer
-and the recording; a recording that cannot start says why once and is given up. What a crash left unmerged is merged
-beside the next recording.
+and the recording; a recording that cannot start says why once and is given up. What a crash left unfinished is
+finished beside the next recording.
 
 | Constant            | Value | What                                                                              |
 |---------------------|-------|-----------------------------------------------------------------------------------|
@@ -216,12 +229,11 @@ beside the next recording.
 deep_flow the camera's with depth, the tracklets, the players and the poses; low_flow the camera's, the tracklets, the
 players and the poses; white_space the camera's and the tracklets; hd_trio and smile the camera's. When a folder opens,
 and at each chunk, the player compares them with the chunk's headers by name, kind and pixel format, read from camera
-0's chunks, an `.mkv`'s tags or an `.mp4`'s lines, with no scan (`RecordingFolder.probe`, `Player.held`). A track
+0's chunks, its headers file, with no scan (`RecordingFolder.probe`, `Player.held`). A track
 that is needed and missing plays as never arriving, and the player's health goes amber with its reason ("<folder>
 holds no <track> track"), the light's hover, logged once per open; play goes on with what the recording holds.
 
-A chunk's readers decode the picture tracks the app needs and the chunk holds, each found by its stream's title and
-decoded to the format its consumer asks (color as NV12, BGR or gray); each picture says whether it is packed NV12
+A chunk's readers decode the picture tracks the app needs and the chunk holds, each from its own file and decoded to the format its consumer asks (color as NV12, BGR or gray); each picture says whether it is packed NV12
 (`Picture`), which its 2-D shape alone does not, as gray is 2-D too. The hand-over hands each camera's capture on as
 one `Capture`: its capture time on the play's clock, its pictures by track with their recorded latencies, the samples
 of the line tracks the app needs at its time, and the chunk's headers. The rules it keeps, each with its reason:
@@ -251,14 +263,13 @@ The cameras of a rig run unsynced, so a camera's frame of one round is up to hal
 Each camera plays its frames captured from half a period before camera 0's first frame of the range to half a
 period after its last; a range from a chunk's start or to its end takes every camera's whole, where the recorder
 cut them all at one time. How far the cameras play apart is `drift`, the recorded capture times of their last
-captures gone out, in ms. A clip without metadata plays at `fps`.
+captures gone out, in ms. A clip without headers plays at `fps`.
 
 deep_flow's player decodes color to NV12 (`Player(nv12=True)`), as the camera hands it: half the bytes of BGR
-through the pipe, and live's upload path. A chunk's lines are read from the file itself, no process started
-(`read_attachment`, by file name: ffmpeg writes the attachments before the frames); a chunk whose file cannot be read
-is refused, logged. They are read once and kept for the chunk playing, the one loaded and the last played, and parsed
-as the captures are read, so no load holds the interpreter: a chunk of a minute is 3000 lines, some 40 ms of parsing
-at once **(deduction, from the Measured 8.3 ms)**.
+through the pipe, and live's upload path. A chunk's rows are read as text, no process started; a chunk whose files
+cannot be read is refused, logged. They are read once and kept for the chunk playing, the one loaded and the last
+played, and a row is parsed when its capture is read, so no load holds the interpreter: a chunk of a minute is 3000
+rows a track, some 40 ms of parsing at once **(deduction, from the Measured 8.3 ms)**.
 
 ### The replay
 
@@ -318,7 +329,7 @@ tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (lo
 The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
 a stage's features, for the installation to play or as data. In hd_trio it records with the video: the recorder hands it the
 folder, each cut's capture time once the cut is made, and the stop (`add_start_callback`, `add_cut_callback`,
-`add_stop_callback`), so `pose_003.h5` is of `0_C_003.mp4`'s captures.
+`add_stop_callback`), so `pose_003.h5` is of chunk 3's captures.
 
 ## The package's layout
 
@@ -347,7 +358,7 @@ headers' info and the first readings.
 | a player's poses in the metadata                        | about 400 bytes a frame      | five decimals **(deduction)**                   |
 | the detector in -sim                                    | 1 ms a frame on the GPU      | YOLOv8n                                         |
 
-The first rows are of version 2, where the color's latency was `video_latency` and a chunk's metadata one file.
+The first rows are of a layout before, where the color's latency was `video_latency` and a chunk's metadata one file.
 By `scripts/pose_recording_probe.py` (gone), deep_flow with the PC's pose model, on `20261112-124918_hands_v2` (P800,
 one player throughout), 12 s each:
 

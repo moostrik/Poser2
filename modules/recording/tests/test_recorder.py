@@ -1,8 +1,8 @@
 """`Recorder`: the bound on what waits for the encoders, a capture whose encode fails, the tracks it records, the writers,
-and what it writes of a capture: each picture, one that never came filled, the line tracks, and the captures line with
-each picture's latency."""
+and what it writes of a capture: each picture, one that never came filled, the line tracks' rows, the headers, and the
+captures' row with each track's latency."""
 
-import io
+import csv
 import json
 import tempfile
 import threading
@@ -17,8 +17,8 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraTracklets
-from modules.recording import CaptureRole, ChunkSettings, Container, RecorderSettings, SourceFrame, TrackHeader, line_header
-from modules.recording.chunk import CAPTURES, finish_unmerged
+from modules.recording import CaptureRole, ChunkFiles, ChunkSettings, RecorderSettings, SourceFrame, TrackHeader, line_header
+from modules.recording.chunk import CAPTURES, HEADERS, ChunkWriter, finish_unfinished
 from modules.recording.recorder import RecState, Recorder
 from modules.recording.recording_join import RecordedCapture
 from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, POSES, TRACKLETS, depth_frame, recorder, video_frame
@@ -67,12 +67,12 @@ class QueueTest(unittest.TestCase):
 
         def held(*args, **kwargs) -> None:
             made.wait()
-            finish_unmerged(*args, **kwargs)
+            finish_unfinished(*args, **kwargs)
 
         def after_the_cleanup() -> None:            # the folder is made, no file is open
             made.set()
-            assert self.recorder._unmerged is not None
-            self.recorder._unmerged.join()
+            assert self.recorder._unfinished is not None
+            self.recorder._unfinished.join()
             reset()
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -80,7 +80,7 @@ class QueueTest(unittest.TestCase):
             self.recorder.data_path = folder
             left = self.recorder.temp_path / 'left'
             left.mkdir(parents=True)
-            with patch('modules.recording.recorder.finish_unmerged', held), \
+            with patch('modules.recording.recorder.finish_unfinished', held), \
                     patch.object(self.recorder.recording_join, 'reset', after_the_cleanup):
                 self.recorder._open_recording()
             try:
@@ -176,10 +176,9 @@ class TracksTest(unittest.TestCase):
         for rec in getattr(self, 'made', []):
             rec.settings.unbind(RecorderSettings.start, rec._on_start)
 
-    def make(self, codecs: list, container: Container = Container.MKV) -> Recorder:
+    def make(self, codecs: list) -> Recorder:
         settings = RecorderSettings()
         settings.video_encoder = video.Hardware.iGPU
-        settings.container = container
         settings.keyframe_interval = 1
         rec = Recorder(settings, 1, codecs)
         self.made: list[Recorder] = [*getattr(self, 'made', []), rec]
@@ -199,20 +198,14 @@ class TracksTest(unittest.TestCase):
         rec.submit(CAMERA, video_frame(0))
         self.assertEqual(sorted(rec.frames[0].get_nowait().samples), ['color', 'readings'])
 
-    def test_an_mp4_recorder_keeps_one_picture_track(self) -> None:
-        with self.assertLogs('modules.recording.recorder', 'WARNING') as logs:
-            rec = self.make([DEPTH_CAMERA, TRACKLETS], Container.MP4)
-        self.assertEqual([h.name for h in rec.pictures], ['color'])
-        self.assertEqual([h.name for h in rec.headers], ['color', 'readings', 'tracklets'])
-        self.assertIn('depth, confidence', logs.output[0])
-
     def test_two_tracks_of_one_name_are_refused(self) -> None:
         class Twice:
-            headers: list[TrackHeader] = [line_header('readings', CaptureRole.FOLLOWS)]
+            headers: list[TrackHeader] = [line_header('readings', CaptureRole.FOLLOWS, ())]
         with self.assertRaises(ValueError):
             self.make([CAMERA, Twice()])
-        with self.assertRaises(ValueError):
-            self.make([CAMERA, type('Own', (), {'headers': [line_header(CAPTURES, CaptureRole.FOLLOWS)]})()])
+        for own in (CAPTURES, HEADERS):
+            with self.subTest(own=own), self.assertRaises(ValueError):
+                self.make([CAMERA, type('Own', (), {'headers': [line_header(own, CaptureRole.FOLLOWS, ())]})()])
 
     def test_tracklets_that_are_not_straight_are_an_error(self) -> None:
         rec = self.make([CAMERA, TRACKLETS])
@@ -234,45 +227,57 @@ class _Writer(video.StreamWriter):
 
 
 class WriteTest(unittest.TestCase):
-    """What the recorder writes of a capture, into writers and files of its own."""
+    """What the recorder writes of a capture, into writers of its own and its chunk's rows in a folder."""
 
     def setUp(self) -> None:
         self.recorder = recorder([DEPTH_CAMERA, TRACKLETS])
         self.addCleanup(self.recorder.settings.unbind, RecorderSettings.start, self.recorder._on_start)
         self.writers: dict[str, _Writer] = {name: _Writer() for name in ('color', 'depth', 'confidence')}
         self.recorder.writers[0] = dict(self.writers)
-        self.files: dict[str, io.StringIO] = {name: io.StringIO() for name in (CAPTURES, 'readings', 'tracklets')}
-        self.recorder.files[0] = dict(self.files)
-        self.recorder.captures[0] = 0
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.files = ChunkFiles(Path(folder.name), 0, 0)
+        self.rows = ChunkWriter(self.files, 60.0, self.recorder.headers)
+        self.addCleanup(self.rows.close)
+        self.recorder.rows[0] = self.rows
         self.recorder.chunks[0] = 0
         self.recorder._last[0] = {}
         self.recorder._infos[0] = {}
 
     def lines(self, name: str) -> list[dict]:
-        return [json.loads(line) for line in self.files[name].getvalue().splitlines()]
+        """A track's rows as written so far, `captures` among them; their cells as text."""
+        for file in self.rows._files.values():
+            file.flush()
+        with self.files.line(name).open(encoding='utf-8', newline='') as file:
+            return list(csv.DictReader(file))
 
-    def test_a_capture_s_pictures_lines_and_captures_line_with_each_picture_s_latency(self) -> None:
+    def headers(self) -> dict:
+        return json.loads(self.files.headers.read_text(encoding='utf-8'))
+
+    def test_a_capture_s_pictures_rows_headers_and_captures_row_with_each_track_s_latency(self) -> None:
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(1)), (DEPTH_CAMERA, depth_frame(1500, 1.0)),
                                                (TRACKLETS, CameraTracklets(0, 1.0, [], arrival=1.05, straightened=True))))
-        info, line = self.lines(CAPTURES)
-        self.assertEqual([h['name'] for h in info['tracks']], ['color', 'depth', 'confidence'])
-        self.assertEqual(info['tracks'][0]['info']['width'], 896)
-        self.assertEqual((line['frame'], line['timestamp']), (0, 1.0))
-        self.assertEqual(line['latency'].keys(), {'color', 'depth', 'confidence'})
-        self.assertAlmostEqual(line['latency']['color'], 0.01)
-        self.assertAlmostEqual(line['latency']['depth'], 0.02)
+        headers = self.headers()
+        self.assertEqual([h['name'] for h in headers['tracks']], ['color', 'readings', 'depth', 'confidence', 'tracklets'])
+        self.assertEqual(headers['tracks'][0]['info']['width'], 896)
+        self.assertEqual(headers['tracks'][1]['columns'][:4], ['tilt', 'roll', 'exposure', 'iso'])
+        [line] = self.lines(CAPTURES)
+        self.assertEqual((line['frame'], line['timestamp']), ('0', '1.0'))
+        self.assertEqual([line[name] for name in ('color', 'readings', 'depth', 'confidence', 'tracklets')], ['1'] * 5)
+        self.assertAlmostEqual(float(line['color_latency']), 0.01)
+        self.assertAlmostEqual(float(line['depth_latency']), 0.02)
+        self.assertAlmostEqual(float(line['tracklets_latency']), 0.05)
         self.assertEqual(int(self.writers['depth'].images[0][0, 0]), 500)       # 1500 mm in 3 mm codes
         [readings] = self.lines('readings')
-        self.assertAlmostEqual(readings['latency'], 0.01)
-        self.assertEqual(readings['value']['readings']['exposure'], 1000)
-        [tracklets] = self.lines('tracklets')
-        self.assertAlmostEqual(tracklets['latency'], 0.05)
+        self.assertEqual((readings['frame'], readings['exposure'], readings['source_chunk']), ('0', '1000', ''))
+        self.assertEqual(self.lines('tracklets'), [])               # it ran, with nobody in it
 
     def test_a_picture_whose_sample_never_came_is_filled_and_absent_from_the_latencies(self) -> None:
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(0)), (DEPTH_CAMERA, depth_frame(1500, 0.0))))
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(1))))     # its depth never came
-        _, _, line = self.lines(CAPTURES)
-        self.assertEqual(line['latency'].keys(), {'color'})
+        _, line = self.lines(CAPTURES)
+        self.assertEqual([line[name] for name in ('color', 'readings', 'depth', 'confidence', 'tracklets')], ['1', '1', '0', '0', '0'])
+        self.assertEqual(line['depth_latency'], '')
         filled = self.writers['depth'].images[1]
         self.assertEqual((filled.shape, int(filled.max())), (self.writers['depth'].images[0].shape, 0))
         self.assertEqual(int(self.writers['confidence'].images[1].max()), 0)
@@ -281,13 +286,14 @@ class WriteTest(unittest.TestCase):
     def test_a_sample_without_its_arrival_has_a_latency_of_null(self) -> None:
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, replace(video_frame(0), arrival=None)),
                                                (DEPTH_CAMERA, depth_frame(1500, 0.0))))
-        _, line = self.lines(CAPTURES)
-        self.assertIsNone(line['latency']['color'])
+        [line] = self.lines(CAPTURES)
+        self.assertEqual((line['color'], line['color_latency']), ('1', ''))
 
     def test_a_fed_frame_s_source_frame_is_written(self) -> None:
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, replace(video_frame(0), source_frame=SourceFrame(1, 42))),
                                                (DEPTH_CAMERA, depth_frame(1500, 0.0))))
-        self.assertEqual(self.lines('readings')[0]['value']['source_frame'], {'chunk': 1, 'number': 42})
+        [readings] = self.lines('readings')
+        self.assertEqual((readings['source_chunk'], readings['source_frame']), ('1', '42'))
 
     def test_a_capture_whose_encode_fails_is_dropped_whole_counted_and_logged_once(self) -> None:
         broken = replace(depth_frame(1000, 0.0), confidence=None)
@@ -297,7 +303,8 @@ class WriteTest(unittest.TestCase):
         self.recorder._update_counts()
         self.assertEqual(self.recorder._drop_warning.total, 2)
         self.assertEqual(len(logs.output), 1)
-        self.assertEqual(self.files[CAPTURES].getvalue(), '')
+        self.assertEqual(self.lines(CAPTURES), [])
+        self.assertFalse(self.files.headers.exists())
         self.assertEqual(self.writers['color'].images, [])
 
     def test_the_first_capture_without_a_picture_to_fill_its_missing_one_is_dropped(self) -> None:

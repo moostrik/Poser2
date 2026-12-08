@@ -13,7 +13,7 @@ from modules.camera import (READINGS_TRACK, CameraFrame, CameraTracklet, CameraT
                             FrameType, TrackingStatus, TrackletTrackCodec)
 from modules.perception import PoseItem, PoseTrackCodec
 from modules.pose import BBox, Frame, FrameDict, Points2D
-from modules.recording import Capture, ChunkSettings, Container, Player, PlayerSettings, Recorder, RecorderSettings, \
+from modules.recording import Capture, ChunkFiles, ChunkSettings, Player, PlayerSettings, Recorder, RecorderSettings, \
     TrackCodec, TrackHeader
 from modules.recording.recorder import RecState
 from modules.utils import Rect
@@ -71,19 +71,23 @@ def depth_frame(value: int, timestamp: float, confidence: int = 255, cam_id: int
                        confidence=np.full(size[::-1], confidence, np.uint8), straightened=False)
 
 
-def stream_packets(path: Path, stream: str) -> list[tuple[int, bool]]:
-    """One stream of a chunk, by its title, as its packets in stored order: each one's time stamp and whether it is a
-    keyframe."""
-    args = ['-select_streams', f'v:m:title:{stream}', '-show_entries', 'packet=pts,flags', '-of', 'csv=p=0', str(path)]
+def files(folder: Path, chunk: int = 0, cam_id: int = 0) -> ChunkFiles:
+    """A camera's chunk of a recording's folder."""
+    return ChunkFiles(folder, cam_id, chunk)
+
+
+def stream_packets(path: Path) -> list[tuple[int, bool]]:
+    """A picture track's file as its packets in stored order: each one's time stamp and whether it is a keyframe."""
+    args = ['-select_streams', 'v:0', '-show_entries', 'packet=pts,flags', '-of', 'csv=p=0', str(path)]
     out, _ = video.popen(args, subprocess.DEVNULL, subprocess.PIPE, command=video.FFPROBE).communicate(timeout=20)
     return [(int(line.split(',')[0]), 'K' in line) for line in out.decode().split()]
 
 
-def stream_images(path: Path, stream: str, pixel_format: video.PixelFormat = video.PixelFormat.GRAY) -> list[np.ndarray]:
-    """One stream of a chunk, by its title, decoded by ffmpeg, as its frames."""
+def stream_images(path: Path, pixel_format: video.PixelFormat = video.PixelFormat.GRAY) -> list[np.ndarray]:
+    """A picture track's file decoded by ffmpeg, as its frames."""
     images: list[np.ndarray] = []
-    reader = video.StreamReader(0, stream, lambda _c, _t, image, _chunk, _i: images.append(image.copy()), False, fps=1000.0,
-                                stream=stream, pixel_format=pixel_format)
+    reader = video.StreamReader(0, path.stem, lambda _c, _t, image, _chunk, _i: images.append(image.copy()), False, fps=1000.0,
+                                pixel_format=pixel_format)
     reader.load(str(path), 0)
     while not reader.is_loaded():
         time.sleep(0.01)
@@ -94,9 +98,9 @@ def stream_images(path: Path, stream: str, pixel_format: video.PixelFormat = vid
     return images
 
 
-def stream_frames(path: Path, stream: str | None = None) -> int:
-    """The frames actually stored in one stream of a chunk, by its title."""
-    return video.probe(str(path), stream).frames
+def stream_frames(path: Path) -> int:
+    """The frames actually stored in a picture track's file."""
+    return video.probe(str(path)).frames
 
 
 def recorder(codecs: list[TrackCodec], temp: str = 'temp', output: str = 'out', data_path: str = '',
@@ -126,11 +130,10 @@ def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> C
 
 
 def record(root: Path, codecs: list[TrackCodec], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
-           container: Container = Container.MKV, codec: video.ClipCodec = video.ClipCodec.H264, chunks: bool = False) -> Path:
+           codec: video.ClipCodec = video.ClipCodec.H264, chunks: bool = False) -> Path:
     """A recording in `root`'s recordings of `codecs`' tracks, of what `feed` hands the recorder; its folder.
     `chunks`, cut into chunks."""
     settings = RecorderSettings()
-    settings.container = container
     settings.video_encoder = video.Hardware.iGPU
     settings.video_codec = codec
     settings.temp_path = str(root / 'temp')

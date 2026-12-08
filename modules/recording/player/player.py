@@ -1,8 +1,8 @@
 """Plays a folder of camera recordings: every camera's chunks in step on one clock, the recorded time
 (`PlayClock`), each frame handed over at its recorded capture, a frame's tracks
 together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
-readouts. It feeds a source (the oak `Camera` with clips, or the replay camera) with `Capture`s. A chunk is one
-`.mkv` of its tracks, or one picture track's `.mp4` with its lines beside it (`chunk`), or a color clip of before. The
+readouts. It feeds a source (the oak `Camera` with clips, or the replay camera) with `Capture`s. A chunk is a file
+per track (`chunk`), or a color clip of before. The
 app names the tracks it needs in the constructor, as the headers its producers record; they are compared with the
 tracks a folder holds by name, kind and pixel format when it opens and at each chunk. A track it lacks plays as never
 arriving, and the player's health goes amber with the reason. A chunk's readers are `ChunkReaders`; the folders, their

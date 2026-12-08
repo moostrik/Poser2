@@ -1,4 +1,4 @@
-"""What ffprobe says about a clip: one video stream's size, rate and exact frame count, and the clip's tags."""
+"""What ffprobe says about a clip: its first video stream's size, rate and exact frame count, and the clip's tags."""
 
 import json
 from dataclasses import dataclass, field
@@ -11,7 +11,7 @@ from .process import FFPROBE, run
 class StreamInfo:
     """A video stream of a clip: its size (px), its frame rate (frames/s, 0 when the file does not say), its frames,
     the clip's comment tag (ClipWriter.comment), None when it has none, and all its tags, by their names in lower
-    case (a `.mkv` stores them in upper case)."""
+    case."""
     width: int
     height: int
     fps: float
@@ -28,20 +28,15 @@ def _ffprobe(args: list[str], path: str) -> dict:
     return json.loads(out)
 
 
-def stream_specifier(stream: str | None) -> str:
-    """ffmpeg's name of a file's video stream: the one titled `stream`, the first for None."""
-    return 'v:0' if stream is None else f'v:m:title:{stream}'
-
-
-def probe(path: str, stream: str | None = None) -> StreamInfo:
-    """The clip's video stream titled `stream`, its first for None. Its frames are the count the container stores
-    (mp4), else its packets counted (mkv, raw streams), which reads the file without decoding it. Raises when ffprobe
-    fails or the clip has no such stream."""
-    select = ['-select_streams', stream_specifier(stream)]
+def probe(path: str) -> StreamInfo:
+    """The clip's first video stream. Its frames are the count the container stores (a plain mp4), else its packets
+    counted (a fragmented mp4, mkv, raw streams), which reads the file without decoding it. Raises when ffprobe fails
+    or the clip has no video stream."""
+    select = ['-select_streams', 'v:0']
     info = _ffprobe([*select, '-show_entries', 'stream=nb_frames,r_frame_rate,width,height:format_tags'], path)
     streams = info.get('streams', [])
     if not streams:
-        raise RuntimeError(f'no video stream {stream} in {path}')
+        raise RuntimeError(f'no video stream in {path}')
     found = streams[0]
     stored = str(found.get('nb_frames', ''))
     if stored.isdigit() and int(stored) > 0:

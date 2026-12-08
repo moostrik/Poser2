@@ -151,7 +151,7 @@ class TestPictureEncode(unittest.TestCase):
     def test_a_lossy_picture_takes_its_quality_keyframes_and_no_b_frames(self) -> None:
         depth = video.picture_encode(video.PixelFormat.GRAY12, video.Fidelity.LOSSY, video.Hardware.iGPU, 10,
                                      keyframe_interval=30)
-        self.assertEqual(depth, ['-c:v', 'hevc_qsv', '-q:v', '10', '-pix_fmt', 'p012le', '-bf', '0',
+        self.assertEqual(depth, ['-c:v', 'hevc_qsv', '-q:v', '10', '-pix_fmt', 'p012le', '-tag:v', 'hvc1', '-bf', '0',
                                  '-g', '30', '-keyint_min', '30'])
 
     def test_the_recorder_s_picture_keeps_its_codec_and_b_frames(self) -> None:

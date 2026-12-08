@@ -1,9 +1,8 @@
-"""Records every camera's captures to chunked files: one ffmpeg stream per camera and picture track, and one jsonl per
+"""Records every camera's captures to chunked files: one ffmpeg stream per camera and picture track, and one `.csv` per
 camera and line track, as the producers' track headers name them (`TrackHeader`), files named `<cam>_<track>_<chunk>` in a
-folder named after the start time, written to a temp folder and, when a chunk ends, merged into one `<cam>_<chunk>.mkv` per
-camera (`chunk.merge_chunk`), or with `Container.MP4` kept as the one picture track's `<cam>_<track>_<chunk>.mp4` with
-the line tracks beside it. Recording only moves named pictures and lines: each producer's `TrackCodec` encodes its
-samples, on this recorder's thread.
+folder named after the start time (`chunk`), written to a temp folder and, when a chunk ends, finished into the
+recording's folder (`chunk.finish_chunk`). Recording only moves named pictures and rows: each producer's `TrackCodec`
+encodes its samples, on this recorder's thread.
 
 The samples of one capture are brought together by a `RecordingJoin`, on its own thread, which this recorder's thread
 starts and stops; a completing picture track whose sample never came is written as an empty picture of its format, the
@@ -29,7 +28,7 @@ import time
 from enum import Enum, auto
 from queue import Queue, Empty
 from collections.abc import Sequence
-from typing import Any, Callable, TextIO
+from typing import Any, Callable
 
 import numpy as np
 
@@ -37,10 +36,9 @@ from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Broadcast, DropWarning, Waker
 from modules.video import ClipCodec, Fidelity, Hardware, StreamWriter
 
-from .chunk import CAPTURES, LINE_SUFFIX, PICTURE_SUFFIX, ChunkInfo, Container, capture_line, finish_unmerged, header_line, \
-    info_line, keep_chunk, make_chunk_name, make_folder_name, make_track_name, merge_chunk, sample_line
+from .chunk import RESERVED, ChunkFiles, ChunkWriter, finish_chunk, finish_unfinished, make_folder_name
 from .recording_join import KEPT, RecordedCapture, RecordingJoin
-from .track import CaptureRole, LineSample, Picture, Sample, TrackCodec, TrackHeader, TrackKind
+from .track import CaptureRole, Picture, Row, TrackCodec, TrackHeader, TrackKind
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +54,6 @@ class RecorderSettings(BaseSettings):
     video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The codec of a picture that is only looked at")
     video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Its constant quality, lower is better (0 = encoder default)")
     keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
-    container:          Field[Container]        = Field(Container.MKV, access=Field.INIT, description="Chunk file: mkv of every track, or mp4 of one picture track with the lines beside")
     video_encoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip every picture track is encoded on")
     fps:                Field[float]            = Field(30.0, access=Field.INIT, description="Camera frame rate (fps)")
     temp_path:          Field[str]              = Field("temp", access=Field.INIT, description="Temporary files directory")
@@ -100,22 +97,16 @@ class Recorder(Thread):
 
         self.settings: RecorderSettings = settings
         self.num_cams: int = num_cams
-        self.container: Container = settings.container
 
         self.codecs: dict[str, TrackCodec] = {}         # each track's producer
         headers: list[TrackHeader] = []
         for codec in codecs:
             for header in codec.headers:
-                if header.name in self.codecs or header.name == CAPTURES:
+                if header.name in self.codecs or header.name in RESERVED:
                     raise ValueError(f'two tracks are named {header.name}')
                 self.codecs[header.name] = codec
                 headers.append(header)
         pictures: list[TrackHeader] = [header for header in headers if header.kind == TrackKind.PICTURE]
-        if self.container == Container.MP4 and len(pictures) > 1:
-            logger.warning("An mp4 chunk holds one picture track: recording %s, not %s", pictures[0].name,
-                           ', '.join(header.name for header in pictures[1:]))
-            headers = [header for header in headers if header.kind == TrackKind.LINE or header is pictures[0]]
-            pictures = pictures[:1]
         self.headers: list[TrackHeader] = headers
         self.pictures: list[TrackHeader] = pictures
         self.lines: list[TrackHeader] = [header for header in headers if header.kind == TrackKind.LINE]
@@ -129,7 +120,7 @@ class Recorder(Thread):
         self._queue_warned: bool = False                # the join's inbox was warned of, this recording
         self._join_queued: int = 0                      # the join's inbox as last shown on the panel
         self._fault_logged: bool = False                # an encode that failed was logged, this recording
-        self._unmerged: Thread | None = None            # what a crash left, merged beside the recording
+        self._unfinished: Thread | None = None          # what a crash left, finished beside the recording
         self.recording_join: RecordingJoin = RecordingJoin(headers)
         self.recording_join.add_capture_callback(self._on_capture)
         self.recording_join.add_missing_callback(self._on_missing)
@@ -139,8 +130,7 @@ class Recorder(Thread):
         self._silent_shown: str = ''                    # as last shown on the panel
         self._missing_warnings: dict[str, DropWarning] = {header.name: DropWarning('Recorder captures', f'without {header.name}')
                                                           for header in headers}    # the captures that went without a track
-        self.files: dict[int, dict[str, TextIO]] = {}   # each camera's line tracks' files, `captures` among them
-        self.captures: dict[int, int] = {}              # the captures of each camera's chunk so far
+        self.rows: dict[int, ChunkWriter] = {}          # each camera's chunk's rows
         self._last: dict[int, dict[str, Picture]] = {}  # each camera's last picture of each track: an empty one's pattern
         self._infos: dict[int, dict[str, dict[str, Any]]] = {}  # and its fixed info
         self.chunks: dict[int, int] = {}                # each camera's chunk
@@ -155,9 +145,6 @@ class Recorder(Thread):
             logger.warning("keyframe_interval 0 with %d picture tracks: each encoder picks its own keyframes, so seeking will show "
                            "the wrong pictures together", len(pictures))
 
-        # A picture track's file: the chunk itself in an mp4, an mkv merged into the chunk's otherwise; a raw stream
-        # has no timestamps, and the merge refuses it.
-        self.suffix: str = Container.MP4.value if self.container == Container.MP4 else PICTURE_SUFFIX
         self.split_requested = Event()
         self._split_at: float | None = None             # the capture time the chunks are cut after, while a split goes on
         self._held: dict[int, RecordedCapture] = {}     # each camera's first capture after it, until the cut
@@ -165,7 +152,7 @@ class Recorder(Thread):
         self._newest: dict[int, float] = {}             # each camera's newest capture handed in
         self._split_deadline: float = 0.0
         self._chunk_start: float = 0.0                  # when the chunk the timer counts began
-        self.merges: list[Thread] = []
+        self.finishes: list[Thread] = []
         self._start_callbacks: Broadcast[[Path]] = Broadcast(name='Recorder start')
         self._cut_callbacks: Broadcast[[float]] = Broadcast(name='Recorder cut')
         self._stop_callbacks: Broadcast[[]] = Broadcast(name='Recorder stop')
@@ -226,7 +213,7 @@ class Recorder(Thread):
             for writers in self.writers.values():
                 for writer in writers.values():
                     writer.stop()
-            self._close_files()
+            self._close_rows()
             self._set_state(RecState.IDLE)
             self.settings.recording = False
             return
@@ -243,37 +230,28 @@ class Recorder(Thread):
         return StreamWriter(header.pixel_format, header.fidelity, settings.video_encoder, settings.keyframe_interval, quality,
                             settings.video_codec)
 
-    def _picture_path(self, cam_id: int, track: str, chunk_index: int) -> Path:
+    def _files(self, cam_id: int, chunk_index: int) -> ChunkFiles:
+        """A camera's chunk's files in the temp folder."""
         assert self.folder_path is not None
-        return self.folder_path / make_track_name(cam_id, track, chunk_index, self.suffix)
+        return ChunkFiles(self.folder_path, cam_id, chunk_index)
 
-    def _line_path(self, cam_id: int, track: str, chunk_index: int) -> Path:
-        assert self.folder_path is not None
-        return self.folder_path / make_track_name(cam_id, track, chunk_index, LINE_SUFFIX)
+    def _open_rows(self, cam_id: int) -> None:
+        """A camera's chunk's rows: the captures and each line track, each with its columns."""
+        self.rows[cam_id] = ChunkWriter(self._files(cam_id, self.chunks[cam_id]), self.settings.fps, self.headers)
 
-    def _open_files(self, cam_id: int) -> None:
-        """A camera's line tracks' files of its chunk, each with its header; `captures` gets its info with its first
-        capture."""
-        chunk: int = self.chunks[cam_id]
-        files: dict[str, TextIO] = {CAPTURES: self._line_path(cam_id, CAPTURES, chunk).open('w', encoding='utf-8')}
-        for header in self.lines:
-            files[header.name] = self._line_path(cam_id, header.name, chunk).open('w', encoding='utf-8')
-            files[header.name].write(header_line(header))
-        self.files[cam_id] = files
-        self.captures[cam_id] = 0
-
-    def _close_files(self, cam_id: int | None = None) -> None:
-        for c in [cam_id] if cam_id is not None else list(self.files):
-            for file in self.files.pop(c, {}).values():
-                file.close()
+    def _close_rows(self, cam_id: int | None = None) -> None:
+        for c in [cam_id] if cam_id is not None else list(self.rows):
+            writer: ChunkWriter | None = self.rows.pop(c, None)
+            if writer is not None:
+                writer.close()
 
     def _open_recording(self) -> None:
         output_path: Path = Path(self.data_path) / self.settings.output_path
-        if self._unmerged is None or not self._unmerged.is_alive():        # what a crash left, beside the recording
+        if self._unfinished is None or not self._unfinished.is_alive():    # what a crash left, beside the recording
             left: list[Path] = [entry for entry in self.temp_path.iterdir() if entry.is_dir()] if self.temp_path.is_dir() else []
-            self._unmerged = Thread(target=finish_unmerged, args=(left, output_path, self.container), daemon=True,
-                                    name='RecorderUnmerged')
-            self._unmerged.start()
+            self._unfinished = Thread(target=finish_unfinished, args=(left, output_path), daemon=True,
+                                      name='RecorderUnfinished')
+            self._unfinished.start()
 
         self.folder_name = make_folder_name(self._name, output_path)
         self.folder_path = self.temp_path / self.folder_name
@@ -304,8 +282,8 @@ class Recorder(Thread):
             self._last[c] = {}
             self._infos[c] = {}
             for name, writer in self.writers[c].items():
-                writer.start(str(self._picture_path(c, name, 0)), self.settings.fps)
-            self._open_files(c)
+                writer.start(str(self._files(c, 0).picture(name)), self.settings.fps)
+            self._open_rows(c)
 
         logger.info("Recorder started to %s", self.output_folder_path)
 
@@ -329,14 +307,14 @@ class Recorder(Thread):
             for writer in writers.values():
                 writer.stop()
 
-        self._close_files()
+        self._close_rows()
         for c in range(self.num_cams):
             self._finish_chunk(c, self.chunks.get(c, 0))
-        for merge in self.merges:
-            merge.join()
-        self.merges.clear()
-        if self._unmerged is not None:
-            self._unmerged.join()
+        for finish in self.finishes:
+            finish.join()
+        self.finishes.clear()
+        if self._unfinished is not None:
+            self._unfinished.join()
         self._remove_temp_folder()
         self._update_counts()
         logger.info("Recorder stopped")
@@ -347,46 +325,25 @@ class Recorder(Thread):
         old_chunk: int = self.chunks[cam_id]
         self.chunks[cam_id] = old_chunk + 1
         for name, writer in self.writers[cam_id].items():
-            writer.split(str(self._picture_path(cam_id, name, old_chunk + 1)), self.settings.fps)
-        self._close_files(cam_id)
-        self._open_files(cam_id)
+            writer.split(str(self._files(cam_id, old_chunk + 1).picture(name)), self.settings.fps)
+        self._close_rows(cam_id)
+        self._open_rows(cam_id)
         self._finish_chunk(cam_id, old_chunk)
 
     def _finish_chunk(self, cam_id: int, chunk_index: int) -> None:
         if self.folder_path is None:
             return
-        merge = Thread(target=self._merge_chunk, args=(cam_id, chunk_index))     # the next chunk must not wait for it
-        merge.start()
-        self.merges.append(merge)
+        finish = Thread(target=self._finish_parts, args=(cam_id, chunk_index), name='RecorderFinish')     # the next chunk must not wait for it
+        finish.start()
+        self.finishes.append(finish)
 
-    def _merge_chunk(self, cam_id: int, chunk_index: int) -> None:
-        """A chunk's thread: its parts into the chunk file; a failure is logged, and its parts stay."""
+    def _finish_parts(self, cam_id: int, chunk_index: int) -> None:
+        """A chunk's thread: its parts into the recording's folder; a failure is logged, and its parts stay."""
         try:
-            self._merge_parts(cam_id, chunk_index)
+            if not finish_chunk(self._files(cam_id, chunk_index), self.output_folder_path):
+                logger.error("Chunk %d of camera %d not finished: its parts stay in %s", chunk_index, cam_id, self.folder_path)
         except Exception:
-            logger.exception("Chunk %d of camera %d not merged", chunk_index, cam_id)
-
-    def _merge_parts(self, cam_id: int, chunk_index: int) -> None:
-        pictures: list[tuple[str, Path]] = [(header.name, self._picture_path(cam_id, header.name, chunk_index)) for header in self.pictures]
-        lines: list[tuple[str, Path]] = [(name, self._line_path(cam_id, name, chunk_index))
-                                         for name in (CAPTURES, *(header.name for header in self.lines))]
-        if not all(path.exists() for _, path in pictures) or self.captures_written(lines[0][1]) == 0:
-            for _, part in (*pictures, *lines):
-                part.unlink(missing_ok=True)    # a chunk that never got a capture
-            return
-        if self.container == Container.MP4:
-            keep_chunk(pictures[0][1], [path for _, path in lines], self.output_folder_path)
-            return
-        merge_chunk(pictures, lines, self.output_folder_path / make_chunk_name(cam_id, chunk_index))
-
-    @staticmethod
-    def captures_written(path: Path) -> int:
-        """The captures in a camera's `captures` file of a chunk; 0 for none or no file."""
-        try:
-            with path.open(encoding='utf-8') as file:
-                return max(0, sum(1 for _ in file) - 1)
-        except OSError:
-            return 0
+            logger.exception("Chunk %d of camera %d not finished", chunk_index, cam_id)
 
     def _remove_temp_folder(self) -> None:
         if self.folder_path is not None and self.folder_path.exists():
@@ -486,26 +443,19 @@ class Recorder(Thread):
                 logger.error("Recorder: camera %d's capture at %.3f is dropped: %s", cam_id, capture.timestamp, e)
             return
         self._infos[cam_id] |= infos
-        files: dict[str, TextIO] | None = self.files.get(cam_id)
-        count: int = self.captures.get(cam_id, 0)
-        if files is not None and count == 0:
-            headers = tuple(header.with_info(self._infos[cam_id].get(header.name, {})) for header in self.pictures)
-            files[CAPTURES].write(info_line(ChunkInfo(self.settings.fps, headers)))
         for name, picture in pictures.items():
             self._last[cam_id][name] = picture
             self.writers[cam_id][name].submit_frame(picture.image, picture.nv12)
-        if files is None:
+        rows: ChunkWriter | None = self.rows.get(cam_id)
+        if rows is None:
             return
-        for header in self.lines:
-            if header.name in encoded:
-                files[header.name].write(sample_line(LineSample(capture.timestamp, latencies[header.name], encoded[header.name])))
-        came: dict[str, float | None] = {header.name: latencies[header.name] for header in self.pictures
-                                         if isinstance(encoded.get(header.name), Picture)}
-        files[CAPTURES].write(capture_line(count, capture.timestamp, came))
-        self.captures[cam_id] = count + 1
+        lines: dict[str, list[Row]] = {header.name: encoded[header.name] for header in self.lines if header.name in encoded}
+        came: dict[str, float | None] = {header.name: latencies[header.name] for header in self.headers
+                                         if isinstance(encoded.get(header.name), Picture) or header.name in lines}
+        rows.write(capture.timestamp, lines, came, self._infos[cam_id])
 
     def _encode(self, capture: RecordedCapture) -> tuple[dict[str, Any], dict[str, dict[str, Any]], dict[str, float | None]]:
-        """Each of the capture's samples through its producer: the pictures and lines by track, the fixed info of its
+        """Each of the capture's samples through its producer: the pictures and rows by track, the fixed info of its
         picture tracks, and each track's latency."""
         encoded: dict[str, Any] = {}
         infos: dict[str, dict[str, Any]] = {}

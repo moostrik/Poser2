@@ -16,7 +16,7 @@ from modules.utils import Waker
 
 from .picture_format import PixelFormat, decode_pix_fmt, frame_bytes, p012_to_gray12
 from ..hardware import Hardware, hwaccel_args
-from ..probe import probe, stream_specifier
+from ..probe import probe
 from ..process import ErrorReader, big_pipe, popen, read_exactly
 
 logger = logging.getLogger(__name__)
@@ -44,10 +44,10 @@ class FrameSchedule(Protocol):
 
 class StreamReader:
     def __init__(self, cam_id: int, frame_type: object, frame_callback: StreamFrameCallback, color: bool,
-                 decoder: Hardware = Hardware.CPU, fps: float = 0.0, stream: str | None = None,
+                 decoder: Hardware = Hardware.CPU, fps: float = 0.0,
                  pixel_format: PixelFormat = PixelFormat.COLOR, schedule: FrameSchedule | None = None,
                  nv12: bool = False) -> None:
-        """``stream``: the file's video stream of that title; None, its first. ``pixel_format``: the stream's
+        """It reads the file's first video stream. ``pixel_format``: the stream's
         pictures, handed over as the writer took them; a color one decodes to BGR with ``color``, or with ``nv12`` to
         packed NV12 (H * 3 / 2, W), otherwise to gray.
         ``schedule``: when each frame is due, in place of every 1 / ``fps`` from the reader's start, for the frames it
@@ -60,7 +60,6 @@ class StreamReader:
 
         self.cam_id: int = cam_id
         self.frame_type: object = frame_type
-        self.stream: str | None = stream
         self.channels: int = 1
         self.decoder: Hardware = decoder
 
@@ -187,7 +186,7 @@ class StreamReader:
 
     def _open(self) -> io.FileIO:
         """Starts the decoder at the first frame; the pipe its frames come through."""
-        info = probe(self.video_file, self.stream)
+        info = probe(self.video_file)
         self.frame_width, self.frame_height, fps = info.width, info.height, info.fps
         if self.fps == 0.0:
             self.fps = fps
@@ -199,7 +198,7 @@ class StreamReader:
         self.bytes_per_frame = frame_bytes(self.pixel_format, self.frame_width, self.frame_height, self.nv12, self.color)
 
         args: list[str] = ['-nostdin', *seek, *hwaccel_args(self.decoder), '-i', self.video_file,
-                           '-map', f'0:{stream_specifier(self.stream)}',
+                           '-map', '0:v:0',
                            # Each frame once: a constant rate repeats the first after a seek. On the file's own clock:
                            # half a frame early, the stamps collide on one of 1 / fps
                            '-fps_mode', 'passthrough', '-enc_time_base', 'demux',

@@ -136,7 +136,7 @@ class FrameHandOver:
                 with self._lock:
                     self._recorded[cam_id] = line.timestamp
                 for name, line_track in readers.lines(cam_id).items():
-                    sample: LineSample | None = line_track.at(line.timestamp)
+                    sample: LineSample | None = line_track.sample(line)
                     if sample is not None:
                         lines[name] = sample
             capture: Capture = Capture(cam_id, timestamp if timestamp is not None else perf_counter(),

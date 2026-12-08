@@ -2,18 +2,19 @@
 confidence (`CameraTrackCodec`), its tracklets with the players it holds (`TrackletTrackCodec`), and the player masks
 a camera pipeline makes (`MasksTrackCodec`); each the producer's round trip of its items (`recording.TrackCodec`). The
 depth rides as 12-bit codes, millimeters in `DEPTH_STEP_MM` steps (`depth_codes`, `codes_depth`); a mask's slots as
-gray levels spread over the range (`slot_levels`, `level_slots`). A recording's fixed info of the camera is
+gray levels spread over the range (`slot_levels`, `level_slots`). The line tracks' rows are made by `readings_row`,
+`tracklet_row`, `player_row` and `mask_slot_row`, in their columns. A recording's fixed info of the camera is
 `CameraTrackInfo`."""
 
 import math
 import time
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
 
-from modules.recording import Capture, CaptureRole, LineSample, Picture, Sample, TrackHeader, line_header, number, \
-    picture_header, read_number
+from modules.recording import Capture, CaptureRole, LineSample, Picture, Row, Sample, SourceFrame, TrackHeader, line_header, \
+    picture_header, read_float, read_int, read_optional_int
 from modules.utils import Rect
 from modules.video import Fidelity, PixelFormat
 
@@ -33,6 +34,13 @@ DEPTH_STEP_MM: int = 3          # a depth code's millimeters
 DEPTH_QUALITY: int = 10         # the depth's constant quality, `-q:v`
 NO_DEPTH_MM: int = 100          # the codec leaves up to 12 mm where there was none; nothing real is this close
 MAX_DEPTH_CODE: int = 4095      # 12 bits
+
+READINGS_COLUMNS: tuple[str, ...] = ('tilt', 'roll', 'exposure', 'iso', 'source_chunk', 'source_frame')
+ROI_COLUMNS: tuple[str, ...] = ('x', 'y', 'width', 'height')
+TRACKLET_COLUMNS: tuple[str, ...] = ('id', 'status', *ROI_COLUMNS, 'age', 'track_id')
+PLAYER_COLUMNS: tuple[str, ...] = ('slot', 'track_id', 'status', *ROI_COLUMNS, 'player_timestamp', 'created_at', 'last_active',
+                                   'device_id', 'device_age')
+MASK_SLOT_COLUMNS: tuple[str, ...] = ('slot',)
 
 
 def depth_codes(depth: np.ndarray, step_mm: int = DEPTH_STEP_MM) -> np.ndarray:
@@ -91,12 +99,20 @@ class CameraTrackInfo:
                                int(depth.get('step', DEPTH_STEP_MM)) if depth is not None else DEPTH_STEP_MM)
 
 
+def readings_row(readings: FrameReadings | None, source: SourceFrame | None) -> Row:
+    """A color frame's row of the `readings` track: tilt and roll (°), exposure (µs) and ISO, empty without readings,
+    and the recorded frame a fed frame was."""
+    values: Row = ({'tilt': readings.tilt, 'roll': readings.roll, 'exposure': readings.exposure, 'iso': readings.iso}
+                   if readings is not None else {})
+    return values | ({'source_chunk': source.chunk, 'source_frame': source.number} if source is not None else {})
+
+
 def line_readings(sample: LineSample | None) -> FrameReadings | None:
     """The readings of a sample of the `readings` track; None where none came."""
-    value: Any = sample.value.get('readings') if sample is not None and isinstance(sample.value, dict) else None
-    if value is None:
+    row: Row | None = sample.rows[0] if sample is not None and sample.rows else None
+    if row is None or read_optional_int(row.get('exposure')) is None:
         return None
-    return FrameReadings(read_number(value['tilt']), read_number(value['roll']), int(value['exposure']), int(value['iso']))
+    return FrameReadings(read_float(row['tilt']), read_float(row['roll']), read_int(row['exposure']), read_int(row['iso']))
 
 
 def recorded_readings(capture: Capture) -> FrameReadings | None:
@@ -111,7 +127,7 @@ class CameraTrackCodec:
 
     def __init__(self, depth: bool) -> None:
         self._headers: list[TrackHeader] = [picture_header(COLOR_TRACK, CaptureRole.COMPLETES, PixelFormat.COLOR, Fidelity.RECORDER),
-                                            line_header(READINGS_TRACK, CaptureRole.COMPLETES)]
+                                            line_header(READINGS_TRACK, CaptureRole.COMPLETES, READINGS_COLUMNS)]
         if depth:
             self._headers += [picture_header(DEPTH_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY12, Fidelity.LOSSY, DEPTH_QUALITY),
                               picture_header(CONFIDENCE_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY, Fidelity.LOSSY)]
@@ -133,15 +149,10 @@ class CameraTrackCodec:
         nbytes: int = item.image.nbytes + (item.confidence.nbytes if item.confidence is not None else 0)
         return [Sample(item.cam_id, item.timestamp, item.arrival, (DEPTH_TRACK, CONFIDENCE_TRACK), item, nbytes)]
 
-    def encode(self, sample: Sample) -> dict[str, Picture | Any]:
+    def encode(self, sample: Sample) -> dict[str, Picture | list[Row]]:
         frame: CameraFrame = sample.item
         if frame.kind == FrameType.VIDEO:
-            readings: FrameReadings | None = frame.readings
-            source = frame.source_frame
-            return {COLOR_TRACK: Picture(frame.image, frame.nv12),
-                    READINGS_TRACK: {'readings': {'tilt': number(readings.tilt), 'roll': number(readings.roll),
-                                            'exposure': readings.exposure, 'iso': readings.iso} if readings is not None else None,
-                               'source_frame': asdict(source) if source is not None else None}}
+            return {COLOR_TRACK: Picture(frame.image, frame.nv12), READINGS_TRACK: [readings_row(frame.readings, frame.source_frame)]}
         if frame.confidence is None:
             raise ValueError(f"camera {frame.cam_id}'s depth came without a confidence")
         return {DEPTH_TRACK: Picture(depth_codes(frame.image)), CONFIDENCE_TRACK: Picture(frame.confidence)}
@@ -175,19 +186,29 @@ class CameraTrackCodec:
         return frames
 
 
-def _tracklet_value(tracklet: CameraTracklet) -> dict[str, Any]:
-    return {'id': tracklet.id, 'status': tracklet.status.name, 'roi': [number(v) for v in tracklet.roi], 'age': tracklet.age,
-            'track_id': tracklet.track_id}
+def _roi(rect: Rect) -> Row:
+    return {'x': rect.x, 'y': rect.y, 'width': rect.width, 'height': rect.height}
 
 
-def _player_value(player: Tracklet[None]) -> dict[str, Any]:
-    return {'track_id': player.track_id, 'status': player.status.name, 'roi': [number(v) for v in player.roi],
-            'timestamp': player.timestamp, 'created_at': player.created_at, 'last_active': player.last_active,
+def _rect(row: Row) -> Rect:
+    return Rect(*(read_float(row[column]) for column in ROI_COLUMNS))
+
+
+def tracklet_row(tracklet: CameraTracklet) -> Row:
+    """A tracklet's row of the `tracklets` track; its `track_id` is the slot, empty while not on one."""
+    return {'id': tracklet.id, 'status': tracklet.status.name, **_roi(tracklet.roi), 'age': tracklet.age, 'track_id': tracklet.track_id}
+
+
+def player_row(slot: int, player: Tracklet[None]) -> Row:
+    """A player's row of the `players` track, by its slot; `player_timestamp` is the player's own time."""
+    return {'slot': slot, 'track_id': player.track_id, 'status': player.status.name, **_roi(player.roi),
+            'player_timestamp': player.timestamp, 'created_at': player.created_at, 'last_active': player.last_active,
             'device_id': player.device_id, 'device_age': player.device_age}
 
 
-def _rect(values: list) -> Rect:
-    return Rect(*(read_number(v) for v in values))
+def mask_slot_row(slot: int) -> Row:
+    """A slot's row of the `mask_slots` track: a player found in the frame."""
+    return {'slot': slot}
 
 
 class TrackletTrackCodec:
@@ -196,9 +217,9 @@ class TrackletTrackCodec:
     error."""
 
     def __init__(self, players: bool) -> None:
-        self._headers: list[TrackHeader] = [line_header(TRACKLETS_TRACK, CaptureRole.FOLLOWS)]
+        self._headers: list[TrackHeader] = [line_header(TRACKLETS_TRACK, CaptureRole.FOLLOWS, TRACKLET_COLUMNS)]
         if players:
-            self._headers.append(line_header(PLAYERS_TRACK, CaptureRole.FOLLOWS))
+            self._headers.append(line_header(PLAYERS_TRACK, CaptureRole.FOLLOWS, PLAYER_COLUMNS))
         self._tracks: tuple[str, ...] = tuple(header.name for header in self._headers)
 
     @property
@@ -214,12 +235,13 @@ class TrackletTrackCodec:
             raise ValueError(f'camera {item.cam_id}: a recording takes straightened tracklets only')
         return [Sample(item.cam_id, item.timestamp, item.arrival, self._tracks, item)]
 
-    def encode(self, sample: Sample) -> dict[str, Any]:
+    def encode(self, sample: Sample) -> dict[str, Picture | list[Row]]:
+        """The tracklets' rows, and the players' where the message holds players: a message of a camera that picks
+        nobody does not run the players track."""
         message: CameraTracklets = sample.item
-        values: dict[str, Any] = {TRACKLETS_TRACK: [_tracklet_value(t) for t in message.tracklets]}
-        if PLAYERS_TRACK in self._tracks:
-            values[PLAYERS_TRACK] = ({str(slot): _player_value(p) for slot, p in message.players.items()}
-                               if message.players is not None else None)
+        values: dict[str, Picture | list[Row]] = {TRACKLETS_TRACK: [tracklet_row(t) for t in message.tracklets]}
+        if PLAYERS_TRACK in self._tracks and message.players is not None:
+            values[PLAYERS_TRACK] = [player_row(slot, p) for slot, p in sorted(message.players.items())]
         return values
 
     def info(self, sample: Sample) -> dict[str, dict[str, Any]]:
@@ -233,30 +255,34 @@ class TrackletTrackCodec:
             return []
         cam_id, timestamp = capture.cam_id, capture.timestamp
         tracklets: list[CameraTracklet] = [
-            CameraTracklet(cam_id=cam_id, id=t['id'], status=TrackingStatus[t['status']], roi=_rect(t['roi']), age=t['age'],
-                           timestamp=timestamp, track_id=t.get('track_id')) for t in sample.value]
+            CameraTracklet(cam_id=cam_id, id=read_int(t['id']), status=TrackingStatus[t['status']], roi=_rect(t),
+                           age=read_int(t['age']), timestamp=timestamp, track_id=read_optional_int(t['track_id']))
+            for t in sample.rows]
         players: TrackletDict[None] | None = None
         recorded: LineSample | None = capture.lines.get(PLAYERS_TRACK) if PLAYERS_TRACK in self._tracks else None
-        if recorded is not None and recorded.value is not None:
+        if recorded is not None:
             shift: float = timestamp - recorded.timestamp
-            players = {int(slot): Tracklet(cam_id, p['track_id'], timestamp=p['timestamp'] + shift,
-                                           created_at=p['created_at'] + shift, last_active=p['last_active'] + shift,
-                                           status=TrackingStatus[p['status']], roi=_rect(p['roi']), device_id=p['device_id'],
-                                           device_age=p['device_age']) for slot, p in recorded.value.items()}
+            players = {read_int(p['slot']): Tracklet(cam_id, read_optional_int(p['track_id']),
+                                                      timestamp=read_float(p['player_timestamp']) + shift,
+                                                      created_at=read_float(p['created_at']) + shift,
+                                                      last_active=read_float(p['last_active']) + shift,
+                                                      status=TrackingStatus[p['status']], roi=_rect(p),
+                                                      device_id=read_int(p['device_id']), device_age=read_int(p['device_age']))
+                       for p in recorded.rows}
         return [CameraTracklets(cam_id, timestamp, tracklets, straightened=True, players=players)]
 
 
 class MasksTrackCodec:
     """A camera pipeline's player masks in the straight image as two tracks that follow the capture, both from one
     masks message: the mask, a gray picture kept lossy, its slots as levels for `slots` players (`slot_levels`, the
-    count in its info); and a line of the slots found and whether the frame had a mask. A message without a mask fills
-    no picture: the recorder's empty one stands in, and the line says there is none. Masks not straightened are an
+    count in its info); and a line of the slots found, a row each. A message without a mask fills no picture: the
+    recorder's empty one stands in, recorded as never come. Masks not straightened are an
     error."""
 
     def __init__(self, slots: int) -> None:
         self.slots: int = slots
         self._headers: list[TrackHeader] = [picture_header(MASKS_TRACK, CaptureRole.FOLLOWS, PixelFormat.GRAY, Fidelity.LOSSY),
-                                            line_header(MASK_SLOTS_TRACK, CaptureRole.FOLLOWS)]
+                                            line_header(MASK_SLOTS_TRACK, CaptureRole.FOLLOWS, MASK_SLOT_COLUMNS)]
 
     @property
     def headers(self) -> list[TrackHeader]:
@@ -272,9 +298,9 @@ class MasksTrackCodec:
         nbytes: int = item.image.nbytes if item.image is not None else 0
         return [Sample(item.cam_id, item.timestamp, time.perf_counter(), (MASKS_TRACK, MASK_SLOTS_TRACK), item, nbytes)]
 
-    def encode(self, sample: Sample) -> dict[str, Picture | Any]:
+    def encode(self, sample: Sample) -> dict[str, Picture | list[Row]]:
         masks: CameraMasks = sample.item
-        values: dict[str, Picture | Any] = {MASK_SLOTS_TRACK: {'slots': sorted(masks.slots), 'mask': masks.image is not None}}
+        values: dict[str, Picture | list[Row]] = {MASK_SLOTS_TRACK: [mask_slot_row(slot) for slot in sorted(masks.slots)]}
         if masks.image is not None:
             values[MASKS_TRACK] = Picture(slot_levels(masks.image, self.slots))
         return values
@@ -288,10 +314,10 @@ class MasksTrackCodec:
         sample: LineSample | None = capture.lines.get(MASK_SLOTS_TRACK)
         if sample is None:
             return []
-        picture: Picture | None = capture.pictures.get(MASKS_TRACK) if sample.value['mask'] else None
+        picture: Picture | None = capture.pictures.get(MASKS_TRACK)
         levels: np.ndarray | None = picture.image if picture is not None else None
         header: TrackHeader | None = capture.headers.get(MASKS_TRACK)
         slots: int = int(header.info.get('slots', self.slots)) if header is not None else self.slots
         image: np.ndarray | None = level_slots(levels, slots) if levels is not None else None
-        return [CameraMasks(capture.cam_id, capture.timestamp, image, frozenset(int(s) for s in sample.value['slots']),
+        return [CameraMasks(capture.cam_id, capture.timestamp, image, frozenset(read_int(row['slot']) for row in sample.rows),
                             straightened=True)]
