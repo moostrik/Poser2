@@ -11,7 +11,9 @@ from nicegui import ui
 from modules.settings import BaseSettings, Field, ListChange, SettingsList
 
 from .chip_row import ChipRow
-from .controls import Bound, ListBox, ListFold, TitleSwitch, eye, member_label, sortable, unbind_all
+from .controls import Bound, LayerRow, ListBox, ListFold, TitleSwitch, eye, member_label, sortable, unbind_all
+
+CHIP_SPAN = 2       # the columns of the grid a chip spans
 
 LayerCard = Callable[[str, str, BaseSettings, Callable[[], None], list[Bound]], None]
 """The page's row of a group list's child, built in the current slot: its id, its text, its settings, what builds the
@@ -20,7 +22,7 @@ rest of its row after its settings icon (its eye and its remove), and the list t
 
 class LayerLists:
     """The layer lists of one settings instance and their chip row (`ChipRow`): a chip per kind of the lists, in the
-    order of the kinds' enum. A chip dragged into a list adds a new child of the kind where it is dropped, so a list
+    order of the kinds' enum, each a `LayerRow` without icons on the grid. A chip dragged into a list adds a new child of the kind where it is dropped, so a list
     may hold two of a kind. Each list that holds a child shows, then the first empty list as one row that takes a new
     layer (`LayerList.show_use`); the other empty lists are hidden. A list removed takes the place of none: the later
     lists move one down (`remove`). The chips are off while the lists are inactive."""
@@ -37,10 +39,11 @@ class LayerLists:
 
     def build_chips(self) -> None:
         """The chip row, in the current slot."""
-        with ChipRow(self.group).classes("poser-layer-chips").on_drop(self._dropped):
+        with ChipRow(self.group).classes("poser-layer-chips poser-block").on_drop(self._dropped):
             for kind in self.kinds:
-                with ui.element("div").classes("poser-layer-chip").props(f'data-kind="{kind.name}"') as chip:
-                    ui.label(self.label(kind))
+                chip: ui.element = LayerRow(self.label(kind)).element
+                chip.classes("poser-field poser-layer-chip").props(f'data-kind="{kind.name}"').style(
+                    f"--span: {CHIP_SPAN}")
                 if self.inactive:
                     chip.classes("poser-off")
                 self.chips[kind.name] = chip

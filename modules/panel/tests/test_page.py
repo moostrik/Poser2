@@ -124,6 +124,21 @@ class TestPage(unittest.TestCase):
         }""")
         self.assertAlmostEqual(gap, 8 + 1, delta=0.5)     # its padding and its edge
 
+    def test_layers_and_chips_are_normal_boxes_8_px_apart(self) -> None:
+        boxes: dict[str, list[list[float]]] = self.page.evaluate("""() => Object.fromEntries(
+            [['rows', '.poser-field[data-description=group_list] .poser-layer-row'],
+             ['chips', '.poser-fields:has(.poser-field[data-description=group_list]) .poser-layer-chip > .poser-layer-row']]
+            .map(([name, selector]) => [name, [...document.querySelectorAll(selector)].map(element => {
+                const box = element.getBoundingClientRect();
+                return [box.left, box.top, box.right, box.bottom];
+            })]))""")
+        for name, ((left, top, right, bottom), (next_left, next_top, *_)) in (
+                (name, found[:2]) for name, found in boxes.items()):
+            with self.subTest(name=name):
+                self.assertAlmostEqual(bottom - top, ROW, delta=0.5)
+                gap = next_top - bottom if name == "rows" else next_left - right
+                self.assertAlmostEqual(gap, GUTTER, delta=0.5)
+
     def test_a_layer_s_settings_open_under_its_row_and_as_wide(self) -> None:
         row = self.page.locator(".poser-field[data-description=group_list] .poser-layer-row").first
         row.locator("text=tune").click()

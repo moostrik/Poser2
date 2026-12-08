@@ -293,7 +293,8 @@ body { color: var(--poser-text); }
 .poser-block > .poser-layer-list { display: flex; }
 .poser-layer-list > .poser-list { flex: 1 1 auto; padding: 0 8px 8px; }
 .poser-layer-list > .poser-list > .poser-list-title { gap: 6px; }
-.poser-layer-list .poser-list-rows { gap: 2px; }
+.poser-layer-list .poser-list-rows { gap: 8px; }
+.poser-layer-list .poser-list-rows > .poser-layer { width: 100%; }
 /* A remove sits 12 px from the eye before it, so a tap on the eye does not hit it. */
 .poser-remove { margin-left: 6px; }
 /* The new list (layer_list.LayerLists): one 40 px row with a dashed edge, "New <name>" and a grey hint, no eye; it
@@ -314,18 +315,17 @@ body { color: var(--poser-text); }
 .poser-list-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); white-space: nowrap; }
 .poser-eye { color: var(--poser-text); }
 .poser-eye.poser-eye--on { color: var(--q-primary); }
-/* The chip row above the layer lists (`layer_list.LayerLists`): a box per kind, a layer's row without its icons,
-   dragged whole into a list; dim while the lists are off, and then it does not drag. */
-.poser-layer-chips { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
-.poser-layer-chip { display: inline-flex; align-items: center; color: var(--poser-text); cursor: grab; user-select: none;
-    touch-action: none; }
+/* The chip row above the layer lists (`layer_list.LayerLists`): a block of the grid, a chip per kind, a layer's row
+   without its icons spanning 2 columns, dragged whole into a list; dim while the lists are off, and then it does not
+   drag. */
+.poser-layer-chips { width: 100%; }
 .poser-layer-chip.poser-off { cursor: default; }
-/* A layer's row and a chip are one box: pitch black, a 1 px edge in the list's edge color, 8 px in at the left and 4
-   px at the right; the whole row is its drag handle (`controls.sortable`). */
-.poser-layer { width: 100%; cursor: grab; touch-action: none; }
-.poser-layer-row, .poser-layer-chip { height: 28px; box-sizing: border-box; padding: 0 4px 0 8px; border-radius: 3px;
-    background: var(--poser-layer); border: 1px solid var(--poser-field-edge); }
-.poser-layer-row { user-select: none; gap: 6px; }
+/* A layer's row (`controls.LayerRow`), a chip's too: the normal 40 px box, filled pitch black, its name at the left
+   and its icons at the right; the whole row is its drag handle (`controls.sortable`). */
+.poser-layer { cursor: grab; touch-action: none; }
+.poser-layer-row { height: 40px; width: 100%; box-sizing: border-box; padding: 0 10px; border-radius: 4px;
+    align-items: center; gap: 6px; background: var(--poser-layer); border: 1px solid var(--poser-field-edge);
+    user-select: none; }
 .poser-row-held .poser-layer-row { background: var(--poser-group); }
 
 /* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a

@@ -1346,15 +1346,16 @@ class GroupBox:
 
 
 class LayerRow:
-    """A layer's row of a layer list, built in the current slot: its name, then what `header` builds (its settings
-    icon, its eye and its remove)."""
+    """A layer's row of a layer list, or a chip of its chip row, built in the current slot: a normal box with its name,
+    then what `header` builds, when given (a layer's settings icon, its eye and its remove)."""
 
-    def __init__(self, label: str, header: Callable[[], None]) -> None:
+    def __init__(self, label: str, header: Callable[[], None] | None = None) -> None:
         self.element: ui.element = ui.element("div").classes("poser-layer")
         with self.element:
-            with ui.row().classes("poser-list-row poser-layer-row no-wrap"):
+            with ui.row().classes("poser-layer-row no-wrap"):
                 self.title: ui.label = ui.label(label).classes("poser-item")
-                header()
+                if header is not None:
+                    header()
 
     @property
     def is_deleted(self) -> bool:

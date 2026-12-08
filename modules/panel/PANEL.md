@@ -304,12 +304,12 @@ is placed, with its own settings, and is gone when it is removed.
   down with its layers, their ids, settings and eyes, and its own eye, so viewport 1 becomes viewport 0; the last
   list ends empty, its eye at its default. The new list has no eye and no remove. The page hands the group lists of
   one settings instance to one `LayerLists`.
-- Each row is a box of its own, pitch black with a 1 px edge in the list's edge color (`--poser-field-edge`), 8 px in
-  at its left and 4 px at its right, 28 px high and 2 px from the next; the held row takes the group's fill. The list
-  is padded 8 px inside its edge under its title, and its title's icons are 6 px apart.
+- Each row is the panel's normal 40 px box (`LayerRow`), filled pitch black (`--poser-layer`), 8 px from the next
+  as every box is; the held row takes the group's fill. The list is padded 8 px inside its edge under its title, and
+  its title's icons are 6 px apart.
 - Above the lists of one settings instance a row of chips (`ChipRow`, `chip_row.js`), one per kind in the enum's
-  order, drags a kind into any list, where it was dropped. A chip is a layer's row with only its name, the same box,
-  and drags whole. NiceGUI's `make_sortable` moves the dragged element
+  order, drags a kind into any list, where it was dropped. A chip is a `LayerRow` without icons, a field of the grid
+  spanning 2 columns, and drags whole. NiceGUI's `make_sortable` moves the dragged element
   itself, so the row drags SortableJS's own copy and the list builds its rows again from its group list.
 - Of the lists of one settings instance each that holds a child shows, then the first empty one as the new list,
   so with none left the new list alone shows: one 40 px row with a dashed edge in the list's edge color, "New <name>"
