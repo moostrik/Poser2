@@ -1,50 +1,68 @@
-"""HD player: an hd_trio recording's cameras side by side in one OpenCV window, each with its players' poses and masks
-drawn on it, played at the recorded capture times. Camera 0's frames are the places of the timeline; each other camera
-shows its frame captured nearest to it. A recording is opened from the command line or through a folder dialog.
+"""HD player: an hd_trio recording's cameras side by side in one OpenCV window, every track they hold drawn on them,
+played by the recording player (`modules.recording`'s `Player`): each camera's frames at their recorded capture
+times, decoded by ffmpeg on the CPU, or on the chip `--decoder` names when its trial decode passes there. A
+recording is opened with the `open` button, from the command line, or through a folder dialog when none is given.
 
-    python -m apps.hd_trio.research.hd_player [RECORDING] [--height PIXELS]
+    python -m apps.hd_trio.research.hd_player [RECORDING] [--height PIXELS] [--decoder CPU|iGPU|GPU]
 
-Keys: space plays and pauses, the left and right arrows (or `,` and `.`) step a frame, the up and down arrows (or `[` and
-`]`) jump 10 s, `p` and `m` show the poses and the masks, `o` opens another recording, `q` or Esc quits. The slider
-seeks.
+The top row holds the `open` button and a checkbox per track the recording holds; an unchecked track is hidden and
+goes on being decoded. The timeline at the bottom seeks: click or drag it. Keys: space plays and pauses, the left and
+right arrows (or `,` and `.`) step a frame, the up and down arrows (or `[` and `]`) jump 10 s, `o` opens another
+recording, `q` or Esc quits. Playback loops at the end.
 
-It reads the recording's files through `modules.recording` and decodes its pictures with OpenCV, so it needs neither
-the GPU nor a model."""
+The tracks HD player knows are drawn: `color` under everything, `segmentation_masks` tinted where `segmentation_boxes`
+puts each tile, those boxes, `tracklets` (each box with its id), `players` (their box and slot) and `poses`. A line
+track it does not know is written under its camera, its rows of the frame shown."""
 
 import logging
-import threading
 import time
 from argparse import ArgumentParser
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event, Lock
 from typing import Any
 
 import cv2
 import numpy as np
 
-from modules.recording import ChunkFiles, LineTrack, Row, TrackHeader, read_captures, read_float, read_int, read_line_track
-from modules.utils import Waker
+from modules.recording import Capture, ChunkFiles, Player, PlayerSettings, Row, TrackHeader, TrackKind, read_captures, \
+    read_float, read_int
+from modules.video import Hardware, decoder_works
 
 from .provenance import commit
 
 logger = logging.getLogger(__name__)
 
 WINDOW: str = 'HD player'
-SLIDER: str = 'frame'
 CHUNK: int = 0                          # a converted recording's one chunk
 MAX_CAMS: int = 8
 JUMP_SECONDS: float = 10.0
-TICK_MS: int = 16                       # Windows' timer tick, rounded up
-BAR_HEIGHT: int = 54                    # px of the readout above the pictures
+KEY_POLL: float = 0.01                  # s the window waits at most for a capture before it looks at the keys
+DECODER: Hardware = Hardware.CPU        # each seek starts its decoders, which a chip takes 3 to 6 times as long to
+                                        # do on HDgamma, and play is as light either way
+TOP_HEIGHT: int = 34                    # px of the row of the button and the checkboxes
+READOUT_HEIGHT: int = 26                # px of the time and frame readout
+TIMELINE_HEIGHT: int = 24               # px of the timeline
+TEXT_LINE: int = 16                     # px of a line of an unknown track's text
+TEXT_LINES: int = 4                     # an unknown track's lines under a camera at most
 MIN_SCORE: float = 0.3                  # a point scored lower is not drawn
 MASK_OPACITY: float = 0.45
 MASK_COLOR: tuple[int, int, int] = (60, 200, 60)        # BGR
+BOX_COLOR: tuple[int, int, int] = (60, 200, 60)
+TRACKLET_COLOR: tuple[int, int, int] = (170, 170, 170)
+PLAYER_COLORS: tuple[tuple[int, int, int], ...] = ((255, 140, 40), (40, 120, 255), (200, 60, 220), (40, 220, 220))
 POSE_COLOR: tuple[int, int, int] = (0, 220, 255)
 TEXT_COLOR: tuple[int, int, int] = (235, 235, 235)
+DIM_COLOR: tuple[int, int, int] = (140, 140, 140)
+BAR_COLOR: tuple[int, int, int] = (40, 40, 40)
+PLAYED_COLOR: tuple[int, int, int] = (90, 90, 90)
 COLOR_TRACK: str = 'color'
-POSES_TRACK: str = 'poses'
 MASKS_TRACK: str = 'segmentation_masks'
 BOXES_TRACK: str = 'segmentation_boxes'
+TRACKLETS_TRACK: str = 'tracklets'
+PLAYERS_TRACK: str = 'players'
+POSES_TRACK: str = 'poses'
+KNOWN_TRACKS: frozenset[str] = frozenset({COLOR_TRACK, MASKS_TRACK, BOXES_TRACK, TRACKLETS_TRACK, PLAYERS_TRACK, POSES_TRACK})
 BOX_COLUMNS: tuple[str, ...] = ('box_x_px', 'box_y_px', 'box_width_px', 'box_height_px')
 SKELETON: tuple[tuple[str, str], ...] = (
     ('left_ankle', 'left_knee'), ('left_knee', 'left_hip'), ('right_ankle', 'right_knee'), ('right_knee', 'right_hip'),
@@ -53,127 +71,23 @@ SKELETON: tuple[tuple[str, str], ...] = (
     ('left_elbow', 'left_wrist'), ('right_elbow', 'right_wrist'), ('left_eye', 'right_eye'), ('nose', 'left_eye'),
     ('nose', 'right_eye'), ('left_eye', 'left_ear'), ('right_eye', 'right_ear'), ('left_ear', 'left_shoulder'),
     ('right_ear', 'right_shoulder'))
-LEFT: tuple[int, ...] = (2424832, 81, ord(','))         # the keys, as cv2.waitKeyEx gives them on Windows and Linux
+LEFT: tuple[int, ...] = (2424832, 81, ord(','))         # the keys, as cv2.pollKey gives them on Windows and Linux
 RIGHT: tuple[int, ...] = (2555904, 83, ord('.'))
 UP: tuple[int, ...] = (2490368, 82, ord(']'))
 DOWN: tuple[int, ...] = (2621440, 84, ord('['))
-
-
-class Decoder:
-    """One picture track's frames by number, decoded on its own thread: the asked frame and the LOOK_AHEAD after it.
-    The thread reads on to a frame up to SKIP_LIMIT ahead and seeks to any other."""
-
-    LOOK_AHEAD: int = 2
-    SKIP_LIMIT: int = 60                    # frames; a seek decodes from the keyframe before, about as many
-
-    def __init__(self, path: Path) -> None:
-        self.capture: cv2.VideoCapture = cv2.VideoCapture(str(path))
-        if not self.capture.isOpened():
-            raise RuntimeError(f'{path.name} does not open')
-        self.count: int = int(self.capture.get(cv2.CAP_PROP_FRAME_COUNT))
-        self._next: int = 0                     # the frame the next read gives; the thread's only
-        self._frames: dict[int, np.ndarray | None] = {}     # decoded frames by number; None where the read failed
-        self._wanted: int = 0
-        self._stopped: bool = False
-        self._lock: threading.Lock = threading.Lock()
-        self._decoded: threading.Event = threading.Event()
-        self._waker: Waker = Waker()
-        self._thread: threading.Thread = threading.Thread(target=self._run, name=f'decoder {path.name}', daemon=True)
-        self._thread.start()
-
-    def frame(self, number: int) -> np.ndarray | None:
-        """Frame `number`, waited for when not decoded yet; None past the end or where it does not decode."""
-        if not 0 <= number < self.count:
-            return None
-        while True:
-            with self._lock:
-                if number in self._frames:
-                    if number != self._wanted:
-                        self._wanted = number
-                        self._waker.set()
-                    return self._frames[number]
-                self._wanted = number
-                self._decoded.clear()
-            self._waker.set()
-            self._decoded.wait()
-
-    def _run(self) -> None:
-        while True:
-            self._waker.wait(None)
-            while True:
-                with self._lock:
-                    if self._stopped:
-                        return
-                    wanted: int = self._wanted
-                    for number in [number for number in self._frames if not wanted <= number <= wanted + self.LOOK_AHEAD]:
-                        del self._frames[number]
-                    missing: list[int] = [number for number in range(wanted, min(wanted + self.LOOK_AHEAD + 1, self.count))
-                                          if number not in self._frames]
-                if not missing:
-                    break
-                image: np.ndarray | None = self._read(missing[0])
-                with self._lock:
-                    self._frames[missing[0]] = image
-                    self._decoded.set()
-
-    def _read(self, number: int) -> np.ndarray | None:
-        try:
-            if self._next < number <= self._next + self.SKIP_LIMIT:
-                while self._next < number:
-                    self.capture.grab()
-                    self._next += 1
-            elif number != self._next:
-                self.capture.set(cv2.CAP_PROP_POS_FRAMES, number)
-            ok, image = self.capture.read()
-            self._next = number + 1
-            return image if ok else None
-        except Exception as e:                 # a thread goes on with the next item
-            logger.error('Frame %d does not decode: %s', number, e)
-            self._next = -self.SKIP_LIMIT - 1          # no frame is near: the next read seeks
-            return None
-
-    def release(self) -> None:
-        with self._lock:
-            self._stopped = True
-        self._waker.set()
-        self._thread.join()
-        self._waker.close()
-        self.capture.release()
-
-
-@dataclass
-class Camera:
-    """One camera of a recording: its captures' times, its pictures and the lines it draws."""
-    cam_id: int
-    timestamps: np.ndarray
-    color: Decoder
-    masks: Decoder | None
-    poses: LineTrack | None
-    boxes: LineTrack | None
-    tile_width: int
-
-    def nearest(self, timestamp: float) -> int:
-        """Its frame captured nearest to `timestamp`."""
-        index: int = int(np.searchsorted(self.timestamps, timestamp))
-        if index <= 0:
-            return 0
-        if index >= len(self.timestamps):
-            return len(self.timestamps) - 1
-        return index if self.timestamps[index] - timestamp < timestamp - self.timestamps[index - 1] else index - 1
-
-    def release(self) -> None:
-        self.color.release()
-        if self.masks is not None:
-            self.masks.release()
+OPEN: str = 'open'                      # the button's control name; a checkbox's is its track's
 
 
 class Recording:
-    """A recording's cameras, of one chunk each, and what its headers say of it."""
+    """A converted recording as HD player plays it: its cameras, every track they hold, camera 0's capture times (the
+    places of the timeline) and what its headers say of it."""
 
     def __init__(self, folder: Path) -> None:
         self.folder: Path = folder
-        self.cameras: list[Camera] = []
+        self.cam_ids: list[int] = []
+        self.needs: list[TrackHeader] = []
         self.info: dict[str, Any] = {}
+        self.timestamps: np.ndarray = np.zeros(0)
         for cam_id in range(MAX_CAMS):
             files: ChunkFiles = ChunkFiles(folder, cam_id, CHUNK)
             if not files.headers.is_file():
@@ -181,53 +95,85 @@ class Recording:
             captures = read_captures(files)
             if captures.info is None or not captures.lines:
                 continue
-            self.info = self.info or captures.info.info
-            headers: dict[str, TrackHeader] = {header.name: header for header in captures.info.headers}
-            masks_path: Path = files.picture(MASKS_TRACK)
-            masks: Decoder | None = Decoder(masks_path) if MASKS_TRACK in headers and masks_path.is_file() else None
-            self.cameras.append(Camera(cam_id, np.array([line.timestamp for line in captures.lines]), Decoder(files.picture(COLOR_TRACK)),
-                                       masks, _line(files, headers, POSES_TRACK), _line(files, headers, BOXES_TRACK),
-                                       int(headers[MASKS_TRACK].info.get('tile_width', 0)) if MASKS_TRACK in headers else 0))
-        if not self.cameras:
+            if not self.cam_ids:
+                self.info = captures.info.info
+                self.timestamps = np.array([line.timestamp for line in captures.lines])
+            known: set[str] = {header.name for header in self.needs}
+            self.needs += [header for header in captures.info.headers if header.name not in known]
+            self.cam_ids.append(cam_id)
+        if not self.cam_ids:
             raise RuntimeError(f'{folder} holds no recording of this layout')
 
     @property
+    def tracks(self) -> list[str]:
+        return [header.name for header in self.needs]
+
+    @property
+    def num_cams(self) -> int:
+        return self.cam_ids[-1] + 1
+
+    @property
     def places(self) -> int:
-        return len(self.cameras[0].timestamps)
+        return len(self.timestamps)
+
+    @property
+    def fps(self) -> float:
+        """The first camera's frame rate, from its capture times."""
+        return 1.0 / float(np.median(np.diff(self.timestamps))) if self.places > 1 else 30.0
 
     @property
     def estimated(self) -> bool:
         return bool(self.info.get('timing', {}).get('estimated', False))
 
+    def color_file(self) -> Path:
+        return ChunkFiles(self.folder, self.cam_ids[0], CHUNK).picture(COLOR_TRACK)
+
     def time(self, place: int) -> float:
         """The capture time of a place, s from the recording's first capture."""
-        return float(self.cameras[0].timestamps[place] - self.cameras[0].timestamps[0])
+        return float(self.timestamps[min(max(place, 0), self.places - 1)] - self.timestamps[0])
 
     def place_at(self, seconds: float) -> int:
         """The place nearest `seconds` from the first capture."""
-        return self.cameras[0].nearest(self.cameras[0].timestamps[0] + seconds)
-
-    def release(self) -> None:
-        for camera in self.cameras:
-            camera.release()
-
-
-def _line(files: ChunkFiles, headers: dict[str, TrackHeader], name: str) -> LineTrack | None:
-    return read_line_track(files, headers[name]) if name in headers else None
+        target: float = float(self.timestamps[0] + seconds)
+        index: int = int(np.searchsorted(self.timestamps, target))
+        if index <= 0:
+            return 0
+        if index >= self.places:
+            return self.places - 1
+        return index if self.timestamps[index] - target < target - self.timestamps[index - 1] else index - 1
 
 
-def draw_mask(image: np.ndarray, tiles: np.ndarray, rows: list[Row], tile_width: int) -> None:
-    """Each player's mask, its tile laid back onto its crop's box in `image`, tinted."""
+def pick_decoder(asked: Hardware, path: Path) -> Hardware:
+    """`asked` when it decodes `path` on this PC, else the CPU."""
+    if decoder_works(asked, str(path)):
+        return asked
+    logger.warning('The %s does not decode %s here: decoding on the CPU', asked.value, path.name)
+    return Hardware.CPU
+
+
+# ── Drawing ───────────────────────────────────────────────────────────
+
+def _box(row: Row, columns: tuple[str, ...], width: int, height: int) -> tuple[int, int, int, int] | None:
+    """A row's box in `image` pixels, from its columns in fractions of the picture; None where one is missing."""
+    x, y, w, h = (read_float(row.get(column)) for column in columns)
+    if np.isnan([x, y, w, h]).any():
+        return None
+    return int(round(x * width)), int(round(y * height)), int(round(w * width)), int(round(h * height))
+
+
+def draw_mask(image: np.ndarray, tiles: np.ndarray, rows: list[Row], tile_width: int, scale: float) -> None:
+    """Each player's mask, its tile laid onto its crop's box (pixels of the recorded picture, drawn at `scale`) in
+    `image`, tinted."""
     for row in rows:
         box: list[float] = [read_float(row.get(column)) for column in BOX_COLUMNS]
         if any(np.isnan(box)) or tile_width <= 0:
             continue
         tile: int = read_int(row['tile'])
         alpha: np.ndarray = tiles[:, tile * tile_width:(tile + 1) * tile_width]
-        x, y, width, height = (int(round(value)) for value in box)
-        if width <= 0 or height <= 0:
+        x, y, width, height = (int(round(value * scale)) for value in box)
+        if width <= 0 or height <= 0 or alpha.size == 0:
             continue
-        resized: np.ndarray = cv2.resize(alpha, (width, height), interpolation=cv2.INTER_LINEAR)
+        resized: np.ndarray = cv2.resize(alpha, (width, height), interpolation=cv2.INTER_AREA)
         x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + width, image.shape[1]), min(y + height, image.shape[0])
         if x0 >= x1 or y0 >= y1:
             continue
@@ -236,6 +182,44 @@ def draw_mask(image: np.ndarray, tiles: np.ndarray, rows: list[Row], tile_width:
         tint: np.ndarray = np.empty_like(region)
         tint[:] = MASK_COLOR
         image[y0:y1, x0:x1] = cv2.blendLinear(region, tint, 1.0 - weight, weight)
+
+
+def draw_mask_boxes(image: np.ndarray, rows: list[Row], scale: float) -> None:
+    """Each mask tile's crop box, in pixels of the recorded picture, drawn at `scale`."""
+    for row in rows:
+        box: list[float] = [read_float(row.get(column)) for column in BOX_COLUMNS]
+        if any(np.isnan(box)):
+            continue
+        x, y, width, height = (int(round(value * scale)) for value in box)
+        cv2.rectangle(image, (x, y), (x + width, y + height), BOX_COLOR, 1, cv2.LINE_AA)
+
+
+def draw_tracklets(image: np.ndarray, rows: list[Row]) -> None:
+    """Each tracklet's box and its id."""
+    height, width = image.shape[:2]
+    for row in rows:
+        box = _box(row, ('x', 'y', 'width', 'height'), width, height)
+        if box is None:
+            continue
+        x, y, w, h = box
+        cv2.rectangle(image, (x, y), (x + w, y + h), TRACKLET_COLOR, 1, cv2.LINE_AA)
+        cv2.putText(image, f'tracklet {row.get("id", "")}', (x + 3, y + h - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.4,
+                    TRACKLET_COLOR, 1, cv2.LINE_AA)
+
+
+def draw_players(image: np.ndarray, rows: list[Row]) -> None:
+    """Each player's box, in its slot's color, with its slot and its tracklet's track_id."""
+    height, width = image.shape[:2]
+    for row in rows:
+        box = _box(row, ('x', 'y', 'width', 'height'), width, height)
+        if box is None:
+            continue
+        x, y, w, h = box
+        slot: int = read_int(row.get('slot', '0') or '0')
+        color: tuple[int, int, int] = PLAYER_COLORS[slot % len(PLAYER_COLORS)]
+        cv2.rectangle(image, (x, y), (x + w, y + h), color, 2, cv2.LINE_AA)
+        cv2.putText(image, f'player {slot}  track {row.get("track_id", "")}', (x + 3, max(y - 5, 12)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
 
 
 def draw_pose(image: np.ndarray, row: Row) -> None:
@@ -256,137 +240,336 @@ def draw_pose(image: np.ndarray, row: Row) -> None:
         cv2.circle(image, point, thickness + 2, POSE_COLOR, -1, cv2.LINE_AA)
 
 
-class HdPlayer:
-    """The window and its loop; see the module docstring."""
+def line_text(track: str, rows: list[Row]) -> list[str]:
+    """An unknown line track's rows of a frame, a line each: its columns and values."""
+    if not rows:
+        return [f'{track}: -']
+    return [f'{track}: ' + '  '.join(f'{column}={value}' for column, value in row.items()) for row in rows]
 
-    def __init__(self, height: int) -> None:
+
+def _text(image: np.ndarray, text: str, origin: tuple[int, int], scale: float, color: tuple[int, int, int] = TEXT_COLOR) -> int:
+    """`text` put at `origin`; its width in pixels."""
+    cv2.putText(image, text, origin, cv2.FONT_HERSHEY_SIMPLEX, scale, color, 1, cv2.LINE_AA)
+    return cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)[0][0]
+
+
+@dataclass(frozen=True)
+class Control:
+    """A drawn control of the top row: the `open` button or a track's checkbox, and where it is."""
+    name: str
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+
+    def hit(self, x: int, y: int) -> bool:
+        return self.x0 <= x < self.x1 and self.y0 <= y < self.y1
+
+
+# ── The player ────────────────────────────────────────────────────────
+
+class HdPlayer:
+    """The window and its loop around the recording player; see the module docstring. The player hands each camera's
+    captures over on its readers' threads; the window shows the latest of each camera as they come."""
+
+    def __init__(self, height: int, decoder: Hardware = DECODER) -> None:
         self.height: int = height
+        self.asked_decoder: Hardware = decoder
+        self.decoder: Hardware = Hardware.CPU
         self.recording: Recording | None = None
-        self.place: int = 0
-        self.playing: bool = False
-        self.poses: bool = True
-        self.masks: bool = True
+        self.player: Player | None = None
+        self.settings: PlayerSettings | None = None
+        self.shown: dict[str, bool] = {}        # each track's checkbox
+        self.place: int = 0                     # the first camera's frame shown last, or asked for since
         self.version: str = commit() or 'unknown'
-        self._play_origin: tuple[float, float] = (0.0, 0.0)      # (perf_counter, recording time) when play started
-        self._slider_set: int = -1
+        self._lock: Lock = Lock()
+        self._captures: dict[int, Capture] = {}     # each camera's latest capture, by cam_id
+        self._fresh: Event = Event()                # wakes the window: a capture came, or a checkbox changed
+        self._changes: int = 0                      # captures and checkbox changes so far, under the lock
+        self._drawn: int = -1                       # the changes the window shows
+        self._first: Capture | None = None          # the first camera's capture the place was last taken from
+        self._tiles: dict[int, tuple[Capture, np.ndarray, list[str]]] = {}     # each camera as drawn, and its capture
+        self._controls: list[Control] = []
+        self._timeline: tuple[int, int, int] = (0, 0, 1)    # the timeline's top, bottom and width
+        self._dragging: bool = False
+        self._resume: bool = False              # a drag of the timeline plays on when let go
+        self._open_asked: bool = False
+        self._window_for: Recording | None = None
+        self._image: np.ndarray | None = None
+
+    @property
+    def paused(self) -> bool:
+        return self.settings is not None and self.settings.pause
 
     def open(self, folder: Path) -> bool:
+        """Play the recording in `folder` from its start, in place of the one playing."""
         try:
             recording = Recording(folder)
         except (RuntimeError, OSError) as e:
             logger.error('%s', e)
             return False
-        if self.recording is not None:
-            self.recording.release()
-        self.recording = recording
+        self.close()
+        self.decoder = pick_decoder(self.asked_decoder, recording.color_file())
+        settings = PlayerSettings()
+        settings.video_path = ''
+        settings.video_decoder = self.decoder
+        settings.fps = recording.fps
+        settings.initialize()
+        settings.folder = folder.name
+        player = Player(settings, recording.num_cams, recording.needs, str(folder.parent))
+        player.add_capture_callback(self._on_capture)
+        self.recording, self.settings, self.player = recording, settings, player
+        self.shown = {track: self.shown.get(track, True) for track in recording.tracks}
         self.place = 0
-        self.playing = False
-        cv2.destroyAllWindows()
-        cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
-        cv2.createTrackbar(SLIDER, WINDOW, 0, max(recording.places - 1, 1), self._on_slider)
-        logger.info('Opened %s: %d cameras, %d frames', folder, len(recording.cameras), recording.places)
+        player.start()
+        logger.info('Opened %s: cameras %s, %d frames, tracks %s, decoded on the %s', folder, recording.cam_ids,
+                    recording.places, ', '.join(recording.tracks), self.decoder.value)
         return True
 
-    def _on_slider(self, value: int) -> None:
-        if value != self._slider_set:
-            self.seek(value)
+    def close(self) -> None:
+        if self.player is not None:
+            self.player.stop()
+        self.player = self.settings = self.recording = None
+        with self._lock:
+            self._captures.clear()
+        self._tiles.clear()
+        self._first = None
 
-    def seek(self, place: int) -> None:
-        assert self.recording is not None
-        self.place = min(max(place, 0), self.recording.places - 1)
-        self._play_origin = (time.perf_counter(), self.recording.time(self.place))
+    def _on_capture(self, capture: Capture) -> None:
+        """On a reader's thread: a camera's capture, the latest of it."""
+        with self._lock:
+            self._captures[capture.cam_id] = capture
+            self._changes += 1
+        self._fresh.set()
+
+    def _changed(self) -> None:
+        """What the window shows changed apart from a capture: it is drawn again."""
+        with self._lock:
+            self._changes += 1
+        self._fresh.set()
+
+    # ── Transport ─────────────────────────────────────────────────────
 
     def toggle(self) -> None:
-        assert self.recording is not None
-        self.playing = not self.playing
-        self._play_origin = (time.perf_counter(), self.recording.time(self.place))
+        if self.settings is not None:
+            self.settings.pause = not self.settings.pause
+            self._changed()
 
-    def run(self) -> None:
-        while self.recording is not None:
-            key: int = -1
-            if self.playing:
-                # Each place is shown once, at its capture time: the next one, or the one due now when behind
-                started, origin = self._play_origin
-                due_now: int = self.recording.place_at(origin + time.perf_counter() - started)
-                self.place = min(max(self.place + 1, due_now), self.recording.places - 1)
-                if self.place == self.recording.places - 1:
-                    self.playing = False
-                image: np.ndarray = self.compose()
-                due: float = started + self.recording.time(self.place) - origin
-                # waitKeyEx ends on Windows' 15.6 ms tick: it takes the keys, a high-resolution sleep the rest
-                wait: int = int((due - time.perf_counter()) * 1000) - TICK_MS
-                if wait > 0:
-                    key = cv2.waitKeyEx(wait)
-                if key == -1 and due > time.perf_counter():
-                    time.sleep(due - time.perf_counter())
-                cv2.imshow(WINDOW, image)
-            else:
-                cv2.imshow(WINDOW, self.compose())
-            self._slider_set = self.place
-            cv2.setTrackbarPos(SLIDER, WINDOW, self.place)
-            if key == -1:
-                key = cv2.waitKeyEx(1 if self.playing else 30)
-            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1 or key in (ord('q'), 27):
-                break
-            self.key(key)
+    def step(self, frames: int) -> None:
+        if self.settings is not None:
+            (PlayerSettings.step if frames > 0 else PlayerSettings.step_back).fire(self.settings)
+
+    def seek(self, place: int) -> None:
+        """Camera 0's frame `place`: shown, paused, or played on from."""
+        if self.settings is None or self.recording is None:
+            return
+        self.place = min(max(place, 0), self.recording.places - 1)
+        self.settings.seek_frame = self.place
+        self.settings.seek_frame = -1
+        self._changed()
+
+    def jump(self, seconds: float) -> None:
         if self.recording is not None:
-            self.recording.release()
-        cv2.destroyAllWindows()
+            self.seek(self.recording.place_at(self.recording.time(self.place) + seconds))
+
+    def scrub(self, x: int) -> None:
+        """The timeline dragged to `x`: the frame under it, shown paused."""
+        if self.settings is None or self.recording is None:
+            return
+        _, _, width = self._timeline
+        self.place = min(max(int(x * self.recording.places / max(width, 1)), 0), self.recording.places - 1)
+        self.settings.scrub = (self.place + 0.25) / self.recording.places      # within the place: the player rounds
+        self._changed()
 
     def key(self, key: int) -> None:
-        assert self.recording is not None
         if key == ord(' '):
             self.toggle()
         elif key in LEFT:
-            self.playing = False
-            self.seek(self.place - 1)
+            self.step(-1)
         elif key in RIGHT:
-            self.playing = False
-            self.seek(self.place + 1)
+            self.step(1)
         elif key in UP:
-            self.seek(self.recording.place_at(self.recording.time(self.place) + JUMP_SECONDS))
+            self.jump(JUMP_SECONDS)
         elif key in DOWN:
-            self.seek(self.recording.place_at(self.recording.time(self.place) - JUMP_SECONDS))
-        elif key == ord('p'):
-            self.poses = not self.poses
-        elif key == ord('m'):
-            self.masks = not self.masks
+            self.jump(-JUMP_SECONDS)
         elif key == ord('o'):
-            folder: Path | None = ask_folder(self.recording.folder.parent)
-            if folder is not None:
-                self.open(folder)
+            self._open_asked = True
+
+    def click(self, x: int, y: int) -> None:
+        """A click on the top row: the button, or a checkbox toggled."""
+        for control in self._controls:
+            if control.hit(x, y):
+                if control.name == OPEN:
+                    self._open_asked = True
+                else:
+                    self.shown[control.name] = not self.shown.get(control.name, True)
+                    self._tiles.clear()
+                    self._changed()
+                return
+
+    def _on_mouse(self, event: int, x: int, y: int, _flags: int, _param: Any) -> None:
+        top, bottom, _ = self._timeline
+        if event == cv2.EVENT_LBUTTONDOWN:
+            if top <= y < bottom and self.settings is not None:
+                self._dragging = True
+                self._resume = not self.settings.pause
+                self.settings.pause = True
+                self.scrub(x)
+            else:
+                self.click(x, y)
+        elif event == cv2.EVENT_MOUSEMOVE and self._dragging:
+            self.scrub(x)
+        elif event == cv2.EVENT_LBUTTONUP and self._dragging:
+            self._dragging = False
+            if self.settings is not None:
+                self.settings.scrub = -1.0
+                if self._resume:
+                    self.settings.pause = False
+                self._changed()
+
+    # ── The window ────────────────────────────────────────────────────
+
+    def run(self) -> None:
+        while self.recording is not None:
+            if self._window_for is not self.recording:
+                cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
+                cv2.setMouseCallback(WINDOW, self._on_mouse)
+                self._window_for = self.recording
+                self._image = None
+            self._fresh.wait(KEY_POLL)
+            self._fresh.clear()             # before the count is read: a capture after it wakes the next wait
+            with self._lock:
+                changes: int = self._changes
+            if changes != self._drawn or self._image is None:
+                self._drawn = changes
+                self._image = self.compose()
+                cv2.imshow(WINDOW, self._image)
+            key: int = cv2.pollKey()
+            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1 or key in (ord('q'), 27):
+                break
+            if key != -1:
+                self.key(key)
+            if self._open_asked:
+                self._open_asked = False
+                folder: Path | None = ask_folder(self.recording.folder.parent)
+                if folder is not None:
+                    self.open(folder)
+        self.close()
+        cv2.destroyAllWindows()
 
     def compose(self) -> np.ndarray:
-        """The cameras' pictures at the place, side by side, under the readout."""
+        """The top row, each camera's latest capture side by side with an unknown track's text under it, the readout
+        and the timeline."""
         assert self.recording is not None
-        moment: float = float(self.recording.cameras[0].timestamps[self.place])
+        with self._lock:
+            captures: dict[int, Capture] = dict(self._captures)
+        first: Capture | None = captures.get(self.recording.cam_ids[0])
+        if first is not None and first is not self._first and not self._dragging:
+            self._first = first
+            self.place = first.source_frame.number
         pictures: list[np.ndarray] = []
-        for camera in self.recording.cameras:
-            frame: int = self.place if camera.cam_id == self.recording.cameras[0].cam_id else camera.nearest(moment)
-            image: np.ndarray | None = camera.color.frame(frame)
-            image = np.zeros((self.height, self.height, 3), np.uint8) if image is None else image.copy()
-            if self.masks and camera.masks is not None and camera.boxes is not None:
-                tiles: np.ndarray | None = camera.masks.frame(frame)
-                if tiles is not None:
-                    draw_mask(image, tiles[..., 0], camera.boxes.rows(frame), camera.tile_width)
-            if self.poses and camera.poses is not None:
-                for row in camera.poses.rows(frame):
-                    draw_pose(image, row)
-            scale: float = self.height / image.shape[0]
-            image = cv2.resize(image, (int(round(image.shape[1] * scale)), self.height), interpolation=cv2.INTER_AREA)
-            cv2.putText(image, f'camera {camera.cam_id}  frame {frame}', (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
-                        TEXT_COLOR, 1, cv2.LINE_AA)
-            pictures.append(image)
-        strip: np.ndarray = np.hstack(pictures)
-        bar: np.ndarray = np.zeros((BAR_HEIGHT, strip.shape[1], 3), np.uint8)
-        seconds: float = self.recording.time(self.place)
+        texts: list[list[str]] = []
+        for cam_id in self.recording.cam_ids:
+            capture: Capture | None = captures.get(cam_id)
+            drawn = self._tiles.get(cam_id)
+            if capture is not None and (drawn is None or drawn[0] is not capture):
+                drawn = capture, *self.draw(capture)
+                self._tiles[cam_id] = drawn
+            pictures.append(drawn[1] if drawn is not None else np.zeros((self.height, self.height, 3), np.uint8))
+            texts.append(drawn[2] if drawn is not None else [])
+        height: int = max(picture.shape[0] for picture in pictures)
+        strip: np.ndarray = np.hstack([cv2.copyMakeBorder(p, 0, height - p.shape[0], 0, 0, cv2.BORDER_CONSTANT)
+                                       for p in pictures])
+        width: int = strip.shape[1]
+        lines: int = min(max((len(t) for t in texts), default=0), TEXT_LINES)
+        under: np.ndarray = np.zeros((lines * TEXT_LINE + (6 if lines else 0), width, 3), np.uint8)
+        x: int = 0
+        for picture, text in zip(pictures, texts):
+            for i, line in enumerate(text[:lines]):
+                _text(under, line[:picture.shape[1] // 7], (x + 6, (i + 1) * TEXT_LINE), 0.4, DIM_COLOR)
+            x += picture.shape[1]
+        top: np.ndarray = self._top_row(width)
+        readout: np.ndarray = self._readout(width)
+        timeline: np.ndarray = self._timeline_row(width, TOP_HEIGHT + strip.shape[0] + under.shape[0] + READOUT_HEIGHT)
+        return np.vstack((top, strip, under, readout, timeline))
+
+    def _top_row(self, width: int) -> np.ndarray:
+        assert self.recording is not None
+        row: np.ndarray = np.full((TOP_HEIGHT, width, 3), BAR_COLOR, np.uint8)
+        controls: list[Control] = []
+        x: int = 8
+        label_width: int = cv2.getTextSize(OPEN, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
+        cv2.rectangle(row, (x, 6), (x + label_width + 16, TOP_HEIGHT - 6), TEXT_COLOR, 1)
+        _text(row, OPEN, (x + 8, TOP_HEIGHT - 12), 0.5)
+        controls.append(Control(OPEN, x, 0, x + label_width + 16, TOP_HEIGHT))
+        x += label_width + 32
+        for track in self.recording.tracks:
+            box_top: int = (TOP_HEIGHT - 14) // 2
+            cv2.rectangle(row, (x, box_top), (x + 14, box_top + 14), TEXT_COLOR, 1)
+            if self.shown.get(track, True):
+                cv2.rectangle(row, (x + 3, box_top + 3), (x + 11, box_top + 11), TEXT_COLOR, -1)
+            label: int = _text(row, track, (x + 20, box_top + 12), 0.45, TEXT_COLOR if self.shown.get(track, True) else DIM_COLOR)
+            controls.append(Control(track, x, 0, x + 20 + label, TOP_HEIGHT))
+            x += 34 + label
+        version: str = f'HD player {self.version}'
+        _text(row, version, (width - cv2.getTextSize(version, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)[0][0] - 8, TOP_HEIGHT - 13),
+              0.4, DIM_COLOR)
+        self._controls = controls
+        return row
+
+    def _readout(self, width: int) -> np.ndarray:
+        assert self.recording is not None
+        row: np.ndarray = np.zeros((READOUT_HEIGHT, width, 3), np.uint8)
         timing: str = ' (estimated)' if self.recording.estimated else ''
-        state: str = 'playing' if self.playing else 'paused'
-        cv2.putText(bar, f'{self.recording.folder.name}   frame {self.place} / {self.recording.places - 1}   '
-                    f'{seconds:8.3f} s{timing}   {state}', (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, TEXT_COLOR, 1, cv2.LINE_AA)
-        cv2.putText(bar, f'space play/pause   <- -> frame   up/down 10 s   p poses   m masks   o open   q quit   '
-                    f'HD player {self.version}', (8, 45), cv2.FONT_HERSHEY_SIMPLEX, 0.45, TEXT_COLOR, 1, cv2.LINE_AA)
-        return np.vstack((bar, strip))
+        state: str = 'paused' if self.paused else 'playing'
+        _text(row, f'{self.recording.folder.name}   frame {self.place} / {self.recording.places - 1}   '
+                   f'{self.recording.time(self.place):8.3f} s{timing}   {state}   decoded on {self.decoder.value}',
+              (8, 18), 0.5)
+        keys: str = 'space play/pause   <- -> step   up/down 10 s   o open   q quit'
+        _text(row, keys, (width - cv2.getTextSize(keys, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)[0][0] - 8, 18), 0.4, DIM_COLOR)
+        return row
+
+    def _timeline_row(self, width: int, top: int) -> np.ndarray:
+        assert self.recording is not None
+        row: np.ndarray = np.full((TIMELINE_HEIGHT, width, 3), BAR_COLOR, np.uint8)
+        at: int = int(round(self.place / max(self.recording.places - 1, 1) * (width - 1)))
+        cv2.rectangle(row, (0, 4), (at, TIMELINE_HEIGHT - 5), PLAYED_COLOR, -1)
+        cv2.line(row, (at, 0), (at, TIMELINE_HEIGHT - 1), TEXT_COLOR, 2)
+        self._timeline = (top, top + TIMELINE_HEIGHT, width)
+        return row
+
+    def draw(self, capture: Capture) -> tuple[np.ndarray, list[str]]:
+        """A camera's capture as shown, at the window's height: its color picture (black when hidden) with every
+        shown track HD player knows drawn on it, and the text of the line tracks it does not know."""
+        color = capture.pictures.get(COLOR_TRACK)
+        source_height, source_width = color.image.shape[:2] if color is not None else (self.height, self.height)
+        scale: float = self.height / source_height
+        size: tuple[int, int] = (int(round(source_width * scale)), self.height)
+        if color is not None and self.shown.get(COLOR_TRACK, True):
+            image: np.ndarray = cv2.resize(color.image, size, interpolation=cv2.INTER_AREA)
+        else:
+            image = np.zeros((size[1], size[0], 3), np.uint8)
+        rows = {name: sample.rows for name, sample in capture.lines.items()}
+        masks = capture.pictures.get(MASKS_TRACK)
+        if self.shown.get(MASKS_TRACK, True) and masks is not None and BOXES_TRACK in rows and MASKS_TRACK in capture.headers:
+            tiles: np.ndarray = masks.image if masks.image.ndim == 2 else masks.image[..., 0]
+            draw_mask(image, tiles, rows[BOXES_TRACK], int(capture.headers[MASKS_TRACK].info.get('tile_width', 0)), scale)
+        if self.shown.get(BOXES_TRACK, True) and BOXES_TRACK in rows:
+            draw_mask_boxes(image, rows[BOXES_TRACK], scale)
+        if self.shown.get(TRACKLETS_TRACK, True) and TRACKLETS_TRACK in rows:
+            draw_tracklets(image, rows[TRACKLETS_TRACK])
+        if self.shown.get(PLAYERS_TRACK, True) and PLAYERS_TRACK in rows:
+            draw_players(image, rows[PLAYERS_TRACK])
+        if self.shown.get(POSES_TRACK, True) and POSES_TRACK in rows:
+            for row in rows[POSES_TRACK]:
+                draw_pose(image, row)
+        cv2.putText(image, f'camera {capture.cam_id}  frame {capture.source_frame.number}', (8, 22),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, TEXT_COLOR, 1, cv2.LINE_AA)
+        text: list[str] = []
+        for name, header in capture.headers.items():
+            if name not in KNOWN_TRACKS and header.kind == TrackKind.LINE and self.shown.get(name, True):
+                text += line_text(name, rows.get(name, []))
+        return image, text
 
 
 def ask_folder(start: Path | None = None) -> Path | None:
@@ -403,17 +586,24 @@ def ask_folder(start: Path | None = None) -> Path | None:
 
 
 def main() -> None:
-    parser = ArgumentParser(description='Plays an hd_trio recording with its poses and masks.')
+    parser = ArgumentParser(description='Plays an hd_trio recording with every track it holds.')
     parser.add_argument('recording', nargs='?', type=Path, help='a recording\'s folder; a dialog asks when left out')
     parser.add_argument('--height', type=int, default=540, help='each camera\'s picture height on screen (px)')
+    parser.add_argument('--decoder', choices=[h.name for h in Hardware if h != Hardware.AUTO],
+                        default=DECODER.name, help='the chip the pictures are decoded on; the CPU where it cannot')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     folder: Path | None = args.recording or ask_folder()
     if folder is None:
         return
-    player = HdPlayer(args.height)
-    if player.open(folder):
-        player.run()
+    player = HdPlayer(args.height, Hardware[args.decoder])
+    started: float = time.perf_counter()
+    try:
+        if player.open(folder):
+            logger.info('Ready in %.2f s', time.perf_counter() - started)
+            player.run()
+    finally:
+        player.close()
 
 
 if __name__ == '__main__':

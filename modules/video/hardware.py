@@ -1,6 +1,11 @@
 """The chips video is encoded and decoded on, the codecs, and what ffmpeg calls an encoder or a hardware decode on each."""
 
+import logging
 from enum import Enum
+
+from .process import run
+
+logger = logging.getLogger(__name__)
 
 
 class Hardware(Enum):
@@ -42,3 +47,20 @@ def hwaccel_args(hardware: Hardware) -> list[str]:
     if adapter is None:
         return []
     return ['-hwaccel', DECODE_API, '-hwaccel_device', str(adapter)]
+
+
+def decoder_works(hardware: Hardware, path: str) -> bool:
+    """A trial decode of `path`'s first frames on `hardware`; True when it passes, always for the CPU. The trial keeps
+    the frames on the chip, as `hwaccel_args` alone would fall back to the CPU without a word on a PC that lacks the
+    adapter."""
+    adapter = DECODE_ADAPTERS.get(hardware)
+    if adapter is None:
+        return True
+    args = ['-nostdin', '-init_hw_device', f'{DECODE_API}=chip:{adapter}', '-hwaccel', DECODE_API, '-hwaccel_device', 'chip',
+            '-hwaccel_output_format', 'd3d12', '-i', path, '-frames:v', '3', '-vf', 'hwdownload,format=nv12', '-f', 'null', '-']
+    try:
+        run(args, timeout=20)
+    except (OSError, RuntimeError) as e:
+        logger.info('%s does not decode %s: %s', hardware.value, path, e)
+        return False
+    return True
