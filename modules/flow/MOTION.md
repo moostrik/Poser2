@@ -5,7 +5,7 @@ Every quantity and setting here is in a meaningful unit ([FLOW.md](FLOW.md#the-2
 The motion stage measures a velocity field from two camera frames, the optical flow: x and y on the
 image plane by a Lucas–Kanade solve, and in the 3D flow z toward the camera by the depth velocity.
 How the stages fit together is in [FLOW.md](FLOW.md); what is next, the motion's included, in
-[FLOW_PLAN.md](FLOW_PLAN.md#c-the-motion). "Code" is what the files show; **(deduction)** marks what is inferred
+[FLOW_PLAN.md](FLOW_PLAN.md#b-the-motion). "Code" is what the files show; **(deduction)** marks what is inferred
 from them, **(site fact)** what the operator saw.
 
 The x/y solve is `LucasKanadeFlow` (`motion/lucas_kanade_flow.py`), z the depth velocity
