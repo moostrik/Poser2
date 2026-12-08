@@ -79,10 +79,9 @@ body { color: var(--poser-text); }
 .nicegui-content { padding-top: 0; }
 #popup.nicegui-error-popup { display: none !important; }
 
-/* A tab's init toggle hides its init fields. A block, a group or a layer's card hides when it shows no field; a
-   layer's row alone, which has no fields, stays. */
+/* A tab's init toggle hides its init fields. A block or a group hides when it shows no field. */
 .hide-init .poser-init { display: none !important; }
-:is(.poser-block, fieldset.poser-group, .poser-layer:not(.poser-layer-alone)):not(:has(.poser-field:not(.hide-init .poser-init))) {
+:is(.poser-block, fieldset.poser-group):not(:has(.poser-field:not(.hide-init .poser-init))) {
     display: none !important; }
 
 /* Type and spacing, one system for every field: 14 a group's title, 13 a label and a value, 11 a caption; a step
@@ -238,7 +237,6 @@ body { color: var(--poser-text); }
 .q-btn.poser-action-main { color: var(--poser-action-main); border-color: var(--poser-action-main); }
 .q-btn.poser-action-destructive { color: var(--poser-action-destructive); border-color: var(--poser-action-destructive); }
 .poser-fold-arrow { transition: none; }
-.poser-no-fold { visibility: hidden; pointer-events: none; }
 
 /* A list: its grey name in a 40 px title row after its fold arrow, an item per 32 px row; open, padded to whole grid
    rows (`--poser-list-height`, controls.ListBox), folded its title row alone. A checkbox is a square, filled in the
@@ -254,8 +252,7 @@ body { color: var(--poser-text); }
 .poser-list--folded { min-height: 0; padding-bottom: 0; }
 .poser-list--folded > :not(.poser-list-title) { display: none; }
 .poser-list:not(.poser-list--folded) > .poser-list-title > .poser-fold-arrow,
-.poser-group:not(.poser-group--folded) > .poser-group-legend > .poser-fold-arrow,
-.poser-layer--open > .poser-layer-row > .poser-fold-arrow { transform: rotate(90deg); }
+.poser-group:not(.poser-group--folded) > .poser-group-legend > .poser-fold-arrow { transform: rotate(90deg); }
 .poser-check .q-checkbox__svg { display: none; }
 .poser-check .q-checkbox__bg { border-radius: 3px; border-width: 1.5px; }
 .poser-grip { cursor: grab; touch-action: none; }
@@ -318,21 +315,7 @@ body { color: var(--poser-text); }
     font-size: 13px; color: var(--poser-text); cursor: grab; user-select: none; touch-action: none; }
 .poser-layer-chip.poser-off { cursor: default; }
 .poser-layer { width: 100%; }
-.poser-layer-row { cursor: pointer; user-select: none; gap: 6px; }
-.poser-layer-body { display: none; gap: 8px; padding: 0 0 8px 0; }
-/* A layer's choices in its row (page.layer_row): compact dropdowns after its name, 24 px high, 12 px text, the field
-   fill and edge, their names left out. */
-.poser-layer-inline { gap: 6px; flex: 0 1 auto; min-width: 0; align-items: center; }
-.poser-layer-inline .q-field { flex: 0 1 auto; min-width: 56px; max-width: 160px; font-size: 12px; cursor: pointer; }
-.poser-layer-inline .q-field__control, .poser-layer-inline .q-field__marginal,
-.poser-layer-inline .q-field__native { height: 24px; min-height: 24px; }
-.poser-layer-inline .q-field__control { padding: 0 2px 0 8px; }
-.poser-layer-inline .q-field__native { padding: 0; text-align: left; }
-.poser-layer-inline :is(.q-field__native, .q-field__input) { font-size: 12px; }
-.poser-layer-inline .q-field__prepend { display: none; }
-.poser-layer-inline .q-field__append .q-icon { font-size: 16px; }
-.poser-layer--open > .poser-layer-body { display: flex; }
-.poser-layer:not(.poser-layer--open) > .poser-layer-row > .poser-expand-all { display: none; }
+.poser-layer-row { user-select: none; gap: 6px; }
 
 /* A group (`controls.GroupBox`): a box with a thin edge, its title and fold arrow in the top line, the way HTML draws a
    `fieldset` with its `legend`; its fill a step lighter at each depth from the container (`poser-group--depth-N`), so
@@ -430,8 +413,8 @@ fieldset.poser-group--folded { padding-bottom: 0; }
 }
 .log-drag-handle:hover, .log-drag-handle:active { background: var(--poser-accent); }
 
-/* A layer's group in an overlay (page.overlay): a menu at the layer's row, a container like a tab, its title
-   "<layer> · <group>" a group's title, its reset and close icons at the right. */
+/* A layer's settings in an overlay (page.overlay): a menu at the layer's row, a container like a tab, its title the
+   layer's name as a group's title, its reset and close icons at the right. */
 .poser-overlay { width: 560px; max-width: 90vw; padding: 8px; border: 1px solid var(--poser-border); border-radius: 6px; }
 .poser-overlay-title { gap: 8px; margin-bottom: 8px; }
 .poser-overlay-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }

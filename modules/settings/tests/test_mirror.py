@@ -172,11 +172,11 @@ class TestDescribe(unittest.TestCase):
 
     def test_the_group_hints(self):
         class Tree(BaseSettings):
-            child = Group(Child, description="The child", files=True, pinned=False, layers=True, overlay=True)
+            child = Group(Child, description="The child", files=True, pinned=False, layers=True)
         copy = mirror.build_mirror(mirror.describe(Tree()))
         group = getattr(type(copy), "child")
-        self.assertEqual((group.description, group.files, group.pinned, group.layers, group.overlay),
-                         ("The child", True, False, True, True))
+        self.assertEqual((group.description, group.files, group.pinned, group.layers),
+                         ("The child", True, False, True))
 
     def test_the_group_defaults_travel_encoded(self):
         class Inner(BaseSettings):

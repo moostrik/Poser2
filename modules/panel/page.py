@@ -76,11 +76,9 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 # -- groups ------------------------------------------------------------------------------
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
-         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None,
-         overlays: bool = True) -> None:
+         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None) -> None:
     """One settings instance's content, in the current slot: its fields in blocks, then a group per child
-    with visible content but a child of layers (`Group(layers=True)`), and without *overlays* but a child that
-    opens in an overlay (`Group(overlay=True)`, a layer's row builds it).
+    with visible content but a child of layers (`Group(layers=True)`, whose layers' rows build them).
 
     *depth* counts from the nearest container, a tab or a layer's card: its children are group boxes a step lighter
     at each depth. A field's `block` starts a block, a wrapping row of its fields; the fields before the
@@ -92,8 +90,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
     for name, child in settings.children.items():
         group = getattr(type(settings), name, None)
         if isinstance(group, Group) and group.layers:
-            layers = Layers(child, partial(_layer_card, state=state, marks=marks, path=state.card_key(path, name),
-                                           expansions=expansions))
+            layers = Layers(child, partial(_layer_card, state=state, marks=marks, path=state.card_key(path, name)))
     with ui.column().classes("poser-body w-full"):
         fields = [(name, field) for name, field in settings.fields.items() if field.visible]
         layer_names: list[str] = [name for name, field in fields if Widget.resolve(field) is Widget.layer_list]
@@ -116,7 +113,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
 
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
-            if not has_visible_content(child) or isinstance(group, Group) and (group.layers or group.overlay and not overlays):
+            if not has_visible_content(child) or isinstance(group, Group) and group.layers:
                 continue
             description: str = group.description if isinstance(group, Group) else ""
             active_when = group.active_when if isinstance(group, Group) else None
@@ -186,84 +183,45 @@ def fold_all(groups: list[Foldable]) -> None:
 
 
 def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
-                state: PanelState, marks: Marks, path: str, expansions: list[Foldable]) -> None:
+                state: PanelState, marks: Marks, path: str) -> None:
     """A layer's row of a layer list: `header` builds its remove and its drag handle; a layer without settings is its
-    row alone (`controls.CardBuilder`). *expansions* are the tab's, which take the row and its groups."""
+    row alone (`controls.CardBuilder`)."""
     if settings is None:
-        LayerRow(generate_label(name), header, foldable=False)
+        LayerRow(generate_label(name), header)
         return
-    layer_row(name, settings, controls, state, marks=marks, path=path, header=header, expansions=expansions)
+    layer_row(name, settings, controls, state, marks=marks, path=path, header=header)
 
 
 def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
-              path: str, expansions: list[Foldable], header: Callable[[], None] | None = None) -> None:
-    """A layer's row and, open, its settings under it (`controls.LayerRow`): its fields, then its groups as group boxes,
-    greyed and locked when it is inactive; with groups inside, an icon in the
-    row that opens or folds them all. A group that opens in an overlay (`Group(overlay=True)`) is a `tune` icon in
-    the row instead (`overlay`). A layer whose fields are all choices (`INLINE`) and whose groups all open in
-    overlays shows its fields in the row as compact dropdowns, after its name, and does not fold. The state
-    remembers whether a row is open."""
-    key = state.card_key(path, name)
-    inner: list[Foldable] = []
+              path: str, header: Callable[[], None] | None = None) -> None:
+    """A layer's row (`controls.LayerRow`): its name, a `tune` icon that opens all its settings in an overlay
+    (`overlay`), then `header`'s remove and drag handle; greyed when the layer is inactive. A layer without visible
+    settings has no `tune` icon."""
     label: str = generate_label(name)
-    overlays: list[tuple[str, BaseSettings]] = [
-        (child_name, child) for child_name, child in settings.children.items()
-        if _is_overlay(settings, child_name) and has_visible_content(child)]
-    holds_groups: bool = any(has_visible_content(child) for child_name, child in settings.children.items()
-                             if not _is_overlay(settings, child_name))
-    fields: list[tuple[str, Field]] = [(field_name, field) for field_name, field in settings.fields.items() if field.visible]
-    inline: bool = bool(fields) and not holds_groups and all(Widget.resolve(field) in INLINE for _, field in fields)
 
     def icons() -> None:
-        if inline:
-            with ui.row().classes("poser-layer-inline no-wrap"):
-                for field_name, field in fields:
-                    control = build_control(settings, field_name, field)
-                    if control.bound:
-                        controls.append(control)
-        for child_name, child in overlays:
-            overlay(label, child_name, child, controls, state, marks=marks, path=state.card_key(key, child_name))
+        if has_visible_content(settings):
+            overlay(label, settings, controls, state, marks=marks, path=state.card_key(path, name))
         if header is not None:
             header()
 
-    if inline:
-        row = LayerRow(label, icons, foldable=False)
-        marks.add(row.title, settings)
-        if settings.inactive:
-            row.element.classes("poser-inactive")
-        return
-    row = LayerRow(label, icons, open=state.card_open(key),
-                   on_fold=lambda open: state.set_card_open(key, open),
-                   on_all=(lambda: fold_all([row, *inner])) if holds_groups else None)
+    row = LayerRow(label, icons)
     marks.add(row.title, settings)
     if settings.inactive:
         row.element.classes("poser-inactive")
-    with row.body:
-        body(settings, controls, state, marks=marks, depth=1, expansions=inner, path=key, overlays=False)
-    expansions.extend([row, *inner])
 
 
-INLINE: tuple[Widget, ...] = (Widget.select, Widget.text_select, Widget.path_select)
-"""The widgets a layer's row shows inline, as compact dropdowns: the choices."""
-
-
-def _is_overlay(settings: BaseSettings, name: str) -> bool:
-    group = getattr(type(settings), name, None)
-    return isinstance(group, Group) and group.overlay
-
-
-def overlay(layer: str, name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-            marks: Marks, path: str) -> None:
-    """A layer's group in an overlay, in the current slot: a `tune` icon that opens it at the row, titled
-    "<layer> · <group>", its fields and groups built as in a tab. It stays open while its controls are used and
-    closes on a click outside or on its close icon; its red reset icon asks, then sets the group back to its
-    starting values (`mirror.reset`)."""
-    title: str = f"{layer} · {generate_label(name)}"
-    ask = confirm(f"Reset {title} to defaults?", "Reset")
-    with ui.icon("o_tune").classes("poser-icon").tooltip(generate_label(name)) as icon:
+def overlay(layer: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
+            path: str) -> None:
+    """A layer's settings in an overlay, in the current slot: a `tune` icon that opens it at the row, titled with the
+    layer's name, its fields and groups built as in a tab. It stays open while its controls are used and closes on a
+    click outside or on its close icon; its red reset icon asks, then sets the whole layer back to its starting values
+    (`mirror.reset`)."""
+    ask = confirm(f"Reset {layer} to defaults?", "Reset")
+    with ui.icon("o_tune").classes("poser-icon").tooltip("Settings") as icon:
         with ui.menu().props('anchor="bottom right" self="top right" no-focus no-refocus').classes("poser-overlay poser-tab") as menu:
             with ui.row().classes("poser-overlay-title w-full items-center no-wrap"):
-                ui.label(title).classes("poser-overlay-name")
+                ui.label(layer).classes("poser-overlay-name")
                 ui.space()
                 reset = ui.icon("o_restart_alt").classes("poser-icon poser-icon-destructive").tooltip("Reset to defaults")
                 reset.on("click", lambda: ask(lambda: mirror.reset(marks.root, path)))

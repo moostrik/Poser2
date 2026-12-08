@@ -1324,66 +1324,25 @@ class GroupBox:
 
 
 class LayerRow:
-    """A layer's row of a layer list, built in the current slot: its fold arrow, its name, then what `header` builds
-    (its remove and its drag handle); `body` under the row, where the layer's fields and groups go when it is open.
-    A row that is not foldable keeps the arrow's place but shows no arrow and does not open; it is the row alone
-    (`poser-layer-alone`), shown though it holds no field. `on_fold` is told each open and fold; `on_all`, when given,
-    gets an icon in the open row that opens or folds every group inside."""
+    """A layer's row of a layer list, built in the current slot: its name, then what `header` builds (its settings
+    icon, its remove and its drag handle)."""
 
-    def __init__(self, label: str, header: Callable[[], None], *, open: bool = False, description: str = "",
-                 foldable: bool = True, on_fold: Callable[[bool], None] | None = None,
-                 on_all: Callable[[], None] | None = None) -> None:
-        self.on_fold: Callable[[bool], None] | None = on_fold
-        self.foldable: bool = foldable
-        self.element: ui.element = ui.element("div").classes("poser-layer" + ("" if foldable else " poser-layer-alone"))
+    def __init__(self, label: str, header: Callable[[], None]) -> None:
+        self.element: ui.element = ui.element("div").classes("poser-layer")
         with self.element:
-            with ui.row().classes("poser-list-row poser-layer-row no-wrap") as row:
-                ui.icon("arrow_right").classes("poser-icon poser-fold-arrow"
-                                               + ("" if foldable else " poser-no-fold"))
+            with ui.row().classes("poser-list-row poser-layer-row no-wrap"):
                 self.title: ui.label = ui.label(label).classes("poser-item")
-                if description:
-                    self.title.tooltip(description)
-                if on_all is not None:
-                    expand_all(on_all)
                 header()
-            if foldable:
-                row.on("click", self.toggle)
-            self.body: ui.column = ui.column().classes("poser-layer-body w-full")
-        self.is_open: bool = open and foldable
-        self._show()
 
     @property
     def is_deleted(self) -> bool:
         return self.element.is_deleted
 
-    def open(self) -> None:
-        self._set(True)
-
-    def close(self) -> None:
-        self._set(False)
-
-    def toggle(self) -> None:
-        self._set(not self.is_open)
-
-    def _set(self, open: bool) -> None:
-        if open == self.is_open or not self.foldable:
-            return
-        self.is_open = open
-        self._show()
-        if self.on_fold is not None:
-            self.on_fold(open)
-
-    def _show(self) -> None:
-        if self.is_open:
-            self.element.classes(add="poser-layer--open")
-        else:
-            self.element.classes(remove="poser-layer--open")
-
 
 CardBuilder = Callable[[str, BaseSettings | None, Callable[[], None], list[Control]], None]
 """The page's row of a settings instance in a layer list, built in the current slot: its name, the instance, what
 builds the rest of its header, and the list that collects its bound controls. Without an instance it is the row alone
-(`LayerRow`, not foldable)."""
+(`LayerRow`)."""
 
 
 class Layers(NamedTuple):
@@ -1519,7 +1478,7 @@ class LayerList(SortableList):
             for index, member in enumerate(self.order):
                 buttons: Callable[[], None] = lambda index=index: self._buttons(index)
                 if self.layers is None:
-                    LayerRow(member_label(member), buttons, foldable=False)
+                    LayerRow(member_label(member), buttons)
                     continue
                 key: str = member.name.lower()
                 self.layers.build_card(key, self.layers.settings.children.get(key), buttons, self.card_controls)

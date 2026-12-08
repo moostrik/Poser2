@@ -35,11 +35,8 @@ class Group(Generic[T]):
         bar. A GUI hint.
     layers : bool, optional
         Its children are the layers of the layer lists (``Widget.layer_list``)
-        in its siblings: it has no card of its own, and each child's card
-        opens in its row of a list. A GUI hint.
-    overlay : bool, optional
-        In a layer's row of a layer list, the child opens in an overlay from
-        an icon in the row, not in the row's body. A GUI hint.
+        in its siblings: it has no card of its own, and each child's settings
+        open in an overlay from its row of a list. A GUI hint.
     defaults : mapping of field name to value, optional
         The child's own fields' starting values in this place, in place of
         their class defaults, or by a dotted path those of a part inside it
@@ -60,7 +57,6 @@ class Group(Generic[T]):
         files: bool = False,
         pinned: bool = True,
         layers: bool = False,
-        overlay: bool = False,
         defaults: Mapping[str, Any] | None = None,
         active_when: tuple[str, Any] | None = None,
     ):
@@ -69,7 +65,6 @@ class Group(Generic[T]):
         self.files: bool = files
         self.pinned: bool = pinned
         self.layers: bool = layers
-        self.overlay: bool = overlay
         self.defaults: dict[str, Any] = dict(defaults) if defaults else {}
         self.active_when: tuple[str, Any] | None = active_when
         self._share_refs: list[Field | FieldAlias] = list(share) if share else []

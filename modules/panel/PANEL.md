@@ -179,9 +179,8 @@ by the group's path, beside its open state; a path that no longer exists is not 
 when inactive. A group with `active_when` builds its body again at each change of the field it names, greyed and
 locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. Every group has an expand-all icon beside its title: it opens or folds the group and the groups inside, so a tab of one group has one too.
 
-A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its fold arrow, its remove
-icon and its drag handle in one row, and an expand-all icon there when it has groups inside. Its body is a container,
-so its own groups are group boxes.
+A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its `tune` icon, its remove
+icon and its drag handle in one row; its settings open in an overlay, a container, so its own groups are group boxes.
 
 ### The grid
 
@@ -263,26 +262,22 @@ verdict's (`Widget.status`).
 `LayerList` (`Widget.layer_list`) is a list of an enum's members as layers in draw order, the bottom first, the
 textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewports are four of them ([RENDER.md](../render/RENDER.md#viewports)). It builds on `SortableList`'s order logic.
 
-- A row is its member's `LayerRow`, with a remove icon and a drag handle; a removed member keeps its settings.
+- A row is its member's `LayerRow`: its name, a `tune` icon, a remove icon and a drag handle, in one row that does
+  not fold (the textbook layer row: the options sit behind one properties icon). A removed member keeps its settings.
 - A row dragged by its handle into another list of the same settings instance moves there (SortableJS `pull`); both
   lists build their rows again from their values. When that list holds the layer already (a layer without settings),
   it only leaves the first. A slot sits in one list.
 - A row is moved by its handle (SortableJS through NiceGUI's `make_sortable`, by pointer events, so a mouse and a
   touch alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`,
   `Order`) move their rows the same way.
-- The rows' bodies are the children of the group beside the list's settings declared `Group(..., layers=True)`, one
-  per member, named after it in lower case. That group has no box of its own. A member without a child (the final picture) is
-  its row alone (not foldable): the same row, its fold arrow's place kept empty, so every row's name and icons line
-  up.
-- A layer whose fields are all choices (a select, a text select, a path select: `page.INLINE`) and whose groups all
-  open in overlays (a monitor: texture and view) is its row alone too, its fields in the row after its name as
-  compact dropdowns: 24 px high, 12 px text, the field fill and edge, their names left out. A layer with other fields
-  (a pose or perception monitor) keeps its body and folds open.
-- A group of a layer declared `Group(..., overlay=True)` (a monitor's `advanced`) is not built in the row's body: a
-  `tune` icon beside remove and the grip opens it in an overlay at the row (`page.overlay`), titled "<layer> ·
-  <group>", its fields and groups built as in a tab. The overlay is a menu, so it stays open while its controls are
-  used and closes on a click outside or on its close icon. Its red `restart_alt` icon asks "Reset <layer> · <group> to
-  defaults?" and sets the group back to its starting values (`mirror.reset`, [SETTINGS.md](../settings/SETTINGS.md#groups-and-sharing)).
+- A layer's settings are the child of the group beside the list's settings declared `Group(..., layers=True)`, one
+  per member, named after it in lower case. That group has no box of its own. A member without a child (the final
+  picture), or whose child shows nothing, has no `tune` icon.
+- The `tune` icon opens all the layer's settings in an overlay at the row (`page.overlay`), titled with the layer's
+  name, its fields and groups built as in a tab (a monitor's `advanced` as a group box). The overlay is a menu, so it
+  stays open while its controls are used and closes on a click outside or on its close icon. Its red `restart_alt`
+  icon asks "Reset <layer> to defaults?" and sets the whole layer back to its starting values (`mirror.reset`,
+  [SETTINGS.md](../settings/SETTINGS.md#groups-and-sharing)).
 - The page passes its row builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
   rows' controls when it builds its rows again.
 - The list's title sits on top, inside its box; a label "<name> · <note>" shows the name as a group's title, 14 px
