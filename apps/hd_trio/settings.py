@@ -457,8 +457,8 @@ class SetupSettings(BaseSettings):
     sequencer: Group[SequencerGroup] = Group(SequencerGroup)
     session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('video.fps')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
-    render : Group[RenderSettings]  = Group(RenderSettings)
     viewports: Group[ViewportsSettings] = Group(ViewportsSettings, files=True)      # the viewports and monitors, in files of their own
+    render : Group[RenderSettings]  = Group(RenderSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)
     inout  : Group[InOutGroup]   = Group(InOutGroup)
 
