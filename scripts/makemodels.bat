@@ -35,7 +35,7 @@ call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rt
 call :build "python tools\models\export_rtm_onnx_to_trt.py --onnx data\models\rtmpose-m_256x192_fp16.onnx --output apps\hd_trio\data\models\rtmpose-m_256x192_fp16.trt --opt-batch 3 --max-batch 3"
 call :build "python tools\models\export_rvm_onnx_to_trt.py --onnx data\models\rvm_mobilenetv3_640x480_fp16.onnx --output apps\hd_trio\data\models\rvm_mobilenetv3_640x480_fp16.trt --opt-batch 3 --max-batch 3"
 
-call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolov8n_coco_512x448.onnx --output apps\hd_trio\data\models\yolov8n_coco_512x448.trt --opt-batch 3 --max-batch 3"
+call :build "python tools\models\export_yolo_onnx_to_trt.py --onnx data\models\yolo26n_coco_640x512_fp16.onnx --output apps\hd_trio\data\models\yolo26n_coco_640x512_fp16.trt --opt-batch 3 --max-batch 3"
 exit /b 0
 
 :section_white_space
