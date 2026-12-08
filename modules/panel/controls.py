@@ -1488,7 +1488,7 @@ class LayerList(SortableList):
             ui.label("· drag new layer here").classes("poser-field-name poser-list-new-hint")
         ui.space()
         with ui.icon("o_add").classes("poser-icon poser-list-add") as self.add:
-            ui.tooltip("Add a monitor")
+            ui.tooltip("Add a layer")
             self.menu = ui.menu()
         self.add.on("click.stop", lambda: None)
 
