@@ -69,7 +69,7 @@ viewports, side by side in the main window, each a group in the Viewports tab: `
 app's monitors. That class is the setup's `viewports` tab, with settings files of its own
 (`data/settings/viewports/<name>.json`), and the render takes it in its constructor beside its own settings.
 
-In deep_flow `layers` is a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) of the kinds of monitor,
+`layers` is a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) of the app's kinds of monitor,
 `Monitor`, each with its settings class and its starting values (`MONITORS`):
 
 - Placing a monitor makes it, with its own settings, and removing it removes them, so a viewports file holds only the
@@ -80,13 +80,9 @@ In deep_flow `layers` is a group list ([SETTINGS.md](../settings/SETTINGS.md#gro
   hands back what it made and what went (`ViewportChanges`). The render allocates a new monitor's layers on that tick,
   on the main thread, and deallocates a gone one's. A child moved into another viewport keeps its monitor.
 - The final picture, the fluid's picture through the flow tab's LUT (`flow.lut`), is a kind whose monitor hands out
-  the chain's fluid layer (`Monitor.owned` false) and has no settings (`EmptyLayerSettings`); the render keeps that
-  layer when the monitor goes.
-
-low_flow and hd_trio type `layers` on an `IntEnum` of monitor slots (`SlotViewports`): the monitors of one kind are its
-slots (`FLUID_0`, `FLUID_1`), named by the member's `kind` (`MonitorKind`), each with its settings beside the lists,
-`viewports.monitors.<name>`; a monitor without settings (the final picture) can be in several lists, a monitor with
-settings in one.
+  a layer of the chain (`Monitor.owned` false) and has no settings (`EmptyLayerSettings`); the render keeps that
+  layer when the monitor goes. In hd_trio the cameras' readings, the view's pose and the silhouette are such kinds
+  too.
 
 - Being in a list is being drawn; the list's order is the draw order, its first at the bottom.
 - The main window is divided among the viewports that are on and hold a monitor (`Viewports.panels`), so an empty

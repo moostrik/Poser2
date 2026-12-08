@@ -6,23 +6,15 @@ What is to be built in `modules/panel`: the settings panel, its process and its 
 
 A viewport owns the layers placed in it, and each layer owns its settings. Today each app has a fixed pool of monitor slots instead: a `Monitor` enum member per slot (`FLUID_0`, `FLUID_1`) and a settings group per slot in `MonitorsSettings`. The store saves every slot whether it is placed or not, a layer can sit in only one viewport unless it has no settings (`LayerLists.everywhere`), and a kind runs out when its two slots are used. The textbook layer list (OBS scene items, Photoshop layers) has none of this: a layer is made when it is placed, with its own settings, and is gone when it is removed. Only placed layers are saved, inside the viewports file. Each step leaves the repo working.
 
-A1. low_flow and hd_trio on the group list, then the slot code goes. The two apps keep slot enums and `MonitorsSettings` until they move.
-- Both apps move to kinds and the layer factory. hd_trio's camera readings, view pose and silhouette are chain layers the render owns, like Final.
-- Their flow kinds take the same per-stage `texture` defaults as deep_flow's (`MONITORS`), the fluid in 2D.
-- Their viewports files (low_flow settings and wave_test; hd_trio studio and umu) and their tests follow. hd_trio's run in `.venv-oakd`.
-- Removed: the enums' `kind` property, `MonitorKind`, the `MonitorsSettings` slot groups, the `Group(layers=True)` hint (its line in SETTINGS.md, the mirror's `_GROUP_HINTS`, `test_the_group_hints`), and the slot-based list (`SlotLayerList`, `SlotLayerLists`, `page._list_group`, `Layers`) and `SlotViewports`.
-- Checks: the two apps' settings-file tests, panel and render tests, the guard tests, pyright.
-
-A2. The 3D monitor's zoom 1 frames the box. Built after A1, when the fluid's zoom sits in one place. He zooms to about 0.6 on every 3D monitor, so zoom 1 does not frame the box as its description says. `Orbit.eye` (modules/flow/visualization/orbit.py) puts the camera at `zoom × radius / sin(fov / 2)`, with `radius` the half diagonal of the box: the distance at which the box's bounding sphere fits the narrower field of view. That fits from every angle, so seen from any one angle the box fills much less of the view than it could; from the front a flat volume (depth well under its width) fills about half the height **(deduction)**. And `zoom` multiplies the distance, so a smaller zoom is closer: 0.6 is a zoom in, the reverse of the word.
+A1. The 3D monitor's zoom 1 frames the box. He zooms to about 0.6 on every 3D monitor, so zoom 1 does not frame the box as its description says. `Orbit.eye` (modules/flow/visualization/orbit.py) puts the camera at `zoom × radius / sin(fov / 2)`, with `radius` the half diagonal of the box: the distance at which the box's bounding sphere fits the narrower field of view. That fits from every angle, so seen from any one angle the box fills much less of the view than it could; from the front a flat volume (depth well under its width) fills about half the height **(deduction)**. And `zoom` multiplies the distance, so a smaller zoom is closer: 0.6 is a zoom in, the reverse of the word.
 - Zoom 1 is the nearest distance at which the box's eight corners, projected from a fixed diagonal view for the viewport's aspect, all fall inside the view, as a "frame all" does. The diagonal view looks along the direction where the box's projection is largest: for a box w × h × d it is the direction (h·d, w·d, w·h), whose projected area w·h·|vz| + w·d·|vy| + h·d·|vx| is largest there; for a cube that is 45° yaw and 35.3° pitch, through a corner, and for a flat volume it leans toward the front. The distance is kept while he orbits, so the box keeps its size as it turns and seldom crops (the textbook orbit camera).
 - `zoom` is a magnification: the distance divided by it, so above 1 comes closer. `dolly` and the field's range (`ZOOM_LIMITS`, (0.4, 4.0) today) follow, and the saved zooms in the deep_flow viewports file are converted to the new meaning.
 - Checks: modules/flow/tests/test_orbit.py, for the eight corners at zoom 1 inside the view from the diagonal view and one on its edge, for several box shapes and aspects, and the distance the same at other yaws and pitches; test_monitor_mouse; pyright. He checks it by eye.
 
-Documents: modules/settings/SETTINGS.md (the group list, the tree patch), PANEL.md (the layer lists, the link), modules/render/RENDER.md#viewports, modules/flow/MONITOR.md (the defaults, the orbit's zoom).
+Documents: modules/flow/MONITOR.md (the orbit's zoom).
 
 ## The rules it touches
 
-- Remove obsolete pathways instead of leaving parallel legacy ones: A1 (the slot code goes once no app uses it)
-- Keep settings files in sync with code changes: A1, A2 (the saved zooms)
-- A setting's default is the textbook value (flow.md): A2 (zoom 1 frames the box)
-- A document describes what is built: A1–A2
+- Keep settings files in sync with code changes: A1 (the saved zooms)
+- A setting's default is the textbook value (flow.md): A1 (zoom 1 frames the box)
+- A document describes what is built: A1

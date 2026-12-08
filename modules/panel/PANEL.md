@@ -268,8 +268,7 @@ verdict's (`Widget.status`).
 
 `LayerList` (`layer_list.py`) shows a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) as layers in
 draw order, the bottom first, the textbook layer list (OBS's sources, After Effects' layers): a layer is made when it
-is placed, with its own settings, and is gone when it is removed. The apps whose viewports are still a fixed pool of
-slots show theirs with `SlotLayerList` (`Widget.layer_list`), below.
+is placed, with its own settings, and is gone when it is removed.
 
 - A row is its child's `LayerRow`: its kind's name, a `tune` icon, a remove icon and a drag handle, in one row that
   does not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
@@ -305,16 +304,6 @@ slots show theirs with `SlotLayerList` (`Widget.layer_list`), below.
   hidden, as the render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)). The new list's
   rows lie over its row and take a drop only while a chip is held (`poser-chip-held`), so its add icon stays
   clickable.
-
-`SlotLayerList` is a list field of an enum's members with the same rows, chips and title. Its members are grouped by
-kind: a member's `kind` (sent by the mirror, [SETTINGS.md](../settings/SETTINGS.md#the-mirror)) names it, and a member
-without one is a kind of its own. The members of one kind are its slots (Fluid 0, Fluid 1), each with its own
-settings, the child of the group beside the lists declared `Group(..., layers=True)`, named after it in lower case;
-that group has no box of its own. A drop or an add takes the kind's first slot that is in no list, and a kind whose
-slots are all in lists shows its chip dim. A member without settings there (Final; in hd_trio also the camera
-readings, the view's pose and the silhouette) takes no slot: it goes in any list that does not hold it yet, and its
-chip never dims. A removed row frees its slot, which keeps its settings; a slot that a settings file has in two lists
-stays so. A group of an `enabled` switch and one such list (`page._list_group`) shows as that list.
 
 ## The window
 

@@ -56,8 +56,7 @@ would have two owners, so a file would hold whatever the code wrote last.
 
 A `Group(SettingsClass)` declared on a class makes a child instance of it, reached as an attribute, which cannot be
 replaced. Its keywords are panel hints but `defaults`, `share` and `files`: `description` is its panel text,
-`pinned=False` keeps what it pins out of the pinned bar, `layers=True` makes its children the layers of the layer lists beside it
-([PANEL.md, The layer lists](../panel/PANEL.md#the-layer-lists)), and `active_when=(field name, value)` makes it live only while
+`pinned=False` keeps what it pins out of the pinned bar, and `active_when=(field name, value)` makes it live only while
 its parent's field holds that value. `files=True` gives a tab its own settings files ([The store](#the-store)).
 
 `defaults` gives the child's own fields their starting values in this place in place of the class defaults, and by a
@@ -156,9 +155,9 @@ The panel shows each part's files in one file button ([PANEL.md, Settings files]
 
 The panel runs in its own process and never imports an app's settings classes, which pull in the app's whole stack.
 `mirror.describe(root)` gives the tree as plain values (instances, fields, hints, labels, wiring, which instances are
-inactive, each enum by its members, with each member's `label` and `kind` where the enum has them, each group list's
+inactive, each enum by its members, with each member's `label` where the enum has one, each group list's
 kinds in a `kinds` table, each kind's class once, and the lists' children as [id, kind] by the list's path,
-`mirror.shapes`); `mirror.build_mirror` makes a tree of the same shape from it, its enums' members keeping their labels and kinds. A member's `kind` is a member of another enum of the app's, the kind it is a slot of ([PANEL.md](../panel/PANEL.md#the-layer-lists)). `mirror.values` and `mirror.apply` carry the
+`mirror.shapes`); `mirror.build_mirror` makes a tree of the same shape from it, its enums' members keeping their labels. `mirror.values` and `mirror.apply` carry the
 values, encoded as the files hold them and coerced by `Field.set` on arrival; `mirror.ValueDiff` gives the values
 changed since the last send, and before them (`lists`) each group list whose children changed, whole, with every
 value under it unsent; `mirror.apply_shapes` sets those on the other tree. A field is addressed by its instance's path, the child names from the root joined by

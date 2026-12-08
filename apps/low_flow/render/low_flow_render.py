@@ -1,5 +1,6 @@
 """Low Flow render — split-view layer graph with the 2D flow: view, color, motion, bridge and fluid."""
 
+from enum import Enum
 from threading import Event
 from typing import Callable, cast
 
@@ -13,10 +14,11 @@ from modules.flow import Domain, Port, hold_tick
 from modules.perception import FrameMasks, PerceptionFrame, Masks, PlayerGates, segmentation
 from modules.pose import SCALAR_FEATURES
 from modules import render
+from modules.settings import BaseSettings
 from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, Stage, ViewportsSettings, LowFlowWindowManagerSettings
+from ..settings import FlowSettings, Monitor, RenderSettings, Stage, ViewportsSettings, LowFlowWindowManagerSettings
 from .layers import ViewInput, ViewOutput, ViewLayer, FinalDraw
 from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
 
@@ -24,6 +26,15 @@ from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONI
 OUTPUT_WIDTH: int = 1080
 OUTPUT_HEIGHT: int = 1920
 DOMAIN: Domain = Domain(9 / 16)     # the area the flow simulates, portrait; every stage is a grid on it
+
+# The flow stages' flat monitors: each kind's place in the chain and the stage it shows
+FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, render.FlowStage]] = {
+    Monitor.VIEW:   (ChainLayers.view_monitor, render.FlowStage.VIEW),
+    Monitor.COLOR:  (ChainLayers.color_monitor, render.FlowStage.COLOR),
+    Monitor.MOTION: (ChainLayers.motion_monitor, render.FlowStage.MOTION),
+    Monitor.BRIDGE: (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE),
+    Monitor.FLUID:  (ChainLayers.fluid_monitor, render.FlowStage.FLUID),
+}
 
 BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each layer in the main window, so a black layer shows
 BORDER_WIDTH: float = 2.0       # px
@@ -56,8 +67,9 @@ class LowFlowRender(Render):
             fluid = self.L[ChainLayers.fluid][i] =               render.Fluid2DLayer(flow.fluid, DOMAIN)
             self.L[ChainLayers.final][i] =                        FinalDraw(fluid, flow.lut)
 
-        # What the viewports show: the monitors, each stage's two, beside the chain's layers
-        self.viewports: render.SlotViewports[Monitor] = render.SlotViewports(viewports, self._make_monitors(viewports.monitors, gates))
+        # What the viewports show: the monitors placed in them, beside the chain's layers
+        self._gates: Callable[[], PlayerGates] = gates
+        self.viewports: render.Viewports = render.Viewports(viewports, self._make_monitor)
 
         # The viewports' panels, in the grid that shows what they hold largest
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
@@ -89,39 +101,51 @@ class LowFlowRender(Render):
         # The screen recording: the output's viewport, or the main window
         self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(recorder_settings, screen_recordings)
 
-    def _make_monitors(self, looks: MonitorsSettings, gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
-        """What the viewports can show, by its name, in the chain's order: the perception's monitors, each stage's two,
-        the final picture, the timings and the pose's."""
-        flow: FlowSettings = self.flow
+    def _make_monitor(self, kind: Enum, settings: BaseSettings) -> render.Monitor:
+        """A monitor of `kind` on `settings`, a layer per camera; the final picture is the chain's final layer."""
         cams: range = range(self.num_cams)
-
-        def image(i: int) -> render.PerceptionImageLayer:
-            return cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
-
-        monitors: dict[Monitor, render.Monitor] = {}
-        for name, look in ((Monitor.PERCEPTION_0, looks.perception_0), (Monitor.PERCEPTION_1, looks.perception_1)):
-            monitors[name] = render.Monitor(place=ChainLayers.perception_monitor, layers={
-                i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, gates) for i in cams})
-        for place, stage, pair in ((ChainLayers.view_monitor, render.FlowStage.VIEW, ((Monitor.VIEW_0, looks.view_0), (Monitor.VIEW_1, looks.view_1))),
-                                   (ChainLayers.color_monitor, render.FlowStage.COLOR, ((Monitor.COLOR_0, looks.color_0), (Monitor.COLOR_1, looks.color_1))),
-                                   (ChainLayers.motion_monitor, render.FlowStage.MOTION, ((Monitor.MOTION_0, looks.motion_0), (Monitor.MOTION_1, looks.motion_1))),
-                                   (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, ((Monitor.BRIDGE_0, looks.bridge_0), (Monitor.BRIDGE_1, looks.bridge_1)))):
-            for name, flat in pair:
-                monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
-        monitors[Monitor.FINAL] = render.Monitor(place=ChainLayers.final, layers=self.L[ChainLayers.final])
-        for name, fluid in ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)):
-            monitors[name] = render.Monitor(place=ChainLayers.fluid_monitor, layers={
-                i: render.Monitor2DLayer(render.FlowStage.FLUID, fluid) for i in cams})
-        monitors[Monitor.TIME_SERIES] = render.Monitor(place=ChainLayers.time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, looks.time_series)})     # the board's series, one for all cameras
-        for name, pose in ((Monitor.POSE_0, looks.pose_0), (Monitor.POSE_1, looks.pose_1)):
-            monitors[name] = render.Monitor(place=ChainLayers.pose_monitor, layers={
-                i: render.PoseMonitorCompositor(i, self.frozen_board, pose, self.settings.colors) for i in cams})
-        return monitors
+        match Monitor(kind):
+            case Monitor.PERCEPTION:
+                return render.Monitor(place=ChainLayers.perception_monitor, layers={
+                    i: render.PerceptionMonitorLayer(i, self.frozen_board, cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i]),
+                                                     cast(render.PerceptionMonitorSettings, settings), self._gates) for i in cams})
+            case Monitor.FINAL:
+                return render.Monitor(place=ChainLayers.final, layers=self.L[ChainLayers.final], owned=False)
+            case Monitor.TIME_SERIES:     # the board's series, one for all cameras
+                return render.Monitor(place=ChainLayers.time_series, layers={
+                    0: render.TimeSeriesLayer(self.frozen_board, cast(render.TimeSeriesLayerSettings, settings))})
+            case Monitor.POSE:
+                return render.Monitor(place=ChainLayers.pose_monitor, layers={
+                    i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings), self.settings.colors) for i in cams})
+            case flat:
+                place, stage = FLAT_MONITORS[flat]
+                return render.Monitor(place=place, layers={
+                    i: render.Monitor2DLayer(stage, cast(render.Monitor2DLayerSettings, settings)) for i in cams})
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
         """The monitors' own layers with their places; the final picture's layer is the chain's."""
-        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in TICK_LAYERS
+        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.owned
                 for layer in monitor.layers.values()]
+
+    def _follow_viewports(self) -> None:
+        """The viewports' stacks as their lists have them: a monitor placed since the last tick allocated, one whose
+        layer was removed deallocated."""
+        changes: render.ViewportChanges = self.viewports.update()
+        for monitor in changes.removed:
+            if monitor.owned:
+                for layer in monitor.layers.values():
+                    layer.deallocate()
+        for monitor in changes.added:
+            if monitor.owned:
+                for layer in monitor.layers.values():
+                    self._allocate_monitor_layer(ChainLayers(monitor.place), layer)
+
+    def _allocate_monitor_layer(self, layer_type: ChainLayers, layer: render.LayerBase) -> None:
+        """A monitor's layer at its size: a panel's, or the chain's (`_allocate_layer`)."""
+        if size_of(layer_type) == Size.PANEL:
+            layer.allocate(*self.subdivision.get_allocation_size('panels', 0), GL_RGBA)
+        else:
+            self._allocate_layer(layer_type, layer)
 
     def _make_layout(self) -> render.Subdivision:
         width, height = self._window_size
@@ -159,17 +183,21 @@ class LowFlowRender(Render):
         self._view_size = (self.flow.view.width, self.flow.view.height)
         chain_layers = [(layer_type, layer) for layer_type, cam_dict in self.L.items() for layer in cam_dict.values()]
         for layer_type, layer in chain_layers + self._monitor_layers():
-            size: Size = size_of(layer_type)
-            if size == Size.LARGE:
-                layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
-            elif size == Size.VIEW:
-                layer.allocate(*self._view_size, GL_RGBA16F)
-            elif size == Size.OUTPUT:
-                layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
+            self._allocate_layer(layer_type, layer)
         self.allocate_window_renders()
         self._border.allocate()
         self.screen_recording.allocate()
         Shader.enable_hot_reload()
+
+    def _allocate_layer(self, layer_type: ChainLayers, layer: render.LayerBase) -> None:
+        """A layer at its size in the chain; a panel-sized one waits for the panels' size (`allocate_window_renders`)."""
+        size: Size = size_of(layer_type)
+        if size == Size.LARGE:
+            layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
+        elif size == Size.VIEW:
+            layer.allocate(*self._view_size, GL_RGBA16F)
+        elif size == Size.OUTPUT:
+            layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
 
     def allocate_window_renders(self) -> None:
         # Allocate the panel-sized monitors to the panels' size
@@ -219,7 +247,7 @@ class LowFlowRender(Render):
                     cast(render.StageLayer, layer).reset()
 
         self.frozen_board.set_frozen(self.settings.freeze_frame)
-        self.viewports.update()
+        self._follow_viewports()
         self._update_layout()
         self._follow_view_size()
 

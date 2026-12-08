@@ -65,11 +65,6 @@ class Looks(BaseSettings):
     a = Group(Look)
 
 
-class Viewport(BaseSettings):
-    layer_list: Field[list[Mode]] = Field([Mode.A, Mode.B], widget=Widget.layer_list, description="layer_list")
-    inner = Group(Look)
-
-
 class Stack(BaseSettings):
     enabled: Field[bool] = Field(True, description="enabled")
     layers = GroupList({Mode.A: Look, Mode.B: Looks}, default=[Mode.A, Mode.B], switch="enabled",
@@ -82,8 +77,6 @@ class Stacks(BaseSettings):
 
 class Root(BaseSettings):
     widgets = Group(Widgets)
-    viewport = Group(Viewport)
-    looks = Group(Looks, layers=True)
     stacks = Group(Stacks)
 
 
@@ -92,7 +85,7 @@ def main() -> None:
     root = Root()
     root.initialize()
     state = PanelState(state_path)
-    for name in ("widgets", "viewport", "stacks"):
+    for name in ("widgets", "stacks"):
         state.set_card_open(PanelState.card_key("", name), True)
     app.add_static_files(STATIC_URL, STATIC_DIR)
 

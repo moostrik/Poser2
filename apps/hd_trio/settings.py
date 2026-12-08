@@ -3,7 +3,7 @@
 from enum import IntEnum, auto
 from typing import Any
 
-from modules.settings import BaseSettings, Field, Group, Pinned, Widget
+from modules.settings import BaseSettings, Field, Group, GroupList, Kind, Pinned, Widget
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
 from modules.camera.oakd import IrLightSettings, OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, WarpSettings
@@ -349,82 +349,57 @@ class HdTrioWindowManagerSettings(WindowManagerSettings):
 
 
 class Monitor(IntEnum):
-    """The monitors, in the chain's order: the perception's with the cameras' readings, each flow stage's two, the
-    final picture's layers on the view (the center pose, the silhouette), the final picture, the timings, and the pose's with the motion
-    time. Each one's settings are `MonitorsSettings`' group of its name in lower case; the readings and the final picture's
-    layers have none."""
-    PERCEPTION_0 =      0
-    PERCEPTION_1 =      auto()
+    """The kinds of monitor a viewport can hold, in the chain's order: the perception's with the cameras' readings,
+    each flow stage's, the final picture's layers on the view (the center pose, the silhouette), the final picture,
+    the timings, and the pose's with the motion time."""
+    PERCEPTION =        0
     CAMERA_READINGS =   auto()
-    VIEW_0 =            auto()
-    VIEW_1 =            auto()
-    COLOR_0 =           auto()
-    COLOR_1 =           auto()
+    VIEW =              auto()
+    COLOR =             auto()
     VIEW_POSE =         auto()
     SILHOUETTE =        auto()
-    MOTION_0 =          auto()
-    MOTION_1 =          auto()
-    BRIDGE_0 =          auto()
-    BRIDGE_1 =          auto()
-    FLUID_0 =           auto()
-    FLUID_1 =           auto()
+    MOTION =            auto()
+    BRIDGE =            auto()
+    FLUID =             auto()
     FINAL =             auto()
     TIME_SERIES =       auto()
-    POSE_0 =            auto()
-    POSE_1 =            auto()
+    POSE =              auto()
     MOTION_TIME =       auto()
 
-    @property
-    def kind(self) -> render.MonitorKind | None:
-        """The kind it is a slot of; None for a monitor of its own."""
-        return _MONITOR_KINDS.get(self)
 
-
-_MONITOR_KINDS: dict[Monitor, render.MonitorKind] = {
-    Monitor.PERCEPTION_0: render.MonitorKind.PERCEPTION, Monitor.PERCEPTION_1: render.MonitorKind.PERCEPTION,
-    Monitor.VIEW_0: render.MonitorKind.VIEW, Monitor.VIEW_1: render.MonitorKind.VIEW,
-    Monitor.COLOR_0: render.MonitorKind.COLOR, Monitor.COLOR_1: render.MonitorKind.COLOR,
-    Monitor.MOTION_0: render.MonitorKind.MOTION, Monitor.MOTION_1: render.MonitorKind.MOTION,
-    Monitor.BRIDGE_0: render.MonitorKind.BRIDGE, Monitor.BRIDGE_1: render.MonitorKind.BRIDGE,
-    Monitor.FLUID_0: render.MonitorKind.FLUID, Monitor.FLUID_1: render.MonitorKind.FLUID,
-    Monitor.POSE_0: render.MonitorKind.POSE, Monitor.POSE_1: render.MonitorKind.POSE,
+# Each kind's settings and its starting values: a flow monitor shows its stage's main output; the readings and the
+# final picture with its layers on the view are the chain's own layers and have none
+MONITORS: dict[Monitor, Kind] = {
+    Monitor.PERCEPTION:      Kind(_PerceptionMonitorSettings),
+    Monitor.CAMERA_READINGS: Kind(render.EmptyLayerSettings),
+    Monitor.VIEW:            Kind(render.Monitor2DLayerSettings, {'texture': 'output.image'}),
+    Monitor.COLOR:           Kind(render.Monitor2DLayerSettings, {'texture': 'output.color'}),
+    Monitor.VIEW_POSE:       Kind(render.EmptyLayerSettings),
+    Monitor.SILHOUETTE:      Kind(render.EmptyLayerSettings),
+    Monitor.MOTION:          Kind(render.Monitor2DLayerSettings, {'texture': 'output.velocity'}),
+    Monitor.BRIDGE:          Kind(render.Monitor2DLayerSettings, {'texture': 'output.density'}),
+    Monitor.FLUID:           Kind(render.Monitor2DLayerSettings, {'texture': 'output.density'}),
+    Monitor.FINAL:           Kind(render.EmptyLayerSettings),
+    Monitor.TIME_SERIES:     Kind(render.TimeSeriesLayerSettings),
+    Monitor.POSE:            Kind(_PoseMonitorSettings),
+    Monitor.MOTION_TIME:     Kind(_MotionTimeDrawSettings),
 }
 
 
-class MonitorsSettings(BaseSettings):
-    """Each monitor's settings, named after it (`Monitor`), in the chain's order."""
-    perception_0: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's first monitor, what the camera delivered")
-    perception_1: Group[_PerceptionMonitorSettings]    = Group(_PerceptionMonitorSettings, description="The perception's second monitor, what the camera delivered")
-    view_0:       Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The view stage's first monitor")
-    view_1:       Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The view stage's second monitor")
-    color_0:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The color stage's first monitor")
-    color_1:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The color stage's second monitor")
-    motion_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's first monitor")
-    motion_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The motion stage's second monitor")
-    bridge_0:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's first monitor")
-    bridge_1:     Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The bridge stage's second monitor")
-    fluid_0:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The fluid stage's first monitor")
-    fluid_1:      Group[render.Monitor2DLayerSettings] = Group(render.Monitor2DLayerSettings, description="The fluid stage's second monitor")
-    time_series:  Group[render.TimeSeriesLayerSettings] = Group(render.TimeSeriesLayerSettings, description="The timings over time")
-    pose_0:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's first monitor, the pose after the pipeline")
-    pose_1:       Group[_PoseMonitorSettings]          = Group(_PoseMonitorSettings, description="The pose's second monitor, the pose after the pipeline")
-    motion_time:  Group[_MotionTimeDrawSettings]       = Group(_MotionTimeDrawSettings, description="Each player's motion time, as text")
-
-
 class ViewportSettings(render.ViewportSettings):
-    """A viewport: whether it is on in the main window, and its monitors, the bottom layer first."""
-    layers: Field[list[Monitor]] = Field([], element=Monitor, widget=Widget.layer_list, description="The viewport's monitors, the bottom layer first")
+    """A viewport: whether it is on in the operator's window, and its monitors, the bottom layer first, each with its
+    own settings."""
+    layers = GroupList(MONITORS, switch='enabled', description="The viewport's monitors, the bottom layer first")
 
 
 class ViewportsSettings(render.ViewportsSettings):
-    """The viewports in the operator's window, each on or off and a row of the cameras with its monitors, the bottom layer first;
-    viewport 0 is the output, which windows 1-3 show, a camera each. The monitors' settings beside them;
-    a tab with settings files of its own."""
+    """The viewports in the operator's window, each on or off and a row of the cameras with its monitors, the bottom
+    layer first; viewport 0 is the output, which windows 1-3 show, a camera each. A tab with settings files of its
+    own."""
     viewport_0: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.FINAL]})
-    viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.PERCEPTION_0, Monitor.CAMERA_READINGS]})
+    viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.PERCEPTION, Monitor.CAMERA_READINGS]})
     viewport_2: Group[ViewportSettings] = Group(ViewportSettings)
     viewport_3: Group[ViewportSettings] = Group(ViewportSettings)
-    monitors:   Group[MonitorsSettings]  = Group(MonitorsSettings, layers=True)
 
 
 class RenderSettings(BaseSettings):

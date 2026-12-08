@@ -5,9 +5,9 @@ panel, drawn only while it is shown. `Monitor2DLayer` draws flat ports; `Monitor
 (the cube, the glyphs in 3D, the flat front for the strip) and the mouse, and with their settings. A stage takes
 the one its ports need: the view, the color, the motion and the bridge the flat one, the fluid the 3D one. Each of
 the flow's stages has its own (`FlowStage`:
-`VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`), two in deep_flow and low_flow, their
-settings the viewports tab's (`viewports.monitors.<stage>_0`, `<stage>_1`), each opened in its row of a viewport's list ([RENDER.md](../render/RENDER.md#viewports)); the perception has a simple
-one of its own (`render.PerceptionMonitorLayer`, in deep_flow and low_flow), two of it as well, and so has the pose
+`VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`), a kind of monitor that a viewport's list can hold as often as wanted,
+each with its own settings, opened in its row of the list ([RENDER.md](../render/RENDER.md#viewports)); the
+perception has a simple one of its own (`render.PerceptionMonitorLayer`), and so has the pose
 ([RENDER.md](../render/RENDER.md#the-pose-monitor)). The stages and their ports are in
 [FLOW.md](FLOW.md#the-stages-and-their-layers). "Code" is what the files show; **(deduction)**
 marks what is inferred from them.
@@ -25,9 +25,9 @@ The monitor's panel group (`Monitor2DLayerSettings`, `Monitor3DLayerSettings`) s
 `Monitor3DAdvancedSettings` adds the cube's `opacity`, `depth_fade`, `slice`, `slice_position` and `slice_focus`, and
 the `orbit` group. It has no row breaks of its own; the panel wraps them.
 
-A placed monitor starts on its stage's main output, its kind's `texture` in the app's monitor kinds (deep_flow's
-`MONITORS`): the view's filled depth (`depth.filled`), the color's `output.color`, the motion's `output.velocity`,
-the bridge's and the fluid's `output.density`; `apps/deep_flow/tests/test_monitor_defaults.py` checks each names a
+A placed monitor starts on its stage's main output, its kind's `texture` in the app's monitor kinds (`MONITORS`):
+the view's filled depth in deep_flow (`depth.filled`) and its image in low_flow and hd_trio (`output.image`), the
+color's `output.color`, the motion's `output.velocity`, the bridge's and the fluid's `output.density`; `apps/deep_flow/tests/test_monitor_defaults.py` checks each names a
 port of its stage.
 
 | Setting                  | Values                                                      | Means                                       |

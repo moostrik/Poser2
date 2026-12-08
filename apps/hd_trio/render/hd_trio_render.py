@@ -1,6 +1,7 @@
 """HD Trio render — the chain for the 3-camera fluid installation: the 2D flow from the view on, the final picture and its monitors."""
 
 from collections.abc import Callable, Sequence
+from enum import Enum
 from functools import partial
 from threading import Event
 from typing import cast
@@ -15,10 +16,11 @@ from modules.flow import Domain, Port, hold_tick
 from modules.perception import Masks, PerceptionFrame, PlayerGates, segmentation
 from modules.pose import Frame, Similarity, AngleMotion, SCALAR_FEATURES
 from modules import render
+from modules.settings import BaseSettings
 from modules.utils import Rect, Point2f, Color, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, Monitor, MonitorsSettings, RenderSettings, HdTrioState, Stage, ViewportsSettings, HdTrioWindowManagerSettings
+from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage, ViewportsSettings, HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
 from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
@@ -30,6 +32,22 @@ OUTPUT_HEIGHT: int = 1920
 DOMAIN: Domain = Domain(OUTPUT_WIDTH / OUTPUT_HEIGHT)   # the area the flow simulates, the centered view's; every stage is a grid on it
 
 FADE_TIME_STEP: float = 0.1     # s: the change in a screen's fade that its display shows
+# The flow stages' flat monitors: each kind's place in the chain and the stage it shows
+FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, render.FlowStage]] = {
+    Monitor.VIEW:   (ChainLayers.view_monitor, render.FlowStage.VIEW),
+    Monitor.COLOR:  (ChainLayers.color_monitor, render.FlowStage.COLOR),
+    Monitor.MOTION: (ChainLayers.motion_monitor, render.FlowStage.MOTION),
+    Monitor.BRIDGE: (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE),
+    Monitor.FLUID:  (ChainLayers.fluid_monitor, render.FlowStage.FLUID),
+}
+# The monitors that show a layer of the chain: each kind's place
+CHAIN_PLACES: dict[Monitor, ChainLayers] = {
+    Monitor.CAMERA_READINGS: ChainLayers.camera_readings,
+    Monitor.VIEW_POSE:       ChainLayers.view_pose,
+    Monitor.SILHOUETTE:      ChainLayers.silhouette,
+    Monitor.FINAL:           ChainLayers.composite,
+}
+
 BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each panel in the operator's window, so a black layer shows
 BORDER_WIDTH: float = 2.0       # px
 
@@ -66,6 +84,9 @@ class HdTrioRender(Render):
             # One perception frame's image
             cam_image =     self.L[ChainLayers.perception_image][i] = images[i]
 
+            # The camera's readings over its image, a panel's size
+            self.L[ChainLayers.camera_readings][i] =                render.CameraReadingsDraw(sources[i])
+
             # The view: the camera image and the mask, centered on the player's pose
             view =          self.L[ChainLayers.view][i] =           ViewLayer(cam_image.texture, flow.view)
             view_masks[i] = view.output.mask
@@ -91,8 +112,9 @@ class HdTrioRender(Render):
             for state, cls in STATES.items():
                 self._states[state].append(cls(i, board, settings, cam_layers, partial(self._set_similarity_scale, i)))
 
-        # What the viewports show: the monitors, beside the chain's layers
-        self.viewports: render.SlotViewports[Monitor] = render.SlotViewports(viewports, self._make_monitors(viewports.monitors, sources, gates))
+        # What the viewports show: the monitors placed in them, beside the chain's layers
+        self._gates: Callable[[], PlayerGates] = gates
+        self.viewports: render.Viewports = render.Viewports(viewports, self._make_monitor)
 
         # The operator's window: a row of the cameras for each viewport in use
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
@@ -120,41 +142,52 @@ class HdTrioRender(Render):
         self._prev_state: HdTrioState | None = None
         self._active_states: list[StateLayer] = []
 
-    def _make_monitors(self, looks: MonitorsSettings, sources: Sequence[HasCameraStatus], gates: Callable[[], PlayerGates]) -> dict[Monitor, render.Monitor]:
-        """What the viewports can show, by its name, in the chain's order: the perception's monitors and the cameras'
-        readings, each stage's two, the final picture, the timings, and the pose's with the motion time."""
+    def _make_monitor(self, kind: Enum, settings: BaseSettings) -> render.Monitor:
+        """A monitor of `kind` on `settings`, a layer per camera; the cameras' readings, the final picture and its
+        layers on the view are the chain's layers."""
         cams: range = range(self.num_cams)
-
-        def image(i: int) -> render.PerceptionImageLayer:
-            return cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
-
-        monitors: dict[Monitor, render.Monitor] = {}
-        for name, look in ((Monitor.PERCEPTION_0, looks.perception_0), (Monitor.PERCEPTION_1, looks.perception_1)):
-            monitors[name] = render.Monitor(place=ChainLayers.perception_monitor, layers={
-                i: render.PerceptionMonitorLayer(i, self.frozen_board, image(i), look, gates) for i in cams})
-        monitors[Monitor.CAMERA_READINGS] = render.Monitor(place=ChainLayers.camera_readings, layers={
-            i: render.CameraReadingsDraw(sources[i]) for i in cams})
-        for place, stage, pair in ((ChainLayers.view_monitor, render.FlowStage.VIEW, ((Monitor.VIEW_0, looks.view_0), (Monitor.VIEW_1, looks.view_1))),
-                                   (ChainLayers.color_monitor, render.FlowStage.COLOR, ((Monitor.COLOR_0, looks.color_0), (Monitor.COLOR_1, looks.color_1))),
-                                   (ChainLayers.motion_monitor, render.FlowStage.MOTION, ((Monitor.MOTION_0, looks.motion_0), (Monitor.MOTION_1, looks.motion_1))),
-                                   (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE, ((Monitor.BRIDGE_0, looks.bridge_0), (Monitor.BRIDGE_1, looks.bridge_1))),
-                                   (ChainLayers.fluid_monitor, render.FlowStage.FLUID, ((Monitor.FLUID_0, looks.fluid_0), (Monitor.FLUID_1, looks.fluid_1)))):
-            for name, flat in pair:
-                monitors[name] = render.Monitor(place=place, layers={i: render.Monitor2DLayer(stage, flat) for i in cams})
-        for name, place in ((Monitor.VIEW_POSE, ChainLayers.view_pose), (Monitor.SILHOUETTE, ChainLayers.silhouette), (Monitor.FINAL, ChainLayers.composite)):
-            monitors[name] = render.Monitor(place=place, layers=self.L[place])
-        monitors[Monitor.TIME_SERIES] = render.Monitor(place=ChainLayers.time_series, layers={0: render.TimeSeriesLayer(self.frozen_board, looks.time_series)})     # the board's series, one for all cameras
-        for name, pose in ((Monitor.POSE_0, looks.pose_0), (Monitor.POSE_1, looks.pose_1)):
-            monitors[name] = render.Monitor(place=ChainLayers.pose_monitor, layers={
-                i: render.PoseMonitorCompositor(i, self.frozen_board, pose, self.settings.colors) for i in cams})
-        monitors[Monitor.MOTION_TIME] = render.Monitor(place=ChainLayers.motion_time, layers={
-            i: render.MotionTimeDraw(i, self.frozen_board, looks.motion_time) for i in cams})
-        return monitors
+        match Monitor(kind):
+            case Monitor.PERCEPTION:
+                return render.Monitor(place=ChainLayers.perception_monitor, layers={
+                    i: render.PerceptionMonitorLayer(i, self.frozen_board, cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i]),
+                                                     cast(render.PerceptionMonitorSettings, settings), self._gates) for i in cams})
+            case Monitor.CAMERA_READINGS | Monitor.VIEW_POSE | Monitor.SILHOUETTE | Monitor.FINAL as chain:
+                place: ChainLayers = CHAIN_PLACES[chain]
+                return render.Monitor(place=place, layers=self.L[place], owned=False)
+            case Monitor.TIME_SERIES:     # the board's series, one for all cameras
+                return render.Monitor(place=ChainLayers.time_series, layers={
+                    0: render.TimeSeriesLayer(self.frozen_board, cast(render.TimeSeriesLayerSettings, settings))})
+            case Monitor.POSE:
+                return render.Monitor(place=ChainLayers.pose_monitor, layers={
+                    i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings), self.settings.colors) for i in cams})
+            case Monitor.MOTION_TIME:
+                return render.Monitor(place=ChainLayers.motion_time, layers={
+                    i: render.MotionTimeDraw(i, self.frozen_board, cast(render.MotionTimeDrawSettings, settings)) for i in cams})
+            case flat:
+                place, stage = FLAT_MONITORS[flat]
+                return render.Monitor(place=place, layers={
+                    i: render.Monitor2DLayer(stage, cast(render.Monitor2DLayerSettings, settings)) for i in cams})
 
     def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
-        """The monitors' own layers with their places; the final picture's and its layers' on the view are the chain's."""
-        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.place not in CHAIN_MONITORS
+        """The monitors' own layers with their places; the readings', the final picture's and its layers' on the view
+        are the chain's."""
+        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.owned
                 for layer in monitor.layers.values()]
+
+    def _follow_viewports(self) -> None:
+        """The viewports' stacks as their lists have them: a monitor placed since the last tick allocated, one whose
+        layer was removed deallocated."""
+        changes: render.ViewportChanges = self.viewports.update()
+        for monitor in changes.removed:
+            if monitor.owned:
+                for layer in monitor.layers.values():
+                    layer.deallocate()
+        for monitor in changes.added:
+            if monitor.owned:
+                for layer in monitor.layers.values():
+                    self._allocate_layer(ChainLayers(monitor.place), layer)
+                    if size_of(ChainLayers(monitor.place)) == Size.PANEL:
+                        layer.allocate(*self._panel_size(), GL_RGBA)
 
     # ========== The operator's window ==========
 
@@ -201,18 +234,25 @@ class HdTrioRender(Render):
         self._window_size = self.window_size(0)
         self._view_size = (self.flow.view.width, self.flow.view.height)
         self.subdivision = self._make_layout()
-        chain_layers = [(layer_type, layer) for layer_type, cam_dict in self.L.items() for layer in cam_dict.values()]
-        for layer_type, layer in chain_layers + self._monitor_layers():
-            size: Size = size_of(layer_type)
-            if size == Size.LARGE:
-                layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
-            elif size == Size.OUTPUT:
-                layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
-            elif size == Size.VIEW:
-                layer.allocate(*self._view_size, GL_RGBA16F)
+        for layer_type, layer in self._chain_layers() + self._monitor_layers():
+            self._allocate_layer(layer_type, layer)
         self.allocate_window_renders()
         self._border.allocate()
         Shader.enable_hot_reload()
+
+    def _chain_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
+        """The chain's layers with their places."""
+        return [(layer_type, layer) for layer_type, cam_dict in self.L.items() for layer in cam_dict.values()]
+
+    def _allocate_layer(self, layer_type: ChainLayers, layer: render.LayerBase) -> None:
+        """A layer at its size in the chain; a panel-sized one waits for the panels' size (`allocate_window_renders`)."""
+        size: Size = size_of(layer_type)
+        if size == Size.LARGE:
+            layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
+        elif size == Size.OUTPUT:
+            layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
+        elif size == Size.VIEW:
+            layer.allocate(*self._view_size, GL_RGBA16F)
 
     def _follow_view_size(self) -> None:
         """Reallocate the view-sized layers when the view's size changed."""
@@ -220,20 +260,24 @@ class HdTrioRender(Render):
         if size == self._view_size:
             return
         self._view_size = size
-        chain_layers = [(layer_type, layer) for layer_type, cam_dict in self.L.items() for layer in cam_dict.values()]
-        for layer_type, layer in chain_layers + self._monitor_layers():
+        for layer_type, layer in self._chain_layers() + self._monitor_layers():
             if size_of(layer_type) == Size.VIEW:
                 layer.deallocate()
                 layer.allocate(*size, GL_RGBA16F)
 
-    def allocate_window_renders(self) -> None:
-        """The panel-sized monitors at the largest cell of the operator's window."""
+    def _panel_size(self) -> tuple[int, int]:
+        """The largest cell of the operator's window."""
         sizes: list[tuple[int, int]] = [self.subdivision.get_allocation_size(self._row_name(viewport), 0) for viewport in self._layout_panels]
         w, h = max(sizes, default=(OUTPUT_WIDTH, OUTPUT_HEIGHT), key=lambda size: size[0] * size[1])
-        for layer_type, layer in self._monitor_layers():
+        return max(w, 1), max(h, 1)
+
+    def allocate_window_renders(self) -> None:
+        """The panel-sized layers, the chain's and the monitors', at the largest cell of the operator's window."""
+        size: tuple[int, int] = self._panel_size()
+        for layer_type, layer in self._chain_layers() + self._monitor_layers():
             if size_of(layer_type) == Size.PANEL:
                 layer.deallocate()
-                layer.allocate(max(w, 1), max(h, 1), GL_RGBA)
+                layer.allocate(*size, GL_RGBA)
 
     def deallocate(self) -> None:
         for cam_dict in self.L.values():
@@ -357,7 +401,7 @@ class HdTrioRender(Render):
             self._flow_timestamps.clear()
 
         self.frozen_board.set_frozen(self.settings.freeze_frame)
-        self.viewports.update()
+        self._follow_viewports()
         self._update_layout()
         self._follow_view_size()
 
@@ -397,13 +441,16 @@ class HdTrioRender(Render):
         for s in self._active_states:
             s.update(progress)
 
-        # The monitors shown, beside the chain
+        # The monitors shown, beside the chain, each layer once
         self._wire_monitors()
         self._wire_pose_monitors()
+        updated: set[int] = set()
         for monitor in self.viewports.shown:
             if monitor.place not in CHAIN_MONITORS:
                 for layer in monitor.layers.values():
-                    layer.update()
+                    if id(layer) not in updated:
+                        updated.add(id(layer))
+                        layer.update()
 
     def _wire_monitors(self) -> None:
         """The shown flow monitors' input, every stage's ports; each monitor shows its own stage's."""

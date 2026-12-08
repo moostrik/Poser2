@@ -6,7 +6,7 @@ from enum import Enum
 from modules.settings import BaseSettings, Field, Widget
 from modules.utils import Color, Rect
 
-from ..controls import COLUMNS, CONTROLS, SPANS, InitField, column_span
+from ..controls import COLUMNS, CONTROLS, LAYER_LIST_SPAN, SPANS, InitField, column_span
 
 
 class Mode(Enum):
@@ -22,7 +22,6 @@ class Widths(BaseSettings):
     count: Field[int] = Field(1, widget=Widget.number)
     go: Field[bool] = Field(False, widget=Widget.button)
     order: Field[list[Mode]] = Field([Mode.A], widget=Widget.order)
-    layers: Field[list[Mode]] = Field([Mode.A], widget=Widget.layer_list)
     area: Field[Rect] = Field(Rect(0.0, 0.0, 1.0, 1.0))
     wide: Field[float] = Field(1.0, min=0.0, max=2.0, width=6)
     widest: Field[float] = Field(1.0, min=0.0, max=2.0, width=20)
@@ -53,7 +52,7 @@ class TestColumnSpan(unittest.TestCase):
     def test_a_list_a_rect_and_a_layer_list_span_four_five_and_six(self) -> None:
         self.assertEqual(self.span("order"), 4)
         self.assertEqual(self.span("area"), 5)
-        self.assertEqual(self.span("layers"), COLUMNS // 2)
+        self.assertEqual(LAYER_LIST_SPAN, COLUMNS // 2)
 
     def test_a_width_hint_gives_the_span_up_to_the_row(self) -> None:
         self.assertEqual(self.span("wide"), 6)

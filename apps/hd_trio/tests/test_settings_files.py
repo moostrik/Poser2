@@ -1,9 +1,9 @@
-"""hd_trio's settings files load into its settings: no unknown key, no value refused."""
+"""hd_trio's settings files load into its settings: no unknown key, no value refused; every kind of monitor has its settings."""
 
 import unittest
 from pathlib import Path
 
-from apps.hd_trio.settings import Settings
+from apps.hd_trio.settings import MONITORS, Monitor, Settings
 from modules.settings import BaseSettings, Field, Group, SettingsStore
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
@@ -17,6 +17,9 @@ class SettingsFilesTest(unittest.TestCase):
             for name in names:
                 with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
                     self.assertTrue(STORE.load(Settings(), group, name))
+
+    def test_every_kind_of_monitor_has_its_settings(self) -> None:
+        self.assertEqual(list(MONITORS), list(Monitor))
 
     def test_the_pinned_readouts(self) -> None:
         def pinned(settings: BaseSettings) -> list[str]:
