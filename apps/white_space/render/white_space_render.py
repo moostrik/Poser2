@@ -74,6 +74,11 @@ class WhiteSpaceRender(Render):
         # Row 5 — per-player: the player's crop, pose compositor + data overlays
         # cam_image[0] texture used as fallback for non-GPU crop path (GPU crop is default)
         fallback_cam_texture = self.L[Layers.cam_image][0].texture
+
+        def track_colors() -> list[Color]:
+            """The players' colors, for the features drawn per track."""
+            return settings.colors.track_colors
+
         for i in range(self.max_players):
             cam_crop = self.L[Layers.cam_crop][i] = render.crop_image_layer(i, board)
             self.L[Layers.pose][i]     = render.PoseCompositor(
@@ -83,11 +88,11 @@ class WhiteSpaceRender(Render):
                 settings.preview.pose,
                 settings.colors,
             )
-            self.L[Layers.data_W][i]    = render.FeatureWindowLayer(i, board, settings.data, settings.colors)
-            self.L[Layers.data_F][i]    = render.FeatureFrameLayer( i, board, settings.data, settings.colors)
+            self.L[Layers.data_W][i]    = render.FeatureWindowLayer(i, board, settings.data, track_colors)
+            self.L[Layers.data_F][i]    = render.FeatureFrameLayer( i, board, settings.data, track_colors)
             self.L[Layers.data_time][i] = render.MotionTimeDraw(i, board, settings.data_time)
-            self.L[Layers.data_playhead_W][i] = render.FeatureWindowLayer(i, board, settings.playhead_data, settings.colors, feature_map=PLAYHEAD_FEATURE_MAP)
-            self.L[Layers.data_playhead_F][i] = render.FeatureFrameLayer( i, board, settings.playhead_data, settings.colors, feature_map=PLAYHEAD_FEATURE_MAP)
+            self.L[Layers.data_playhead_W][i] = render.FeatureWindowLayer(i, board, settings.playhead_data, track_colors, feature_map=PLAYHEAD_FEATURE_MAP)
+            self.L[Layers.data_playhead_F][i] = render.FeatureFrameLayer( i, board, settings.playhead_data, track_colors, feature_map=PLAYHEAD_FEATURE_MAP)
 
         # The dummy's column, last in the same row: its skeleton at LERP, the only stage it is in
         # (the pose compositor overlays CLEAN, SMOOTH and PREDICT over a crop it has neither of),
@@ -96,11 +101,11 @@ class WhiteSpaceRender(Render):
         self.L[Layers.dummy_pose][d] = render.PoseLineLayer(d, board, render.PoseLineLayerSettings(
             use_scores=True, use_bbox=False, color=Color(1.0, 1.0, 1.0),
         ), stage=int(Stage.LERP), line_width=settings.preview.pose.line_width, line_smooth=settings.preview.pose.line_smooth)
-        self.L[Layers.data_W][d]    = render.FeatureWindowLayer(d, board, settings.data, settings.colors)
-        self.L[Layers.data_F][d]    = render.FeatureFrameLayer( d, board, settings.data, settings.colors)
+        self.L[Layers.data_W][d]    = render.FeatureWindowLayer(d, board, settings.data, track_colors)
+        self.L[Layers.data_F][d]    = render.FeatureFrameLayer( d, board, settings.data, track_colors)
         self.L[Layers.data_time][d] = render.MotionTimeDraw(d, board, settings.data_time)
-        self.L[Layers.data_playhead_W][d] = render.FeatureWindowLayer(d, board, settings.playhead_data, settings.colors, feature_map=PLAYHEAD_FEATURE_MAP)
-        self.L[Layers.data_playhead_F][d] = render.FeatureFrameLayer( d, board, settings.playhead_data, settings.colors, feature_map=PLAYHEAD_FEATURE_MAP)
+        self.L[Layers.data_playhead_W][d] = render.FeatureWindowLayer(d, board, settings.playhead_data, track_colors, feature_map=PLAYHEAD_FEATURE_MAP)
+        self.L[Layers.data_playhead_F][d] = render.FeatureFrameLayer( d, board, settings.playhead_data, track_colors, feature_map=PLAYHEAD_FEATURE_MAP)
 
         # Rows 2–4 — shared panoramic layers; constructed after cam layers so textures are ready.
         # The calibration strip owns row 2 by itself: it consumes all four camera images at once and

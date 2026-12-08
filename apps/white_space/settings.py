@@ -16,6 +16,7 @@ from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.tracker import PanoramicTrackerSettings
 from modules.pose import nodes, pipeline, trackers, window, analytics
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionHealthSettings, Runtime, PoseDetectorSettings
+from modules.utils import Color
 from modules.window import WindowManagerSettings, WindowSettings
 from .light import LightSettings, PoseInstrumentSettings
 from .inout import OscLightSenderSettings, UdpLightReceiverSettings
@@ -328,8 +329,11 @@ class PlayheadDataLayerSettings(BaseSettings):
     line_smooth:       Field[float]               = Field(1.0)
     use_scores:        Field[bool]                = Field(False)
     render_labels:     Field[bool]                = Field(True)
+    left:              Field[Color]               = Field(Color(1.0, 0.5, 0.0), description="The pose's left side")
+    right:             Field[Color]               = Field(Color(0.0, 1.0, 1.0), description="The pose's right side")
     use_history_color: Field[bool]                = Field(False)
-    angle_offset:      Field[render.AngleOffset]         = Field(render.AngleOffset.NONE, description="Shift ±π angles before drawing: HALF_PI puts the seam at -π/2, PI at 0")
+    history:           Field[Color]               = Field(Color(0.5, 0.5, 0.5), description="The lines' one color, as a history")
+    angle_offset:     Field[render.AngleOffset]         = Field(render.AngleOffset.NONE, description="Shift ±π angles before drawing: HALF_PI puts the seam at -π/2, PI at 0")
 
 
 class BeamLightSimSettings(BaseSettings):

@@ -116,7 +116,7 @@ class LowFlowRender(Render):
                     0: render.TimeSeriesLayer(self.frozen_board, cast(render.TimeSeriesLayerSettings, settings))})
             case Monitor.POSE:
                 return render.Monitor(place=ChainLayers.pose_monitor, layers={
-                    i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings), self.settings.colors) for i in cams})
+                    i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings)) for i in cams})
             case flat:
                 place, stage = FLAT_MONITORS[flat]
                 return render.Monitor(place=place, layers={

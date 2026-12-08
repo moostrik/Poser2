@@ -159,7 +159,8 @@ class HdTrioRender(Render):
                     0: render.TimeSeriesLayer(self.frozen_board, cast(render.TimeSeriesLayerSettings, settings))})
             case Monitor.POSE:
                 return render.Monitor(place=ChainLayers.pose_monitor, layers={
-                    i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings), self.settings.colors) for i in cams})
+                    i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings),
+                                                    track_colors=self._track_colors) for i in cams})
             case Monitor.MOTION_TIME:
                 return render.Monitor(place=ChainLayers.motion_time, layers={
                     i: render.MotionTimeDraw(i, self.frozen_board, cast(render.MotionTimeDrawSettings, settings)) for i in cams})
@@ -352,6 +353,10 @@ class HdTrioRender(Render):
         """`cam_id`'s player's track color."""
         colors: list[Color] = self.settings.colors.track_colors
         return colors[cam_id % len(colors)]
+
+    def _track_colors(self) -> list[Color]:
+        """The players' track colors."""
+        return self.settings.colors.track_colors
 
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
         """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""

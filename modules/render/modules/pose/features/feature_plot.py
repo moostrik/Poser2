@@ -5,7 +5,6 @@ from modules.gl import Fbo, Text, clear_color
 from modules.pose import BaseScalarFeature
 from modules.utils import Color, Rect
 
-from ....color_settings import ColorSettings
 from ....data_cache import DataCache
 from .data_layer_settings import DataLayerSettingsProtocol, LayerMode, TRACK_COLOR_FEATURES
 
@@ -17,13 +16,15 @@ LabelPlace = Callable[[int, int, Rect], tuple[int, int]]
 
 class FeaturePlot(Generic[T]):
     """What a feature layer draws into and with: its mode, its colors, its plot and label Fbos, the data it last drew
-    and its labels."""
+    and its labels. A feature drawn per track takes the players' colors from `track_colors`, without it the settings'
+    colors."""
 
-    def __init__(self, mode: LayerMode, settings: DataLayerSettingsProtocol, color_settings: ColorSettings,
+    def __init__(self, mode: LayerMode, settings: DataLayerSettingsProtocol,
+                 track_colors: Callable[[], list[Color]] | None,
                  feature_map: dict[IntEnum, type[BaseScalarFeature]], draw_labels: bool, font_size: int) -> None:
         self._mode: LayerMode = mode
         self.settings: DataLayerSettingsProtocol = settings
-        self._color_settings: ColorSettings = color_settings
+        self._track_colors: Callable[[], list[Color]] | None = track_colors
         self.feature_map: dict[IntEnum, type[BaseScalarFeature]] = feature_map
         self._font_size: int = font_size
         self._was_active: bool = False
@@ -86,13 +87,14 @@ class FeaturePlot(Generic[T]):
                 self._label_fbo.draw()
 
     def colors(self) -> list[tuple[float, float, float, float]]:
-        """The line colors: the history color, the track colors for a feature drawn per track, or the default colors."""
-        if self.settings.use_history_color:
-            return [self._color_settings.history.to_tuple()]
-        feature_type = self.feature_map[self.settings.feature_field]
-        if feature_type in TRACK_COLOR_FEATURES:
-            return self._color_settings.track_color_tuples
-        return self._color_settings.default_color_tuples
+        """The line colors: the history color, the players' colors for a feature drawn per track, or the left and
+        right colors."""
+        s: DataLayerSettingsProtocol = self.settings
+        if s.use_history_color:
+            return [s.history.to_tuple()]
+        if self._track_colors is not None and self.feature_map[s.feature_field] in TRACK_COLOR_FEATURES:
+            return [c.to_tuple() for c in self._track_colors()]
+        return [s.left.to_tuple(), s.right.to_tuple()]
 
     def update_labels(self, labels: list[str], place: LabelPlace) -> None:
         """Draw the labels, each at its place, while they are shown (`draw_labels`), the settings ask for them, and they

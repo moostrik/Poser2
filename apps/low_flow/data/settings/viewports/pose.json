@@ -10,6 +10,12 @@
         "features": "NONE",
         "lines": {
           "use_scores": false,
+          "color": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+          },
           "line_width": 3.0,
           "line_smooth": 0.0
         },
@@ -20,7 +26,25 @@
           "line_smooth": 1.0,
           "use_scores": false,
           "render_labels": true,
+          "left": {
+            "r": 1.0,
+            "g": 0.5,
+            "b": 0.0,
+            "a": 1.0
+          },
+          "right": {
+            "r": 0.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+          },
           "use_history_color": false,
+          "history": {
+            "r": 0.5,
+            "g": 0.5,
+            "b": 0.5,
+            "a": 1.0
+          },
           "angle_offset": "NONE"
         }
       },
@@ -32,6 +56,12 @@
         "features": "NONE",
         "lines": {
           "use_scores": false,
+          "color": {
+            "r": 1.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+          },
           "line_width": 3.0,
           "line_smooth": 0.0
         },
@@ -42,7 +72,25 @@
           "line_smooth": 1.0,
           "use_scores": false,
           "render_labels": true,
+          "left": {
+            "r": 1.0,
+            "g": 0.5,
+            "b": 0.0,
+            "a": 1.0
+          },
+          "right": {
+            "r": 0.0,
+            "g": 1.0,
+            "b": 1.0,
+            "a": 1.0
+          },
           "use_history_color": false,
+          "history": {
+            "r": 0.5,
+            "g": 0.5,
+            "b": 0.5,
+            "a": 1.0
+          },
           "angle_offset": "NONE"
         }
       }

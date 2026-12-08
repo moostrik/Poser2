@@ -1,6 +1,6 @@
 # Standard library imports
 from enum import IntEnum
-from typing import cast
+from typing import Callable, cast
 
 # Third-party imports
 import numpy as np
@@ -8,14 +8,13 @@ import numpy as np
 # Local application imports
 from modules.board import HasWindows
 from modules.gl import Texture, Image, clear_color
-from modules.utils import Rect
+from modules.utils import Color, Rect
 from modules.pose import FeatureWindow, BaseScalarFeature
 from modules.settings import BaseSettings
 from ....layer_base import LayerBase
 from ..shaders import Window
 from .data_layer_settings import DataLayerSettingsProtocol, LayerMode, FEATURE_MAP, AngleOffset, has_pi_range, offset_angles
 from .feature_plot import FeaturePlot
-from ....color_settings import ColorSettings
 
 
 class FeatureWindowLayer(LayerBase):
@@ -23,15 +22,17 @@ class FeatureWindowLayer(LayerBase):
 
     Displays feature values as horizontal lines (one per feature element),
     with time flowing left-to-right. Sources data from various window trackers
-    via the board's per-track windows. `track_id` is an input its owner may set.
+    via the board's per-track windows. `track_id` is an input its owner may set; a feature drawn per track takes the
+    players' colors from `track_colors`, without it the settings' colors.
     """
 
-    def __init__(self, track_id: int, board: HasWindows, settings: BaseSettings, color_settings: ColorSettings,
+    def __init__(self, track_id: int, board: HasWindows, settings: BaseSettings,
+                 track_colors: Callable[[], list[Color]] | None = None,
                  feature_map: dict[IntEnum, type[BaseScalarFeature]] = FEATURE_MAP) -> None:
         self.track_id: int = track_id
         self._board: HasWindows = board
         self.settings: DataLayerSettingsProtocol = cast(DataLayerSettingsProtocol, settings)
-        self._plot: FeaturePlot[FeatureWindow] = FeaturePlot(LayerMode.WINDOW, self.settings, color_settings, feature_map,
+        self._plot: FeaturePlot[FeatureWindow] = FeaturePlot(LayerMode.WINDOW, self.settings, track_colors, feature_map,
                                                              draw_labels=True, font_size=30)
         self._image: Image = Image()
 

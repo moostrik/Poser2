@@ -1,18 +1,17 @@
 # Standard library imports
 from enum import IntEnum
-from typing import cast
+from typing import Callable, cast
 
 # Local application imports
 from modules.board import HasFrames
 from modules.gl import Texture, clear_color
-from modules.utils import Rect
+from modules.utils import Color, Rect
 from modules.pose import AngleVelocity, Angles, BaseScalarFeature, Frame
 from modules.settings import BaseSettings
 from ....layer_base import LayerBase
 from ..shaders import Feature
 from .data_layer_settings import DataLayerSettingsProtocol, LayerMode, FEATURE_MAP, AngleOffset, has_pi_range, offset_angles
 from .feature_plot import FeaturePlot
-from ....color_settings import ColorSettings
 
 
 def _label_place(i: int, count: int, rect: Rect) -> tuple[int, int]:
@@ -25,15 +24,17 @@ class FeatureFrameLayer(LayerBase):
     """Visualizes a single pose feature as horizontal lines per joint.
 
     Displays feature values as horizontal lines with color cycling through
-    a configurable color list. Transparent background. `track_id` is an input its owner may set.
+    a configurable color list. Transparent background. `track_id` is an input its owner may set; a feature drawn per
+    track takes the players' colors from `track_colors`, without it the settings' colors.
     """
 
-    def __init__(self, track_id: int, board: HasFrames, settings: BaseSettings, color_settings: ColorSettings,
+    def __init__(self, track_id: int, board: HasFrames, settings: BaseSettings,
+                 track_colors: Callable[[], list[Color]] | None = None,
                  feature_map: dict[IntEnum, type[BaseScalarFeature]] = FEATURE_MAP) -> None:
         self.track_id: int = track_id
         self._board: HasFrames = board
         self.settings: DataLayerSettingsProtocol = cast(DataLayerSettingsProtocol, settings)
-        self._plot: FeaturePlot[Frame] = FeaturePlot(LayerMode.FRAME, self.settings, color_settings, feature_map,
+        self._plot: FeaturePlot[Frame] = FeaturePlot(LayerMode.FRAME, self.settings, track_colors, feature_map,
                                                      draw_labels=False, font_size=14)
         self._shader: Feature = Feature()
 

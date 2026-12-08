@@ -1,7 +1,7 @@
 """ Renders pose keypoints as lines into an offscreen buffer """
 
 # Standard library imports
-from typing import Protocol
+from typing import Callable, Protocol
 
 # Local application imports
 from modules.settings import Field, BaseSettings
@@ -34,10 +34,12 @@ class PoseLineLayer(LayerBase):
     """A track's pose lines, drawn again when the pose, the window or the look changes. `track_id`, `stage`, `window`,
     `line_width` and `line_smooth` (pixels) are inputs its owner sets: in a `window` of the camera image, an upright
     rect in 0 to 1 of it, rows down, or a `PointPlacement`, the points lie where the image has them; without one their
-    box fills the layer. Colored with the track's color of `color_settings`, without them with the settings' color."""
+    box fills the layer. Colored with the track's color of `color_settings`, else in the color `color` gives at each
+    update, else in the settings' color."""
 
     def __init__(self, track_id: int, board: HasFrames, settings: PoseLineLayerSettings, color_settings: ColorSettings | None = None, *,
-                 stage: int = 0, window: Rect | PointPlacement | None = None, line_width: float = 4.0, line_smooth: float = 2.0) -> None:
+                 stage: int = 0, window: Rect | PointPlacement | None = None, line_width: float = 4.0, line_smooth: float = 2.0,
+                 color: Callable[[], Color] | None = None) -> None:
         self.settings: PoseLineLayerSettings = settings
         self.stage: int = stage
         self.line_width: float = line_width
@@ -45,6 +47,7 @@ class PoseLineLayer(LayerBase):
         self.track_id: int = track_id
         self.window: Rect | PointPlacement | None = window
         self._color_settings: ColorSettings | None = color_settings
+        self._color: Callable[[], Color] | None = color
         self._board: HasFrames = board
         self._fbo: Fbo = Fbo()
         self._data_cache: DataCache[Frame]= DataCache[Frame]()
@@ -89,6 +92,8 @@ class PoseLineLayer(LayerBase):
         if self._color_settings is not None:
             colors = self._color_settings.track_color_tuples
             color = colors[self.track_id % len(colors)]
+        elif self._color is not None:
+            color = self._color().to_tuple()
         window: tuple | None = (None if self.window is None else tuple(self.window) if isinstance(self.window, Rect)
                                 else self.window.placement)
         drawn: tuple = (window, self.line_width, self.line_smooth, color, s.use_scores, s.use_bbox)

@@ -1,4 +1,4 @@
-"""ColorSettings: the players' track colors, the pose's side colors and the history color."""
+"""ColorSettings: the players' track colors and the history color."""
 
 from modules.settings import Field, BaseSettings
 from modules.utils import Color
@@ -14,9 +14,6 @@ class ColorSettings(BaseSettings):
     player_5:    Field[Color] = Field(Color(0.0, 1.0, 1.0), description="Player 5's track color")
     player_6:    Field[Color] = Field(Color(1.0, 0.5, 0.0), description="Player 6's track color")
     player_7:    Field[Color] = Field(Color(0.5, 0.0, 1.0), description="Player 7's track color")
-    pose_left:   Field[Color] = Field(Color(1.0, 0.5, 0.0), description="The pose's left side")
-    pose_right:  Field[Color] = Field(Color(0.0, 1.0, 1.0), description="The pose's right side")
-    pose_center: Field[Color] = Field(Color(1.0, 1.0, 1.0), description="The pose's center line")
     history:     Field[Color] = Field(Color(0.5, 0.5, 0.5), description="A feature drawn in one color, as its history")
 
     @property
@@ -31,8 +28,3 @@ class ColorSettings(BaseSettings):
     def track_color_tuples(self) -> list[tuple[float, float, float, float]]:
         """Return all player colors as RGBA tuples (for GL layers)."""
         return [c.to_tuple() for c in self.track_colors]
-
-    @property
-    def default_color_tuples(self) -> list[tuple[float, float, float, float]]:
-        """Default data-layer palette (pose_left + pose_right) as RGBA tuples."""
-        return [self.pose_left.to_tuple(), self.pose_right.to_tuple()]

@@ -110,7 +110,9 @@ app's monitors. That class is the setup's `viewports` tab, with settings files o
 
 `PoseMonitorCompositor` is given a window (`set_window`), an upright rect on the camera image or a `PointPlacement`, a
 window that places the points itself and may turn, and draws in it the pose of its stage: one player, the lowest track
-id, in its track color. The pose's features go over it. It knows nothing of what the window comes from, a crop, the
+id, in the lines' own color, so two monitors on two stages differ, or in the color an app hands in (`line_color`). The
+pose's features go over it, in the plot's own colors; a feature drawn per track takes the players' colors an app hands
+in (`track_colors`). It knows nothing of what the window comes from, a crop, the
 input or a view, so it lies over any layer that shows the same window. The flow apps give it their view's: deep_flow
 and low_flow a rect, hd_trio its `ViewWindow`, which turns with the player. The lines are drawn again only when the
 pose, the window or their look changes.

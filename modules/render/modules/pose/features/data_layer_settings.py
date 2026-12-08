@@ -9,6 +9,7 @@ import numpy as np
 # Local application imports
 from modules.settings import Field, BaseSettings
 from modules.pose import SCALAR_FEATURES, TRACK_FEATURES, BaseScalarFeature, SYMMETRIC_PI_RANGE
+from modules.utils import Color
 
 
 # ---------------------------------------------------------------------------
@@ -90,7 +91,10 @@ class DataLayerSettingsProtocol(Protocol):
     line_smooth:       float
     use_scores:        bool
     render_labels:     bool
+    left:              Color
+    right:             Color
     use_history_color: bool
+    history:           Color
     angle_offset:      AngleOffset
 
 
@@ -105,5 +109,8 @@ class DataLayerSettings(BaseSettings):
 
     use_scores:     Field[bool]  = Field(False, description="Fade a value by its score")
     render_labels:  Field[bool]  = Field(True, description="The elements' names beside their lines")
+    left:           Field[Color] = Field(Color(1.0, 0.5, 0.0), description="The pose's left side")
+    right:          Field[Color] = Field(Color(0.0, 1.0, 1.0), description="The pose's right side")
     use_history_color: Field[bool] = Field(False, description="All lines in the history color")
+    history:        Field[Color] = Field(Color(0.5, 0.5, 0.5), description="The lines' one color, as a history")
     angle_offset:   Field[AngleOffset] = Field(AngleOffset.NONE, description="Shift ±π angles before drawing: HALF_PI puts the seam at -π/2, PI at 0")
