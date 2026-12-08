@@ -179,9 +179,9 @@ class LerpStageSettings(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class PerceptionGroup(BaseSettings):
-    """The perception on the PC, in the order it runs: what its models run on, the person detector, the player selector, the
-    players' boxes, the pose model and the mask, each model with its run, then the perception frame join and the
-    perception's light."""
+    """The perception on the PC, in the order it runs: what its models run on and whether a replay plays the recorded
+    masks, the person detector, the player selector, the players' boxes, the pose model and the mask, each model with
+    its run, then the perception frame join and the perception's light."""
     runtime      : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)

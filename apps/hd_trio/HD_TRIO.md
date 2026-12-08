@@ -90,10 +90,14 @@ unsynced, so at a cut one pose of an entry can belong to the video chunk on the 
 **(deduction)**, which its capture time says. A video recorder that fails to start records no poses. The pose recorder's own start records
 the poses alone.
 
-A recording holds per camera the video, the poses and the camera's tracklets as the tracker hands them on, each named
-with its player's slot, with the camera's players, as a camera that picks its players records them. `-sim` plays a recording on the PC (`camera.replay`
-on) and plays only its video: the PC's perception finds the players in it again, so every recording plays, an old one
-too. The replay hands the frames on as stored.
+A recording holds per camera the video, the poses, the camera's tracklets as the tracker hands them on, each named
+with its player's slot, with the camera's players, as a camera that picks its players records them, and RVM's masks as
+the screens had them, one tile a camera, with each player's box
+([RECORDING.md](../../modules/recording/RECORDING.md#the-tracks)). `-sim` plays a recording on the PC
+(`camera.replay` on): the PC's perception finds the players in its video again, and with `perception.replay_masks` on
+the recorded masks take RVM's place, which is then not made, so the screens show the masks of the recording. A
+recording without masks, any before them, plays with `replay_masks` off, RVM making its masks again; with it on, its
+frames wait for masks that never come, then show none **(deduction)**. The replay hands the frames on as stored.
 
 ## The sequencer
 

@@ -43,6 +43,7 @@ frame and its join sit at the root.
 | `PoseDetector`                       | `pose/`                                             | its own        | RTMPose, 17 points a player                                        |
 | `CameraPoseProducer`                 | `pose/camera_pose_producer.py`                      | its own        | the poses a camera makes, live or recorded, as pose sets           |
 | `PersonSegmenter`                    | `segmentation/`                                     | its own        | Robust Video Matting, a mask a player                              |
+| `SegmentationMasksTrackCodec`        | `segmentation/segmentation_masks_track_codec.py`    | the recorder's | its masks as a recording's tracks, and back on the GPU             |
 | `PersonDetector`                     | `person/`                                           | its own        | the camera's YOLO, the players' boxes on the PC (the PC detector, perception's last model) |
 | `FaceDetector`                       | `face/`                                             | its own        | SCRFD and the 106 landmarks, the faces (smile)                     |
 | `Runner`, `ScheduledRunner`          | `runner/runner.py`                                  | its stage's    | runs a model on its own thread and stream, a `utils.Stage`         |
@@ -180,7 +181,9 @@ head, whose boxes come 2 to 4 ms sooner than YOLO26n-seg's and whose poses no la
 
 With the camera's poses, live or fed, low_flow's masks are the camera's too: its YOLO26n-seg finds each frame's mask,
 each pixel the slot of the player it shows, at the detector's 640x512 ([OAK4.md](../camera/oak4/OAK4.md#pose-stages)),
-and RVM is not loaded. A recording holds no masks, so a replay has none. The camera's mask is coarse, its edge 4 px off
+and RVM is not loaded. A recording holds them, and a replay plays them
+([RECORDING.md](../recording/RECORDING.md#the-recorded-poses-and-masks)); hd_trio records RVM's masks, and a replay
+plays them in RVM's place. The camera's mask is coarse, its edge 4 px off
 RVM's in the crop on average, and moves more from frame to frame ([TIMING.md](TIMING.md#lowflows-mask-from-the-camera-the-probe)).
 
 Perception hands the camera's masks on as they came, unfiltered: each frame's mask of slots is a result of its own

@@ -71,20 +71,22 @@ fragmented file has no frame count ffprobe reads without a scan.
 A track is a timed sequence of one kind of data, named by its producer (`TrackHeader`): a picture track is an `.mp4`
 of its own, a line track a `.csv` of its own, its columns named in its header. Each header says how a capture takes
 its track: it completes the capture (color, depth, confidence, readings) or follows
-it, a later one ending the wait (tracklets, players, poses, masks). One item may fill several tracks (a depth frame its
+it, a later one ending the wait (tracklets, players, poses, masks, the segmentation's masks). One item may fill several tracks (a depth frame its
 depth and its confidence). The apps' producers make these:
 
-| Track        | Kind    | Producer            | Holds                                                                            |
-|--------------|---------|---------------------|----------------------------------------------------------------------------------|
-| `color`      | picture | the camera          | the camera's video, at the recorder's codec and quality                          |
-| `depth`      | picture | the camera          | 12-bit codes, lossy at `-q:v` 10 ([Depth](../camera/CAMERA.md#depth-in-a-recording)) |
-| `confidence` | picture | the camera          | the depth's confidence, 8-bit gray, lossy                                        |
-| `readings`   | line    | the camera          | tilt and roll (°), exposure (µs), ISO, and the recorded frame a fed frame was    |
-| `tracklets`  | line    | the camera pipeline | a row per tracklet: `id`, `status`, its box, `age`, `track_id` (the slot)        |
-| `players`    | line    | the camera pipeline | a row per slot of the players a camera that picks its players held              |
-| `poses`      | line    | the pose stage      | a row per `track_id`: the crop's box and its 17 points' x, y and score           |
-| `masks`      | picture | the camera pipeline | each pixel's player slot as a gray level, lossy                                  |
-| `mask_slots` | line    | the camera pipeline | a row per slot in a frame's masks                                                |
+| Track                | Kind    | Producer            | Holds                                                                                    |
+|----------------------|---------|---------------------|------------------------------------------------------------------------------------------|
+| `color`              | picture | the camera          | the camera's video, at the recorder's codec and quality                                  |
+| `depth`              | picture | the camera          | 12-bit codes, lossy at `-q:v` 10 ([Depth](../camera/CAMERA.md#depth-in-a-recording))     |
+| `confidence`         | picture | the camera          | the depth's confidence, 8-bit gray, lossy                                                |
+| `readings`           | line    | the camera          | tilt and roll (°), exposure (µs), ISO, and the recorded frame a fed frame was            |
+| `tracklets`          | line    | the camera pipeline | a row per tracklet: `id`, `status`, its box, `age`, `track_id` (the slot)                |
+| `players`            | line    | the camera pipeline | a row per slot of the players a camera that picks its players held                       |
+| `poses`              | line    | the pose stage      | a row per `track_id`: the crop's box and its 17 points' x, y and score                   |
+| `masks`              | picture | the camera pipeline | each pixel's player slot as a gray level, lossy                                          |
+| `mask_slots`         | line    | the camera pipeline | a row per slot in a frame's masks                                                        |
+| `segmentation_masks` | picture | the segmentation    | each player's alpha × 255 in a tile at the crop size, 8-bit gray, lossy at `-q:v` 10     |
+| `segmentation_boxes` | line    | the segmentation    | a row per player in its tile's order: `tile`, `track_id`, its crop's box in image pixels |
 
 A picture's fidelity is its producer's: exact (lossless, for data that must come back bit for bit), lossy at the
 quality its data needs, or lossy at the recorder's codec and quality, for a picture that is only looked at. Its
@@ -125,11 +127,32 @@ frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latenc
 - The masks are low_flow's, on its camera route only. Slot k of n is gray level round((k + 1) × 255 / n) and
   no player 0, so a level comes back as the nearest slot through the codec's error; n, `max_players`, is the masks'
   header's `slots`.
+- The segmentation's masks are hd_trio's, RVM's alpha matte of each player, as the perception frame join gets them
+  (`segmentation.SegmentationMasksTrackCodec`). The picture is a row of tiles, as many as one camera holds players
+  (one in hd_trio), each at the crop size, a player's alpha × 255, a missing player's tile zero; every masks message
+  fills the whole picture, nobody's all zero, as a picture track without a picture yet drops its capture. The line
+  holds a row per player in its tile's order: `tile`, `track_id` and the box its crop was cut at, in pixels of the
+  straight image, empty for a player whose mask was dropped; nobody is a sample without rows, and a set the
+  segmentation did not run records no line, so the line is recorded as not come. The picture's header info holds
+  `tiles`, `tile_width`, `tile_height` and `alpha_scale` (255), the line's `box` (the space) and `image_width`,
+  `image_height`.
 - The recorded frame in `readings` matches the frames of two recordings made of one, each fed to the camera.
 - Not recorded: the reprojection, the rotation and `view_tilt` (a playback makes its own, from the recorded tilt, the
   app's rotation and its `view_tilt`), the camera pipeline, the camera's settings.
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many files, each written once, when its chunk ends.
+
+The segmentation masks' quality (`MASK_QUALITY`) is the one that keeps a soft edge: a synthetic moving silhouette,
+blurred (σ 3 px) with per-frame noise on its edge, 540 × 720 as at `P720`, 60 frames, through `hevc_qsv` on the
+iGPU and back, keyframes every 30; the error in levels of 255, on the edge (0 < alpha < 255) and where it is 0 or
+255. No recorded RVM mask existed to measure on; a real one, smoother, comes back at least as close **(deduction)**:
+
+| `-q:v`        | Edge, mean | Edge, 99th percentile | 0 or 255, largest | KB per frame |
+|---------------|------------|-----------------------|-------------------|--------------|
+| 0 (default)   | 3.03       | 13                    | 35                | 9.2          |
+| 10 (the used) | 0.50       | 2                     | 13                | 24.6         |
+| 18            | 1.26       | 4                     | 22                | 17.0         |
+| 24            | 2.41       | 10                    | 37                | 11.3         |
 
 ### Reading a chunk without our player
 
@@ -324,6 +347,10 @@ tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (lo
 - The masks' replay hands each capture's entry on as the camera pipeline's masks message (`CameraMasks`), marked
   straight, stamped with its capture; low_flow takes them on `device` `CAMERA` for the perception frame join, as
   live. An entry recorded without a mask plays none.
+- The segmentation masks' replay hands each capture's entry on as the segmentation's masks (`Masks`), stamped with its
+  capture, each mask uploaded to the GPU and written before it goes on, its box back on the image by the recorded
+  image size; hd_trio takes them with perception's `replay_masks` on, in place of RVM, which is then not made, and
+  cuts no segmentation crop. An entry not run plays as not run, a dropped mask as its player without a mask.
 - The poses are by the recorded `track_id`, as are the recorded players. A host tracker's players, on the recorded
   tracklets, have the same ones, as it is the same tracker on the same messages as live **(deduction)**.
 

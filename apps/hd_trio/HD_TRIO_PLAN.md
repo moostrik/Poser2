@@ -29,31 +29,7 @@ makes stale.
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
 | tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
 | colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
-| masks (B) | `modules/video`'s gray and 12-bit round trips with 0 and 255 (0 and 4095) back unchanged; ffprobe: `color_range=pc` on every gray track of the new recording; the codec's tests and its quality round trip; -sim recording a session: the first frames of the recording keep their color, the recorder drops no capture (the encoder budget, its drop count), each camera's masks file plays in any player as the player's gray silhouette in its crop; that recording on -sim with `replay_masks` on: the mask on `VIEW_0`/`VIEW_1` and the silhouette on the screens as when it was recorded, RVM greyed on the perception tab and not in the perception light (Matthias); an old recording on -sim with `replay_masks` off as today |
-
-## B. hd_trio records its masks
-
-hd_trio's mask is RVM's, one per camera (one player a camera): an alpha matte, float16 0–1 on the GPU at the
-segmentation's crop size (`segmentation.crop_size`: 540 × 720 at `studio.json`'s `P720`, 810 × 1080 at `umu.json`'s
-`P1080` **(deduction)**), with the box its crop was cut at, by track id, in perception's `Masks` result, handed on
-written; the render reads only its `mask` and `box` (`ViewMask.place`) **(seen)**. The depth's confidence is recorded as
-its own picture track, 8-bit gray, lossy (`PixelFormat.GRAY`, `Fidelity.LOSSY`), declared by its producer's codec
-(`CameraTrackCodec`) **(seen)**.
-
-6. **Docs.** HD_TRIO.md's Recordings: what a recording holds (the masks) and what `-sim` plays; RECORDING.md's track
-   table (the two tracks, the producer perception's segmentation, the tile row, the box's space, the quality) and "The
-   recorded poses and masks" (hd_trio's masks' replay); PERCEPTION.md: RVM's masks recorded, and its line "A recording
-   holds no masks, so a replay has none", stale since low_flow's masks are recorded **(seen)**; CAMERA.md unchanged.
-7. **Tests.** In `modules/perception/segmentation/tests/`: the codec's headers and info; a round trip of the tile row
-   (within the lossy step), slots, track ids and boxes in pixels; nobody, not run and a dropped mask; a picture for
-   every message, nobody's included; the recorder writing the line of a result not run as not come, which "not run"
-   rests on (`Recorder`'s write, "every line track that has a sample") **(deduction)**; the item's capture time on
-   the play's clock. hd_trio's tests and pyright; the check row in A.
-
-### B's names to settle
-
-- The codec `SegmentationMasksTrackCodec`, its tracks `segmentation_masks` and `segmentation_boxes`, qualified by
-  their producer beside the camera's `MasksTrackCodec`; the setting `replay_masks`.
+| masks (built) | `modules/video`'s gray and 12-bit round trips: 0 and 255 (0 and 4095) back, the streams tagged full range; the codec's tests; its quality measured on a synthetic mask (RECORDING.md); owed: -sim recording a session (Matthias): ffprobe `color_range=pc` on its gray tracks, the first frames keep their color, the recorder drops no capture (the encoder budget, its drop count), each camera's `segmentation_masks` plays in any player as the player's gray silhouette in its crop; that recording on -sim with `replay_masks` on: the mask on `VIEW_0`/`VIEW_1` and the silhouette on the screens as when it was recorded, RVM greyed on the perception tab and not in the perception light; an old recording on -sim with `replay_masks` off as today |
 
 ## On location (later)
 
@@ -77,7 +53,3 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: A, the on-location camera test
-- An item that leaves its package is finished, its GPU work included: B5, the replayed mask uploaded before it goes on
-- A model answers every image it is handed, None where it did not run: B3, B5, the replay in the segmenter's place
-- Its tests sit in its `tests/` folder: B1, B7
-- A tensor read on another stream than the one that made it is marked there (`record_stream`): B3's encode
