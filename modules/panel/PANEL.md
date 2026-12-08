@@ -266,54 +266,55 @@ verdict's (`Widget.status`).
 
 ### The layer lists
 
-`LayerList` (`Widget.layer_list`) is a list of an enum's members as layers in draw order, the bottom first, the
-textbook layer list (OBS's sources, After Effects' layers); the flow apps' viewports are four of them ([RENDER.md](../render/RENDER.md#viewports)). It builds on `SortableList`'s order logic.
+`LayerList` (`layer_list.py`) shows a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) as layers in
+draw order, the bottom first, the textbook layer list (OBS's sources, After Effects' layers): a layer is made when it
+is placed, with its own settings, and is gone when it is removed. The apps whose viewports are still a fixed pool of
+slots show theirs with `SlotLayerList` (`Widget.layer_list`), below.
 
-- A row is its member's `LayerRow`: its name, a `tune` icon, a remove icon and a drag handle, in one row that does
-  not fold (the textbook layer row: the options sit behind one properties icon). A removed member keeps its settings.
-- A row dragged by its handle into another list of the same settings instance moves there (SortableJS `pull`); both
-  lists build their rows again from their values. When that list holds the layer already (a layer without settings),
-  it only leaves the first. A slot sits in one list.
+- A row is its child's `LayerRow`: its kind's name, a `tune` icon, a remove icon and a drag handle, in one row that
+  does not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
+  its overlay and its unsaved mark go by the child's id.
+- A chip dropped into a list, or a kind picked in the add menu at the right of its title row, adds a new child of
+  the kind at its kind's starting values; the menu lists every kind and no chip dims, so a list may hold two of a
+  kind, two layers each drawn every frame. The remove icon removes the child and its settings.
+- A row dragged by its handle moves its child within its list or into another list of the same settings instance
+  (SortableJS `pull`), with its id and its settings. The list follows its group list's changes (`on_change`), its
+  own, another client's and a load's, and builds its rows again at each.
 - A row is moved by its handle (SortableJS through NiceGUI's `make_sortable`, by pointer events, so a mouse and a
   touch alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`,
   `Order`) move their rows the same way.
-- A layer's settings are the child of the group beside the list's settings declared `Group(..., layers=True)`, one
-  per member, named after it in lower case. That group has no box of its own. A member without a child (the final
-  picture), or whose child shows nothing, has no `tune` icon.
 - The `tune` icon opens all the layer's settings in an overlay at the row (`page.overlay`), titled with the layer's
   name, its fields and groups built as in a tab (a monitor's `advanced` as a group box). The overlay is a menu, so it
   stays open while its controls are used and closes on a click outside or on its close icon. Its red `restart_alt`
   icon asks "Reset <layer> to defaults?" and sets the whole layer back to its starting values (`mirror.reset`,
-  [SETTINGS.md](../settings/SETTINGS.md#groups-and-sharing)).
-- The page passes its row builder in (`Layers`), so the controls import nothing of the page; the list unbinds its
+  [SETTINGS.md](../settings/SETTINGS.md#groups-and-sharing)). A layer whose settings show nothing has no `tune` icon.
+- The page passes its row builder in (`LayerCard`), so the list imports nothing of the page; the list unbinds its
   rows' controls when it builds its rows again.
-- The list's title sits on top, inside its box; a label "<name> · <note>" shows the name as a group's title, 14 px
-  bold white, so the list reads above its rows, and the note in grey. The title's fold arrow folds the list; its open state is kept in the panel's state file.
-- A group of an `enabled` switch and one layer list (a viewport, `page._list_group`) shows as that list, titled with
-  the group's name, and its switch sits bare at the right of the title, before the add icon (`TitleSwitch`). The
-  rows of a list that is off look as normal; the switch alone shows it. The page hands the lists of one settings
-  instance, its own fields and such groups, to one `LayerLists` (`ListSource`).
-- An enum's members are grouped by kind: a member's `kind` (sent by the mirror, [SETTINGS.md](../settings/SETTINGS.md#the-mirror))
-  names it, and a member without one is a kind of its own. The members of one kind are its slots, each with its own
-  settings (Fluid 0, Fluid 1), so one kind can be drawn twice with two looks.
+- The list's title sits on top, inside its box, 14 px bold white, so the list reads above its rows. The title's fold
+  arrow folds the list; its open state is kept in the panel's state file.
+- A group list shows under its own name. A group of a bool field and one group list whose `switch` names that field
+  (a viewport, `page._list_place`) shows as that list, titled with the group's name, and its switch sits bare at the
+  right of the title, before the add icon (`TitleSwitch`). The rows of a list that is off look as normal; the switch
+  alone shows it. The page hands the group lists of one settings instance to one `LayerLists`.
 - Above the lists of one settings instance a row of chips (`ChipRow`, `chip_row.js`), one per kind in the enum's
-  order, drags a kind into any list: the drop takes the kind's first slot that is in no list and puts it where it was
-  dropped. NiceGUI's `make_sortable` moves the dragged element itself, so the row drags SortableJS's own copy and the
-  list builds its rows again from its value. A kind whose slots are all in lists shows its chip dim and takes no drop.
-- A member without settings in the lists' layers group (Final; in hd_trio also the camera readings, the view's pose
-  and the silhouette) draws the same wherever it is, so it takes no slot: it goes in any list that does not hold it
-  yet, and its chip never dims.
-- The add icon at the right of a list's title row opens a menu of the kinds it can take, a free slot or a member
-  without settings it does not hold; the slot goes at the end, on top.
-- A slot that a settings file has in two lists stays so, one layer drawn twice; drops and adds take only free slots.
-  A removed row frees its slot, which keeps its settings.
-- Of the lists of one settings instance the first shows, then each that holds a member, then the first empty one as
+  order, drags a kind into any list, where it was dropped. NiceGUI's `make_sortable` moves the dragged element
+  itself, so the row drags SortableJS's own copy and the list builds its rows again from its group list.
+- Of the lists of one settings instance the first shows, then each that holds a child, then the first empty one as
   the new list: one 40 px row with a dashed edge, its add icon, "New <name>" and the hint "· drag new layer here". A
   dropped chip or an added kind makes it a list; a list emptied of its last row goes. The other empty lists are
   hidden, as the render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)). The new list's
   rows lie over its row and take a drop only while a chip is held (`poser-chip-held`), so its add icon stays
   clickable.
-- The lists of one settings instance sit two by two.
+
+`SlotLayerList` is a list field of an enum's members with the same rows, chips and title. Its members are grouped by
+kind: a member's `kind` (sent by the mirror, [SETTINGS.md](../settings/SETTINGS.md#the-mirror)) names it, and a member
+without one is a kind of its own. The members of one kind are its slots (Fluid 0, Fluid 1), each with its own
+settings, the child of the group beside the lists declared `Group(..., layers=True)`, named after it in lower case;
+that group has no box of its own. A drop or an add takes the kind's first slot that is in no list, and a kind whose
+slots are all in lists shows its chip dim. A member without settings there (Final; in hd_trio also the camera
+readings, the view's pose and the silhouette) takes no slot: it goes in any list that does not hold it yet, and its
+chip never dims. A removed row frees its slot, which keeps its settings; a slot that a settings file has in two lists
+stays so. A group of an `enabled` switch and one such list (`page._list_group`) shows as that list.
 
 ## The window
 

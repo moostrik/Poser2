@@ -107,6 +107,19 @@ class TestPage(unittest.TestCase):
         self.page.mouse.up()
         return number.inner_text()
 
+    def test_a_group_list_adds_a_new_layer_of_any_kind_from_its_menu(self) -> None:
+        group_list = self.page.locator(".poser-field[data-description=group_list]")
+        rows = group_list.locator(".poser-layer")
+        self.assertEqual(rows.count(), 2)
+        for _ in range(2):      # two of one kind
+            group_list.locator(".poser-list-add").click()
+            self.page.locator(".q-menu .q-item", has_text="A").first.click()
+            self.page.wait_for_timeout(200)
+        self.assertEqual(rows.count(), 4)
+        chips = self.page.locator(".poser-fields:has(.poser-field[data-description=group_list]) .poser-layer-chip")
+        self.assertEqual((chips.count(), self.page.locator(".poser-fields:has(.poser-field[data-description=group_list]) "
+                                                           ".poser-layer-chip.poser-off").count()), (2, 0))     # none dims
+
     def test_a_digit_drag_steps_its_place_and_clamps(self) -> None:
         # the number is 1.0, 0 to 5: its ones are character 0, its tenths character 2
         self.assertEqual(self.drag(0, 2 * PIXELS + 2), "3.0")

@@ -16,13 +16,14 @@ from typing import Any, Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import BaseSettings, Field, Access, Group, Widget, mirror
+from modules.settings import BaseSettings, Field, Access, Group, GroupList, SettingsList, Widget, mirror
 
-from .controls import ICON_BUTTON, LISTS, ActionButton, Control, Foldable, GroupActivity, GroupBox, LayerLists, LayerRow, Layers, ListFold, ListSource, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
+from .controls import ICON_BUTTON, LISTS, SPANS, ActionButton, Bound, Control, Foldable, GroupActivity, GroupBox, SlotLayerLists, LayerRow, Layers, ListFold, ListSource, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
 from .address_button import address_button
 from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .dialog import ROLE_CLASSES, ActionRole, confirm
 from .file_button import file_button
+from .layer_list import LayerList, LayerLists
 from .settings_file import SettingsFile
 from .marks import Marks
 from .state import PanelState
@@ -75,7 +76,7 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 
 # -- groups ------------------------------------------------------------------------------
 
-def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
+def body(settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
          depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None) -> None:
     """One settings instance's content, in the current slot: its fields in blocks, then a group per child
     with visible content but a child of layers (`Group(layers=True)`, whose layers' rows build them).
@@ -97,8 +98,10 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
                                      if Widget.resolve(field) is Widget.layer_list]
         grouped: dict[str, ListSource] = {name: source for name, child in settings.children.items()
                                           if (source := _list_group(name, child)) is not None}
+        places: dict[str, ListPlace] = {name: place for name, child in settings.children.items()
+                                        if (place := _list_place(name, settings, child, path)) is not None}
         sources += grouped.values()
-        lists: LayerLists | None = LayerLists(sources, layers) if sources else None
+        lists: SlotLayerLists | None = SlotLayerLists(sources, layers) if sources else None
         entries: list[tuple[BaseSettings, str, Field, str]] = [(settings, name, field, path) for name, field in fields]
         entries += [(source.settings, source.name, source.settings.fields[source.name], state.card_key(path, name))
                     for name, source in grouped.items()]
@@ -118,10 +121,13 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
                         marks.add(control.title_label, owner, name)
                     if control.bound:
                         controls.append(control)
+        if places:
+            _layer_lists(list(places.values()), controls, state, marks=marks, path=path)
 
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
-            if not has_visible_content(child) or isinstance(group, Group) and group.layers or name in grouped:
+            if (not has_visible_content(child) or isinstance(group, Group) and group.layers or name in grouped
+                    or name in places):
                 continue
             description: str = group.description if isinstance(group, Group) else ""
             active_when = group.active_when if isinstance(group, Group) else None
@@ -140,6 +146,68 @@ def _list_group(name: str, settings: BaseSettings) -> ListSource | None:
     return ListSource(settings, lists[0], label=generate_label(name), switch="enabled")
 
 
+class ListPlace(NamedTuple):
+    """A group list as the page shows it: its title, the instance whose bool field *switch* is shown at the title's
+    right, its state key and its tree path."""
+    settings_list: SettingsList
+    label: str
+    owner: BaseSettings
+    switch: str | None
+    description: str
+    key: str
+    path: str
+
+
+def _list_place(name: str, parent: BaseSettings, child: BaseSettings, path: str) -> ListPlace | None:
+    """How *parent*'s child *name* shows as a layer list: a group list itself, or a group of the switch its one group
+    list names and that list, titled with the group's name; None for any other child."""
+    key: str = PanelState.card_key(path, name)
+    declared = getattr(type(parent), name, None)
+    if isinstance(child, SettingsList) and isinstance(declared, GroupList):
+        return ListPlace(child, generate_label(name), parent, declared.switch, declared.description, key, key)
+    lists = [(list_name, getattr(type(child), list_name, None), grand) for list_name, grand in child.children.items()]
+    if len(lists) != 1 or not isinstance(lists[0][2], SettingsList) or not isinstance(lists[0][1], GroupList):
+        return None
+    list_name, group_list, settings_list = lists[0]
+    assert isinstance(group_list, GroupList) and isinstance(settings_list, SettingsList)
+    visible: list[str] = [field_name for field_name, field in child.fields.items() if field.visible]
+    if group_list.switch is None or visible != [group_list.switch]:
+        return None
+    return ListPlace(settings_list, generate_label(name), child, group_list.switch, group_list.description, key,
+                     PanelState.card_key(key, list_name))
+
+
+def _layer_lists(places: list[ListPlace], controls: list[Bound], state: PanelState, *, marks: Marks,
+                 path: str) -> None:
+    """The chip row and the layer lists of one instance's group lists (`layer_list.LayerLists`), in a block of the
+    current grid; each list's fold kept as a group's, and its title marked while a value under it is unsaved."""
+    lists = LayerLists(places[0].settings_list)
+    with ui.element("div").classes("poser-fields w-full"):
+        lists.build_chips()     # on a line of its own above the layer lists
+        block = ui.element("div").classes("poser-block")
+    with block:
+        for place in places:
+            with ui.element("div").classes("poser-field poser-layer-list").style(
+                    f"--span: {SPANS[Widget.layer_list]}") as entry:
+                if place.description:
+                    entry.props["data-description"] = place.description
+                fold = ListFold(state.card_open(place.key, default=True),
+                                lambda open, key=place.key: state.set_card_open(key, open))
+                layer_list = LayerList(place.settings_list, place.label,
+                                       partial(_child_card, state=state, marks=marks, path=place.path), lists,
+                                       owner=place.owner, switch=place.switch, description=place.description,
+                                       fold=fold)
+            if layer_list.title_label is not None:
+                marks.add(layer_list.title_label, place.settings_list)
+            controls.append(layer_list)
+
+
+def _child_card(child_id: str, label: str, settings: BaseSettings, header: Callable[[], None], controls: list[Bound],
+                *, state: PanelState, marks: Marks, path: str) -> None:
+    """A group list's child's row (`layer_list.LayerCard`): the layer's row of its settings, kept by its id."""
+    layer_row(child_id, settings, controls, state, marks=marks, path=path, header=header, label=label)
+
+
 def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold | None:
     """A list's fold: open unless the state says folded, and every fold kept; None for any other field."""
     if not issubclass(control_class(field), LISTS):
@@ -148,7 +216,7 @@ def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold
     return ListFold(state.card_open(key, default=True), lambda open: state.set_card_open(key, open))
 
 
-def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
+def group_box(name: str, settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
               depth: int, expansions: list[Foldable], path: str, description: str = "",
               layers: Layers | None = None, parent: BaseSettings | None = None,
               active_when: tuple[str, Any] | None = None) -> None:
@@ -200,7 +268,7 @@ def fold_all(groups: list[Foldable]) -> None:
             group.open()
 
 
-def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
+def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Bound], *,
                 state: PanelState, marks: Marks, path: str) -> None:
     """A layer's row of a layer list: `header` builds its remove and its drag handle; a layer without settings is its
     row alone (`controls.CardBuilder`)."""
@@ -210,26 +278,26 @@ def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], N
     layer_row(name, settings, controls, state, marks=marks, path=path, header=header)
 
 
-def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
-              path: str, header: Callable[[], None] | None = None) -> None:
+def layer_row(name: str, settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
+              path: str, header: Callable[[], None] | None = None, label: str | None = None) -> None:
     """A layer's row (`controls.LayerRow`): its name, a `tune` icon that opens all its settings in an overlay
     (`overlay`), then `header`'s remove and drag handle; greyed when the layer is inactive. A layer without visible
-    settings has no `tune` icon."""
-    label: str = generate_label(name)
+    settings has no `tune` icon. *label* is its text, else its name's."""
+    text: str = label if label is not None else generate_label(name)
 
     def icons() -> None:
         if has_visible_content(settings):
-            overlay(label, settings, controls, state, marks=marks, path=state.card_key(path, name))
+            overlay(text, settings, controls, state, marks=marks, path=state.card_key(path, name))
         if header is not None:
             header()
 
-    row = LayerRow(label, icons)
+    row = LayerRow(text, icons)
     marks.add(row.title, settings)
     if settings.inactive:
         row.element.classes("poser-inactive")
 
 
-def overlay(layer: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
+def overlay(layer: str, settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
             path: str) -> None:
     """A layer's settings in an overlay, in the current slot: a `tune` icon that opens it at the row, titled with the
     layer's name, its fields and groups built as in a tab. It stays open while its controls are used and closes on a
@@ -322,7 +390,7 @@ def cam_ids(root: BaseSettings) -> dict[int, str]:
     return found if len(set(found.values())) > 1 else {}
 
 
-def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -> None:
+def pinned_bar(root: BaseSettings, controls: list[Bound], state: PanelState) -> None:
     """The pinned fields of the whole tree above the tabs, scaled down: a row of what can be changed and a row of what
     can only be read, the lights first; each in the order of the panel's cards. A pinned field that is not `visible` is in the bar alone. Nothing when nothing is pinned."""
     fields: list[tuple[BaseSettings, str, Field]] = []
@@ -367,7 +435,7 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
             _readout_row(readouts, controls, ids)
 
 
-def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Control], ids: dict[int, str]) -> None:
+def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list[Bound], ids: dict[int, str]) -> None:
     """A row of the pinned bar: each read-only field's status badge or chip, a camera's with its id (`cam_ids`)."""
     with ui.row().classes("w-full gap-3 flex-wrap items-center"):
         for settings, name, field in readouts:
@@ -409,7 +477,7 @@ class TabBar:
         self.show_toggles()
         ui.add_head_html("<script>panel.keepTabScroll();</script>")   # each tab keeps its scroll position
 
-    def panels_for(self, entries: list[TabEntry], controls: list[Control], marks: Marks) -> None:
+    def panels_for(self, entries: list[TabEntry], controls: list[Bound], marks: Marks) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
         with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-tab rounded").style("padding-bottom: 320px;"):
@@ -460,7 +528,7 @@ class TabBar:
 
 # -- the page ----------------------------------------------------------------------------
 
-def unbind(controls: list[Control]) -> None:
+def unbind(controls: list[Bound]) -> None:
     """Unbind a gone client's controls from the mirror."""
     for control in controls:
         control.unbind()
@@ -475,7 +543,7 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
 
     Returns the number of bound controls. *on_exit* is called by the exit button; *log_buffer*
     feeds the log drawer; *files* are the parts' settings files, by part."""
-    controls: list[Control] = []    # the bound controls of this client
+    controls: list[Bound] = []    # the bound controls of this client
     ui.context.client.on_delete(partial(unbind, controls))     # before the build, which can fail halfway
     marks = Marks(root, files)
     ui.context.client.on_delete(marks.unbind)

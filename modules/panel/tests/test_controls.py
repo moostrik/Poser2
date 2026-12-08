@@ -8,7 +8,7 @@ from typing import Any
 from modules.settings import BaseSettings, Field, Group, Widget, mirror
 from modules.utils import Color, Point2f, Rect
 
-from ..controls import (CONTROLS, Checklist, Control, Fallback, LayerList, LayerLists, Layers, ListSource, PinnedReadout, Order, Playlist, SortableList, SwitchList,
+from ..controls import (CONTROLS, Checklist, Control, Fallback, SlotLayerList, SlotLayerLists, Layers, ListSource, PinnedReadout, Order, Playlist, SortableList, SwitchList,
                         control_class, format_readout, format_time, generate_label, hide_css_class)
 from ..page import _list_group, cam_ids
 
@@ -226,12 +226,12 @@ class TestLayerList(unittest.TestCase):
         def show_use(control: Any, *, new: bool, hidden: bool) -> None:
             control.use = "new" if new else "hidden" if hidden else ""
 
-        self.cls: Any = type("Bare", (LayerList,), {"widget": None, "build": build, "_rebuild": rebuild,
+        self.cls: Any = type("Bare", (SlotLayerList,), {"widget": None, "build": build, "_rebuild": rebuild,
                                                     "_show_free": show_free, "show_use": show_use})
         self.root = LayerRoot()
         self.root.initialize()
         viewports = self.root.viewports
-        self.lists = LayerLists([ListSource(viewports, name) for name in ("viewport_0", "viewport_1", "viewport_2")])
+        self.lists = SlotLayerLists([ListSource(viewports, name) for name in ("viewport_0", "viewport_1", "viewport_2")])
         self.output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None, lists=self.lists)
         self.other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None, lists=self.lists)
         self.third = self.cls(viewports, "viewport_2", viewports.fields["viewport_2"], None, lists=self.lists)
@@ -293,7 +293,7 @@ class TestLayerList(unittest.TestCase):
         def build_card(name: str, settings: BaseSettings | None, header: Any, controls: list) -> None:
             built.append((name, settings))
 
-        rows: Any = type("Rows", (LayerList,), {"widget": None, "build": lambda control: None})
+        rows: Any = type("Rows", (SlotLayerList,), {"widget": None, "build": lambda control: None})
         control = rows.__new__(rows)
         monitors = LayerMonitors()
         control.layers = Layers(monitors, build_card)
@@ -327,7 +327,7 @@ class TestLayerList(unittest.TestCase):
 
     def test_a_kind_without_settings_goes_in_every_list_once(self) -> None:
         viewports = self.root.viewports
-        lists = LayerLists([ListSource(viewports, name) for name in ("viewport_0", "viewport_1", "viewport_2")],
+        lists = SlotLayerLists([ListSource(viewports, name) for name in ("viewport_0", "viewport_1", "viewport_2")],
                            Layers(SlotMonitors(), lambda *_: None))
         output = self.cls(viewports, "viewport_0", viewports.fields["viewport_0"], None, lists=lists)
         other = self.cls(viewports, "viewport_1", viewports.fields["viewport_1"], None, lists=lists)
@@ -346,7 +346,7 @@ class TestLayerList(unittest.TestCase):
         source = _list_group("viewport_1", groups.viewport_1)
         self.assertEqual(source, ListSource(groups.viewport_1, "layers", label="Viewport 1", switch="enabled"))
         assert source is not None
-        lists = LayerLists([ListSource(groups.viewport_0, "layers", "Viewport 0", "enabled"), source])
+        lists = SlotLayerLists([ListSource(groups.viewport_0, "layers", "Viewport 0", "enabled"), source])
         output = self.cls(groups.viewport_0, "layers", groups.viewport_0.fields["layers"], None, lists=lists)
         other = self.cls(groups.viewport_1, "layers", groups.viewport_1.fields["layers"], None, lists=lists)
         self.assertEqual(other.source.label, "Viewport 1")

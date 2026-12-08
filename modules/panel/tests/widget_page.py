@@ -9,7 +9,7 @@ from pathlib import Path
 
 from nicegui import app, ui
 
-from modules.settings import BaseSettings, Field, Group, Pinned, Widget
+from modules.settings import BaseSettings, Field, Group, GroupList, Pinned, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
 
 from ..page import STATIC_DIR, STATIC_URL, body, head, pinned_bar
@@ -70,10 +70,21 @@ class Viewport(BaseSettings):
     inner = Group(Look)
 
 
+class Stack(BaseSettings):
+    enabled: Field[bool] = Field(True, description="enabled")
+    layers = GroupList({Mode.A: Look, Mode.B: Looks}, default=[Mode.A, Mode.B], switch="enabled",
+                       description="group_list")
+
+
+class Stacks(BaseSettings):
+    stack = Group(Stack)
+
+
 class Root(BaseSettings):
     widgets = Group(Widgets)
     viewport = Group(Viewport)
     looks = Group(Looks, layers=True)
+    stacks = Group(Stacks)
 
 
 def main() -> None:
@@ -81,7 +92,7 @@ def main() -> None:
     root = Root()
     root.initialize()
     state = PanelState(state_path)
-    for name in ("widgets", "viewport"):
+    for name in ("widgets", "viewport", "stacks"):
         state.set_card_open(PanelState.card_key("", name), True)
     app.add_static_files(STATIC_URL, STATIC_DIR)
 
