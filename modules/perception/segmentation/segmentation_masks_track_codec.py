@@ -1,6 +1,6 @@
 """SegmentationMasksTrackCodec: the segmentation's masks of one camera's image (`Masks`) as two tracks of a recording,
 both following the capture: `segmentation_masks`, a gray picture of `tiles` tiles at the crop size side by side, each
-a player's alpha × 255, lossy at `MASK_QUALITY`; and `segmentation_boxes`, a line of a row per player in its tile's
+a player's alpha × 255, lossy at the encoder's default quality; and `segmentation_boxes`, a line of a row per player in its tile's
 order: the tile, its `track_id` and the box its crop was cut at, in pixels of the straight image. Played back as the
 segmentation's masks, each uploaded to the GPU."""
 
@@ -21,7 +21,6 @@ from .image import Image, ImageDict
 SEGMENTATION_MASKS_TRACK: str = 'segmentation_masks'
 SEGMENTATION_BOXES_TRACK: str = 'segmentation_boxes'
 
-MASK_QUALITY: int = 30          # the masks' constant quality, `-q:v`: the video's (RECORDING.md)
 BOX_COLUMNS: tuple[str, ...] = ('box_x_px', 'box_y_px', 'box_width_px', 'box_height_px')
 SEGMENTATION_BOX_COLUMNS: tuple[str, ...] = ('tile', 'track_id', *BOX_COLUMNS)
 BOX_DECIMALS: int = 2
@@ -41,7 +40,7 @@ class SegmentationMasksTrackCodec:
         self.tile_size: tuple[int, int] = tile_size
         self.image_sizes: list[tuple[int, int]] = image_sizes
         self._headers: list[TrackHeader] = [
-            picture_header(SEGMENTATION_MASKS_TRACK, CaptureRole.FOLLOWS, PixelFormat.GRAY, Fidelity.LOSSY, MASK_QUALITY),
+            picture_header(SEGMENTATION_MASKS_TRACK, CaptureRole.FOLLOWS, PixelFormat.GRAY, Fidelity.LOSSY),
             line_header(SEGMENTATION_BOXES_TRACK, CaptureRole.FOLLOWS, SEGMENTATION_BOX_COLUMNS)]
         self._stream: torch.cuda.Stream | None = None      # the upload's, made at the first decode
 

@@ -85,7 +85,7 @@ depth and its confidence). The apps' producers make these:
 | `poses`              | line    | the pose stage      | a row per `track_id`: the crop's box and its 17 points' x, y and score                   |
 | `masks`              | picture | the camera pipeline | each pixel's player slot as a gray level, lossy                                          |
 | `mask_slots`         | line    | the camera pipeline | a row per slot in a frame's masks                                                        |
-| `segmentation_masks` | picture | the segmentation    | each player's alpha × 255 in a tile at the crop size, 8-bit gray, lossy at `-q:v` 30     |
+| `segmentation_masks` | picture | the segmentation    | each player's alpha × 255 in a tile at the crop size, 8-bit gray, lossy                  |
 | `segmentation_boxes` | line    | the segmentation    | a row per player in its tile's order: `tile`, `track_id`, its crop's box in image pixels |
 
 A picture's fidelity is its producer's: exact (lossless, for data that must come back bit for bit), lossy at the
@@ -146,9 +146,9 @@ frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latenc
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
   of settings file; not in the chunks: a recording is many files, each written once, when its chunk ends.
 
-The segmentation masks' quality (`MASK_QUALITY`, 30) is the video's: a mask is estimated from the color, so it holds
-no finer edge than the color it comes from. Measured on one camera of a recorded hd_trio session (v4, 1:52 at 23 fps,
-re-encoded on the iGPU, decoded on the CPU of HDgamma); the error in levels of 255 on the edge (0 < alpha < 255),
+The segmentation masks are lossy at the encoder's default quality, as the color is: a mask is estimated from the
+color, so it holds no finer edge than the color it comes from. Measured on one camera of a recorded hd_trio session
+(v4, 1:52 at 23 fps, re-encoded on the iGPU, decoded on the CPU of HDgamma); the error in levels of 255 on the edge (0 < alpha < 255),
 against the masks as recorded at `-q:v` 10:
 
 | Codec, `-q:v`   | Size    | Edge, mean | Decode, one thread | A jump of 200 frames |
@@ -156,6 +156,8 @@ against the masks as recorded at `-q:v` 10:
 | HEVC, 10        | 63.6 MB | the base   | 7.9 s              | 179 ms               |
 | HEVC, 30        | 10.4 MB | 3.0        | 4.2 s              | 125 ms               |
 | H.264, 30       | 12.5 MB | 2.8        | 2.8 s              | 89 ms                |
+| HEVC, default   | 16.2 MB | 2.1        |                    |                      |
+| H.264, default  | 18.3 MB | 2.1        | 2.9 s              |                      |
 
 The same `-q:v` on a synthetic moving silhouette, blurred (σ 3 px) with per-frame noise on its edge, 540 × 720 as at
 `P720`, 60 frames, through `hevc_qsv` on the iGPU and back, keyframes every 30; the error in levels of 255, on the
