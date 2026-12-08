@@ -148,7 +148,7 @@ frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latenc
 
 The segmentation masks are lossy at the encoder's default quality, as the color is: a mask is estimated from the
 color, so it holds no finer edge than the color it comes from. Measured on one camera of a recorded hd_trio session
-(v4, 1:52 at 23 fps, re-encoded on the iGPU, decoded on the CPU of HDgamma); the error in levels of 255 on the edge (0 < alpha < 255),
+(v4, 3:39 at 23 fps, re-encoded on the iGPU, decoded on the CPU of HDgamma); the error in levels of 255 on the edge (0 < alpha < 255),
 against the masks as recorded at `-q:v` 10:
 
 | Codec, `-q:v`   | Size    | Edge, mean | Decode, one thread | A jump of 200 frames |
