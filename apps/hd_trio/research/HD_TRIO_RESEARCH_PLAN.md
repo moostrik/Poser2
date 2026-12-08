@@ -50,7 +50,8 @@ Goal: the hd_trio research recordings on HDgamma become recordings in today's la
 ## D. Run
 
 1. **A few first.** Problem: what the scientists need from the files and the viewer is not known yet; converting all of them before that risks doing it twice. Fix: A and B run on a few recordings, one each from v2, v3 and v4 (the v4 one with poses in its `.h5`), into `C:\Developer\DATA\work\matthias\Movement\<version>\<recording>`, mirroring `raw` (candidates, status ok in the catalog: v2 UMU251227-1415, v3 UMU260428-1230, v4 UMU261206-1420; the scientists' own picks go first); the scientists watch them in the viewer and read the files with the guide, and their feedback comes back into this plan, including whether they look frame by frame or only over time, and whether they only look at the masks or measure with them (masks are about 80 % of a converted recording, about 4× the color; their quality sets most of the set's size) (keyframes stay at the encoder's default for every track, his word).
-2. **Convert the set.** Problem: the rest are still in the old layout. Fix: once Matthias has looked at the three D1 recordings and is happy (his word; the scientists' feedback is not waited for), A and B run over all of v2, v3 and v4 (about 15 GB again), then counts are checked against the originals. New v4 recordings arrive until about 14 December, so a run skips recordings already converted and runs once more after that date.
+2. **Each recording starts fresh.** Problem: one offline pass over several recordings carries the tracker's and player selector's state from one recording into the next (`run()` resets nothing), so a recording's first frames get the last one's tracks (seen in the D1 rerun: v3/v4 boxes from frame 0 instead of 5; each recording in its own process matched). D3 runs over hundreds. Fix: the pass makes its stages anew at the start of each recording, the tracker and selector and every other stage that remembers earlier frames (the segmenter's memories, the crops' last poses). Check: three recordings in one call give the same tracks as each in its own process.
+3. **Convert the set.** Problem: the rest are still in the old layout. Fix: once Matthias has looked at the three D1 recordings and is happy (his word; the scientists' feedback is not waited for), A and B run over all of v2, v3 and v4 (about 15 GB again), then counts are checked against the originals. New v4 recordings arrive until about 14 December, so a run skips recordings already converted and runs once more after that date.
 
 ## E. Chunks
 
@@ -71,5 +72,6 @@ Goal: the hd_trio research recordings on HDgamma become recordings in today's la
 | C8 | stream reader tests per format and codec; D1 mask sizes and errors against the measured numbers; HD player plays them |
 | C3 | the build starts from `work\matthias\hd_player` on HDgamma with no venv active and plays a recording |
 | D1 | the scientists' feedback, written into this plan |
-| D2 | totals per version against the originals; originals unchanged |
+| D2 | three recordings in one call give the same tracks as each in its own process |
+| D3 | totals per version against the originals; originals unchanged |
 | E1 | hd_trio's tests; one short hd_trio recording is one chunk |
