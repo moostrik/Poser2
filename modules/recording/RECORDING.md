@@ -88,7 +88,8 @@ depth and its confidence). The apps' producers make these:
 
 A picture's fidelity is its producer's: exact (lossless, for data that must come back bit for bit), lossy at the
 quality its data needs, or lossy at the recorder's codec and quality, for a picture that is only looked at. Its
-encode follows from its pixel format and fidelity on the recorder's chip ([VIDEO.md](../video/VIDEO.md#streams)).
+encode follows from its pixel format and fidelity on the recorder's chip ([VIDEO.md](../video/VIDEO.md#streams)); a
+gray track is tagged full range, as its codes are, so any reader takes them as written.
 Every picture track shares `keyframe_interval`, so a seek, which goes to a color keyframe, lands whole in all of them;
 a track with its keyframes elsewhere would come back with its references missing. The confidence keeps its own track,
 as the depth's empty chroma cannot hold it: `hevc_qsv` encodes 12 bits only as 4:2:0, which halves it to 240 × 150,

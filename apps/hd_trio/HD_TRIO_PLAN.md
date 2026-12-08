@@ -40,19 +40,6 @@ written; the render reads only its `mask` and `box` (`ViewMask.place`) **(seen)*
 its own picture track, 8-bit gray, lossy (`PixelFormat.GRAY`, `Fidelity.LOSSY`), declared by its producer's codec
 (`CameraTrackCodec`) **(seen)**.
 
-1. **Gray tracks in full range.** Problem: a gray picture track (`PixelFormat.GRAY`, `GRAY12`: the depth, its
-   confidence, low_flow's masks, and B3's) uses its codes' full range, 0–255 (0–4095), but its `.mp4` is tagged video
-   (TV) range, as `picture_encode` sets no range **(seen)**; a reader outside ours (ffmpeg's default gray conversion, a
-   scientist's tool) squeezes it to 16–235 and reads it wrong (the video thread's finding). Our own reader asks ffmpeg
-   for the stored format (`nv12`, `p012le`, `decode_pix_fmt`), so it converts nothing and reads right **(seen)**. To do:
-   in `modules/video/stream/picture_format.py`, `picture_encode`, for `GRAY` and `GRAY12` only, color unchanged, the
-   stream tagged full range by its bitstream filter, `-bsf:v hevc_metadata=video_full_range_flag=1`, as B2 retags:
-   it changes the tag and no pixel, where `-color_range pc` on the raw input, which has no range, could have ffmpeg
-   scale the codes **(deduction)**. Every gray track is HEVC **(seen: depth `GRAY12`, confidence and masks `GRAY`, all
-   `LOSSY`)**. Checked by `modules/video`'s gray and 12-bit round-trip tests, with 0 and 255 (0 and 4095) back
-   unchanged, and ffprobe showing `color_range=pc` on a gray track. A recording made before keeps its tag and reads as
-   before in ours **(deduction)**. Docs: VIDEO.md's picture formats, where a gray picture's range is stated (gray
-   tracks full range, tagged so), RECORDING.md linking to it, and `PixelFormat`'s docstring.
 2. **Today's converted recordings retagged.** Problem: the recordings converted today carry the video-range tag on
    their gray tracks (their files **seen**, the tag **(deduction)** from `picture_encode`):
    `deep_flow/.../20261203-114356_DeepMeasurement_v2` (`depth`, `confidence`, two chunks) and

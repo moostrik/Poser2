@@ -151,8 +151,16 @@ class TestPictureEncode(unittest.TestCase):
     def test_a_lossy_picture_takes_its_quality_keyframes_and_no_b_frames(self) -> None:
         depth = video.picture_encode(video.PixelFormat.GRAY12, video.Fidelity.LOSSY, video.Hardware.iGPU, 10,
                                      keyframe_interval=30)
-        self.assertEqual(depth, ['-c:v', 'hevc_qsv', '-q:v', '10', '-pix_fmt', 'p012le', '-tag:v', 'hvc1', '-bf', '0',
+        self.assertEqual(depth, ['-c:v', 'hevc_qsv', '-q:v', '10', '-pix_fmt', 'p012le',
+                                 '-bsf:v', 'hevc_metadata=video_full_range_flag=1', '-tag:v', 'hvc1', '-bf', '0',
                                  '-g', '30', '-keyint_min', '30'])
+
+    def test_a_gray_picture_is_tagged_full_range_and_a_color_one_not(self) -> None:
+        gray = video.picture_encode(video.PixelFormat.GRAY, video.Fidelity.RECORDER, video.Hardware.iGPU,
+                                    codec=video.ClipCodec.H264)
+        self.assertIn('h264_metadata=video_full_range_flag=1', gray)
+        color = video.picture_encode(video.PixelFormat.COLOR, video.Fidelity.LOSSY, video.Hardware.iGPU)
+        self.assertNotIn('-bsf:v', color)
 
     def test_the_recorder_s_picture_keeps_its_codec_and_b_frames(self) -> None:
         color = video.picture_encode(video.PixelFormat.COLOR, video.Fidelity.RECORDER, video.Hardware.iGPU,

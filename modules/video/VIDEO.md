@@ -84,7 +84,12 @@ picks the encode that holds them on the recorder's chip, and raises where the ch
 | `GRAY`       | (H, W) uint8                   | lossless HEVC, GPU or CPU | HEVC at the producer's `-q:v` | the recorder's codec |
 | `GRAY12`     | (H, W) uint16 codes, 0 to 4095 | lossless HEVC, CPU        | HEVC, iGPU or CPU             | HEVC, iGPU or CPU    |
 
-- A gray picture rides in the luma over a neutral chroma plane, so no range is converted on the way.
+- A gray picture rides in the luma over a neutral chroma plane, so no range is converted on the way. Its codes span
+  the full range (0 to 255, 0 to 4095), and its stream is tagged so (`color_range` `pc`) by the codec's metadata
+  filter (`hevc_metadata`, `h264_metadata`), which changes the tag and no pixel; a reader outside ours that converts
+  gray then takes the codes as they are, where a video-range tag has it squeeze them to 16–235. Our reader asks for
+  the stored format and converts nothing either way, so a gray track written before, tagged video range, reads the
+  same (`probe`'s `full_range` says which).
 - 12 bits are HEVC on the iGPU (`hevc_qsv`) or the CPU: the GPU's NVENC has no 12-bit encode, and the iGPU no
   lossless one.
 - A lossy picture is encoded at constant quality (`-q:v`), not `global_quality`: at low values that breaks down to

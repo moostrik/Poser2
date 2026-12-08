@@ -1,4 +1,5 @@
-"""What ffprobe says about a clip: its first video stream's size, rate and exact frame count, and the clip's tags."""
+"""What ffprobe says about a clip: its first video stream's size, rate, exact frame count and range, and the
+clip's tags."""
 
 import json
 from dataclasses import dataclass, field
@@ -10,14 +11,15 @@ from .process import FFPROBE, run
 @dataclass(frozen=True)
 class StreamInfo:
     """A video stream of a clip: its size (px), its frame rate (frames/s, 0 when the file does not say), its frames,
-    the clip's comment tag (ClipWriter.comment), None when it has none, and all its tags, by their names in lower
-    case."""
+    the clip's comment tag (ClipWriter.comment), None when it has none, all its tags, by their names in lower case,
+    and whether its stream is tagged full range (`pc`); untagged it is video range."""
     width: int
     height: int
     fps: float
     frames: int
     comment: str | None
     tags: dict[str, str] = field(default_factory=dict)
+    full_range: bool = False
 
 
 def _ffprobe(args: list[str], path: str) -> dict:
@@ -33,7 +35,7 @@ def probe(path: str) -> StreamInfo:
     counted (a fragmented mp4, mkv, raw streams), which reads the file without decoding it. Raises when ffprobe fails
     or the clip has no video stream."""
     select = ['-select_streams', 'v:0']
-    info = _ffprobe([*select, '-show_entries', 'stream=nb_frames,r_frame_rate,width,height:format_tags'], path)
+    info = _ffprobe([*select, '-show_entries', 'stream=nb_frames,r_frame_rate,width,height,color_range:format_tags'], path)
     streams = info.get('streams', [])
     if not streams:
         raise RuntimeError(f'no video stream in {path}')
@@ -47,4 +49,5 @@ def probe(path: str) -> StreamInfo:
         frames = int(packets) if packets.isdigit() else 0
     fps = float(Fraction(found.get('r_frame_rate', '0/1'))) if found.get('r_frame_rate', '0/1') != '0/0' else 0.0
     tags: dict[str, str] = {str(key).lower(): str(value) for key, value in info.get('format', {}).get('tags', {}).items()}
-    return StreamInfo(int(found['width']), int(found['height']), fps, frames, tags.get('comment'), tags)
+    return StreamInfo(int(found['width']), int(found['height']), fps, frames, tags.get('comment'), tags,
+                      found.get('color_range') == 'pc')

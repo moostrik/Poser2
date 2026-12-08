@@ -1,5 +1,6 @@
 """`StreamWriter`: gray and 12-bit gray pictures through their encoders and back: lossy on the iGPU, exact bit for bit
-on the GPU and the CPU, and refused exact on the iGPU, which has no lossless mode."""
+on the GPU and the CPU, and refused exact on the iGPU, which has no lossless mode; each stream tagged full range, its
+codes' ends back as they went in."""
 
 import tempfile
 import time
@@ -24,8 +25,9 @@ def gray_frames() -> list[np.ndarray]:
 
 
 def round_trip(frames: list[np.ndarray], pixel_format: PixelFormat, fidelity: Fidelity, hardware: video.Hardware,
-               quality: int = 0) -> list[np.ndarray]:
-    """The frames written by a `StreamWriter` and read back by a `StreamReader` of the same pixel format."""
+               quality: int = 0, ranges: list[bool] | None = None) -> list[np.ndarray]:
+    """The frames written by a `StreamWriter` and read back by a `StreamReader` of the same pixel format; whether the
+    stream is tagged full range into `ranges`."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / 'track.mkv'
         writer = StreamWriter(pixel_format, fidelity, hardware, keyframe_interval=10, quality=quality)
@@ -35,7 +37,10 @@ def round_trip(frames: list[np.ndarray], pixel_format: PixelFormat, fidelity: Fi
             writer.submit_frame(frame)
         writer.stop()
         assert not writer.failed
-        assert video.probe(str(path)).frames == len(frames)
+        info: video.StreamInfo = video.probe(str(path))
+        assert info.frames == len(frames)
+        if ranges is not None:
+            ranges.append(info.full_range)
         read: list[np.ndarray] = []
         reader = StreamReader(0, 'track', lambda _c, _t, frame, _chunk, _id: read.append(frame.copy()), False, fps=1000.0,
                               pixel_format=pixel_format)
@@ -71,6 +76,28 @@ class IgpuTest(unittest.TestCase):
             self.assertEqual((back.shape, back.dtype), ((HEIGHT, WIDTH), np.uint16))
             self.assertLess(np.percentile(np.abs(back.astype(int) - frame.astype(int)), 99), 14)
 
+    def test_a_lossy_gray_picture_is_full_range(self) -> None:
+        frames = [np.zeros((HEIGHT, WIDTH), np.uint8) for _ in range(FRAMES)]
+        for frame in frames:
+            frame[:, WIDTH // 2:] = 255
+        ranges: list[bool] = []
+        read = round_trip(frames, PixelFormat.GRAY, Fidelity.LOSSY, video.Hardware.iGPU, ranges=ranges)
+        self.assertEqual(ranges, [True])
+        for back in read:
+            self.assertLessEqual(int(np.median(back[:, :WIDTH // 2 - 16])), 1)
+            self.assertGreaterEqual(int(np.median(back[:, WIDTH // 2 + 16:])), 254)
+
+    def test_a_lossy_12_bit_picture_is_full_range(self) -> None:
+        frames = [np.zeros((HEIGHT, WIDTH), np.uint16) for _ in range(FRAMES)]
+        for frame in frames:
+            frame[:, WIDTH // 2:] = 4095
+        ranges: list[bool] = []
+        read = round_trip(frames, PixelFormat.GRAY12, Fidelity.LOSSY, video.Hardware.iGPU, quality=10, ranges=ranges)
+        self.assertEqual(ranges, [True])
+        for back in read:
+            self.assertLessEqual(int(np.median(back[:, :WIDTH // 2 - 16])), 16)
+            self.assertGreaterEqual(int(np.median(back[:, WIDTH // 2 + 16:])), 4080)
+
     def test_an_exact_picture_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             StreamWriter(PixelFormat.GRAY, Fidelity.EXACT, video.Hardware.iGPU)
@@ -79,7 +106,10 @@ class IgpuTest(unittest.TestCase):
 class ExactTest(unittest.TestCase):
     def check(self, hardware: video.Hardware) -> None:
         frames = gray_frames()
-        read = round_trip(frames, PixelFormat.GRAY, Fidelity.EXACT, hardware)
+        frames[0][0, :2] = (0, 255)
+        ranges: list[bool] = []
+        read = round_trip(frames, PixelFormat.GRAY, Fidelity.EXACT, hardware, ranges=ranges)
+        self.assertEqual(ranges, [True])
         self.assertEqual(len(read), FRAMES)
         for frame, back in zip(frames, read):
             np.testing.assert_array_equal(back, frame)
