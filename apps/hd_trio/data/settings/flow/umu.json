@@ -196,10 +196,11 @@
       "advection": "MACCORMACK",
       "limiter": "CLAMP",
       "advection_scale": 2.0,
-      "fade_time": 0.0,
       "evaporation_time": 0.0,
       "evaporation_knee": 0.1
-    }
+    },
+    "fade_time_still": 18.0,
+    "fade_time_moving": 4.0
   },
   "lut": {
     "folder": "data/luts",

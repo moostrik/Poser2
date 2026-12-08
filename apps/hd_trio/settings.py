@@ -16,6 +16,7 @@ from modules.pose.window import WindowNodeSettings
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionHealthSettings, Runtime, \
     PersonDetectorSettings, PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
 from modules.gl import Colormap
+from modules.flow.fluid_2d import DensitySettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .artnet_bars import ArtNetBarsSettings
 
@@ -431,6 +432,20 @@ class RenderSettings(BaseSettings):
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
 
 
+class _DensitySettings(DensitySettings):
+    """The density, its fade the motion's (`MotionFadeFluid2DLayerSettings`)."""
+    fade_time: Field[float] = Field(0.0, visible=False, saved=False)
+
+
+class MotionFadeFluid2DLayerSettings(render.Fluid2DLayerSettings):
+    """Each screen's fluid, its density fading faster the more its player moves: from `fade_time_still` at rest to
+    `fade_time_moving` at full motion, along the motion squared (`RenderSettings.stage`'s `AngleMotion`, 0 to 1)."""
+    density: Group[_DensitySettings] = Group(_DensitySettings)
+    fade_time_still:  Field[float] = Field(18.0, min=0.0, max=300.0, step=1.0, block=True, description="Seconds the density takes to fade to 1% while the player stands still")
+    fade_time_moving: Field[float] = Field(4.0, min=0.0, max=300.0, step=1.0, description="Seconds at full motion; between the two along the motion squared")
+    fade_time_used:   Field[list[float]] = Field([0.0, 0.0, 0.0], access=Field.DISPLAY, description="Each screen's fade now (s)")
+
+
 class FlowSettings(BaseSettings):
     """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the final picture is
     drawn through."""
@@ -438,7 +453,7 @@ class FlowSettings(BaseSettings):
     color  : Group[TrackColorLayerSettings]      = Group(TrackColorLayerSettings, description="The color system: the player's foreground colorized, the density in the track color")
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
-    fluid  : Group[render.Fluid2DLayerSettings]  = Group(render.Fluid2DLayerSettings)
+    fluid  : Group[MotionFadeFluid2DLayerSettings] = Group(MotionFadeFluid2DLayerSettings)
     lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the final picture, the fluid and the silhouette, is drawn through")
 
 

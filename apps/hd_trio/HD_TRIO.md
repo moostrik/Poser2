@@ -112,9 +112,10 @@ progress through the playlist, is hd_trio's own message (`sound_extras.py`).
 Each state composes the layers and hands the render the cross-camera response: none while the player learns the movement, rising in
 ENJOY, full in PLAY (`render_states.py`). The render weights each fluid's injections by it, the own camera's by the
 player's motion, and gives it to the silhouette. Each screen's density fades faster the more its own player moves,
-18 s still to 4 s at full motion (`FADE_TIME_STILL`, `FADE_TIME_RANGE` in `render/hd_trio_render.py`): the fluid is
-hd_trio's `MotionFadeFluid2D`, which fades its density by the time its layer (`MotionFadeFluid2DLayer`) is handed
-each tick in place of `density.fade_time`, so the modules' fluid stays as it is.
+from `fade_time_still` at rest to `fade_time_moving` at full motion, along the motion squared, on the fluid card
+(`MotionFadeFluid2DLayerSettings`), which shows each screen's fade now in `fade_time_used`; the card's
+`density.fade_time` is hidden. The fluid is hd_trio's `MotionFadeFluid2D`, which fades its density by the time its
+layer (`MotionFadeFluid2DLayer`) works out from the motion it is handed each tick, so the modules' fluid stays as it is.
 
 ## The intro figure
 

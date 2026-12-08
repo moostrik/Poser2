@@ -29,8 +29,7 @@ OUTPUT_WIDTH: int = 1080
 OUTPUT_HEIGHT: int = 1920
 DOMAIN: Domain = Domain(OUTPUT_WIDTH / OUTPUT_HEIGHT)   # the area the flow simulates, the centered view's; every stage is a grid on it
 
-FADE_TIME_STILL: float = 18.0   # s: the density's fade while the player stands still
-FADE_TIME_RANGE: float = 14.0   # s: how much faster it fades at full motion
+FADE_TIME_STEP: float = 0.1     # s: the change in a screen's fade that its display shows
 BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each panel in the operator's window, so a black layer shows
 BORDER_WIDTH: float = 2.0       # px
 
@@ -326,7 +325,7 @@ class HdTrioRender(Render):
             motion_value: float = float(pose[AngleMotion].value) if pose is not None and AngleMotion in pose else 0.0
             similarities: np.ndarray = (np.nan_to_num(pose[Similarity].values) if pose is not None and Similarity in pose
                                         else np.zeros(self.max_players)) * self._similarity_scales[i]
-            fluid.set_fade_time(FADE_TIME_STILL - motion_value ** 2 * FADE_TIME_RANGE)
+            fluid.set_motion(motion_value)
             injections: list[render.Injection] = []
             for j, bridge in bridges.items():
                 output: render.BridgeOutput = bridge.output
@@ -335,6 +334,15 @@ class HdTrioRender(Render):
                                                    output.acceleration, weight=weight, expansion=output.expansion))
             fluid.set_input(render.FluidInput(self._dt, injections))
             fluid.update()
+        self._show_fade_times()
+
+    def _show_fade_times(self) -> None:
+        """Each screen's density fade on the fluid card (`fade_time_used`), written when one changes by
+        `FADE_TIME_STEP` or more."""
+        fade_times: list[float] = [round(cast(MotionFadeFluid2DLayer, fluid).fade_time, 1) for fluid in self.L[ChainLayers.fluid].values()]
+        shown: list[float] = self.flow.fluid.fade_time_used
+        if len(shown) != len(fade_times) or any(abs(a - b) >= FADE_TIME_STEP for a, b in zip(fade_times, shown)):
+            self.flow.fluid.fade_time_used = fade_times
 
     # ========== The tick ==========
 
