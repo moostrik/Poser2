@@ -37,6 +37,7 @@ WINDOW: str = 'HD player'
 CHUNK: int = 0                          # a converted recording's one chunk
 MAX_CAMS: int = 8
 JUMP_SECONDS: float = 10.0
+BACK_BUFFER: float = 10.0               # s of the frames played last kept to step back to, within a quarter of the free memory
 KEY_POLL: float = 0.01                  # s the window waits at most for a capture before it looks at the keys
 DECODER: Hardware = Hardware.CPU        # each seek starts its decoders, which a chip takes 3 to 6 times as long to
                                         # do on HDgamma, and play is as light either way
@@ -314,6 +315,8 @@ class HdPlayer:
         settings.video_path = ''
         settings.video_decoder = self.decoder
         settings.fps = recording.fps
+        settings.back_buffer = True
+        settings.back_buffer_length = BACK_BUFFER
         settings.initialize()
         settings.folder = folder.name
         player = Player(settings, recording.num_cams, recording.needs, str(folder.parent))

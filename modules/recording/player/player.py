@@ -16,7 +16,8 @@ shows its frame and plays from the in marker.
 A pause holds the play's clock (`PlayClock.hold`): its readers hand nothing more over, and the end of the pause plays
 on from the held frame, the clock moved on by the paused time. A step, back or forward, and a seek while paused show
 one frame of every camera, the way a scrub does, and stay paused; a step while playing pauses. A seek goes to a
-fraction of the timeline (`seek`) or to camera 0's frame number on it (`seek_frame`)."""
+fraction of the timeline (`seek`) or to camera 0's frame number on it (`seek_frame`). With `back_buffer` on, a step to
+a moment of the last `back_buffer_length` seconds handed over is served from memory (`BackBuffer`), not a seek."""
 
 import logging
 from dataclasses import dataclass
@@ -37,6 +38,7 @@ from ..track import TrackHeader
 from .chunk_readers import ChunkReaders, Decoding
 from .recording_folder import FolderProbe, RecordingFolder, Timeline, locate
 from .frame_hand_over import FrameHandOver
+from .back_buffer import BackBuffer
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +50,8 @@ class PlayerSettings(BaseSettings):
     step_back:          Field[bool]             = Field(False, widget=Widget.button, description="Show the frame before, paused")
     step:               Field[bool]             = Field(False, widget=Widget.button, description="Show the next frame, paused")
     fps:               Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
+    back_buffer:        Field[bool]             = Field(False, access=Field.INIT, visible=False, description="Keep the frames played last, to step back to")
+    back_buffer_length: Field[float]            = Field(10.0, min=0.1, max=60.0, access=Field.INIT, visible=False, description="Length of the back buffer (s)")
     available_folders:  Field[list[str]]        = Field([""], access=Field.DISPLAY, visible=False, description="Available recording folders")
     folder:             Field[str]              = Field("", widget=Widget.text_select, options=available_folders, description="Recording folder")
     refresh:            Field[bool]             = Field(False, widget=Widget.button, description="Refresh recording folders")
@@ -159,6 +163,10 @@ class Player(Thread):
         self._skipped: set[int] = set()                 # the chunks skipped since one last played
         self.known: ChunkReaders | None = None          # the last chunk played: its lines for a seek after a stop
         self.hand_over: FrameHandOver = FrameHandOver()
+        self.back_buffer: BackBuffer | None = None      # the captures handed over last, with `back_buffer` on
+        if settings.back_buffer:
+            self.back_buffer = BackBuffer(settings.back_buffer_length, self.fps, num_cams)
+            self.hand_over.add_capture_callback(self.back_buffer.add)
         self._drop_warning: DropWarning = DropWarning("Player frames")    # the hand-over's drops, warned of as a stage's
 
         self.playback_lock: Lock = Lock()
@@ -228,11 +236,15 @@ class Player(Thread):
                         self._prepare_folder(message.value)
                     self.hand_over.take_dropped()
                     self._skipped.clear()
+                    if self.back_buffer is not None:
+                        self.back_buffer.clear()
                     self._set_load_folder(message.value)
                     self._set_load_chunk(-1)
                     self._set_play_chunk(-1)
                     state = State.LOAD
                 if message and message.kind == MessageType.STOP:
+                    if self.back_buffer is not None:
+                        self.back_buffer.clear()
                     state = State.STOP
                 if message and message.kind == MessageType.SCRUB and state in TRANSPORT and state != State.SEEKING:
                     self._stop()
@@ -277,7 +289,7 @@ class Player(Thread):
                         state = self._pause(state)
                         place = self._place_shown(state) + message.frames
                     if not (message.frames == 1 and state == State.PAUSED and self._step_on()):
-                        state = self._show(place)
+                        state = State.PAUSED if self._show_held(place) else self._show(place)
                 state = self._skip_unplayable(state)
                 if state == State.SHOWING and self._finished_loading():
                     self._start(loop=False, show=True)
@@ -392,6 +404,8 @@ class Player(Thread):
         self.hand_over.start(readers, follows)
 
         if not runs_on and not loops:
+            if self.back_buffer is not None:
+                self.back_buffer.new_play()
             self._jump_callbacks()
 
         if readers is not None:
@@ -507,6 +521,25 @@ class Player(Thread):
             self._load_chunk(frame, frame + 1)
         return State.SHOWING
 
+    def _show_held(self, place: int) -> bool:
+        """Camera 0's frame `place` on the timeline and every camera's of its moment, shown paused from the back
+        buffer: what plays stops, and the captures held go out again on a new clock. Whether the buffer held them."""
+        timeline: Timeline = self._timeline()
+        if self.back_buffer is None or not 0 <= place < timeline.total:
+            return False
+        chunk, frame = locate(timeline.chunk_frames, place)
+        captures = self.back_buffer.moment(chunk, frame, perf_counter())
+        if captures is None:
+            return False
+        self._stop()
+        self._jump_callbacks()
+        with self.playback_lock:
+            self.paused_place = place
+        self.hand_over.resend(captures)
+        self.settings.current_chunk = chunk
+        self.settings.playhead = [place / self.fps, timeline.total / self.fps]
+        return True
+
     def _step_on(self) -> bool:
         """A step forward on the held readers: every camera's next frame of the moment after the one shown goes out
         at once, decoded already, and the clock holds after it. Whether it could: the readers are held, and the frame
@@ -581,6 +614,8 @@ class Player(Thread):
         return self._timeline().global_frame(*shown)
 
     def _stop(self) -> None:
+        if self.back_buffer is not None:
+            self.back_buffer.new_play()
         self.seek_outside = False
         self._set_play_chunk(-1)
         self.hand_over.start(None)

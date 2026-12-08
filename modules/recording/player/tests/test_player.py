@@ -198,8 +198,8 @@ class TwoChunksTest(unittest.TestCase):
             rec.submit(CAMERA, replace(frame, arrival=frame.timestamp + cls.LATENCY))
             time.sleep(0.003)
 
-    def make_player(self) -> None:
-        self.player: Player = player(Path(self.folder.name), 1, CAMERA.headers)
+    def make_player(self, back_buffer: float = 0.0) -> None:
+        self.player: Player = player(Path(self.folder.name), 1, CAMERA.headers, back_buffer=back_buffer)
         self.player.settings.folder = self.recording.name
         self.out: list[tuple[int, int]] = []            # each capture gone out: (chunk, frame)
         self.player.add_capture_callback(self.on_capture)
@@ -386,6 +386,35 @@ class TwoChunksTest(unittest.TestCase):
         self.play(body)
         chunk, frame = shown[0]
         self.assertEqual(shown[1:], [(chunk, frame + 1), (chunk, frame), (0, 89), (1, 0), (1, 1)])
+
+    def test_a_step_back_inside_the_back_buffer_is_served_from_it_and_one_further_back_seeks(self) -> None:
+        self.make_player(back_buffer=0.1)        # 12 frames at the test's 120 fps
+        shown: list[tuple[int, int]] = []
+        held: list[bool] = []           # whether a step's frame came with no readers playing: from the buffer
+
+        def show(press: Callable[[], None]) -> None:
+            count: int = len(self.out)
+            press()
+            self.assertTrue(wait_for(lambda: len(self.out) > count, 10.0))
+            time.sleep(0.3)
+            self.assertEqual(len(self.out), count + 1)
+            shown.append(self.out[-1])
+            held.append(self.player.playing is None)
+
+        def body() -> None:
+            first: int = self.pause()
+            shown.append(self.out[first - 1])
+            show(lambda: PlayerSettings.step_back.fire(self.player.settings))
+            show(lambda: PlayerSettings.step_back.fire(self.player.settings))
+            show(lambda: PlayerSettings.step.fire(self.player.settings))
+            show(lambda: setattr(self.player.settings, 'seek_frame', 2))        # long out of the buffer
+            self.player.settings.seek_frame = -1
+            show(lambda: PlayerSettings.step_back.fire(self.player.settings))   # not held: a seek
+
+        self.play(body)
+        chunk, frame = shown[0]
+        self.assertEqual(shown[1:], [(chunk, frame - 1), (chunk, frame - 2), (chunk, frame - 1), (0, 2), (0, 1)])
+        self.assertEqual(held, [True, True, True, False, False])
 
     def test_a_step_while_playing_pauses(self) -> None:
         self.make_player()
