@@ -9,7 +9,7 @@ What the stages make is handed to hd_trio's codecs, which write the `tracklets`,
 are then written anew, the tracks it held kept, each of these tracks marked come, its latency empty. The poses' and the
 masks' headers name the models and the commit. A recording of one chunk per camera, as `convert_recording.py` makes.
 
-    .venv-oakd\Scripts\python -m apps.hd_trio.research.offline_perception RECORDING [RECORDING ...] [--settings umu] [--frames N]
+    .venv-oakd/Scripts/python -m apps.hd_trio.research.offline_perception RECORDING [RECORDING ...] [--settings umu] [--frames N]
 
 In hd_trio's venv, from the repository's root, where the settings file's model folder is.
 """
