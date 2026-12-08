@@ -57,7 +57,7 @@ player's fluid has the player's flat color. It runs on every frame, after the vi
 and makes its foreground once per view; its settings are `flow.color`. The three players' colors, one per camera
 (`player_0`..`player_2`), are on that card: the silhouette, the center pose and the pose monitor's per-player plots take
 them from it too, and the pose monitor's lines with their `player_color` on, else their own `color`. The flow's
-settings, one for all three screens, are the `flow` tab, in files of their own (`data/settings/flow/`), in the chain's
+settings, one for all three screens, are the `flow` tab, with presets of their own (`data/presets/FlowSettings/`), in the chain's
 order: the view, the color, the motion, the bridge, the fluid, and the LUT the final picture is drawn through.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its

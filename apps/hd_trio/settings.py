@@ -1,4 +1,4 @@
-"""HD Trio's settings tree, its root ``Settings``, which holds ``setup``; its files in ``apps/hd_trio/data/settings/setup/``."""
+"""HD Trio's settings tree, its root ``Settings``, which holds ``setup``; its files in ``apps/hd_trio/data/settings/``."""
 
 from enum import IntEnum, auto
 from typing import Any
@@ -469,8 +469,8 @@ class SetupSettings(BaseSettings):
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, description="The perception on the PC")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
-    flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
-    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, files=True)      # the viewports and monitors, in files of their own
+    flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], presets=True)      # the chain, with presets of its own
+    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True)      # the viewports and monitors, with presets of their own
     sequencer: Group[SequencerGroup] = Group(SequencerGroup, share=[input_fps])
     render: Group[RenderSettings]  = Group(RenderSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)

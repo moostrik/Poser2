@@ -454,7 +454,7 @@ def app_setup(app: str, interval: int | None):
     """The setup settings of `app`, from its default settings file, with, where given, this interval of the PC's pose
     model."""
     settings = import_module(f'apps.{app}.settings').Settings()
-    SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_default_files(settings)
+    SettingsStore(ROOT / f'apps/{app}/data/settings', 'settings').load_default_file(settings)
     settings.initialize()
     if interval is not None:
         settings.setup.perception.pc.pose_detector.runner.interval = interval

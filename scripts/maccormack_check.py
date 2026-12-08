@@ -1,4 +1,4 @@
-"""MacCormack against semi-Lagrangian on one input: the fluid at deep_flow's settings file.
+"""MacCormack against semi-Lagrangian on one input: the fluid at deep_flow's flow preset 'settings'.
 
 `--test swing` (the default): a disc of velocity (the body) sweeps left and right through the water for `--move`
 seconds, then stops; the fluid runs on for the rest of `--seconds`. Each half second it prints, per advection, the
@@ -30,14 +30,14 @@ from OpenGL.GL import GL_FLOAT, GL_RGBA, GL_TEXTURE_3D, glBindTexture, glFinish,
 import monitor_harness as mh  # noqa: E402
 from modules.flow import Advection, Domain, Fluid3D, Fluid3DSettings  # noqa: E402
 
-SETTINGS_FILE = Path(__file__).resolve().parent.parent / 'apps' / 'deep_flow' / 'data' / 'settings' / 'flow' / 'settings.json'
+PRESET = Path(__file__).resolve().parent.parent / 'apps' / 'deep_flow' / 'data' / 'presets' / 'FlowSettings' / 'settings.json'
 W, H = 448, 800         # the bridge's output size the body is drawn at
 DOMAIN: Domain = Domain(9 / 16)     # deep_flow's
 FPS = 60.0
 
 
 def settings_file_fluid() -> dict:
-    """The fluid's group of deep_flow's settings file."""
+    """The fluid's group of deep_flow's flow preset."""
     def find(node):
         if isinstance(node, dict):
             if 'input' in node and 'velocity' in node and 'density' in node:
@@ -47,8 +47,8 @@ def settings_file_fluid() -> dict:
                 if found is not None:
                     return found
         return None
-    found = find(json.loads(SETTINGS_FILE.read_text(encoding='utf-8')))
-    assert found is not None, 'the settings file has no fluid group'
+    found = find(json.loads(PRESET.read_text(encoding='utf-8')))
+    assert found is not None, 'the flow preset has no fluid group'
     return found
 
 
@@ -67,7 +67,7 @@ def body(t: float, moving: bool) -> np.ndarray:
 
 
 def fluid_settings(advection: Advection, overrides: list[str]) -> Fluid3DSettings:
-    """deep_flow's settings file fluid, every field carried by `advection`, and the settings changed by path."""
+    """deep_flow's flow preset's fluid, every field carried by `advection`, and the settings changed by path."""
     settings = Fluid3DSettings()
     settings.update_from_dict(settings_file_fluid())
     for field in (settings.velocity, settings.density):      # the temperature is carried as the density is

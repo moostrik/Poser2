@@ -29,11 +29,11 @@ class TestAudioTree(unittest.TestCase):
     def test_every_setup_file_in_the_repo_loads_without_a_warning(self):
         # a setup file with the OSC block still at the root would log 'ignoring unknown key'
         store = SettingsStore('apps/smile/data/settings')
-        names = store.scan('setup')
+        names = store.scan()
         self.assertTrue(names)
         for name in names:
             with self.subTest(setup=name), self.assertNoLogs('modules.settings', logging.WARNING):
-                self.assertTrue(store.load(Settings(), 'setup', name))
+                self.assertTrue(store.load(Settings(), name))
 
 
 class TestMaxControls(unittest.TestCase):

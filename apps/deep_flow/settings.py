@@ -1,7 +1,7 @@
 """Deep Flow settings — single-camera 3D volumetric fluid installation.
 
-Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are in
-``apps/deep_flow/data/settings/<group>/``.
+Its root ``Settings`` holds ``setup``; its settings files are in ``apps/deep_flow/data/settings/``, the presets of its
+flow and viewports in ``apps/deep_flow/data/presets/``.
 """
 
 from enum import IntEnum, auto
@@ -268,8 +268,8 @@ class SetupSettings(BaseSettings):
     camera   : Group[Oak4Group]      = Group(Oak4Group, share=[input_fps.as_('cam_0.requested_fps'), input_fps.as_('simulator.fps'), input_fps.as_('recorder.fps')])
     perception: Group[PerceptionGroup] = Group(PerceptionGroup)
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency')])
-    flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
-    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, files=True)      # the viewports and monitors, in files of their own
+    flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], presets=True)      # the chain, with presets of its own
+    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True)      # the viewports and monitors, with presets of their own
     render: Group[RenderSettings] = Group(RenderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)

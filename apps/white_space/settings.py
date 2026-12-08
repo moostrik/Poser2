@@ -1,6 +1,6 @@
 """White Space settings — 3-camera panoramic installation with circular LED output.
 
-Its root ``Settings`` holds ``setup``, whose files are in ``apps/white_space/data/settings/setup/``.
+Its root ``Settings`` holds ``setup``, whose files are in ``apps/white_space/data/settings/``.
 """
 
 from enum import IntEnum, auto

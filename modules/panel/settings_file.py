@@ -1,4 +1,4 @@
-"""A part's settings file as the panel holds it: which file is loaded, and whether the values still match it."""
+"""The settings file as the panel holds it: which file is loaded, and whether the values still match it."""
 
 from __future__ import annotations
 
@@ -6,19 +6,19 @@ import json
 import logging
 from typing import Any, Callable, Protocol
 
-from modules.settings import SETUP, Access, BaseSettings, SettingsList, SettingsStore, mirror
+from modules.settings import Access, BaseSettings, SettingsList, SettingsStore, mirror
 from modules.utils import Broadcast
 
 logger = logging.getLogger(__name__)
 
 
 class SettingsLink(Protocol):
-    """Where a part's file and a group's preset are loaded into and saved from: the app's settings tree, in the app's
+    """Where a settings file and a group's preset are loaded into and saved from: the app's settings tree, in the app's
     process. The files themselves (the list, the default star, a delete) are the panel's `SettingsStore`."""
 
-    def load(self, part: str, name: str) -> bool: ...
+    def load(self, name: str) -> bool: ...
 
-    def save(self, part: str, name: str) -> bool: ...
+    def save(self, name: str) -> bool: ...
 
     def load_preset(self, path: str, name: str) -> bool: ...
 
@@ -30,7 +30,7 @@ Ask = Callable[[Callable[[], Any]], None]
 
 
 class SettingsFile:
-    """Part *part*'s loaded file, shared by every client: its name (None when none is), the paths of the fields whose
+    """The loaded settings file, shared by every client: its name (None when none is), the paths of the fields whose
     values differ from it, `paths` (``"<instance path>.<field>"``, as `mirror.walk` gives the instance's), and whether
     any do or no file is loaded, `changed`. The panel compares its own mirror of the tree (*root*) with the file, so
     the app does nothing for it; it compares only what a file is saved with (`BaseSettings.to_dict`), so a shared
@@ -38,14 +38,13 @@ class SettingsFile:
     mirror only shows as text. `touch` says the mirror was written; `check` then compares again, and tells
     `on_change` when the name or the paths differ from what it last told."""
 
-    def __init__(self, link: SettingsLink, store: SettingsStore, root: BaseSettings, part: str) -> None:
+    def __init__(self, link: SettingsLink, store: SettingsStore, root: BaseSettings) -> None:
         self.link = link
         self.store = store
         self.root = root
-        self.part = part
-        self.on_change: Broadcast[[]] = Broadcast(name=f"{part} file")
-        default: str = store.default(part)
-        self.name: str | None = default if store.path(part, default).exists() else None
+        self.on_change: Broadcast[[]] = Broadcast(name="settings file")
+        default: str = store.default()
+        self.name: str | None = default if store.path(default).exists() else None
         self._data: dict[str, Any] | None = None
         self._read()
         self.paths: frozenset[str] = self._compare()
@@ -75,24 +74,17 @@ class SettingsFile:
         if self.name is None:
             return
         try:
-            data: Any = json.loads(self.store.path(self.part, self.name).read_text(encoding="utf-8"))
+            data: Any = json.loads(self.store.path(self.name).read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            logger.warning("Settings file %s '%s' unreadable", self.part, self.name)
+            logger.warning("Settings file '%s' unreadable", self.name)
             return
         self._data = data if isinstance(data, dict) else None
-
-    def _settings(self) -> tuple[BaseSettings, str]:
-        """The part's settings in the mirror, with their path: the root for the setup, else its tab."""
-        if self.part == SETUP:
-            return self.root, ""
-        return self.root.children[SETUP].children[self.part], f"{SETUP}.{self.part}"
 
     def _compare(self) -> frozenset[str]:
         """The paths of the mirror's values that differ from the file's; none without a file."""
         if self._data is None:
             return frozenset()
-        settings, path = self._settings()
-        return frozenset(_differs(settings, self._data, path))
+        return frozenset(_differs(self.root, self._data, ""))
 
     def _set(self, name: str | None, paths: frozenset[str]) -> None:
         if (name, paths) == (self.name, self.paths):
@@ -103,12 +95,12 @@ class SettingsFile:
     # -- the menu's actions --------------------------------------------------------
 
     def names(self) -> list[str]:
-        """The part's files, sorted."""
-        return self.store.scan(self.part)
+        """The settings files, sorted."""
+        return self.store.scan()
 
     def default(self) -> str:
-        """The name of the part's default file."""
-        return self.store.default(self.part)
+        """The name of the default file."""
+        return self.store.default()
 
     def pick(self, name: str, ask: Ask, done: Callable[[bool], None]) -> None:
         """Load file *name* and tell *done* whether it worked, after *ask*'s yes when the values differ from the loaded
@@ -121,7 +113,7 @@ class SettingsFile:
     def load(self, name: str) -> bool:
         """Load file *name* into the app; whether it worked. The values arrive with the next link tick, and the
         comparison follows them."""
-        if not self.link.load(self.part, name):
+        if not self.link.load(name):
             return False
         self._loaded(name)
         return True
@@ -134,25 +126,25 @@ class SettingsFile:
         """Write the app's values to file *name*, which is then the loaded one and, with *default*, the default file;
         whether it worked. Raises ``ValueError`` for a name the store refuses."""
         self.store.validate_name(name)
-        if not self.link.save(self.part, name):
+        if not self.link.save(name):
             return False
         if default:
-            self.store.set_default(self.part, name)
+            self.store.set_default(name)
         self._loaded(name)
         return True
 
     def set_default(self) -> None:
-        """Make the loaded file the part's default file."""
+        """Make the loaded file the default file."""
         if self.name is not None:
-            self.store.set_default(self.part, self.name)
+            self.store.set_default(self.name)
             self.on_change()
 
     def delete(self, name: str) -> None:
         """Delete file *name*; no file is loaded then when it was the loaded one. Raises ``ValueError`` for the default
-        file, so a part always has its default file."""
+        file, so the default file is always there."""
         if name == self.default():
-            raise ValueError(f"{self.part} '{name}' is the default file")
-        self.store.delete(self.part, name)
+            raise ValueError(f"'{name}' is the default file")
+        self.store.delete(name)
         if name == self.name:
             self._loaded(None)
 

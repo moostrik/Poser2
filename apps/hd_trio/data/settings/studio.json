@@ -2,14 +2,14 @@
   "setup": {
     "max_players": 3,
     "num_cams": 3,
-    "input_fps": 23.0,
+    "input_fps": 30.0,
     "camera": {
-      "resolution": "P1080",
-      "sim_enabled": false,
+      "resolution": "P720",
+      "sim_enabled": true,
       "replay": true,
       "cam_0": {
         "device": {
-          "device_id": "19443010D153874800"
+          "device_id": "14442C101136D1D200"
         },
         "imu": {
           "zero_tilt": 0.0,
@@ -21,8 +21,8 @@
             "exposure_compensation": 0,
             "auto_exposure": true,
             "auto_exposure_lock": false,
-            "exposure": 30001,
-            "iso": 1599,
+            "exposure": 29992,
+            "iso": 108,
             "exposure_region": {
               "x": 0.0,
               "y": 0.0,
@@ -33,7 +33,7 @@
           "color": {
             "auto_balance": true,
             "auto_balance_lock": false,
-            "balance": 3796,
+            "balance": 3000,
             "brightness": 0,
             "contrast": 0,
             "saturation": 0,
@@ -47,20 +47,20 @@
           "flood_light": 0.0
         },
         "reprojection": {
-          "rotation": "DEG_180",
+          "rotation": "DEG_0",
           "tilt_correction": true,
           "mirror": true,
           "frame_height": 0,
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 0.0,
-          "roll_calibrated": 0.0
+          "tilt_calibrated": 20.809098280452197,
+          "roll_calibrated": -1.9708793402459273
         }
       },
       "cam_1": {
         "device": {
-          "device_id": "19443010D1E4974800"
+          "device_id": "14442C10F124D9D600"
         },
         "imu": {
           "zero_tilt": 0.0,
@@ -72,8 +72,8 @@
             "exposure_compensation": 0,
             "auto_exposure": true,
             "auto_exposure_lock": false,
-            "exposure": 30001,
-            "iso": 1599,
+            "exposure": 29992,
+            "iso": 186,
             "exposure_region": {
               "x": 0.0,
               "y": 0.0,
@@ -84,7 +84,7 @@
           "color": {
             "auto_balance": true,
             "auto_balance_lock": false,
-            "balance": 3800,
+            "balance": 3000,
             "brightness": 0,
             "contrast": 0,
             "saturation": 0,
@@ -98,20 +98,20 @@
           "flood_light": 0.0
         },
         "reprojection": {
-          "rotation": "DEG_180",
+          "rotation": "DEG_0",
           "tilt_correction": true,
           "mirror": true,
           "frame_height": 0,
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 0.0,
-          "roll_calibrated": 0.0
+          "tilt_calibrated": -3.8527937552177733,
+          "roll_calibrated": 2.760063062440144
         }
       },
       "cam_2": {
         "device": {
-          "device_id": "19443010D14C874800"
+          "device_id": "14442C10110AD3D200"
         },
         "imu": {
           "zero_tilt": 0.0,
@@ -123,8 +123,8 @@
             "exposure_compensation": 0,
             "auto_exposure": true,
             "auto_exposure_lock": false,
-            "exposure": 29994,
-            "iso": 1569,
+            "exposure": 29992,
+            "iso": 106,
             "exposure_region": {
               "x": 0.0,
               "y": 0.0,
@@ -135,7 +135,7 @@
           "color": {
             "auto_balance": true,
             "auto_balance_lock": false,
-            "balance": 3932,
+            "balance": 2800,
             "brightness": 0,
             "contrast": 0,
             "saturation": 0,
@@ -149,20 +149,20 @@
           "flood_light": 0.0
         },
         "reprojection": {
-          "rotation": "DEG_180",
+          "rotation": "DEG_0",
           "tilt_correction": true,
           "mirror": true,
           "frame_height": 0,
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 0.0,
-          "roll_calibrated": 0.0
+          "tilt_calibrated": 21.757567608260974,
+          "roll_calibrated": -7.240182967014392
         }
       },
       "camera_health": {},
       "simulator": {
-        "folder": "20260607-152033_3_square_color_UMU260607-1500",
+        "folder": "intro_1",
         "video_path": "test_video",
         "video_decoder": "iGPU"
       },
@@ -233,14 +233,14 @@
       },
       "clean": {
         "confidence_filter": {
-          "threshold_low": 0.4,
-          "threshold_high": 0.5,
+          "threshold_low": 0.5,
+          "threshold_high": 0.6,
           "rescale_scores": true,
           "reset_gap": 0.0
         },
         "velocity_extractor": {},
         "window": {
-          "window_size": 30,
+          "window_size": 180,
           "emit_partial": true
         }
       },
@@ -305,9 +305,6 @@
     "sequencer": {
       "states": {
         "states": [
-          "WELCOME_IN",
-          "WELCOME",
-          "MOVEMENT",
           "WHITE_POSE",
           "FLUID",
           "PRACTICE",
@@ -348,19 +345,19 @@
           "a": 1.0
         },
         "pose": {
-          "line_width": 10.0,
-          "line_smooth": 1.77,
+          "line_width": 6.61,
+          "line_smooth": 0.0,
           "use_scores": false,
-          "draw_anchors": true
+          "draw_anchors": false
         }
       },
       "session": {
-        "record": true,
-        "name": "UMU260815-3T2O",
+        "record": false,
+        "name": "test_01",
         "osc": {
-          "port_in": 8601,
+          "port_in": 9001,
           "return_messages": true,
-          "port_out": 8600,
+          "port_out": 9002,
           "ip_out": "127.0.0.1",
           "verbose": true
         },
@@ -410,39 +407,39 @@
         "gl_debug": false,
         "window_0": {
           "enabled": true,
-          "monitor": "M0",
+          "monitor": "M2",
           "fullscreen": false,
-          "x": 101,
-          "y": 31,
-          "width": 1080,
-          "height": 1000
+          "x": 4,
+          "y": 53,
+          "width": 960,
+          "height": 1246
         },
         "window_1": {
           "enabled": true,
-          "monitor": "M3",
-          "fullscreen": true,
-          "x": 100,
-          "y": 100,
-          "width": 960,
-          "height": 540
+          "monitor": "M2",
+          "fullscreen": false,
+          "x": 3200,
+          "y": 45,
+          "width": 640,
+          "height": 655
         },
         "window_2": {
           "enabled": true,
           "monitor": "M2",
-          "fullscreen": true,
-          "x": 100,
-          "y": 100,
-          "width": 1920,
-          "height": 1080
+          "fullscreen": false,
+          "x": 3200,
+          "y": 700,
+          "width": 640,
+          "height": 655
         },
         "window_3": {
           "enabled": true,
-          "monitor": "M1",
-          "fullscreen": true,
-          "x": 100,
-          "y": 100,
-          "width": 1080,
-          "height": 1920
+          "monitor": "M2",
+          "fullscreen": false,
+          "x": 3200,
+          "y": 1400,
+          "width": 640,
+          "height": 660
         }
       }
     },
@@ -511,6 +508,274 @@
         "white_strength": 0.66,
         "color_strength": 1.0,
         "bar": 1.0
+      }
+    },
+    "flow": {
+      "view": {
+        "width": 1080,
+        "height": 1920,
+        "window": {
+          "target_x": 0.5,
+          "target_y": 0.33,
+          "target_size": 0.27,
+          "dst_aspectratio": 0.5625,
+          "torso_upright": true,
+          "snap_point": "SHOULDERS",
+          "follow_pose": true,
+          "fixed_x": 0.5,
+          "fixed_y": 0.5,
+          "fixed_height": 1.0
+        }
+      },
+      "color": {
+        "enabled": true,
+        "blend_factor": 1.0,
+        "exposure": 1.2,
+        "gamma": 1.0,
+        "offset": 0.0,
+        "contrast": 1.1,
+        "saturation": 2.0,
+        "levels": 9,
+        "smoothness": 0.33,
+        "colorize": 0.96,
+        "sharpen": 0.0,
+        "use_mask": true,
+        "player_0": {
+          "r": 1.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 1.0
+        },
+        "player_1": {
+          "r": 0.0,
+          "g": 0.0,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "player_2": {
+          "r": 0.0,
+          "g": 1.0,
+          "b": 0.0,
+          "a": 1.0
+        }
+      },
+      "motion": {
+        "guard": true,
+        "width": 448,
+        "height": 800,
+        "use_mask": true,
+        "x_gain": 1.0,
+        "y_gain": 1.0,
+        "xy": {
+          "levels": 5,
+          "window": "SEVEN",
+          "damping": 0.03,
+          "threshold": 0.5
+        }
+      },
+      "bridge": {
+        "width": 448,
+        "height": 800,
+        "filters": {
+          "lowpass": {
+            "advect": 0.5,
+            "attack": 1.0,
+            "smooth": 200.0,
+            "blur": 0.081
+          },
+          "bandpass": {
+            "fast_smooth": 25.0,
+            "slow_smooth": 150.0,
+            "start_region_weight": 1.0,
+            "stop_region_weight": 1.0,
+            "start_region_size": 128.0,
+            "stop_region_size": 128.0
+          }
+        },
+        "velocity": {
+          "trail": 1.0,
+          "change": 0.0,
+          "start": 0.0,
+          "bow": 0.0,
+          "stop": 0.0,
+          "wake": 0.0,
+          "peak": {
+            "enabled": true
+          }
+        },
+        "acceleration": {
+          "trail": 0.0,
+          "change": 0.0,
+          "start": 0.0,
+          "bow": 0.0,
+          "stop": 0.0,
+          "wake": 1.0
+        },
+        "density": {
+          "trail": 1.0,
+          "change": 0.0,
+          "start": 0.0,
+          "bow": 0.05,
+          "stop": 0.0,
+          "wake": 0.0,
+          "mask": 0.0,
+          "reference_speed": 0.1
+        },
+        "temperature": {
+          "trail": 1.0,
+          "change": 0.0,
+          "start": 0.0,
+          "bow": 0.0,
+          "stop": 0.0,
+          "wake": 0.0,
+          "mask": 0.0,
+          "reference_speed": 0.2
+        },
+        "expansion": {
+          "trail": 0.0,
+          "change": 0.0,
+          "start": 0.0,
+          "bow": 0.0,
+          "stop": 1.0,
+          "wake": 0.0,
+          "mask": 0.05,
+          "reference_speed": 1.0
+        }
+      },
+      "fluid": {
+        "guard": true,
+        "wall": "CLOSED",
+        "slip_time": 9.4,
+        "width": 1080,
+        "height": 1920,
+        "blend_mode": "ADD",
+        "time": {
+          "time_step": "MEASURED",
+          "fixed_fps": 60.0,
+          "fps_smoothing": 1.0,
+          "time_scale": 1.0
+        },
+        "gravity": {
+          "x": 0.0,
+          "y": -0.02
+        },
+        "input": {
+          "velocity_drag": 76.0,
+          "velocity_gain": 1.0,
+          "acceleration_gain": 10.0,
+          "density_drag": 200.0,
+          "density_release": 0.0,
+          "density_blend": "OVER",
+          "temperature_drag": 200.0,
+          "temperature_gain": 1.0
+        },
+        "velocity": {
+          "advection": "SEMI_LAGRANGIAN",
+          "limiter": "CLAMP",
+          "advection_scale": 1.0,
+          "fade_time": 0.0,
+          "evaporation_time": 0.0,
+          "evaporation_knee": 0.1
+        },
+        "viscosity": {
+          "enabled": true,
+          "viscosity": 0.0,
+          "iterations": 20
+        },
+        "vorticity": {
+          "enabled": true,
+          "strength_1": 32.83,
+          "strength_2": 0.0,
+          "strength_3": 0.0,
+          "radius_1": 0.1,
+          "radius_2": 0.01,
+          "radius_3": 0.025
+        },
+        "temperature": {
+          "enabled": true,
+          "buoyancy": 3.8,
+          "fade_time": 0.0,
+          "evaporation_time": 10.0,
+          "evaporation_knee": 0.1
+        },
+        "expansion": {
+          "enabled": false,
+          "rate": 0.0
+        },
+        "pressure": {
+          "enabled": true,
+          "solver": "MULTIGRID",
+          "reach": 1.0,
+          "jacobi": {
+            "iterations": 40
+          },
+          "sor": {
+            "iterations": 40,
+            "relaxation": 1.85
+          },
+          "multigrid": {
+            "cycles": 1
+          },
+          "wave": {
+            "enabled": true,
+            "speed": 0.372,
+            "fade_time": 6.4
+          }
+        },
+        "density": {
+          "color_space": "OKLAB",
+          "sink": 1.36,
+          "advection": "MACCORMACK",
+          "limiter": "CLAMP",
+          "advection_scale": 2.0,
+          "evaporation_time": 0.0,
+          "evaporation_knee": 0.1
+        },
+        "fade_time_still": 18.0,
+        "fade_time_moving": 4.0
+      },
+      "lut": {
+        "folder": "data/luts",
+        "file": "",
+        "strength": 1.0
+      }
+    },
+    "viewports": {
+      "viewport_0": {
+        "enabled": true,
+        "layers": [
+          {
+            "id": "f6fd62fb",
+            "kind": "FINAL",
+            "enabled": true
+          }
+        ]
+      },
+      "viewport_1": {
+        "enabled": true,
+        "layers": [
+          {
+            "id": "18d3b4b4",
+            "kind": "PERCEPTION",
+            "enabled": true,
+            "tracklets": true,
+            "areas": true,
+            "pose": "RAW"
+          },
+          {
+            "id": "179db102",
+            "kind": "CAMERA_READINGS",
+            "enabled": true
+          }
+        ]
+      },
+      "viewport_2": {
+        "enabled": true,
+        "layers": []
+      },
+      "viewport_3": {
+        "enabled": true,
+        "layers": []
       }
     }
   }

@@ -1,4 +1,4 @@
-"""deep_flow's settings files load into its settings: no unknown key, no value refused, every value kept; its groups are in the pipeline's
+"""deep_flow's settings files and presets load into its settings: no unknown key, no value refused, every value kept; its groups are in the pipeline's
 order, every kind of monitor has its settings, and no flow stage holds one."""
 
 import json
@@ -11,6 +11,7 @@ from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
 MISSING: object = object()
+PRESET_GROUPS: tuple[str, ...] = ('setup.flow', 'setup.viewports')
 
 
 def leaves(node: dict, at: str = "") -> dict[str, Any]:
@@ -24,26 +25,31 @@ def leaves(node: dict, at: str = "") -> dict[str, Any]:
 
 class SettingsFilesTest(unittest.TestCase):
     def test_every_file_loads(self) -> None:
-        for group in ('setup', 'flow', 'viewports'):
-            names: list[str] = STORE.scan(group)
-            self.assertTrue(names)
-            for name in names:
-                with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
-                    settings = Settings()
-                    self.assertTrue(STORE.load(settings, group, name))
+        names: list[str] = STORE.scan()
+        self.assertIn(STORE.default(), names)
+        for name in names:
+            with self.subTest(name=name), self.assertNoLogs('modules.settings', level='WARNING'):
+                self.assertTrue(STORE.load(Settings(), name))
 
     def test_every_file_keeps_its_values(self) -> None:
         """Each file loaded gives back every key it holds at its value: no value moved to a place the file does not
         hold, so none falls back to its default."""
-        for group in ('setup', 'flow', 'viewports'):
-            for name in STORE.scan(group):
-                with self.subTest(group=group, name=name):
-                    settings = Settings()
-                    STORE.load(settings, group, name)
-                    saved = settings.to_dict()
-                    kept = saved if group == 'setup' else saved['setup'][group]
-                    stored = json.loads(STORE.path(group, name).read_text(encoding='utf-8'))
-                    self.assertEqual({path: value for path, value in leaves(stored).items() if leaves(kept).get(path, MISSING) != value}, {})
+        for name in STORE.scan():
+            with self.subTest(name=name):
+                settings = Settings()
+                STORE.load(settings, name)
+                kept = leaves(settings.to_dict())
+                stored = json.loads(STORE.path(name).read_text(encoding='utf-8'))
+                self.assertEqual({path: value for path, value in leaves(stored).items() if kept.get(path, MISSING) != value}, {})
+
+    def test_every_preset_loads_into_its_group(self) -> None:
+        for path in PRESET_GROUPS:
+            settings = Settings()
+            names: list[str] = STORE.presets(type(mirror.find(settings, path)).__name__)
+            self.assertTrue(names)
+            for name in names:
+                with self.subTest(path=path, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
+                    self.assertTrue(STORE.load_preset(settings, path, name))
 
     def test_the_perception_s_groups_are_in_the_pipeline_s_order(self) -> None:
         self.assertEqual(list(Settings().setup.perception.children),

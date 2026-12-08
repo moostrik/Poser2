@@ -81,15 +81,15 @@ def main() -> int:
     drops = DropTally()             # the run's drops, per stage
     drops.attach()
     install_excepthooks()
-    load_default_files = SettingsStore.load_default_files
+    load_default_file = SettingsStore.load_default_file
 
     def load_for_replay(self: SettingsStore, root: BaseSettings) -> None:
-        """The default files, then the replay: read when the app builds its cameras."""
-        load_default_files(self, root)
+        """The default file, then the replay: read when the app builds its cameras."""
+        load_default_file(self, root)
         root.setup.camera.replay = True
-    SettingsStore.load_default_files = load_for_replay
+    SettingsStore.load_default_file = load_for_replay
     app = WhiteSpaceMain(simulation=True, interface=False)
-    SettingsStore.load_default_files = load_default_files
+    SettingsStore.load_default_file = load_default_file
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
 

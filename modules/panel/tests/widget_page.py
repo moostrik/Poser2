@@ -90,10 +90,10 @@ class Tree:
         self.store = store
         self.root = root
 
-    def load(self, part: str, name: str) -> bool:
+    def load(self, name: str) -> bool:
         return False
 
-    def save(self, part: str, name: str) -> bool:
+    def save(self, name: str) -> bool:
         return False
 
     def load_preset(self, path: str, name: str) -> bool:
@@ -123,7 +123,7 @@ def main() -> None:
         head("widgets")
         with ui.column().classes("w-full max-w-3xl mx-auto px-4"):
             pinned_bar(root, [], state)
-            body(root, [], state, marks=Marks(root, {}), presets=presets, depth=0, expansions=[], path="")
+            body(root, [], state, marks=Marks(root, None), presets=presets, depth=0, expansions=[], path="")
         _, toggle = build_log_drawer(None)
         ui.button("Log", on_click=toggle).classes("test-log-toggle")
         # the light's word comes after the page is drawn, as a camera's verdict does

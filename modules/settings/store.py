@@ -1,5 +1,5 @@
-"""The settings store: the setup's named files and each tab's with files of its own, in an app's settings folder, and
-the presets of the groups that take them, beside it."""
+"""The settings store: an app's settings files, each of the whole tree, and the presets of the groups that take them,
+beside them."""
 
 import json
 import logging
@@ -16,15 +16,11 @@ logger = logging.getLogger(__name__)
 
 SUFFIX = ".json"
 DEFAULT_FILE = ".default.json"
-SETUP = "setup"
 
 
 class SettingsStore:
-    """An app's settings folder: `<folder>/<part>/<name>.json` for the setup and for each tab with files (a child of
-    the setup declared `Group(..., files=True)`), and `.default.json`, which names each part's default file; a part it
-    does not name starts on `fallback_name`.
-
-    A tab's file holds that tab; the setup's file holds the root without the tabs with files.
+    """An app's settings folder: `<folder>/<name>.json`, each a settings file of the whole tree, and `.default.json`,
+    which names the default file; without it the default is `fallback_name`.
 
     A group declared `Group(..., presets=True)` takes presets: `<folder>/../presets/<SettingsClass>/<name>.json`, its
     values, loaded into any group of its class. A preset has no default."""
@@ -42,89 +38,51 @@ class SettingsStore:
         if not name or "/" in name or "\\" in name or name.startswith("."):
             raise ValueError(f"Invalid settings file name: {name!r}")
 
-    @staticmethod
-    def tabs(root: BaseSettings) -> list[str]:
-        """The setup's children with files of their own, in order."""
-        setup = root.children.get(SETUP)
-        if setup is None:
-            return []
-        return [name for name in setup.children if _has_files(setup, name)]
+    def path(self, name: str) -> Path:
+        """The settings file named *name*."""
+        return self.folder / f"{name}{SUFFIX}"
 
-    @classmethod
-    def parts(cls, root: BaseSettings) -> list[str]:
-        """The parts with files: the setup, then each tab with files."""
-        return [SETUP, *cls.tabs(root)]
+    def scan(self) -> list[str]:
+        """The names of the settings files, sorted."""
+        return _names(self.folder)
 
-    @staticmethod
-    def validate_tree(root: BaseSettings) -> None:
-        """Raise ``ValueError`` for `files` on a group that is no child of the setup."""
-
-        def walk(settings: BaseSettings, path: str, tabs_here: bool) -> None:
-            for name, child in settings.children.items():
-                child_path = f"{path}.{name}" if path else name
-                if _has_files(settings, name) and not tabs_here:
-                    raise ValueError(f"Settings group '{child_path}' has files but is no child of the setup")
-                walk(child, child_path, settings is root and name == SETUP)
-
-        walk(root, "", False)
-
-    def path(self, part: str, name: str) -> Path:
-        """The file of part *part* named *name*."""
-        return self.folder / part / f"{name}{SUFFIX}"
-
-    def scan(self, part: str) -> list[str]:
-        """The names of part *part*'s files, sorted."""
-        return _names(self.folder / part)
-
-    def delete(self, part: str, name: str) -> None:
+    def delete(self, name: str) -> None:
         self.validate_name(name)
-        self.path(part, name).unlink(missing_ok=True)
+        self.path(name).unlink(missing_ok=True)
 
-    # -- the default files ---------------------------------------------------------
+    # -- the default file ----------------------------------------------------------
 
-    def _default_names(self) -> dict[str, str]:
+    def default(self) -> str:
+        """The name of the default file."""
         try:
-            data = json.loads((self.folder / DEFAULT_FILE).read_text(encoding="utf-8"))
+            data: Any = json.loads((self.folder / DEFAULT_FILE).read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
-            return {}
-        return {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+            return self.fallback_name
+        name = data.get("default") if isinstance(data, dict) else None
+        return name if isinstance(name, str) and name else self.fallback_name
 
-    def default(self, part: str) -> str:
-        """The name of part *part*'s default file."""
-        return self._default_names().get(part) or self.fallback_name
-
-    def set_default(self, part: str, name: str) -> None:
-        """Make *name* part *part*'s default file."""
+    def set_default(self, name: str) -> None:
+        """Make *name* the default file."""
         self.validate_name(name)
-        names = self._default_names()
-        names[part] = name
         self.folder.mkdir(parents=True, exist_ok=True)
-        (self.folder / DEFAULT_FILE).write_text(json.dumps(names, indent=2), encoding="utf-8")
+        (self.folder / DEFAULT_FILE).write_text(json.dumps({"default": name}, indent=2), encoding="utf-8")
 
     # -- load and save -------------------------------------------------------------
 
-    def load(self, root: BaseSettings, part: str, name: str) -> bool:
-        """Load part *part*'s file *name* into *root*; whether it was there and readable."""
-        path = self.path(part, name)
+    def load(self, root: BaseSettings, name: str) -> bool:
+        """Load the settings file *name* into *root*; whether it was there and readable."""
+        path = self.path(name)
         data = _read(path)
         if data is None:
             return False
-        root.update_from_dict(data if part == SETUP else {SETUP: {part: data}})
+        root.update_from_dict(data)
         logger.info("Loaded settings: %s", path)
         return True
 
-    def save(self, root: BaseSettings, part: str, name: str) -> None:
-        """Write part *part* of *root* to its file *name*, atomically."""
+    def save(self, root: BaseSettings, name: str) -> None:
+        """Write *root* to the settings file *name*, atomically."""
         self.validate_name(name)
-        tree = root.to_dict()
-        if part == SETUP:
-            tabs = self.tabs(root)
-            data = dict(tree)
-            if SETUP in data:
-                data[SETUP] = {key: value for key, value in data[SETUP].items() if key not in tabs}
-        else:
-            data = tree[SETUP][part]
-        _write(self.path(part, name), data)
+        _write(self.path(name), root.to_dict())
 
     # -- presets -------------------------------------------------------------------
 
@@ -169,14 +127,11 @@ class SettingsStore:
         self.validate_name(name)
         self.preset_path(cls, name).unlink(missing_ok=True)
 
-    def load_default_files(self, root: BaseSettings) -> None:
-        """Load each part's default file, the setup's first. A part without its file keeps its defaults, logged; the
-        panel's Save then writes it. Raises ``ValueError`` for `files` on a group that is no child of the setup."""
-        self.validate_tree(root)
-        for part in self.parts(root):
-            name = self.default(part)
-            if not self.load(root, part, name):
-                logger.warning("No %s file '%s': %s starts on its defaults", part, name, part)
+    def load_default_file(self, root: BaseSettings) -> None:
+        """Load the default file. Without it the tree keeps its defaults, logged; the panel's Save then writes it."""
+        name = self.default()
+        if not self.load(root, name):
+            logger.warning("No settings file '%s': the settings start on their defaults", name)
 
 
 def _names(folder: Path) -> list[str]:
@@ -216,8 +171,3 @@ def _write(path: Path, data: dict[str, Any]) -> None:
         except OSError:
             pass
         raise
-
-
-def _has_files(owner: BaseSettings, name: str) -> bool:
-    group = getattr(type(owner), name, None)
-    return isinstance(group, Group) and group.files

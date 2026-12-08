@@ -26,10 +26,10 @@ class App:
         self.store = store
         self.root = root
 
-    def load(self, part: str, name: str) -> bool:
+    def load(self, name: str) -> bool:
         return False
 
-    def save(self, part: str, name: str) -> bool:
+    def save(self, name: str) -> bool:
         return False
 
     def load_preset(self, path: str, name: str) -> bool:

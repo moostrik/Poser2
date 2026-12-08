@@ -23,21 +23,20 @@ def leaves(node: dict, at: str = "") -> dict[str, Any]:
 
 class SettingsFilesTest(unittest.TestCase):
     def test_every_file_loads(self) -> None:
-        for group in Settings().children:
-            names: list[str] = STORE.scan(group)
-            self.assertTrue(names)
-            for name in names:
-                with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
-                    self.assertTrue(STORE.load(Settings(), group, name))
+        names: list[str] = STORE.scan()
+        self.assertIn(STORE.default(), names)
+        for name in names:
+            with self.subTest(name=name), self.assertNoLogs('modules.settings', level='WARNING'):
+                self.assertTrue(STORE.load(Settings(), name))
 
     def test_every_file_keeps_its_values(self) -> None:
         """Each file loaded gives back every key it holds at its value: no value moved to a place the file does not
         hold, so none falls back to its default."""
-        for name in STORE.scan('setup'):
+        for name in STORE.scan():
             with self.subTest(name=name):
                 settings = Settings()
-                STORE.load(settings, 'setup', name)
-                stored = json.loads(STORE.path('setup', name).read_text(encoding='utf-8'))
+                STORE.load(settings, name)
+                stored = json.loads(STORE.path(name).read_text(encoding='utf-8'))
                 kept = leaves(settings.to_dict())
                 self.assertEqual({path: value for path, value in leaves(stored).items() if kept.get(path, MISSING) != value}, {})
 

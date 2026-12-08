@@ -1,8 +1,8 @@
-"""deep_flow's timing runs, back to back, each on the default files with settings changed by path.
+"""deep_flow's timing runs, back to back, each on the default settings file with settings changed by path.
 
-Each run copies the default setup and flow files to `trial.json` in their folders with its changes, points
-`.default.json` at them, runs `launcher.py -app deep_flow -sim -ni -timing 60 -warmup 10` and puts the pointer
-and the folders back as they were, so the operator's files are never written. The reports land in `logs/` as
+Each run copies the default settings file to `trial.json` with its changes, points `.default.json` at it, runs
+`launcher.py -app deep_flow -sim -ni -timing 60 -warmup 10` and puts the pointer back as it was and removes the copy,
+so the operator's files are never written. The reports land in `logs/` as
 every timing run's do; the script prints their names and the fluid's timers side by side.
 
     python scripts/trial_runs.py --run base --run "visc:fluid.viscosity.viscosity=0.0001" [--seconds 60]
@@ -17,7 +17,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / 'apps' / 'deep_flow' / 'data' / 'settings'
 POINTER = SETTINGS / '.default.json'
-GROUPS = ('setup', 'flow')
 FALLBACK_NAME = 'settings'
 TRIAL = 'trial'
 PYTHON = ROOT / '.venv' / 'Scripts' / 'python.exe'
@@ -58,18 +57,14 @@ def report_names() -> set[str]:
 
 def run(label: str, changes: list[str], seconds: int, warmup: int) -> Path | None:
     pointer: str | None = POINTER.read_text(encoding='utf-8') if POINTER.exists() else None
-    default: dict[str, str] = json.loads(pointer) if pointer else {}
-    # the setup's file holds the root's fields beside `setup`; the flow joins it as `flow`, so a path finds either
-    tree: dict = json.loads((SETTINGS / 'setup' / f"{default.get('setup', FALLBACK_NAME)}.json").read_text(encoding='utf-8'))
-    tree['flow'] = json.loads((SETTINGS / 'flow' / f"{default.get('flow', FALLBACK_NAME)}.json").read_text(encoding='utf-8'))
-    tree = changed(tree, changes)
-    trials = {group: SETTINGS / group / f'{TRIAL}.json' for group in GROUPS}
+    default: str = (json.loads(pointer) if pointer else {}).get('default', FALLBACK_NAME)
+    tree: dict = changed(json.loads((SETTINGS / f'{default}.json').read_text(encoding='utf-8')), changes)
+    trial = SETTINGS / f'{TRIAL}.json'
     before = report_names()
     try:
-        trials['flow'].write_text(json.dumps(tree.pop('flow'), indent=2), encoding='utf-8')
-        trials['setup'].write_text(json.dumps(tree, indent=2), encoding='utf-8')
-        POINTER.write_text(json.dumps({group: TRIAL for group in GROUPS}, indent=2), encoding='utf-8')
-        print(f'{label}: {", ".join(changes) or "the default files"}', flush=True)
+        trial.write_text(json.dumps(tree, indent=2), encoding='utf-8')
+        POINTER.write_text(json.dumps({'default': TRIAL}, indent=2), encoding='utf-8')
+        print(f'{label}: {", ".join(changes) or "the default file"}', flush=True)
         subprocess.run([str(PYTHON), 'launcher.py', '-app', 'deep_flow', '-sim', '-ni',
                         '-timing', str(seconds), '-warmup', str(warmup)], cwd=ROOT, check=False)
     finally:
@@ -77,8 +72,7 @@ def run(label: str, changes: list[str], seconds: int, warmup: int) -> Path | Non
             POINTER.unlink(missing_ok=True)
         else:
             POINTER.write_text(pointer, encoding='utf-8')
-        for trial in trials.values():
-            trial.unlink(missing_ok=True)
+        trial.unlink(missing_ok=True)
     new = sorted(report_names() - before)
     return ROOT / 'logs' / new[-1] if new else None
 

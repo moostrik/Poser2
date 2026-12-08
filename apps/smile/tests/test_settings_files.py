@@ -11,12 +11,11 @@ STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data
 
 class SettingsFilesTest(unittest.TestCase):
     def test_every_file_loads(self) -> None:
-        for group in Settings().children:
-            names: list[str] = STORE.scan(group)
-            self.assertTrue(names)
-            for name in names:
-                with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
-                    self.assertTrue(STORE.load(Settings(), group, name))
+        names: list[str] = STORE.scan()
+        self.assertIn(STORE.default(), names)
+        for name in names:
+            with self.subTest(name=name), self.assertNoLogs('modules.settings', level='WARNING'):
+                self.assertTrue(STORE.load(Settings(), name))
 
     def test_the_pinned_readouts(self) -> None:
         def pinned(settings: BaseSettings) -> list[str]:

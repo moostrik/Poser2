@@ -24,7 +24,7 @@ class Probe(BaseSettings):
     rate = Field(30.0)
     fps = Field(0.0, access=Field.DISPLAY)
     reset = Field(False, widget=Widget.button)
-    flow = Group(Flow, files=True, presets=True)
+    flow = Group(Flow, presets=True)
 
 
 class Root(BaseSettings):
@@ -146,20 +146,15 @@ class TestLink(unittest.TestCase):
             self.assertTrue(until(lambda: setup.rate == 30.0))
         self.assertEqual(self.tree.setup.rate, 30.0)
 
-    def test_the_setup_and_a_tab_with_files_are_saved_and_loaded_over_the_link(self):
+    def test_a_settings_file_is_saved_and_loaded_over_the_link(self):
         self.tree.setup.rate = 10.0
         self.tree.setup.flow.gain = 2.0
-        self.assertTrue(self.link.save("setup", "studio"))
-        self.assertTrue(self.link.save("flow", "calm"))
-        self.assertEqual(self.store.scan("setup"), ["studio"])
-        self.assertEqual(self.store.scan("flow"), ["calm"])
+        self.assertTrue(self.link.save("studio"))
+        self.assertEqual(self.store.scan(), ["studio"])
         self.tree.setup.rate = 20.0
         self.tree.setup.flow.gain = 3.0
-        self.assertTrue(self.link.load("flow", "calm"))
-        self.assertEqual((self.tree.setup.rate, self.tree.setup.flow.gain), (20.0, 2.0))     # the setup as it was
-        self.tree.setup.flow.gain = 4.0
-        self.assertTrue(self.link.load("setup", "studio"))
-        self.assertEqual((self.tree.setup.rate, self.tree.setup.flow.gain), (10.0, 4.0))     # the tab as it was
+        self.assertTrue(self.link.load("studio"))
+        self.assertEqual((self.tree.setup.rate, self.tree.setup.flow.gain), (10.0, 2.0))
 
     def test_a_group_s_preset_is_saved_and_loaded_over_the_link(self):
         self.tree.setup.rate = 10.0
@@ -180,9 +175,9 @@ class TestLink(unittest.TestCase):
 
     def test_a_bad_request_is_refused(self):
         with self.assertLogs("modules.panel.server", level="WARNING"):
-            self.assertFalse(self.link.load("setup", ".hidden"))     # an invalid name: refused without a file
+            self.assertFalse(self.link.load(".hidden"))     # an invalid name: refused without a file
         with self.assertLogs("modules.panel.server", level="WARNING"):
-            self.assertFalse(self.link.save("camera", "studio"))      # no part of that name
+            self.assertFalse(self.link.save("../out"))
 
     def test_stop_ends_the_panel(self):
         self.server._stopped.set()

@@ -39,7 +39,7 @@ class LowFlowMain:
         # SETTINGS
         self.settings = Settings()
         self.store = SettingsStore(f'{DATA_PATH}/settings', fallback_name='settings')
-        self.store.load_default_files(self.settings)
+        self.store.load_default_file(self.settings)
         self.settings.setup.camera.sim_enabled = simulation
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on

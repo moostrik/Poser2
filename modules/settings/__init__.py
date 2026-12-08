@@ -7,5 +7,5 @@ from .base_settings import BaseSettings
 from .group import Group
 from .group_list import GroupList, Kind
 from .settings_list import SettingsList, ListChange, ListOp, new_id
-from .store import SettingsStore, SETUP
+from .store import SettingsStore
 from . import mirror

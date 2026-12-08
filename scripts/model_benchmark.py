@@ -108,9 +108,9 @@ def model_group(app: str, name: str, app_settings: BaseSettings) -> BaseSettings
 
 
 def load_app_settings(app: str) -> BaseSettings:
-    """The app's setup with its default files loaded, as the app's main builds it."""
+    """The app's setup with its default file loaded, as the app's main builds it."""
     settings = importlib.import_module(f"apps.{app}.settings").Settings()
-    SettingsStore(f"apps/{app}/data/settings", FALLBACK_NAME.get(app, 'studio')).load_default_files(settings)
+    SettingsStore(f"apps/{app}/data/settings", FALLBACK_NAME.get(app, 'studio')).load_default_file(settings)
     settings.initialize()
     return settings.setup
 

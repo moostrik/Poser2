@@ -66,8 +66,8 @@ A viewport is where you look; a monitor is a layer that a viewport shows. deep_f
 viewports, side by side in the main window, each a group in the Viewports tab: `viewports.viewport_0`, the output, to
 `viewport_3`. A viewport's group (`ViewportSettings`) holds `enabled`, whether it is on in the main window, and
 `layers`, its monitors. An app declares `layers` in its own `ViewportSettings`, since `modules/render` cannot know an
-app's monitors. That class is the setup's `viewports` tab, with settings files of its own
-(`data/settings/viewports/<name>.json`), and the render takes it in its constructor beside its own settings.
+app's monitors. That class is the setup's `viewports` tab, with presets of its own
+(`data/presets/ViewportsSettings/<name>.json`), and the render takes it in its constructor beside its own settings.
 
 `layers` is a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) of the app's kinds of monitor,
 `Monitor`, each with its settings class and its starting values (`MONITORS`):

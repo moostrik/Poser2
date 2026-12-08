@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Callable
-
 from nicegui import ui
 from nicegui.slot import Slot
 
@@ -42,19 +40,6 @@ def preset_button(presets: Presets, path: str, label: str) -> ui.icon:
     slot = ui.context.slot
     actions = PresetMenu(presets, path, label, slot)
     with ui.icon("o_bookmarks").classes("poser-icon poser-preset-icon").tooltip("Presets") as icon:
-        menu = ui.menu().classes("poser-file-menu")
-
-    def run(action: Callable[[], None]) -> None:
-        """Close the menu, then act."""
-        menu.close()
-        action()
-
-    def fill() -> None:
-        """The menu, from the presets as they are now."""
-        menu.clear()
-        with menu:
-            actions.items(run)
-
-    menu.on("before-show", lambda _: fill())
+        actions.menu()
     icon.on("click.stop", lambda _: None)
     return icon

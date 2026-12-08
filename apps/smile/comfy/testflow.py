@@ -63,7 +63,7 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = Settings()
-    if not SettingsStore(f'{DATA}/settings').load(settings, 'setup', args.setup):
+    if not SettingsStore(f'{DATA}/settings').load(settings, args.setup):
         raise SystemExit(f'could not load setup file {args.setup}')
     workflow: dict = make_test_workflow(settings.setup.generator.connection.workflow, settings.setup, args.style)
     os.makedirs(os.path.dirname(args.out) or '.', exist_ok=True)

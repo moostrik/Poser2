@@ -302,9 +302,9 @@ def _js(value: str) -> str:
     return json.dumps(value).replace("</", "<\\/")
 
 
-def header(files: list[SettingsFile], state: PanelState, *, name: str, port: int,
+def header(file: SettingsFile, state: PanelState, *, name: str, port: int,
            on_exit: Callable[[], None] | None, toggle_log: list[Callable[[], None]]) -> None:
-    """One row at the row height: the file button of every part at the left, where an app's File menu sits; the app's
+    """One row at the row height: the file button at the left, where an app's File menu sits; the app's
     name in the center; at the right the log and the address, then a divider and the off button, which asks first on a
     touch screen.
 
@@ -314,8 +314,7 @@ def header(files: list[SettingsFile], state: PanelState, *, name: str, port: int
     # Both sides grow alike, so the name sits in the row's center
     with ui.row().classes("poser-header-row w-full items-center no-wrap gap-1"):
         with ui.row().classes("flex-1 basis-0 min-w-0 items-center no-wrap gap-1"):
-            if files:
-                file_button(files)
+            file_button(file)
 
         ui.label(name).classes("poser-header-title truncate")
 
@@ -433,7 +432,7 @@ class TabBar:
                     tab = ui.tab(entry.path, label=generate_label(entry.path.rsplit(".", 1)[-1]))
                     tab.on("click", partial(self.select, entry.path))
                     self.tab_of[entry.path] = tab
-                    marks.add_tab(tab, entry.path, marks.files.get(entry.path.rsplit(".", 1)[-1]))
+                    marks.add_path(tab, entry.path)
             for entry in entries:
                 if SettingsStore.takes_presets(marks.root, entry.path):
                     self.preset_icons[entry.path] = preset_button(
@@ -511,21 +510,21 @@ def unbind(controls: list[Bound]) -> None:
 
 def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
                on_exit: Callable[[], None] | None, log_buffer: LogRingBuffer | None,
-               files: dict[str, SettingsFile], presets: Presets) -> int:
+               file: SettingsFile, presets: Presets) -> int:
     """Build the panel page for one client inside the current NiceGUI page context.
 
     Returns the number of bound controls. *on_exit* is called by the exit button; *log_buffer*
-    feeds the log drawer; *files* are the parts' settings files, by part; *presets* the groups' presets."""
+    feeds the log drawer; *file* is the settings file; *presets* the groups' presets."""
     controls: list[Bound] = []    # the bound controls of this client
     ui.context.client.on_delete(partial(unbind, controls))     # before the build, which can fail halfway
-    marks = Marks(root, files)
+    marks = Marks(root, file)
     ui.context.client.on_delete(marks.unbind)
     head(name)
     entries = tab_entries(root)
     toggle_log: list[Callable[[], None]] = []
 
     with ui.column().classes("poser-header w-full sticky top-0 z-50 poser-page gap-2 px-3 pb-2"):
-        header(list(files.values()), state, name=name, port=port, on_exit=on_exit, toggle_log=toggle_log)
+        header(file, state, name=name, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
             tab_bar = TabBar(entries, state, marks, presets)

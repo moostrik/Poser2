@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 HOST = "127.0.0.1"
 CONNECT_TIMEOUT = 15.0  # seconds the process waits for the app's connection before it ends
 REPLY_TIMEOUT = 5.0     # seconds a settings file's load or save waits for the app's answer
-FILE_CHECK_INTERVAL = 0.25  # seconds between the comparisons of a written mirror with the loaded files
+FILE_CHECK_INTERVAL = 0.25  # seconds between the comparisons of a written mirror with the loaded file
 
 
 class AppLink:
@@ -167,11 +167,11 @@ class AppLink:
 
     # -- the page's requests ------------------------------------------------------
 
-    def load(self, part: str, name: str) -> bool:
-        return self._request("load", part, name)
+    def load(self, name: str) -> bool:
+        return self._request("load", name)
 
-    def save(self, part: str, name: str) -> bool:
-        return self._request("save", part, name)
+    def save(self, name: str) -> bool:
+        return self._request("save", name)
 
     def load_preset(self, path: str, name: str) -> bool:
         return self._request("load_preset", path, name)
@@ -182,17 +182,17 @@ class AppLink:
     def exit(self) -> None:
         self.send(("exit",))
 
-    def _request(self, kind: str, target: str, name: str) -> bool:
-        """Ask the app to *kind* (load or save a file or a preset) *name* of *target*, a part or a group path; its
-        answer, False when none comes."""
+    def _request(self, kind: str, *what: str) -> bool:
+        """Ask the app to *kind* (load or save a settings file or a preset) *what*: a file's name, or a group's path
+        and a preset's name; its answer, False when none comes."""
         with self._request_lock:
             self._next_request += 1
             request = self._next_request
         event, answer = threading.Event(), [False]
         self._replies[request] = (event, answer)
-        self.send((kind, request, target, name))
+        self.send((kind, request, *what))
         if not event.wait(REPLY_TIMEOUT):
-            logger.warning("%s of %s '%s': no answer from the app in %.0f s", kind, target, name, REPLY_TIMEOUT)
+            logger.warning("%s of %s: no answer from the app in %.0f s", kind, " ".join(what), REPLY_TIMEOUT)
         self._replies.pop(request, None)
         return answer[0]
 
@@ -291,9 +291,8 @@ def main() -> None:
     link.watch(root)
 
     store = SettingsStore(config["folder"], config["fallback_name"])
-    files: dict[str, SettingsFile] = {part: SettingsFile(link, store, root, part) for part in SettingsStore.parts(root)}
-    for file in files.values():
-        link.on_write.add_callback(file.touch)
+    file = SettingsFile(link, store, root)
+    link.on_write.add_callback(file.touch)
     presets = Presets(link, store, root)
     state = PanelState(store.folder / STATE_FILE)
     state.load()
@@ -316,18 +315,14 @@ def main() -> None:
         ui.add_head_html('<style>* { transition-duration: 0s !important; animation-duration: 0s !important; }</style>')
         with ui.column().classes("w-full max-w-3xl mx-auto px-4 pb-4"):     # no top padding: the header starts at the top
             controls = build_page(root, state, name=name, port=port, on_exit=link.exit, log_buffer=log_buffer,
-                                  files=files, presets=presets)
+                                  file=file, presets=presets)
         # The page is built on the event loop, which holds the app's values and every other client's
         # commit meanwhile: the number says whether the build must get cheaper.
         logger.info("Panel built in %.0f ms, %d bound controls", (time.perf_counter() - started) * 1000, controls)
 
     nicegui_app.on_startup(lambda: threading.Thread(target=link.receive, daemon=True, name="receive").start())
 
-    def check_files() -> None:
-        for file in files.values():
-            file.check()
-
-    nicegui_app.timer(FILE_CHECK_INTERVAL, check_files)
+    nicegui_app.timer(FILE_CHECK_INTERVAL, file.check)
 
     if config["browser"]:
         threading.Thread(

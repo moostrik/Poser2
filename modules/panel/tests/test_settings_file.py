@@ -1,4 +1,4 @@
-"""A part's settings file in the panel: the menu's actions, the comparison (values changed, saved, loaded again) and the
+"""The settings file in the panel: the menu's actions, the comparison (values changed, saved, loaded again) and the
 discard question. The app is a link that loads and saves on the same tree, as the app's values reach the mirror."""
 
 import json
@@ -30,7 +30,7 @@ class Setup(BaseSettings):
     speed: Field[float] = Field(1.0)
     fps: Field[float] = Field(0.0, access=Field.DISPLAY)
     files: Field[list[str]] = Field([""], access=Field.DISPLAY)
-    flow: Group[Flow] = Group(Flow, files=True)
+    flow: Group[Flow] = Group(Flow)
     layers = GroupList({Shape.LINE: Line, Shape.DOT: Line}, default=[Shape.LINE])
 
 
@@ -45,11 +45,11 @@ class App:
         self.store = store
         self.root = root
 
-    def load(self, part: str, name: str) -> bool:
-        return self.store.load(self.root, part, name)
+    def load(self, name: str) -> bool:
+        return self.store.load(self.root, name)
 
-    def save(self, part: str, name: str) -> bool:
-        self.store.save(self.root, part, name)
+    def save(self, name: str) -> bool:
+        self.store.save(self.root, name)
         return True
 
     def load_preset(self, path: str, name: str) -> bool:
@@ -66,9 +66,8 @@ class TestSettingsFile(unittest.TestCase):
         self.store = SettingsStore(tempfile.mkdtemp(), "studio")
         self.root = Root()
         self.app = App(self.store, self.root)
-        self.store.save(self.root, "setup", "studio")
-        self.store.save(self.root, "flow", "studio")
-        self.file = SettingsFile(self.app, self.store, self.root, "setup")
+        self.store.save(self.root, "studio")
+        self.file = SettingsFile(self.app, self.store, self.root)
         self.told: list[tuple[str | None, bool]] = []
         self.file.on_change.add_callback(lambda: self.told.append((self.file.name, self.file.changed)))
 
@@ -92,11 +91,8 @@ class TestSettingsFile(unittest.TestCase):
     def test_the_changed_fields_paths(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
         self.assertEqual(self.file.paths, {"setup.speed"})
-        tab = SettingsFile(self.app, self.store, self.root, "flow")
-        self.root.setup.flow.gain = 3.0
-        tab.touch()
-        tab.check()
-        self.assertEqual(tab.paths, {"setup.flow.gain"})
+        self.write(self.root.setup.flow, "gain", 3.0)
+        self.assertEqual(self.file.paths, {"setup.speed", "setup.flow.gain"})
 
     def test_a_list_childs_value_is_a_change_at_its_path(self) -> None:
         child_id = self.root.setup.layers.ids()[0]
@@ -147,19 +143,13 @@ class TestSettingsFile(unittest.TestCase):
         self.assertFalse(self.file.changed)
 
     def test_an_older_file_s_read_value_is_no_change(self) -> None:
-        path = self.store.path("setup", "studio")
+        path = self.store.path("studio")
         data = json.loads(path.read_text(encoding="utf-8"))
         data["files"] = ["a.cube"]                  # saved before the field became DISPLAY
         path.write_text(json.dumps(data), encoding="utf-8")
         self.file.load("studio")
         self.write(self.root.setup, "files", ["", "b.cube"])
         self.assertFalse(self.file.changed)
-
-    def test_another_part_s_value_is_no_change(self) -> None:
-        self.write(self.root.setup.flow, "gain", 3.0)
-        self.assertFalse(self.file.changed)
-        tab = SettingsFile(self.app, self.store, self.root, "flow")
-        self.assertTrue(tab.changed)
 
     def test_no_check_without_a_write(self) -> None:
         self.root.setup.speed = 2.0
@@ -214,8 +204,8 @@ class TestSettingsFile(unittest.TestCase):
         self.assertIn("studio", self.file.names())
 
     def test_no_default_file_is_no_file_loaded(self) -> None:
-        self.store.set_default("setup", "missing")
-        file = SettingsFile(self.app, self.store, self.root, "setup")
+        self.store.set_default("missing")
+        file = SettingsFile(self.app, self.store, self.root)
         self.assertIsNone(file.name)
         self.assertTrue(file.changed)
 

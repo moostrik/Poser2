@@ -91,7 +91,7 @@ def warm_up(client: ComfyClient, setup: str, save: Path | None = None) -> float:
     With save: the full run instead, with the fixed seed, and its portrait and last grin frame written
     into that folder as PNGs (the picture of an install, to put next to another's)."""
     settings = Settings()
-    if not SettingsStore(SETTINGS).load(settings, 'setup', setup):
+    if not SettingsStore(SETTINGS).load(settings, setup):
         raise Failed(f'could not load the setup file {setup}')
     p = settings.setup.generator
     sampler: dict = client.object_info('KSampler')['input']['required']

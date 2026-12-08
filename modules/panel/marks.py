@@ -1,4 +1,4 @@
-"""Marks — the unsaved marks of one client: amber on what holds a value that differs from its loaded settings file
+"""Marks — the unsaved marks of one client: amber on what holds a value that differs from the loaded settings file
 (PANEL.md, The unsaved marks)."""
 
 from __future__ import annotations
@@ -13,19 +13,19 @@ UNSAVED: str = "poser-unsaved"      # the class that marks an element (panel.css
 
 
 class Marks:
-    """The elements that show where values differ from their files: each one takes its settings path from the tree
-    (`mirror.walk`), a field's ``"<instance path>.<field>"``, and is marked while a changed path is it or lies under
-    it; a tab is marked too while its part has no file loaded. The files' changes refresh the marks; an element that
-    is gone leaves them. *root* is the mirror the page is built from."""
+    """The elements that show where values differ from the settings file: each one takes its settings path from the
+    tree (`mirror.walk`), a field's ``"<instance path>.<field>"``, and is marked while a changed path is it or lies
+    under it. The file's changes refresh the marks; an element that is gone leaves them. *root* is the mirror the page
+    is built from; without a *file* nothing is marked."""
 
-    def __init__(self, root: BaseSettings, files: dict[str, SettingsFile]) -> None:
+    def __init__(self, root: BaseSettings, file: SettingsFile | None) -> None:
         self.root: BaseSettings = root
-        self.files: dict[str, SettingsFile] = files
+        self.file: SettingsFile | None = file
         self._paths: dict[int, tuple[str, BaseSettings]] = {}     # id → (path, the instance, as ids are reused)
         self._walk()
-        self._marks: list[tuple[ui.element, str, SettingsFile | None]] = []
+        self._marks: list[tuple[ui.element, str]] = []
         self._changed: set[str] = set()     # every changed path and every path above one
-        for file in files.values():
+        if file is not None:
             file.on_change.add_callback(self.refresh)
         self._take()
 
@@ -43,34 +43,29 @@ class Marks:
 
     def add(self, element: ui.element, settings: BaseSettings, name: str | None = None) -> None:
         """Mark *element* while a changed path is *settings*' (its field *name*'s) or lies under it."""
-        self._add(element, self.path(settings, name), None)
+        self.add_path(element, self.path(settings, name))
 
-    def add_tab(self, element: ui.element, path: str, file: SettingsFile | None) -> None:
-        """Mark tab *element* while a changed path lies under *path*, or while its part's *file* has no file loaded."""
-        self._add(element, path, file)
-
-    def _add(self, element: ui.element, path: str, file: SettingsFile | None) -> None:
-        self._marks.append((element, path, file))
-        self._show(element, path, file)
+    def add_path(self, element: ui.element, path: str) -> None:
+        """Mark *element*, a tab, while a changed path is *path* or lies under it."""
+        self._marks.append((element, path))
+        self._show(element, path)
 
     def refresh(self) -> None:
-        """A file's changed paths or its name changed: every mark follows."""
+        """The file's changed paths or its name changed: every mark follows."""
         self._take()
         self._marks = [mark for mark in self._marks if not mark[0].is_deleted]
-        for element, path, file in self._marks:
-            self._show(element, path, file)
+        for element, path in self._marks:
+            self._show(element, path)
 
     def unbind(self) -> None:
-        for file in self.files.values():
-            file.on_change.remove_callback(self.refresh)
+        if self.file is not None:
+            self.file.on_change.remove_callback(self.refresh)
 
     def _take(self) -> None:
         self._changed = set()
-        for file in self.files.values():
-            for path in file.paths:
-                parts: list[str] = path.split(".")
-                self._changed.update(".".join(parts[:end]) for end in range(1, len(parts) + 1))
+        for path in self.file.paths if self.file is not None else ():
+            names: list[str] = path.split(".")
+            self._changed.update(".".join(names[:end]) for end in range(1, len(names) + 1))
 
-    def _show(self, element: ui.element, path: str, file: SettingsFile | None) -> None:
-        marked: bool = path in self._changed or (file is not None and file.name is None)
-        element.classes(add=UNSAVED) if marked else element.classes(remove=UNSAVED)
+    def _show(self, element: ui.element, path: str) -> None:
+        element.classes(add=UNSAVED) if path in self._changed else element.classes(remove=UNSAVED)

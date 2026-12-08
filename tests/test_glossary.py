@@ -119,7 +119,10 @@ def names(path: Path) -> list[tuple[int, str]]:
 
 
 def settings_file_files() -> list[Path]:
-    return [path for folder in SETTINGS_FILE_DIRS for path in sorted(folder.glob('*/*.json')) if not path.name.startswith('.')]
+    """Every settings file and every preset of the apps."""
+    paths = [path for folder in SETTINGS_FILE_DIRS for path in [*sorted(folder.glob('*.json')),
+                                                                  *sorted((folder.parent / 'presets').glob('*/*.json'))]]
+    return [path for path in paths if not path.name.startswith('.')]
 
 
 def stored_names(node: object, path: str = '') -> Iterator[tuple[str, str]]:
@@ -164,7 +167,8 @@ class TestGlossary(unittest.TestCase):
 
     def test_every_settings_file_folder_has_settings_files(self) -> None:
         for folder in SETTINGS_FILE_DIRS:
-            self.assertTrue(any(folder.glob('*/*.json')), f"no settings files in {folder.relative_to(ROOT).as_posix()}")
+            self.assertTrue(any(path for path in folder.glob('*.json') if not path.name.startswith('.')),
+                            f"no settings files in {folder.relative_to(ROOT).as_posix()}")
 
 
 if __name__ == '__main__':

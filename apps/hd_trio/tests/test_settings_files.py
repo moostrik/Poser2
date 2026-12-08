@@ -1,22 +1,31 @@
-"""hd_trio's settings files load into its settings: no unknown key, no value refused; every kind of monitor has its settings."""
+"""hd_trio's settings files and presets load into its settings: no unknown key, no value refused; every kind of monitor has its settings."""
 
 import unittest
 from pathlib import Path
 
 from apps.hd_trio.settings import MONITORS, Monitor, Settings
-from modules.settings import BaseSettings, Field, Group, SettingsStore
+from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
+PRESET_GROUPS: tuple[str, ...] = ('setup.flow', 'setup.viewports')
 
 
 class SettingsFilesTest(unittest.TestCase):
     def test_every_file_loads(self) -> None:
-        for group in ('setup', 'viewports'):
-            names: list[str] = STORE.scan(group)
+        names: list[str] = STORE.scan()
+        self.assertIn(STORE.default(), names)
+        for name in names:
+            with self.subTest(name=name), self.assertNoLogs('modules.settings', level='WARNING'):
+                self.assertTrue(STORE.load(Settings(), name))
+
+    def test_every_preset_loads_into_its_group(self) -> None:
+        for path in PRESET_GROUPS:
+            settings = Settings()
+            names: list[str] = STORE.presets(type(mirror.find(settings, path)).__name__)
             self.assertTrue(names)
             for name in names:
-                with self.subTest(group=group, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
-                    self.assertTrue(STORE.load(Settings(), group, name))
+                with self.subTest(path=path, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
+                    self.assertTrue(STORE.load_preset(settings, path, name))
 
     def test_every_kind_of_monitor_has_its_settings(self) -> None:
         self.assertEqual(list(MONITORS), list(Monitor))

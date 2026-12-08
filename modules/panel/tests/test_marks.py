@@ -1,5 +1,5 @@
-"""The unsaved marks: an element is marked while a changed path is its own or lies under it; a tab also while its
-part has no file loaded; a gone element leaves them."""
+"""The unsaved marks: an element is marked while a changed path is its own or lies under it, a tab by its path alone;
+a gone element leaves them."""
 
 import unittest
 from types import SimpleNamespace
@@ -49,7 +49,7 @@ class TestMarks(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Root()
         self.file = file()
-        self.marks = Marks(self.root, {"setup": self.file})
+        self.marks = Marks(self.root, self.file)
 
     def change(self, *paths: str) -> None:
         self.file.paths = frozenset(paths)
@@ -75,14 +75,13 @@ class TestMarks(unittest.TestCase):
         self.change("outer.rates")
         self.assertFalse(self.marked(rate))
 
-    def test_a_tab_without_a_loaded_file(self) -> None:
-        tab, part = Element(), file(None)
-        marks = Marks(self.root, {"setup": self.file, "outer": part})
-        marks.add_tab(tab, "outer", part)
-        self.assertTrue(self.marked(tab))
-        part.name = "studio"
-        part.on_change()
+    def test_a_tab_by_its_path_alone(self) -> None:
+        tab = Element()
+        self.marks.add_path(tab, "outer")
+        self.change()
         self.assertFalse(self.marked(tab))
+        self.change("outer.inner.gain")
+        self.assertTrue(self.marked(tab))
 
     def test_a_gone_element_leaves_the_marks(self) -> None:
         gone = Element()

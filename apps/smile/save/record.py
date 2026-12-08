@@ -5,7 +5,7 @@ grin as it was drawn (each value's peak and the moment of it). ClipSaver writes 
 comment segments); this module puts it in a JPEG and reads it back from either.
 
     python -m apps.smile.save.record <clip or portrait>                  prints the record
-    python -m apps.smile.save.record <clip or portrait> --setup <name>  writes its settings to data/settings/setup/<name>.json
+    python -m apps.smile.save.record <clip or portrait> --setup <name>  writes its settings to data/settings/<name>.json
     python -m apps.smile.save.record <clip or portrait> --open           opens the record as a file (scripts/clip_info.bat)
 """
 
@@ -85,7 +85,7 @@ def to_setup(record: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description='The record in a saved clip or portrait: how it was made')
     parser.add_argument('file', help='a clip (output/grins/<style>/<id>.mp4) or its portrait (<id>_portrait.jpg)')
-    parser.add_argument('--setup', metavar='NAME', help='write the settings to data/settings/setup/NAME.json')
+    parser.add_argument('--setup', metavar='NAME', help='write the settings to data/settings/NAME.json')
     parser.add_argument('--open', action='store_true', help='write the record to output/temp/ and open it')
     args = parser.parse_args()
 
@@ -97,7 +97,7 @@ def main() -> None:
     if args.setup:
         store = SettingsStore(f'{DATA}/settings')
         store.validate_name(args.setup)
-        setup_path = store.path('setup', args.setup)
+        setup_path = store.path(args.setup)
         setup_path.parent.mkdir(parents=True, exist_ok=True)
         setup_path.write_text(json.dumps(to_setup(record), indent=2), encoding="utf-8")
         print(f'Wrote {setup_path}')

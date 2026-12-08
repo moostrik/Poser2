@@ -124,6 +124,23 @@ class FileMenu(ABC):
             if name is not None and name == self.default():
                 ui.icon("star_outline").classes("poser-default-star")
 
+    def menu(self) -> ui.menu:
+        """The menu, in the current slot, filled from the names as they are each time it opens."""
+        menu = ui.menu().classes("poser-file-menu")
+
+        def run(action: Callable[[], None]) -> None:
+            """Close the menu, then act."""
+            menu.close()
+            action()
+
+        def fill() -> None:
+            menu.clear()
+            with menu:
+                self.items(run)
+
+        menu.on("before-show", lambda _: fill())
+        return menu
+
     def items(self, run: Callable[[Callable[[], None]], None]) -> None:
         """The menu's items, in the current slot; *run* closes the menus, then acts."""
         ui.label(self.heading).classes("poser-file-menu-heading")

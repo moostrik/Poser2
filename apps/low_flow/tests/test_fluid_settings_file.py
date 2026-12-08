@@ -1,4 +1,4 @@
-"""Low Flow's studio settings file holds the 2D fluid's settings: every key of `Fluid2DSettings` at the settings file's fluid, and
+"""Low Flow's flow preset 'settings' holds the 2D fluid's settings: every key of `Fluid2DSettings` at the preset's fluid, and
 nothing the settings no longer have; the values are the app's own look."""
 
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 from modules.flow import Fluid2DSettings
 
 ROOT: Path = Path(__file__).resolve().parents[3]
-LOW_FLOW: Path = ROOT / 'apps' / 'low_flow' / 'data' / 'settings' / 'flow' / 'settings.json'
+LOW_FLOW: Path = ROOT / 'apps' / 'low_flow' / 'data' / 'presets' / 'FlowSettings' / 'settings.json'
 
 
 def leaves(node: dict, at: tuple[str, ...] = ()) -> set[tuple[str, ...]]:

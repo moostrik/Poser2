@@ -11,7 +11,7 @@ What the link carries, as tuples of plain values:
     panel → app   ("set", path, name, value), ("fire", path, name),
                   ("add", list path, index, id, kind name, values, enabled), ("remove", list path, id),
                   ("move", list path, id, index), ("enable", list path, id, enabled),
-                  ("load" | "save", request, part, file name),
+                  ("load" | "save", request, file name),
                   ("load_preset" | "save_preset", request, group path, preset name), ("exit",), ("log", record)
 
 A group list's children change in the app only on a load, so the app sends a changed list whole (its "lists"
@@ -223,8 +223,8 @@ class PanelServer:
             except KeyError:
                 logger.warning("Panel: no action %s.%s", path, name)
         elif kind in ("load", "save"):
-            _, request, part, name = message
-            self._send(("reply", request, self._file(kind, part, name)))
+            _, request, name = message
+            self._send(("reply", request, self._file(kind, name)))
         elif kind in ("load_preset", "save_preset"):
             _, request, path, name = message
             self._send(("reply", request, self._preset(kind, path, name)))
@@ -260,18 +260,16 @@ class PanelServer:
             return
         diff.list_written(path)
 
-    def _file(self, kind: str, part: str, name: str) -> bool:
-        """Load or save part *part*'s file *name* on the tree (the setup or a tab with files); whether it worked."""
+    def _file(self, kind: str, name: str) -> bool:
+        """Load or save the settings file *name* on the tree; whether it worked."""
         try:
-            if part not in self.store.parts(self.root):
-                raise ValueError(f"no settings files for '{part}'")
             self.store.validate_name(name)
             if kind == "load":
-                return self.store.load(self.root, part, name)
-            self.store.save(self.root, part, name)
+                return self.store.load(self.root, name)
+            self.store.save(self.root, name)
             return True
         except (OSError, ValueError):
-            logger.warning("Panel: %s of %s file '%s' failed", kind, part, name, exc_info=True)
+            logger.warning("Panel: %s of settings file '%s' failed", kind, name, exc_info=True)
             return False
 
     def _preset(self, kind: str, path: str, name: str) -> bool:
