@@ -53,6 +53,11 @@ list emptied by removing its last row disappears, viewport 0 always shows; with 
 list. The lists keep their fields and their saving; no settings, mirror or render change. The maximum stays the
 `Viewport` enum's four. Document: PANEL.md.
 
+B5. A layer's main choices in its row. With `advanced` in an overlay (B2), an open layer holds only two 40 px
+fields, texture and view. A layer row shows them inline instead: after the name, a compact dropdown for each of the
+layer's own fields outside its overlay group (12 px text, 24 px high, field fill and edge, `arrow_drop_down`), then
+tune, remove and grip; a row no longer folds open, and its fold arrow goes. Document: PANEL.md.
+
 ## C. Group colors
 
 Today each top group takes one of five Primer hues by its position (`poser-hue-N`, panel.css) and every group inside
