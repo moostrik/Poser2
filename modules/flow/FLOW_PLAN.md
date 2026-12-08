@@ -18,7 +18,7 @@ operator saw.
 | E   | [The 3D fluid's physics](#e-the-3d-fluids-physics)                           | built; E6 the app's check         | [FLUID_3D.md](FLUID_3D.md)                         |
 | F   | [The 3D fluid's look at 4K](#f-the-3d-fluids-look-at-4k)                     | F1, F2 white                      | [FLUID_3D.md](FLUID_3D.md), [TIMING.md](TIMING.md) |
 | I   | [The 2D flow follows the 3D](#i-the-2d-flow-follows-the-3d)                  | in low_flow's plan                | [FLOW.md](FLOW.md)                                 |
-| J   | [The units](#j-the-units)                                                    | J2, J3, J6; J3 waits on a measurement | [BRIDGE_3D.md](BRIDGE_3D.md), [FLUID_3D.md](FLUID_3D.md), [MONITOR.md](MONITOR.md) |
+| J   | [The units](#j-the-units)                                                    | J1–J3; J2 waits on a measurement     | [BRIDGE_3D.md](BRIDGE_3D.md), [FLUID_3D.md](FLUID_3D.md), [MONITOR.md](MONITOR.md) |
 
 E6 needs the operator at the screen; the other lines go on meanwhile.
 
@@ -154,21 +154,21 @@ The speeds are in L/s from the motion on; the dye's scale is not. The body's spe
 | motion \|x, y\|       | 0.028 | 0.33 | 0.43 | 0.55 |
 | bridge density amount | 0.049 | 0.38 | 0.49 | 0.57 |
 
-A fast move's frame max is 2.3 L/s (p95 over the frames), 6.1 at most. J2 and J3 change the 2D and the 3D together, since
-they share the bridge's settings and the fluids' injection; J6 is the 3D's own.
+A fast move's frame max is 2.3 L/s (p95 over the frames), 6.1 at most. J1 and J2 change the 2D and the 3D together, since
+they share the bridge's settings and the fluids' injection; J3 is the 3D's own.
 
-- **J2.** How the dye goes in. Under `OVER` every cell the body reaches ends fully dyed (`blend_density`); the
+- **J1.** How the dye goes in. Under `OVER` every cell the body reaches ends fully dyed (`blend_density`); the
   presence, the drag, the coverage and the weight set only how fast. The level blend exists: `FILL` draws the cell
   toward its presence × its color over `density_drag`, so a slow arm leaves faint dye and a fast one full. The
   `mask` share needs it most: under `OVER` a still player's share fills the silhouette to full at any value, so
   only about 0.01 looks right, and stays a fill speed there; under `FILL`, 0.3 holds a still player at 30%, over
   its whole range. The step: `OVER` and `FILL` compared on screen with the reference speed.
   Question, after the comparison: does one replace the other?
-- **J3.** The accelerations' nominal value. A monitor draws a port over its nominal value (`Port.nominal`); an
+- **J2.** The accelerations' nominal value. A monitor draws a port over its nominal value (`Port.nominal`); an
   acceleration's is 60 L/s² (`NOMINAL_ACCELERATION`, 1 L/s added in a reference step, as the monitor drew it
   before), not the body's. The step: the bridge's acceleration measured on the recording of the table above, and
   `NOMINAL_ACCELERATION` set from it (about 5 L/s² estimated **(deduction)**).
-- **J6.** The composite's brightness. `emission` is the glow of thick dye (1 = its own color) and `opacity` the
+- **J3.** The composite's brightness. `emission` is the glow of thick dye (1 = its own color) and `opacity` the
   L of fully dyed water that hides half of what is behind (`march_look`): emission–absorption in its textbook
   units, so no change of unit. Thin dye glows by emission × ln 2 / opacity × the dye's thickness in L, so the
   files' `emission` 17 and their 8× spread in brightness follow from thin dye (the z blur's peak, z in the box), not from a
@@ -245,8 +245,8 @@ The cameras:
 
 - Compare a result only with rows of the same recording, settings and code paths: C2.
 - Ask to measure a time again when its pass's code or size changes: D6.
-- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3, J3, J6.
-- Prefer the flow's textbook units: L, L/s, L/s², seconds: J3.
-- Remove obsolete pathways instead of leaving parallel legacy ones: J2.
+- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3, J2, J3.
+- Prefer the flow's textbook units: L, L/s, L/s², seconds: J2.
+- Remove obsolete pathways instead of leaving parallel legacy ones: J1.
 
 Not designed yet, so their rules are not named: C3, F1, F2.
