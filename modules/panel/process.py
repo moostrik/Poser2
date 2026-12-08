@@ -39,7 +39,7 @@ class AppLink:
     add, remove, move and enable go as they happen, in the pipe of the values, so they keep their order; an add
     carries the child's values and whether it is on. What the app sends replaces a list's children whole (`mirror.apply_shapes`).
 
-    It is the page's `SettingsLink` too: a load or save waits for the app's answer, on the loop that
+    It is the page's `SettingsLink` too: a load or save of a file or a preset waits for the app's answer, on the loop that
     called it, which the receiver thread does not need. *on_loop* runs a call on the page's loop from
     the receiver thread; *on_end* is called when the app stops the link or is gone."""
 
@@ -172,18 +172,26 @@ class AppLink:
     def save(self, part: str, name: str) -> bool:
         return self._request("save", part, name)
 
+    def load_preset(self, path: str, name: str) -> bool:
+        return self._request("load_preset", path, name)
+
+    def save_preset(self, path: str, name: str) -> bool:
+        return self._request("save_preset", path, name)
+
     def exit(self) -> None:
         self.send(("exit",))
 
-    def _request(self, kind: str, part: str, name: str) -> bool:
+    def _request(self, kind: str, target: str, name: str) -> bool:
+        """Ask the app to *kind* (load or save a file or a preset) *name* of *target*, a part or a group path; its
+        answer, False when none comes."""
         with self._request_lock:
             self._next_request += 1
             request = self._next_request
         event, answer = threading.Event(), [False]
         self._replies[request] = (event, answer)
-        self.send((kind, request, part, name))
+        self.send((kind, request, target, name))
         if not event.wait(REPLY_TIMEOUT):
-            logger.warning("%s of %s file '%s': no answer from the app in %.0f s", kind, part, name, REPLY_TIMEOUT)
+            logger.warning("%s of %s '%s': no answer from the app in %.0f s", kind, target, name, REPLY_TIMEOUT)
         self._replies.pop(request, None)
         return answer[0]
 

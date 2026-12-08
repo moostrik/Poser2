@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from enum import IntEnum
 from multiprocessing import Pipe
 from typing import Callable
@@ -23,7 +24,7 @@ class Probe(BaseSettings):
     rate = Field(30.0)
     fps = Field(0.0, access=Field.DISPLAY)
     reset = Field(False, widget=Widget.button)
-    flow = Group(Flow, files=True)
+    flow = Group(Flow, files=True, presets=True)
 
 
 class Root(BaseSettings):
@@ -94,7 +95,7 @@ class TestLink(unittest.TestCase):
         self.tree.initialize()
         self.presses: list[bool] = []
         self.tree.setup.bind(Probe.reset, self.presses.append)
-        self.store = SettingsStore(self.enterContext(tempfile.TemporaryDirectory()))
+        self.store = SettingsStore(Path(self.enterContext(tempfile.TemporaryDirectory())) / "settings")
 
         app_end, panel_end = Pipe()
         self.server = PanelServer(self.tree, PanelSettings(), self.store, "Test")
@@ -160,6 +161,23 @@ class TestLink(unittest.TestCase):
         self.assertTrue(self.link.load("setup", "studio"))
         self.assertEqual((self.tree.setup.rate, self.tree.setup.flow.gain), (10.0, 4.0))     # the tab as it was
 
+    def test_a_group_s_preset_is_saved_and_loaded_over_the_link(self):
+        self.tree.setup.rate = 10.0
+        self.tree.setup.flow.gain = 2.0
+        self.assertTrue(self.link.save_preset("setup.flow", "calm"))
+        self.assertEqual(self.store.presets("Flow"), ["calm"])
+        self.tree.setup.rate = 20.0
+        self.tree.setup.flow.gain = 3.0
+        self.assertTrue(self.link.load_preset("setup.flow", "calm"))
+        self.assertEqual((self.tree.setup.rate, self.tree.setup.flow.gain), (20.0, 2.0))     # the group alone
+
+    def test_a_preset_of_a_group_without_presets_is_refused(self):
+        with self.assertLogs("modules.panel.server", level="WARNING"):
+            self.assertFalse(self.link.save_preset("setup", "calm"))
+        with self.assertLogs("modules.panel.server", level="WARNING"):
+            self.assertFalse(self.link.load_preset("setup.flow", ".hidden"))
+        self.assertEqual(self.store.presets("Probe"), [])
+
     def test_a_bad_request_is_refused(self):
         with self.assertLogs("modules.panel.server", level="WARNING"):
             self.assertFalse(self.link.load("setup", ".hidden"))     # an invalid name: refused without a file
@@ -199,7 +217,7 @@ class TestListLink(unittest.TestCase):
     def setUp(self):
         self.tree = ShapeRoot()
         self.tree.initialize()
-        self.store = SettingsStore(self.enterContext(tempfile.TemporaryDirectory()))
+        self.store = SettingsStore(Path(self.enterContext(tempfile.TemporaryDirectory())) / "settings")
         app_end, panel_end = Pipe()
         self.server = PanelServer(self.tree, PanelSettings(), self.store, "Test")
         self.server._conn = app_end

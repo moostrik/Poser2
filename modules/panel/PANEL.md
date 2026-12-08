@@ -86,8 +86,8 @@ menu. With the setup alone the menu is the setup's.
 A part's menu keeps files and commands apart, opening before saving. First a grey "Files" heading over the part's
 files, the loaded one checked: a pick loads it, after "Discard changes?" when the values differ, and a small red
 delete icon at a row's right deletes that file after "Delete …?", where it is listed, without loading it first; the
-default file's row has none, so a part always has its default file. Then Save, Save as… and Revert, which asks as a
-pick does, each with its icon; then Set as default, the panel's own command. The default file's name, in a part's row
+default file's row has none, so a part always has its default file; a pick of the loaded file loads it again. Then
+Save and Save as…, each with its icon; then Set as default, the panel's own command. The default file's name, in a part's row
 and in its files, carries a small outlined star at its upper right, in the name's color. Save overwrites the loaded
 file without a question; with no file loaded, after its file was deleted, it is Save as. A dialog leaves the page
 where it is: the body's own scrollbar, which Quasar gives it, is hidden.
@@ -106,7 +106,7 @@ a path lies under it, the active tab's included, or while its part has no file l
 row's name while a path lies under it, folded or open; a field's name while its path is in the set; a layer's `tune`
 icon while a path lies in its overlay's group. Each element takes its path from the tree (`mirror.walk`), a layer
 row its monitor's (`monitors.fluid_0`), not its list's. A file holds a shared value only at its source, so only the
-source is marked; a layer list is marked whole. Save, Revert and a load compare again, so every mark clears; an
+source is marked; a layer list is marked whole. Save and a load compare again, so every mark clears; an
 element the page builds again leaves the marks.
 
 ## The pinned bar
@@ -155,9 +155,8 @@ role (`.poser-box`, `.poser-light-ok`, …). A box is a step lighter than what i
 `--poser-tab`, a group box and a layer list `--poser-group`; an inner box, a list or a menu, is `--poser-box`. The greys and borders follow the Render tab mockup; every blue and every color that carries
 meaning is GitHub's dark theme, Primer (`@primer/primitives` 11.10.0, `dark.css`), used the way Primer uses them: a
 status light is a lamp in its color, a log level keeps its text in its color. An action's role
-(`dialog.ActionRole`) colors a dialog button's edge and word, or an icon button's icon: Primer's green
-(`--poser-action-main`) for a dialog's main action (Save), its red (`--poser-action-destructive`) for one that stops
-or loses something (Stop, Delete, Discard, the off icon), white for the rest (Cancel). An action is no setting, so the
+(`dialog.ActionRole`) colors a dialog button's edge and word, or an icon button's icon: Primer's red
+(`--poser-action-destructive`) for one that stops or loses something (Stop, Delete, Discard, the off icon), white for the rest (Cancel). An action is no setting, so the
 header's actions and the dialogs differ from the settings' controls there.
 
 `process.py` sets Quasar's brand colors from the palette (`ui.colors` with `var(--poser-…)`), one strength per name:

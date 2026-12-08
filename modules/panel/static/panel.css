@@ -41,7 +41,6 @@
     --poser-success: #3fb950;           /* Primer fgColor-success */
     --poser-attention: #d29922;         /* Primer fgColor-attention: a warning, unsaved values */
     --poser-danger: #f85149;            /* Primer fgColor-danger: an error, delete, exit */
-    --poser-action-main: #3fb950;       /* Primer fgColor-success: a dialog's main action (Save, Load) */
     --poser-action-destructive: #f85149;  /* Primer fgColor-danger: an action that stops or loses something */
     --poser-light-ok: #238636;          /* Primer bgColor-*-emphasis: the lights */
     --poser-light-warning: #9e6a03;
@@ -226,8 +225,6 @@ body { color: var(--poser-text); }
 .poser-icon { font-size: 20px; color: var(--poser-text); cursor: pointer; flex: none; }
 .poser-icon:active { color: var(--q-primary); }
 /* An icon that is a button (page.ICON_BUTTON): Quasar's flat button with no hover overlay or ripple, the bare icon. */
-/* An icon that stops or loses something (a reset to defaults): red, as a destructive action. */
-.poser-icon.poser-icon-destructive { color: var(--poser-action-destructive); }
 .poser-icon-button.q-btn { color: var(--poser-text); padding: 0 2px; min-width: 0; }
 .poser-icon-button.q-btn .q-icon { font-size: 20px; }
 .poser-icon-button.q-btn:active { color: var(--q-primary); }
@@ -235,7 +232,6 @@ body { color: var(--poser-text); }
 
 /* An action (`dialog.ActionRole`): a button's edge and word, an icon button's icon, in its role's color; the rest
    white. */
-.q-btn.poser-action-main { color: var(--poser-action-main); border-color: var(--poser-action-main); }
 .q-btn.poser-action-destructive { color: var(--poser-action-destructive); border-color: var(--poser-action-destructive); }
 .poser-fold-arrow { transition: none; }
 

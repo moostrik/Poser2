@@ -1,4 +1,4 @@
-"""A part's settings file in the panel: the menu's actions, the comparison (values changed, saved, reverted) and the
+"""A part's settings file in the panel: the menu's actions, the comparison (values changed, saved, loaded again) and the
 discard question. The app is a link that loads and saves on the same tree, as the app's values reach the mirror."""
 
 import json
@@ -50,6 +50,13 @@ class App:
 
     def save(self, part: str, name: str) -> bool:
         self.store.save(self.root, part, name)
+        return True
+
+    def load_preset(self, path: str, name: str) -> bool:
+        return self.store.load_preset(self.root, path, name)
+
+    def save_preset(self, path: str, name: str) -> bool:
+        self.store.save_preset(self.root, path, name)
         return True
 
 
@@ -126,9 +133,9 @@ class TestSettingsFile(unittest.TestCase):
         self.assertFalse(self.file.changed)
         self.assertEqual(self.told[-1], ("studio", False))
 
-    def test_reverted_is_no_change_and_loads_the_file(self) -> None:
+    def test_the_loaded_file_picked_again_is_no_change_and_loads_it(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
-        asked, done = self.revert()
+        asked, done = self.pick("studio")
         asked[0]()
         self.assertEqual(done, [True])
         self.assertEqual(self.root.setup.speed, 1.0)
@@ -192,7 +199,6 @@ class TestSettingsFile(unittest.TestCase):
         self.assertIsNone(self.file.name)
         self.assertTrue(self.file.changed)
         self.assertEqual(self.file.names(), ["studio"])
-        self.assertEqual(self.revert(), ([], [False]))
         self.assertFalse(self.file.save())
 
     def test_deleting_another_file_keeps_the_loaded_one(self) -> None:
@@ -221,24 +227,12 @@ class TestSettingsFile(unittest.TestCase):
         self.file.pick(name, asked.append, done.append)
         return asked, done
 
-    def revert(self) -> tuple[list[Callable[[], Any]], list[bool]]:
-        asked: list[Callable[[], Any]] = []
-        done: list[bool] = []
-        self.file.revert(asked.append, done.append)
-        return asked, done
+    def test_the_loaded_file_picked_without_changes_loads_at_once(self) -> None:
+        self.assertEqual(self.pick("studio"), ([], [True]))
 
-    def test_the_loaded_file_is_no_pick(self) -> None:
+    def test_the_loaded_file_picked_with_changes_asks_first(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
-        self.assertEqual(self.pick("studio"), ([], []))
-        self.assertEqual(self.root.setup.speed, 2.0)
-        self.assertTrue(self.file.changed)
-
-    def test_revert_without_changes_loads_at_once(self) -> None:
-        self.assertEqual(self.revert(), ([], [True]))
-
-    def test_revert_with_changes_asks_first(self) -> None:
-        self.write(self.root.setup, "speed", 2.0)
-        asked, done = self.revert()
+        asked, done = self.pick("studio")
         self.assertEqual((len(asked), done), (1, []))
         self.assertEqual(self.root.setup.speed, 2.0)
 

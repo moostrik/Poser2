@@ -128,6 +128,17 @@ class SettingsStore:
 
     # -- presets -------------------------------------------------------------------
 
+    @staticmethod
+    def takes_presets(root: BaseSettings, path: str) -> bool:
+        """Whether *root* has a group at dotted *path* declared `Group(..., presets=True)`."""
+        *parents, name = path.split(".")
+        try:
+            owner: BaseSettings = find(root, ".".join(parents))
+        except KeyError:
+            return False
+        group = getattr(type(owner), name, None)
+        return isinstance(group, Group) and group.presets and name in owner.children
+
     def preset_path(self, cls: str, name: str) -> Path:
         """The preset *name* of settings class *cls*."""
         return self.presets_folder / cls / f"{name}{SUFFIX}"

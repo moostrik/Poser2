@@ -12,16 +12,13 @@ from .settings_file import Ask
 
 
 class ActionRole(IntEnum):
-    """What an action does, which its color says: white for the rest, green for a dialog's main action, red for one
-    that stops or loses something."""
+    """What an action does, which its color says: red for one that stops or loses something, white for the rest."""
     PLAIN = 0
-    MAIN = 1
-    DESTRUCTIVE = 2
+    DESTRUCTIVE = 1
 
 
 ROLE_CLASSES: dict[ActionRole, str] = {
     ActionRole.PLAIN: "",
-    ActionRole.MAIN: "poser-action-main",
     ActionRole.DESTRUCTIVE: "poser-action-destructive",
 }
 

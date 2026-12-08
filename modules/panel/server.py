@@ -11,7 +11,8 @@ What the link carries, as tuples of plain values:
     panel → app   ("set", path, name, value), ("fire", path, name),
                   ("add", list path, index, id, kind name, values, enabled), ("remove", list path, id),
                   ("move", list path, id, index), ("enable", list path, id, enabled),
-                  ("load" | "save", request, part, file name), ("exit",), ("log", record)
+                  ("load" | "save", request, part, file name),
+                  ("load_preset" | "save_preset", request, group path, preset name), ("exit",), ("log", record)
 
 A group list's children change in the app only on a load, so the app sends a changed list whole (its "lists"
 before the values); the panel sends each add, remove, move and enable as it happens.
@@ -224,6 +225,9 @@ class PanelServer:
         elif kind in ("load", "save"):
             _, request, part, name = message
             self._send(("reply", request, self._file(kind, part, name)))
+        elif kind in ("load_preset", "save_preset"):
+            _, request, path, name = message
+            self._send(("reply", request, self._preset(kind, path, name)))
         elif kind == "exit":
             if self.on_exit is not None:
                 self.on_exit()
@@ -268,4 +272,18 @@ class PanelServer:
             return True
         except (OSError, ValueError):
             logger.warning("Panel: %s of %s file '%s' failed", kind, part, name, exc_info=True)
+            return False
+
+    def _preset(self, kind: str, path: str, name: str) -> bool:
+        """Load or save preset *name* of the group at *path*, which takes presets; whether it worked."""
+        try:
+            if not SettingsStore.takes_presets(self.root, path):
+                raise ValueError(f"no presets for '{path}'")
+            self.store.validate_name(name)
+            if kind == "load_preset":
+                return self.store.load_preset(self.root, path, name)
+            self.store.save_preset(self.root, path, name)
+            return True
+        except (OSError, ValueError):
+            logger.warning("Panel: %s of %s '%s' failed", kind, path, name, exc_info=True)
             return False
