@@ -162,7 +162,7 @@ they share the bridge's settings and the fluids' injection; J4–J6 are the 3D's
   toward its presence × its color over `density_drag`, so a slow arm leaves faint dye and a fast one full. The
   `mask` share needs it most: under `OVER` a still player's share fills the silhouette to full at any value, so
   only about 0.01 looks right, and stays a fill speed there; under `FILL`, 0.3 holds a still player at 30%, over
-  its whole range. The step: `OVER` and `FILL` compared on screen with the reference speed, and the mask share's step 0.01.
+  its whole range. The step: `OVER` and `FILL` compared on screen with the reference speed.
   Question, after the comparison: does one replace the other?
 - **J3.** The monitors' scale. Scale 1 draws 1 in the texture's unit at full, so the body's velocity (0.5 L/s at
   most) needs 58.9 to show. A port carries its nominal value, the value drawn full at scale 1, set by the stage that

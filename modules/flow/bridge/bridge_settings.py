@@ -46,7 +46,7 @@ class VelocityMixSettings(TrailMixSettings):
 class AmountMixSettings(MixSettings):
     """An amount's mix: the readings' speeds over the reference speed, and the mask, a presence while still; the
     sum capped at 1, a presence."""
-    mask = Field(0.0, min=0.0, max=1.0, step=0.05, widget=Widget.number, description="Share of the mask: the player there, still or not")
+    mask = Field(0.0, min=0.0, max=1.0, step=0.01, widget=Widget.number, description="Share of the mask: the player there, still or not")
     reference_speed = Field(0.5, min=0.01, max=5.0, step=0.01, description="Speed at which the presence saturates: the player fully there (L/s)")
 
 
