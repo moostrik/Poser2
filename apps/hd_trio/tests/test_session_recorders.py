@@ -32,7 +32,7 @@ class SessionRecordersTest(unittest.TestCase):
         configure_features(CAMS)
         self.settings = Settings()
         self.settings.update_from_dict({'setup': {'num_cams': CAMS}})
-        self.session: SessionGroup = self.settings.setup.session
+        self.session: SessionGroup = self.settings.setup.sequencer.session
         self.session.video.video_encoder = video.Hardware.iGPU
         self.session.video.container = type(self.session.video.container).MP4
         self.session.video.temp_path = str(self.root / 'temp')
@@ -175,7 +175,7 @@ class SessionRecordersTest(unittest.TestCase):
 
 class SessionSplitTest(unittest.TestCase):
     def test_the_video_recorder_splits_every_10_seconds_by_default(self) -> None:
-        self.assertEqual(Settings().setup.session.video.chunks.split_seconds, 10.0)
+        self.assertEqual(Settings().setup.sequencer.session.video.chunks.split_seconds, 10.0)
 
 
 if __name__ == '__main__':

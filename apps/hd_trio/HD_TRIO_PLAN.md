@@ -28,6 +28,7 @@ makes stale.
 | centering (built) | owed: -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
 | view per frame (built) | -sim measured: the motion 30 captures/s of 30 on the cameras with a player; owed: -sim by eye (Matthias): the view steady, the center pose's lines on the player, the intro's window on LERP |
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
+| tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
 
 ## B. The colors, each with its owner
 
@@ -58,22 +59,6 @@ the color stage (`TrackColorLayer`, `Foreground`, `Colorize`), the silhouette an
 
 Checked by each app's tests, the render's and the guard tests; the apps started, each pose monitor's lines in its own
 color, hd_trio's three players in their colors on the screens and the monitors, by eye (Matthias).
-
-## C. The tabs in the data's order
-
-Problem: hd_trio's tabs are camera, perception, pose, sequencer, session, flow, viewports, render, panel, inout
-(`SetupSettings`) **(seen)**; the flow takes nothing from the sequencer, which steers the render (its states compose the
-layers and set the cross-camera response) and whose end ends the session's recording **(seen)**.
-
-- **C1.** The order camera, perception, pose, flow, viewports, sequencer, render, panel, inout, the session a card in
-  the sequencer's tab, no tab of its own: the viewports right after the flow, as in deep_flow and low_flow, as few
-  tabs as can be (Matthias, 2026-12-08), the sequencer before the render it steers. To do: `SetupSettings`' groups in
-  that order and `session` a group of `SequencerGroup` after `intro`, its `input_fps` share (`video.fps`) going with
-  it (`apps/hd_trio/settings.py`); `settings.setup.session` becomes `settings.setup.sequencer.session` in `main.py`
-  and `tests/test_session_recorders.py`; `setup/umu.json` and `setup/studio.json` move their `session` into
-  `sequencer`; HD_TRIO.md's sequencer section ("It has its tab after the pose", "Its tab follows the sequencer's")
-  follows. Checked by hd_trio's tests and the app started on `umu.json` and on `studio.json`: the session's card, with
-  its video, pose and osc cards, in the sequencer's tab, the log without settings warnings.
 
 ## On location (later)
 

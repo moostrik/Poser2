@@ -333,9 +333,11 @@ class IntroSettings(BaseSettings):
 
 
 class SequencerGroup(BaseSettings):
-    """The sequencer: its playlist of states and the intro figure that plays in it."""
-    states: Group[HdTrioSequencerSettings] = Group(HdTrioSequencerSettings)
-    intro:  Group[IntroSettings]           = Group(IntroSettings)
+    """The sequencer: its playlist of states, the intro figure that plays in it and the session that records a run."""
+    input_fps: Field[float] = Field(30.0, access=Field.INIT, visible=False, description="The cameras' rate (fps), shared from the root")
+    states:  Group[HdTrioSequencerSettings] = Group(HdTrioSequencerSettings)
+    intro:   Group[IntroSettings]           = Group(IntroSettings)
+    session: Group[SessionGroup]            = Group(SessionGroup, share=[input_fps.as_('video.fps')])
 
 
 class HdTrioWindowManagerSettings(WindowManagerSettings):
@@ -443,9 +445,9 @@ class FlowSettings(BaseSettings):
 
 
 class SetupSettings(BaseSettings):
-    """The machine and the site, in the data's order: the cameras, the perception, the pose, the sequencer and the session
-    that runs it, the flow, the render with its windows, the panel and, last, what goes out to the sound and the
-    lights."""
+    """The machine and the site, in the data's order: the cameras, the perception, the pose, the flow, the viewports,
+    the sequencer with the session that records it, the render with its windows, the panel and, last, what goes out to
+    the sound and the lights."""
     max_players: Field[int]   = Field(3, access=Field.INIT)
     num_cams   : Field[int]   = Field(3, access=Field.INIT, description="Number of cameras")
     input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT)
@@ -454,11 +456,10 @@ class SetupSettings(BaseSettings):
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, description="The perception on the PC")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
-    sequencer: Group[SequencerGroup] = Group(SequencerGroup)
-    session: Group[SessionGroup] = Group(SessionGroup, share=[input_fps.as_('video.fps')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], files=True)      # the chain, in files of its own
     viewports: Group[ViewportsSettings] = Group(ViewportsSettings, files=True)      # the viewports and monitors, in files of their own
-    render : Group[RenderSettings]  = Group(RenderSettings)
+    sequencer: Group[SequencerGroup] = Group(SequencerGroup, share=[input_fps])
+    render: Group[RenderSettings]  = Group(RenderSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)
     inout  : Group[InOutGroup]   = Group(InOutGroup)
 

@@ -350,6 +350,35 @@
           "use_scores": false,
           "draw_anchors": false
         }
+      },
+      "session": {
+        "record": false,
+        "name": "test_01",
+        "osc": {
+          "port_in": 9001,
+          "return_messages": true,
+          "port_out": 9002,
+          "ip_out": "127.0.0.1",
+          "verbose": true
+        },
+        "video": {
+          "video_codec": "H264",
+          "video_quality": 0,
+          "keyframe_interval": 0,
+          "container": "MP4",
+          "video_encoder": "iGPU",
+          "temp_path": "temp",
+          "chunks": {
+            "split_seconds": 10
+          }
+        },
+        "pose": {
+          "stage": "RAW",
+          "features": [
+            "BBox",
+            "Points2D"
+          ]
+        }
       }
     },
     "render": {
@@ -477,35 +506,6 @@
       "browser_y": 0,
       "browser_width": 900,
       "browser_height": 1100
-    },
-    "session": {
-      "record": false,
-      "name": "test_01",
-      "osc": {
-        "port_in": 9001,
-        "return_messages": true,
-        "port_out": 9002,
-        "ip_out": "127.0.0.1",
-        "verbose": true
-      },
-      "video": {
-        "video_codec": "H264",
-        "video_quality": 0,
-        "keyframe_interval": 0,
-        "container": "MP4",
-        "video_encoder": "iGPU",
-        "temp_path": "temp",
-        "chunks": {
-          "split_seconds": 10
-        }
-      },
-      "pose": {
-        "stage": "RAW",
-        "features": [
-          "BBox",
-          "Points2D"
-        ]
-      }
     },
     "inout": {
       "osc_sound": {

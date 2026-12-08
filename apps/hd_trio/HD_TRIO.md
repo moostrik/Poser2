@@ -99,15 +99,16 @@ The sequencer is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.
 for its duration (`hd_trio_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
 plays `state<value>.wav`. OUTRO is the sequencer's last cue: it ends on the playlist's last entry, at the end of its
 time or on stop, so OUTRO stays last. Its start, end and the panel's skip are requests the playlist carries out at the
-render's next tick, so the sequencer changes on the render's thread only. It has its tab after the pose (`sequencer`: the
-states card, `states`, and the intro figure's, `intro`).
+render's next tick, so the sequencer changes on the render's thread only. It has its tab after the viewports and before
+the render it steers (`sequencer`: the states card, `states`, the intro figure's, `intro`, and the session's,
+`session`).
 
 The session (`Session`, `session.py`) is one run of the sequencer, recorded or not. Its start, on its card or by OSC's
 `/start/recording`, starts the sequencer and, with `record` on, the video recording, in a folder named after its `name`
 (OSC's `/group/id`); its stop, `/stop/recording` or the sequencer's end (its `add_end_callback`) ends both. Its
-tab follows the sequencer's and holds its card, then the video and the pose recorders' cards, whose own start and stop
-record by hand; the card's `recording` is the video recorder's own lamp. `/global/progress`, the sequencer's
-progress through the playlist, is hd_trio's own message (`sound_extras.py`).
+card in the sequencer's tab holds the video and the pose recorders' cards, whose own start and stop record by hand;
+the card's `recording` is the video recorder's own lamp. `/global/progress`, the sequencer's progress through the
+playlist, is hd_trio's own message (`sound_extras.py`).
 
 Each state composes the layers and hands the render the cross-camera response: none while the player learns the movement, rising in
 ENJOY, full in PLAY (`render_states.py`). The render weights each fluid's injections by it, the own camera's by the

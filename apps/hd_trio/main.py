@@ -62,9 +62,9 @@ class HDTrioMain:
         self.pose_codec = PoseTrackCodec()
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
         played: list[TrackHeader] = [*self.camera_codec.headers]
-        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, codecs, data_path=DATA_PATH,
-                                      chunks=self.settings.setup.session.video.chunks)
-        self.pose_recorder = PoseRecorder(self.settings.setup.session.pose, data_path=DATA_PATH)
+        self.video_recorder = Recorder(self.settings.setup.sequencer.session.video, num_cams, codecs, data_path=DATA_PATH,
+                                      chunks=self.settings.setup.sequencer.session.video.chunks)
+        self.pose_recorder = PoseRecorder(self.settings.setup.sequencer.session.pose, data_path=DATA_PATH)
 
         # CAMERA
         self.cameras: list[Camera | replay.Camera] = []
@@ -176,8 +176,8 @@ class HDTrioMain:
         self.sequencer.add_state_callback(self.intro.set_sequencer_state)
 
         # SESSION — one run of the sequencer, recorded or not: its card, OSC's commands and the sequencer's end start and end it
-        self.session = Session(self.settings.setup.session, self.sequencer, self.video_recorder, self.pose_recorder)
-        self.session_osc = OscReceiver(self.settings.setup.session.osc)
+        self.session = Session(self.settings.setup.sequencer.session, self.sequencer, self.video_recorder, self.pose_recorder)
+        self.session_osc = OscReceiver(self.settings.setup.sequencer.session.osc)
         self.session_osc.bind('/start/recording', self._on_osc_start_recording)
         self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
         self.session_osc.bind('/group/id',        self._on_osc_group_id)
@@ -352,5 +352,5 @@ class HDTrioMain:
         self.session.end()
 
     def _on_osc_group_id(self, gid: str, *_) -> None:
-        self.settings.setup.session.name = gid
+        self.settings.setup.sequencer.session.name = gid
 
