@@ -444,6 +444,44 @@
           "width": 1080,
           "height": 1920
         }
+      },
+      "viewports": {
+        "viewport_0": {
+          "enabled": true,
+          "layers": [
+            {
+              "id": "c993930e",
+              "kind": "FINAL",
+              "enabled": true
+            }
+          ]
+        },
+        "viewport_1": {
+          "enabled": true,
+          "layers": [
+            {
+              "id": "39a26dfe",
+              "kind": "PERCEPTION",
+              "enabled": true,
+              "tracklets": true,
+              "areas": true,
+              "pose": "RAW"
+            },
+            {
+              "id": "fa75f35c",
+              "kind": "CAMERA_READINGS",
+              "enabled": true
+            }
+          ]
+        },
+        "viewport_2": {
+          "enabled": true,
+          "layers": []
+        },
+        "viewport_3": {
+          "enabled": true,
+          "layers": []
+        }
       }
     },
     "panel": {
@@ -741,44 +779,6 @@
         "folder": "data/luts",
         "file": "Vibrance.cube",
         "strength": 1.0
-      }
-    },
-    "viewports": {
-      "viewport_0": {
-        "enabled": true,
-        "layers": [
-          {
-            "id": "c993930e",
-            "kind": "FINAL",
-            "enabled": true
-          }
-        ]
-      },
-      "viewport_1": {
-        "enabled": true,
-        "layers": [
-          {
-            "id": "39a26dfe",
-            "kind": "PERCEPTION",
-            "enabled": true,
-            "tracklets": true,
-            "areas": true,
-            "pose": "RAW"
-          },
-          {
-            "id": "fa75f35c",
-            "kind": "CAMERA_READINGS",
-            "enabled": true
-          }
-        ]
-      },
-      "viewport_2": {
-        "enabled": true,
-        "layers": []
-      },
-      "viewport_3": {
-        "enabled": true,
-        "layers": []
       }
     }
   }

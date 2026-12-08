@@ -11,7 +11,7 @@ from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
 MISSING: object = object()
-PRESET_GROUPS: tuple[str, ...] = ('setup.flow', 'setup.viewports')
+PRESET_GROUPS: tuple[str, ...] = ('setup.flow', 'setup.render.viewports')
 
 
 def leaves(node: dict, at: str = "") -> dict[str, Any]:
@@ -63,6 +63,11 @@ class SettingsFilesTest(unittest.TestCase):
         self.assertEqual(list(pose.clean.children), ['confidence_filter', 'velocity_extractor', 'window'])
         self.assertEqual(list(pose.smooth.children), ['point_estimator', 'motion_extractor', 'moving_average', 'window'])
         self.assertEqual(list(pose.lerp.children), ['interpolator', 'spring_follower', 'window'])
+
+    def test_the_viewports_end_the_render(self) -> None:
+        setup = Settings().setup
+        self.assertNotIn('viewports', setup.children)
+        self.assertEqual(list(setup.render.children)[-1], 'viewports')
 
     def test_every_kind_of_monitor_has_its_settings(self) -> None:
         self.assertEqual(list(MONITORS), list(Monitor))

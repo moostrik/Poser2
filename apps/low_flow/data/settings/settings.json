@@ -239,6 +239,130 @@
           "width": 1918,
           "height": 2080
         }
+      },
+      "viewports": {
+        "viewport_0": {
+          "enabled": true,
+          "layers": [
+            {
+              "id": "a137dc12",
+              "kind": "FINAL",
+              "enabled": true
+            },
+            {
+              "id": "cee0d0d4",
+              "kind": "PERCEPTION",
+              "enabled": true,
+              "tracklets": true,
+              "areas": true,
+              "pose": "RAW"
+            },
+            {
+              "id": "5083710f",
+              "kind": "POSE",
+              "enabled": true,
+              "stage": "RAW",
+              "features": "FRAME",
+              "lines": {
+                "use_scores": false,
+                "color": {
+                  "r": 1.0,
+                  "g": 1.0,
+                  "b": 1.0,
+                  "a": 1.0
+                },
+                "line_width": 2.94,
+                "line_smooth": 0.0
+              },
+              "data": {
+                "mode": "WINDOW",
+                "feature_field": "AngleMotion",
+                "line_width": 3.0,
+                "line_smooth": 1.0,
+                "use_scores": false,
+                "render_labels": true,
+                "left": {
+                  "r": 1.0,
+                  "g": 0.5,
+                  "b": 0.0,
+                  "a": 1.0
+                },
+                "right": {
+                  "r": 0.0,
+                  "g": 1.0,
+                  "b": 1.0,
+                  "a": 1.0
+                },
+                "use_history_color": false,
+                "history": {
+                  "r": 0.5,
+                  "g": 0.5,
+                  "b": 0.5,
+                  "a": 1.0
+                },
+                "angle_offset": "NONE"
+              }
+            },
+            {
+              "id": "1e17b788",
+              "kind": "POSE",
+              "enabled": true,
+              "stage": "LERP",
+              "features": "FRAME",
+              "lines": {
+                "use_scores": true,
+                "color": {
+                  "r": 1.0,
+                  "g": 1.0,
+                  "b": 1.0,
+                  "a": 1.0
+                },
+                "line_width": 10.0,
+                "line_smooth": 5.0
+              },
+              "data": {
+                "mode": "WINDOW",
+                "feature_field": "AngleMotion",
+                "line_width": 3.0,
+                "line_smooth": 1.0,
+                "use_scores": false,
+                "render_labels": true,
+                "left": {
+                  "r": 1.0,
+                  "g": 0.5,
+                  "b": 0.0,
+                  "a": 1.0
+                },
+                "right": {
+                  "r": 0.0,
+                  "g": 1.0,
+                  "b": 1.0,
+                  "a": 1.0
+                },
+                "use_history_color": false,
+                "history": {
+                  "r": 0.5,
+                  "g": 0.5,
+                  "b": 0.5,
+                  "a": 1.0
+                },
+                "angle_offset": "NONE"
+              }
+            }
+          ]
+        },
+        "viewport_1": {
+          "enabled": true,
+          "layers": []
+        },
+        "viewport_2": {
+          "enabled": true,
+          "layers": []
+        },
+        "viewport_3": {
+          "enabled": true,
+          "layers": []
+        }
       }
     },
     "inout": {
@@ -463,130 +587,6 @@
         "folder": "data/luts",
         "file": "",
         "strength": 1.0
-      }
-    },
-    "viewports": {
-      "viewport_0": {
-        "enabled": true,
-        "layers": [
-          {
-            "id": "a137dc12",
-            "kind": "FINAL",
-            "enabled": true
-          },
-          {
-            "id": "cee0d0d4",
-            "kind": "PERCEPTION",
-            "enabled": true,
-            "tracklets": true,
-            "areas": true,
-            "pose": "RAW"
-          },
-          {
-            "id": "5083710f",
-            "kind": "POSE",
-            "enabled": true,
-            "stage": "RAW",
-            "features": "FRAME",
-            "lines": {
-              "use_scores": false,
-              "color": {
-                "r": 1.0,
-                "g": 1.0,
-                "b": 1.0,
-                "a": 1.0
-              },
-              "line_width": 2.94,
-              "line_smooth": 0.0
-            },
-            "data": {
-              "mode": "WINDOW",
-              "feature_field": "AngleMotion",
-              "line_width": 3.0,
-              "line_smooth": 1.0,
-              "use_scores": false,
-              "render_labels": true,
-              "left": {
-                "r": 1.0,
-                "g": 0.5,
-                "b": 0.0,
-                "a": 1.0
-              },
-              "right": {
-                "r": 0.0,
-                "g": 1.0,
-                "b": 1.0,
-                "a": 1.0
-              },
-              "use_history_color": false,
-              "history": {
-                "r": 0.5,
-                "g": 0.5,
-                "b": 0.5,
-                "a": 1.0
-              },
-              "angle_offset": "NONE"
-            }
-          },
-          {
-            "id": "1e17b788",
-            "kind": "POSE",
-            "enabled": true,
-            "stage": "LERP",
-            "features": "FRAME",
-            "lines": {
-              "use_scores": true,
-              "color": {
-                "r": 1.0,
-                "g": 1.0,
-                "b": 1.0,
-                "a": 1.0
-              },
-              "line_width": 10.0,
-              "line_smooth": 5.0
-            },
-            "data": {
-              "mode": "WINDOW",
-              "feature_field": "AngleMotion",
-              "line_width": 3.0,
-              "line_smooth": 1.0,
-              "use_scores": false,
-              "render_labels": true,
-              "left": {
-                "r": 1.0,
-                "g": 0.5,
-                "b": 0.0,
-                "a": 1.0
-              },
-              "right": {
-                "r": 0.0,
-                "g": 1.0,
-                "b": 1.0,
-                "a": 1.0
-              },
-              "use_history_color": false,
-              "history": {
-                "r": 0.5,
-                "g": 0.5,
-                "b": 0.5,
-                "a": 1.0
-              },
-              "angle_offset": "NONE"
-            }
-          }
-        ]
-      },
-      "viewport_1": {
-        "enabled": true,
-        "layers": []
-      },
-      "viewport_2": {
-        "enabled": true,
-        "layers": []
-      },
-      "viewport_3": {
-        "enabled": true,
-        "layers": []
       }
     }
   }

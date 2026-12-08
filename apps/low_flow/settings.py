@@ -255,7 +255,7 @@ class ViewportSettings(render.ViewportSettings):
 
 class ViewportsSettings(render.ViewportsSettings):
     """The viewports side by side in the main window, each on or off and a list of its monitors, the bottom layer
-    first; viewport 0 is the output. A tab with settings files of its own."""
+    first; viewport 0 is the output. Part of the render, with presets of its own."""
     viewport_0: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.FINAL]})
     viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.POSE]})
     viewport_2: Group[ViewportSettings] = Group(ViewportSettings)
@@ -270,10 +270,11 @@ class LowFlowWindowManagerSettings(WindowManagerSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the recorder of the output and the window."""
+    """The render: the freeze, the recorder of the output, the window and the viewports."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     recorder: Group[ScreenRecorderSettings]      = Group(ScreenRecorderSettings, description="The screen recorder: records the output")
     window  : Group[LowFlowWindowManagerSettings] = Group(LowFlowWindowManagerSettings)
+    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the main window, each a list of its monitors, the bottom layer first")
 
 
 class FlowSettings(BaseSettings):
@@ -301,7 +302,6 @@ class SetupSettings(BaseSettings):
     perception: Group[PerceptionGroup] = Group(PerceptionGroup)
     pose     : Group[PoseGroup]      = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency')])
     flow  : Group[FlowSettings]   = Group(FlowSettings, share=[input_fps.as_('motion.fps')], presets=True)      # the chain, with presets of its own
-    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True)      # the viewports and monitors, with presets of their own
     render: Group[RenderSettings] = Group(RenderSettings)
     inout : Group[InOutGroup]     = Group(InOutGroup)
     panel : Group[PanelSettings]  = Group(PanelSettings)

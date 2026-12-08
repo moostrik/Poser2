@@ -189,7 +189,7 @@ class HDTrioMain:
                                                    self.perception_frame_join.meters], pc.perception_health)
 
         # RENDER
-        self.render = HdTrioRender(self.board, self.settings.setup.render, self.settings.setup.viewports, self.settings.setup.flow, self.intro,
+        self.render = HdTrioRender(self.board, self.settings.setup.render, self.settings.setup.render.viewports, self.settings.setup.flow, self.intro,
                                    self.settings.setup.render.window, num_cams, max_players, self.cameras, lambda: player_gates(pc.player_selector),
                                    partial(self.pipeline.pose_at, Stage.LERP))
         for camera in self.cameras:

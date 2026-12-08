@@ -5,7 +5,8 @@ Each setup file becomes `<folder>/<name>.json` with the tabs joined in: the defa
 default file, so the app starts as it did; another setup file takes the tab's file of its own name, else the tab's
 default. Every flow and viewports file also becomes a preset of its class (`<folder>/../presets/<class>/<name>.json`).
 `.default.json` then names the setup's default, and the part folders go. Of an app already converted only an old
-`.default.json` is rewritten: `.default.json` is each machine's own, so after a pull the script runs there too.
+`.default.json` is rewritten: `.default.json` is each machine's own, so after a pull the script runs there too. Then the viewports move from the setup
+into the render (`setup.render.viewports`) in every settings file that has them in the setup.
 
     python scripts/settings_files.py
 """
@@ -74,9 +75,23 @@ def convert(app: str) -> None:
     print(f'{app}: default {default_setup}')
 
 
+def move_viewports(app: str) -> None:
+    """The viewports from the setup into the render, in every settings file that has them in the setup."""
+    for path in sorted((ROOT / 'apps' / app / 'data' / 'settings').glob('*.json')):
+        if path.name.startswith('.'):
+            continue
+        tree: dict[str, Any] = read(path)
+        setup: dict[str, Any] = tree.get(SETUP, {})
+        if 'viewports' in setup:
+            setup.setdefault('render', {})['viewports'] = setup.pop('viewports')
+            write(path, tree)
+            print(f'{app}: {path.stem} has its viewports in the render')
+
+
 def main() -> None:
     for app in FALLBACK_NAME:
         convert(app)
+        move_viewports(app)
 
 
 if __name__ == '__main__':

@@ -410,8 +410,8 @@ class ViewportSettings(render.ViewportSettings):
 
 class ViewportsSettings(render.ViewportsSettings):
     """The viewports in the operator's window, each on or off and a row of the cameras with its monitors, the bottom
-    layer first; viewport 0 is the output, which windows 1-3 show, a camera each. A tab with settings files of its
-    own."""
+    layer first; viewport 0 is the output, which windows 1-3 show, a camera each. Part of the render, with presets of
+    its own."""
     viewport_0: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.FINAL]})
     viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.PERCEPTION, Monitor.CAMERA_READINGS]})
     viewport_2: Group[ViewportSettings] = Group(ViewportSettings)
@@ -419,12 +419,13 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the stage, the freeze, the center pose and the silhouette, and the windows."""
+    """The render: the stage, the freeze, the center pose and the silhouette, the windows and the viewports."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     view_pose: Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
     silhouette: Group[_SimilaritySilhouetteLayerSettings] = Group(_SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
+    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
 
 
 class _DensitySettings(DensitySettings):
@@ -458,7 +459,7 @@ class FlowSettings(BaseSettings):
 
 
 class SetupSettings(BaseSettings):
-    """The machine and the site, in the data's order: the cameras, the perception, the pose, the flow, the viewports,
+    """The machine and the site, in the data's order: the cameras, the perception, the pose, the flow,
     the sequencer with the session that records it, the render with its windows, the panel and, last, what goes out to
     the sound and the lights."""
     max_players: Field[int]   = Field(3, access=Field.INIT)
@@ -470,7 +471,6 @@ class SetupSettings(BaseSettings):
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], presets=True)      # the chain, with presets of its own
-    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True)      # the viewports and monitors, with presets of their own
     sequencer: Group[SequencerGroup] = Group(SequencerGroup, share=[input_fps])
     render: Group[RenderSettings]  = Group(RenderSettings)
     panel : Group[PanelSettings] = Group(PanelSettings)

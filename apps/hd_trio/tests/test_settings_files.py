@@ -7,7 +7,7 @@ from apps.hd_trio.settings import MONITORS, Monitor, Settings
 from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
-PRESET_GROUPS: tuple[str, ...] = ('setup.flow', 'setup.viewports')
+PRESET_GROUPS: tuple[str, ...] = ('setup.flow', 'setup.render.viewports')
 
 
 class SettingsFilesTest(unittest.TestCase):
@@ -26,6 +26,15 @@ class SettingsFilesTest(unittest.TestCase):
             for name in names:
                 with self.subTest(path=path, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
                     self.assertTrue(STORE.load_preset(settings, path, name))
+
+    def test_the_viewports_end_the_render(self) -> None:
+        setup = Settings().setup
+        self.assertNotIn('viewports', setup.children)
+        self.assertEqual(list(setup.render.children)[-1], 'viewports')
+
+    def test_the_tabs_in_the_data_s_order(self) -> None:
+        self.assertEqual(list(Settings().setup.children),
+                         ['camera', 'perception', 'pose', 'flow', 'sequencer', 'render', 'panel', 'inout'])
 
     def test_every_kind_of_monitor_has_its_settings(self) -> None:
         self.assertEqual(list(MONITORS), list(Monitor))
