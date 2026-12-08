@@ -1,10 +1,10 @@
 #version 460 core
 
 /*
- * InjectAmount3D - a density's amount into a one-channel volume, in the gaussian slab around each pixel's z
+ * InjectAmount3D - a density's amount into a one-channel volume, in the z blur around each pixel's z
  * position (nothing without one), as InjectDensity3D blends the whole density, one invocation a column: the
  * bridge's amount (uInput's red, density_blend.glsl) times its color's alpha, the coverage, blended in by the
- * body's share of the cell × uStrength (× uRelease where it falls). The amount is read by uv, so the volume
+ * body's share of the cell (peak 1; add a source's, total 1) × uStrength (× uRelease where it falls). The amount is read by uv, so the volume
  * may be finer: then uCubic enlarges it by a cubic B-spline, smooth through the amount's texel corners, where
  * a bilinear read keeps them as steps a texel apart; four bilinear reads (Sigg and Hadwiger, GPU Gems 2).
  */
@@ -17,7 +17,7 @@ layout(binding = 2) uniform sampler2D uColor;      // the amount's color, premul
 layout(r16f, binding = 0) uniform image3D uVolume;
 
 uniform bool  uHasZPosition;
-uniform float uSpread;       // the gaussian's sigma in normalized depth
+uniform float uZBlurSigma;       // the z blur's sigma, a share of the depth
 uniform float uStrength;     // over, fill: the drag's share this step; add: dt
 uniform float uRelease;      // the release's share this step where the cell falls; 0 = never falls
 uniform bool  uCubic;       // the source enlarged by a cubic B-spline, else bilinearly
@@ -42,7 +42,7 @@ float bspline_amount(vec2 uv) {
          + s0.x * s1.y * texture(uInput, vec2(t0.x, t1.y)).r + s1.x * s1.y * texture(uInput, t1).r;
 }
 
-#include "slab.glsl"
+#include "z_blur.glsl"
 
 void main() {
     ivec2 column = ivec2(gl_GlobalInvocationID.xy);
@@ -53,13 +53,14 @@ void main() {
     float source = density_amount(amount) * coverage;
     float level = density_level(amount);     // over and add: what the release falls toward
     if (source <= 0.0) return;      // nothing to blend in: the column stays as it is, unread and unwritten
-    float center = slab_center(uv);
+    float center = z_blur_center(uv);
     if (center == NO_Z_POSITION) return;
-    ivec2 cells = slab_cells(center, uSize.z);
+    ivec2 cells = z_blur_cells(center, uSize.z);
+    float strength = uBlend == BLEND_ADD ? uStrength / max(z_blur_area(), 1e-6) : uStrength;    // add, a source: total 1
     for (int z = cells.x; z <= cells.y; z++) {
-        float slab = slab_cell(z, center, uSize.z);     // the body's share of this cell (slab.glsl)
-        float share = slab * uStrength;
-        float release = release_share(slab * uRelease, coverage);
+        float blur = z_blur_cell(z, center, uSize.z);     // the body's share of this cell, peak 1
+        float share = blur * strength;
+        float release = release_share(blur * uRelease, coverage);
         if (max(share, release) < 0.001) continue;
         ivec3 gid = ivec3(column, z);
         float current = imageLoad(uVolume, gid).r;

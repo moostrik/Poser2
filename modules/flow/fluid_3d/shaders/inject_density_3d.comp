@@ -1,10 +1,10 @@
 #version 460 core
 
 /*
- * InjectDensity3D - the bridge's density into the density volume, in the gaussian slab around each pixel's z
+ * InjectDensity3D - the bridge's density into the density volume, in the z blur around each pixel's z
  * position (nothing without one), one invocation a column: the source is its color (premultiplied by its
  * alpha, the coverage) times its amount (density_blend.glsl), blended into each cell by the body's share of the
- * cell (slab.glsl) × uStrength (× uRelease where it falls); with uOklab the source turned into Oklab first,
+ * cell (z_blur.glsl, peak 1; add a source's, total 1) × uStrength (× uRelease where it falls); with uOklab the source turned into Oklab first,
  * (L, a, b) × its amount.
  */
 
@@ -16,7 +16,7 @@ layout(binding = 2) uniform sampler2D uColor;      // its color, premultiplied b
 layout(rgba16f, binding = 0) uniform image3D uVolume;
 
 uniform bool  uHasZPosition;
-uniform float uSpread;      // the gaussian's sigma in normalized depth
+uniform float uZBlurSigma;      // the z blur's sigma, a share of the depth
 uniform float uStrength;    // over, fill: the drag's share this step; add: dt
 uniform float uRelease;     // the release's share this step where the cell falls; 0 = never falls
 uniform bool  uOklab;       // the volume holds Oklab
@@ -24,7 +24,7 @@ uniform ivec3 uSize;
 
 #include "color.glsl"
 #include "../../shaders/density_blend.glsl"
-#include "slab.glsl"
+#include "z_blur.glsl"
 
 void main() {
     ivec2 column = ivec2(gl_GlobalInvocationID.xy);
@@ -36,13 +36,14 @@ void main() {
     float level = density_level(amount);     // over and add: what the release falls toward
     if (source.a <= 0.0) return;    // nothing to blend in: the column stays as it is, unread and unwritten
     if (uOklab) source.rgb = rgb2oklab(source.rgb / source.a) * source.a;
-    float center = slab_center(uv);
+    float center = z_blur_center(uv);
     if (center == NO_Z_POSITION) return;
-    ivec2 cells = slab_cells(center, uSize.z);
+    ivec2 cells = z_blur_cells(center, uSize.z);
+    float strength = uBlend == BLEND_ADD ? uStrength / max(z_blur_area(), 1e-6) : uStrength;    // add, a source: total 1
     for (int z = cells.x; z <= cells.y; z++) {
-        float slab = slab_cell(z, center, uSize.z);     // the body's share of this cell
-        float share = slab * uStrength;
-        float release = release_share(slab * uRelease, color.a);
+        float blur = z_blur_cell(z, center, uSize.z);     // the body's share of this cell, peak 1
+        float share = blur * strength;
+        float release = release_share(blur * uRelease, color.a);
         if (max(share, release) < 0.001) continue;
         ivec3 gid = ivec3(column, z);
         imageStore(uVolume, gid, blend_density(imageLoad(uVolume, gid), source, level, share, release));

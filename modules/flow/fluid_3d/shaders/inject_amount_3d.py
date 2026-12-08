@@ -1,4 +1,4 @@
-"""InjectAmount3D - a density's amount into a one-channel volume, in the injection's gaussian slab."""
+"""InjectAmount3D - a density's amount into a one-channel volume, in the z blur."""
 from __future__ import annotations
 
 from OpenGL.GL import GL_R16F, glUniform1f, glUniform1i, glUniform3i, glUseProgram
@@ -8,14 +8,14 @@ from .z_position_binding import bind_z_position
 
 
 class InjectAmount3D(ComputeShader):
-    """Blend the amount (red, `density_blend.glsl`) × its color's alpha into the volume's slab at each pixel's z
+    """Blend the amount (red, `density_blend.glsl`) × its color's alpha into the volume's z blur at each pixel's z
     position."""
 
     WORKGROUP_SIZE_X = 16
     WORKGROUP_SIZE_Y = 16
     WORKGROUP_SIZE_Z = 1
 
-    def use(self, amount: Texture, color: Texture, volume: Texture3D, spread: float, strength: float, blend: int,
+    def use(self, amount: Texture, color: Texture, volume: Texture3D, z_blur_sigma: float, strength: float, blend: int,
             release: float, cubic: bool = False, z_position: Texture | None = None) -> None:
         """`strength` over's and fill's drag share this step, or add's dt; `release` the release's share where
         the cell falls (0 = never falls); `blend` `DensityBlend`; `cubic` the
@@ -27,7 +27,7 @@ class InjectAmount3D(ComputeShader):
         color.bind(2)
         self.bind_image_readwrite(0, volume, GL_R16F)
         bind_z_position(self, 1, z_position)
-        glUniform1f(self.get_uniform_loc("uSpread"), spread)
+        glUniform1f(self.get_uniform_loc("uZBlurSigma"), z_blur_sigma)
         glUniform1f(self.get_uniform_loc("uStrength"), strength)
         glUniform1i(self.get_uniform_loc("uCubic"), int(cubic))
         glUniform1i(self.get_uniform_loc("uBlend"), blend)

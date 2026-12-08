@@ -126,7 +126,7 @@ class Fluid3D:
         self._time_step: TimeStep = TimeStep()
         self._wave_running: bool = False          # the pressure wave ran last step: its carried pressures hold
 
-        # The slab's thickness in L, `depth_ratio` (advection: uRdx.z = 1/z_extent)
+        # The box's depth in L, `depth_ratio` (advection: uRdx.z = 1/z_extent)
         self._z_extent: float = 1.0
 
         self._has_obstacles: bool = False
@@ -315,10 +315,10 @@ class Fluid3D:
                       self._z_extent / max(1, self._depth))
         self.settings.z_stretch = self._cell[2] / self._cell[0]
 
-    def _spread(self) -> float:
-        """The injection's gaussian sigma as a share of the box's depth, from `input.spread`, the body's thickness
+    def _z_blur_sigma(self) -> float:
+        """The z blur's sigma as a share of the box's depth, from `input.z_blur`, the body's thickness
         in L where it is at least half there (its full width at half maximum, 2.355 sigma)."""
-        return self.settings.input.spread / FULL_WIDTH_HALF_MAXIMUM / max(self._z_extent, 1e-6)
+        return self.settings.input.z_blur / FULL_WIDTH_HALF_MAXIMUM / max(self._z_extent, 1e-6)
 
     @property
     def _densities(self) -> list[DensityCarrier]:
@@ -1058,29 +1058,29 @@ class Fluid3D:
     # ========== Input Methods (2D -> 3D injection) ==========
 
     def drag_velocity(self, texture: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:
-        """The boundary: drag the velocity in the gaussian birth slab toward the body's velocity (x, y on
+        """The boundary: drag the velocity in the z blur toward the body's velocity (x, y on
         the image plane, z toward the camera; L/s) × input.velocity_gain, over input.velocity_drag, where
         the body moves (its speed above DRAG_FLOOR), never past it. The volume's w is -z, in L/s as x
         and y (the box as deep as it stands for); +W moves fluid away from the viewer (layer 0
         is the front face).
-        The slab is centered on each pixel's `z_position` (red over green); nothing is dragged where it has
+        The z blur is centered on each pixel's `z_position` (red over green); nothing is dragged where it has
         none or without one.
         """
         if not self._allocated:
             return
         input = self.settings.input
-        self._add_to_faces_shader.drag(self._faces.volume, self._cells, texture, self._spread(),
+        self._add_to_faces_shader.drag(self._faces.volume, self._cells, texture, self._z_blur_sigma(),
                                        input.velocity_gain, drag_share(self._dt, input.velocity_drag), weight,
                                        DRAG_FLOOR, self._obstacle, self._closed, self._has_obstacles, z_position)
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
 
     def add_acceleration(self, texture: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:
         """The body force: add the acceleration (x, y on the image plane, z toward the camera; L/s²)
-        × input.acceleration_gain × dt into the gaussian birth slab at `z_position`; w is -z, as the
+        × input.acceleration_gain × dt into the z blur at `z_position`; w is -z, as the
         boundary's."""
         if not self._allocated:
             return
-        self._add_to_faces_shader.add_acceleration(self._faces.volume, self._cells, texture, self._spread(), weight * self.settings.input.acceleration_gain * self._dt,
+        self._add_to_faces_shader.add_acceleration(self._faces.volume, self._cells, texture, self._z_blur_sigma(), weight * self.settings.input.acceleration_gain * self._dt,
                                                    self._obstacle, self._closed, self._has_obstacles, z_position)
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
 
@@ -1097,25 +1097,25 @@ class Fluid3D:
         strength: float = (self._dt if blend == DensityBlend.ADD else drag_share(self._dt, input.density_drag)) * weight
         release: float = drag_share(self._dt, input.density_release) * weight if input.density_release > 0.0 else 0.0
         for carrier in self._densities:
-            carrier.add(amount, color, strength, self._dt, self._spread(), blend, release,
+            carrier.add(amount, color, strength, self._dt, self._z_blur_sigma(), blend, release,
                         z_position)
 
     def add_temperature(self, texture: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:
         """The boundary's warmth: the bridge's presence (0 to 1) times input.temperature_gain, its sign and size, at
-        most ±1, the water in the slab dragged toward it over input.temperature_drag where the body is warmer (or
+        most ±1, the water in the z blur dragged toward it over input.temperature_drag where the body is warmer (or
         colder) than the water; never back toward a fainter body: as the density's, held at the body, cooled by the
         fade alone."""
         if not self._allocated or not self._temperature_runs:      # nothing reads it
             return
         input = self.settings.input
         share: float = drag_share(self._dt, input.temperature_drag) * weight
-        self._inject_shader.use(texture, self._temperature, self._spread(), share,
+        self._inject_shader.use(texture, self._temperature, self._z_blur_sigma(), share,
                                 internal_format=GL_R16F, mode=int(InjectMode.FILL), gain=input.temperature_gain,
                                 z_position=z_position)
         glMemoryBarrier(_BARRIER_IMAGE)
 
     def add_expansion(self, texture: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:
-        """The expansion (a presence, 0 to 1) added into the expansion's slab at `z_position`, summed over this
+        """The expansion (a presence, 0 to 1) added into the expansion's z blur at `z_position`, a source's, total 1, summed over this
         tick's injections; the projection makes the divergence expansion.rate (1/s at full presence) times it, while
         `expansion.enabled` is on and the rate not 0. The first injection of a tick clears the last tick's."""
         if not self._allocated or self._expansion_rate == 0.0:
@@ -1123,7 +1123,7 @@ class Fluid3D:
         if not self._expansion_fresh:
             self._expansion_vol.clear()
             self._expansion_fresh = True
-        self._inject_shader.use(texture, self._expansion_vol, self._spread(), weight,
+        self._inject_shader.use(texture, self._expansion_vol, self._z_blur_sigma(), weight,
                                 internal_format=GL_R16F, mode=int(InjectMode.ADD), z_position=z_position)
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
 

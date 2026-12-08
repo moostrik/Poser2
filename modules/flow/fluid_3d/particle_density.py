@@ -33,18 +33,18 @@ _SPRITES: dict[ParticleDraw, int] = {ParticleDraw.POINTS: ParticleSprites.POINTS
 FULL_WIDTH_HALF_MAXIMUM: float = 2.0 * math.sqrt(2.0 * math.log(2.0))   # a gaussian's width at half its height, in sigmas
 
 
-REFERENCE_Z_POSITION: float = 0.5     # the box's middle, a slab its walls cut nothing of: the reference mass's
+REFERENCE_Z_POSITION: float = 0.5     # the box's middle, a z blur its walls cut nothing of: the reference mass's
 
 
-def slab_sum(z_position: float, spread: float, layers: int) -> float:
-    """The body's shares summed over the grid's layers, as `slab.glsl` gives them (each cell the profile's mean
-    between its faces), for a slab centered at `z_position` (0 to 1): what one unit of density a step puts into a
-    texel's column. `spread` the sigma, a share of the depth."""
-    if spread <= 1e-6:
+def z_blur_sum(z_position: float, z_blur_sigma: float, layers: int) -> float:
+    """The body's shares summed over the grid's layers, as `z_blur.glsl` gives them (each cell the profile's mean
+    between its faces), for a z blur centered at `z_position` (0 to 1): what one unit of density a step puts into a
+    texel's column. `z_blur_sigma` the sigma, a share of the depth."""
+    if z_blur_sigma <= 1e-6:
         return 0.0
     target: float = (0.5 + z_position * (layers - 1)) / layers
-    scale: float = 1.0 / (spread * math.sqrt(2.0))
-    area: float = 0.5 * spread * math.sqrt(2.0 * math.pi) * (math.erf((1.0 - target) * scale) - math.erf(-target * scale))
+    scale: float = 1.0 / (z_blur_sigma * math.sqrt(2.0))
+    area: float = 0.5 * z_blur_sigma * math.sqrt(2.0 * math.pi) * (math.erf((1.0 - target) * scale) - math.erf(-target * scale))
     return area * layers        # each cell's mean, over a cell of 1 / layers: the area over the column times the layers
 
 
@@ -131,10 +131,10 @@ class ParticleDensity(DensityCarrier):
         """The mass a texel of fully dyed water gives each of its particles: a blob of this mass has `radius`, so
         how much dye there is changes how many drops there are, not how big a drop is."""
         settings = self.settings
-        spread: float = settings.input.spread / FULL_WIDTH_HALF_MAXIMUM / max(self._box[2], 1e-6)     # the sigma, a share of the depth
-        return slab_sum(REFERENCE_Z_POSITION, spread, self._layers) / max(self.settings.particles.rate, 1e-6)
+        z_blur_sigma: float = settings.input.z_blur / FULL_WIDTH_HALF_MAXIMUM / max(self._box[2], 1e-6)     # a share of the depth
+        return z_blur_sum(REFERENCE_Z_POSITION, z_blur_sigma, self._layers) / max(self.settings.particles.rate, 1e-6)
 
-    def add(self, amount: Texture, color: Texture, strength: float, dt: float, spread: float, blend: DensityBlend,
+    def add(self, amount: Texture, color: Texture, strength: float, dt: float, z_blur_sigma: float, blend: DensityBlend,
             release: float, z_position: Texture | None = None) -> None:
         """Particles born where the dye is, as many as its amount × the rate, their mass the share of it the blend
         adds this step: over's and fill's share counted as that share of fully dyed added, as the grid's first
@@ -149,7 +149,7 @@ class ParticleDensity(DensityCarrier):
         self._emit_shader.use(amount, color, self._particles, self._ring, self._count, strength=strength,
                               blend=int(blend), dt=dt,
                               rate=self.settings.particles.rate, floor=AMOUNT_FLOOR,
-                              layers=self._layers, spread=spread, seed=self._seed, z_position=z_position)
+                              layers=self._layers, z_blur_sigma=z_blur_sigma, seed=self._seed, z_position=z_position)
         self._emit_timer.end()
 
     def update(self, step: CarrierStep) -> None:

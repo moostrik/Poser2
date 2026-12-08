@@ -27,7 +27,7 @@ What decides it in the upscale now (the code and deep_flow's settings file):
 |--------------------------|---------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|
 | the density's own layers | the fine density 24 layers deep (`fine_density.depth`), the velocity's grid 64        | a sheet thinner than a 24th of the box blurs into its neighbors: the layers it can hold |
 | its edges as it moves    | `density.advection`: semi-Lagrangian 1.37 ms on the 4K amount at 24 layers, MacCormack 4.07 | the plain step blurs a little each step, MacCormack keeps edges sharp                      |
-| the layers kept apart    | the body at its own depth ([The body's depth](#the-bodys-depth)), the confinement at a small radius, viscosity | the body's shape in depth lets the water go around it; the confinement and viscosity cross one layer's motion into the others'; viscosity 0 the sharpest |
+| the layers kept apart    | the body at its own depth ([The z blur](#the-z-blur)), the confinement at a small radius, viscosity | the body's shape in depth lets the water go around it; the confinement and viscosity cross one layer's motion into the others'; viscosity 0 the sharpest |
 
 ## The fluid
 
@@ -48,7 +48,7 @@ A step (`Fluid3D.update`), in order, at the code's defaults:
 Every field is a `GL_TEXTURE_3D` on one grid of cubic cells at the stage's size, 256 × 448 by
 `depth` 128: the velocity on its faces RGBA16F a face longer on every axis and at the centers RGBA16F, the
 temperature R16F and the pressure R32F, each a swap pair, the obstacle R8. The simulation's cell is 1/256
-width in x, y and z, so the slab is 128 / 256 = 0.5 L deep (`_z_extent`). The grid is the one
+width in x, y and z, so the box is 128 / 256 = 0.5 L deep (`_z_extent`). The grid is the one
 that holds 60 fps in deep_flow with the pose on the same GPU ([TIMING.md](TIMING.md#the-grid)). The density is carried
 at its own size always (`Density`, RGBA16F, color × amount, `density.width` × `height` × `depth`), and where enabled
 by the fine density, its amount at `fine_density.width` × `height` × `depth`, its color the density's
@@ -59,8 +59,8 @@ read every field as it is. The GPU is a 24 GB RTX 4090, so nothing pages. Every 
 [TIMING.md](TIMING.md).
 
 The layer injects the bridge's outputs before the step (`Fluid3DLayer._inject`), each at the
-injection's `weight`, into the gaussian slab at each pixel's z position ([The body's depth](#the-bodys-depth)),
-`input.spread` thick (0.2 L, its width at half its height), each cell the body's share between its faces, each velocity's z as the
+injection's `weight`, blurred along z around each pixel's z position ([The z blur](#the-z-blur)),
+`input.z_blur` thick (0.2 L, its width at half its height), each cell the body's share between its faces, each velocity's z as the
 volume's w = −z, in L/s as x and y (the motion's `z_gain` its share); what the fluid does with each is
 [What the fluid takes](#what-the-fluid-takes).
 
@@ -77,7 +77,7 @@ The velocity is in L/s, as the bridge's; the advection moves a texel by
 velocity × dt × `density.advection_scale` (1) in uv, so 1 L/s crosses L in 1 s.
 
 The volume's settings: `depth_ratio`, the box's depth in L, its z cells stretched to it (`z_stretch`
-how many times longer a z cell is than an xy cell); `input.spread`, how thick the body is in the volume;
+how many times longer a z cell is than an xy cell); `input.z_blur`, how thick the body is in the volume;
 `emission`, `opacity`, `tint` and `fog`, the composite's march; `wall` and `slip_time`, every
 side of the box ([The walls](#the-walls)). Obstacles stay supported (`set_obstacle`, `add_obstacle`,
 `clear_obstacles`, no caller today): one R8 volume on the simulation's grid, which every field's pass
@@ -110,7 +110,7 @@ panel in the order the layer injects them, says how the water follows each; the 
 | `velocity`     | L/s                               | the boundary: drags the water toward it where it is non-zero, over `velocity_drag`, never past it (`add_to_faces_3d`, [The drag](#the-drag)) | `input.velocity_gain`     | the water as fast as the body     |
 | `acceleration` | L/s²                              | the body force: adds it × dt (`add_to_faces_3d`)                                                                                              | `input.acceleration_gain` | a Δv added once                   |
 | `density`      | presence, 0 to 1, with its `color` | the dye, the color × the presence, blended in by `density_blend`: over the water's by `density_drag`'s share, added × dt, or the water drawn toward it (fill) | `input.density_blend` | fully dyed |
-| `temperature`  | presence, 0 to 1                  | drags the water toward it × `temperature_gain`, its sign and size, at most ±1, in the slab where the body is, over `temperature_drag`         | `input.temperature_gain`  | fully warm or cold at the reference speed |
+| `temperature`  | presence, 0 to 1                  | drags the water toward it × `temperature_gain`, its sign and size, at most ±1, in the z blur where the body is, over `temperature_drag`        | `input.temperature_gain`  | fully warm or cold at the reference speed |
 | `expansion`    | presence, 0 to 1                  | the projection makes the divergence the rate × it, not 0 ([The expansion](#the-expansion))                                                    | `expansion.rate`          | its volume gained per second, 1/s |
 
 The boundary and the body force are the two systems every solver distinguishes: a moving boundary,
@@ -124,23 +124,33 @@ the dye a pixel brings is the color times the amount, color and coverage alike, 
 brings none ([VIEW.md](VIEW.md#the-stage)). The acceleration takes no drag: it has no target to close on, and its timing is the bandpass's
 (`fast_smooth`, `slow_smooth`).
 
-### The body's depth
+### The z blur
 
 The camera sees the body's front surface, a plane of x, y and depth, not a volume, so each pixel goes in
-as a thin skin centered on its own z position, `spread` its thickness: an arm reaching toward the camera
+as its point at its own z position, blurred along z by a gaussian (`z_blur.glsl`), `input.z_blur` its full
+width at half maximum in L, as the bridge's `blur` is the trail's in x and y: an arm reaching toward the camera
 pushes the water near the front and the torso further back. The box's depth is the player's depth range,
 the depth source's near to far, 0 front to 1 back, with no setting of its own. Each injection reads its
 output's z position ([BRIDGE_3D.md](BRIDGE_3D.md#the-z-positions)), red over green, at the pixel it reads
-(`slab.glsl`'s `slab_center`), each at its readings' depths, so an output's amount and its place come from
+(`z_blur_center`), each at its readings' depths, so an output's amount and its place come from
 the same trails; the fine density and the particles take the density's. A pixel without one puts nothing
 in, and an injection without a z position puts nothing in at all: a body has no place in the box without a
 depth. The densities and the
 temperature go in a column a thread (`inject_3d`, `inject_amount_3d`): the source and its z position read
-once, then the cells the slab reaches, out to 4 sigmas. The particles' mass is the slab's share inside
-the box per pixel, from erf at its two ends (`slab_column`).
+once, then the cells the blur reaches, out to 4 sigmas. The particles' mass is the blur's share inside
+the box per pixel, from erf at its two ends (`z_blur_column`).
 
-z stays in L/s, as the motion measures it, so the water's z and the skin's place move at different
-scales: a hand's skin moves by its share of the range, the water it pushes by L at that distance;
+A cell takes the profile's mean between its faces. How high the profile is depends on what goes in:
+
+| Input                                                     | The profile | Why                                                                                     |
+|-----------------------------------------------------------|-------------|-----------------------------------------------------------------------------------------|
+| the velocity's drag, the body force, `OVER`, `FILL`, the temperature | peak 1      | a boundary value: the body's presence in a cell, as Brinkman's mask χ is 1 inside a body |
+| `ADD`, the expansion                                      | total 1     | a source: divided by its area, σ √2π in the box's share, so its amount per second does not grow with `z_blur` |
+
+The particles take the grid's: `ADD`'s mass divided by the same area.
+
+z stays in L/s, as the motion measures it, so the water's z and the blur's place move at different
+scales: a hand's blur moves by its share of the range, the water it pushes by L at that distance;
 `z_gain` scales the push. If that shows, the fluid can convert each pixel's z by its own depth into shares
 of the box (× `view_span` × depth / (far − near)), exact per pixel.
 
@@ -150,10 +160,10 @@ A body moving through water drags the water toward its own speed: the force is t
 `a = (v_body × gain − v) / boundary_drag`, an acceleration, added × dt. Where the fluid already moves
 with the body the force is 0; where the body stops and the trail dies, nothing pulls, and the water
 coasts on its own inertia. In the shader (`add_to_faces_3d.comp`, per face):
-`v ← v + (v_body × gain − v) × pull`, with `pull = share × g × weight × slab`. `share` is
+`v ← v + (v_body × gain − v) × pull`, with `pull = share × g × weight × blur`. `share` is
 `1 − exp(−dt / velocity_drag)`, `velocity_drag` in ms, and 0 sets the velocity. `g` says where the body is:
 the trail's speed above a floor, `min(|v_body| / DRAG_FLOOR, 1)`, `DRAG_FLOOR` a constant 0.02
-L/s, so a dead trail drags nothing toward 0; `weight` is the injection's, `slab` the gaussian.
+L/s, so a dead trail drags nothing toward 0; `weight` is the injection's, `blur` the z blur's, peak 1.
 Every factor is at most 1, so the injection never passes its target, whatever `gain`, `weight` or
 the frame rate: it leaves the fluid at most as fast as the body × `gain`; what the simulation then
 does with the velocity, the projection and the confinement, is its own. w = −z. `share` is set on the CPU (`drag_share`, tested in
@@ -370,7 +380,7 @@ At 10 L/s its broad lobe reads up to 0.15 off c, more than on the 2D's plane (0.
 
 The water swelling where the body is (Nguyen, Fedkiw and Jensen 2002; Feldman et al. 2003): the projection
 makes the divergence φ, not 0, φ = `expansion.rate` × the expansion, in 1/s, signed, while `expansion.enabled` is on. The expansion, a
-presence 0 to 1 from the bridge ([BRIDGE_3D.md](BRIDGE_3D.md#the-mix)), goes into its slab at its z position
+presence 0 to 1 from the bridge ([BRIDGE_3D.md](BRIDGE_3D.md#the-mix)), goes into its z blur at its z position, a source's, total 1
 (`add_expansion`, `inject_3d`'s `ADD`), summed over a tick's injections into a volume at the cells (R16F), which
 the tick's first injection clears; the divergence pass takes φ off before the solve (`divergence_3d`), and the
 solvers and the gradient stay. A source of volume is neither a velocity nor a force: the water flows out of it
@@ -547,7 +557,7 @@ as a tuning:
 | `velocity.advection_scale`                                                     | 1             | the velocity carries itself the full step                                                    |
 | `width`, `height`, `depth`                                                     | 256, 448, 128 | 0.5 L deep, within 60 fps                                                                    |
 | `fine_density.enabled`, `particles.enabled`                                    | off, off      | the density drawn                                                                            |
-| `input.spread`                                                                 | 0.2           | the body 0.2 L thick at half its height                                                      |
+| `input.z_blur`                                                                 | 0.2           | the body 0.2 L thick at half its height                                                      |
 | `wall` (every field, the volume)                                               | closed        | the operator's settings                                                                      |
 
 The fields' physics take the textbook's water, with no artificial decay or thickness, as defaults: the
@@ -558,7 +568,7 @@ stay until the water carries them away), `viscosity` off and 0 (water at this sc
 (0, −1, 0), down the screen in the grid's frame, y up as OpenGL's textures (Bridson
 2015), every wall closed; the top speed off, a failsafe; the bridge's mix the boundary's trail alone and its lowpass's `smooth` its default
 160 ms, since the coast is the fluid's; the three confinements off (`vorticity.enabled` off, `strength_1` to `_3` 0), each over its neighbors
-(`vorticity.radius_1` to `_3` one cell) where it runs, Fedkiw's ε 0.3 the textbook's start; in z, `input.spread` 0.2 L, a body's thickness at
+(`vorticity.radius_1` to `_3` one cell) where it runs, Fedkiw's ε 0.3 the textbook's start; in z, `input.z_blur` 0.2 L, a body's thickness at
 the camera's crop (from its `view_span` of 0.76 m, **(deduction)**) where it is at least half there. Kept as tuned: the composite's look (`emission`, `opacity`,
 `tint`, `fog`).
 
@@ -577,7 +587,7 @@ stretched axis is halved; the confinement's force is ε × h × (N × ω) (Fedki
 curl over each confinement's `vorticity.radius` L, at least a cell on each axis, and the confinements' forces
 summed;
 the buoyancy is an acceleration, L/s² per unit of density or temperature; the viscosity a
-kinematic viscosity in L²/s; `input.spread` a thickness in L. The advection moves a
+kinematic viscosity in L²/s; `input.z_blur` a thickness in L. The advection moves a
 texel by v × dt in uv as (1 / Lx, 1 / Ly, 1 / `depth_ratio`) × v, Lx and Ly the domain's sides in L.
 The pressure is 32-bit: in these units it is small, past the half float's precision.
 
@@ -671,7 +681,7 @@ field advection, semi-Lagrangian or MacCormack, is one part they share (`FieldAd
 
 The density is premultiplied (Porter and Duff 1984): a cell holds its color times its amount, and its amount.
 A pixel of the bridge brings its color, premultiplied by its coverage, times its presence (0 to 1, the bridge's),
-and `input.density_blend` says how that goes into each cell of its slab, the same in the density, the fine
+and `input.density_blend` says how that goes into each cell of its z blur, the same in the density, the fine
 density's amount and the particles (`density_blend.glsl`):
 
 | `density_blend` | A cell                                                                                         | The amount                                  | The color                               |
@@ -778,7 +788,7 @@ and a streak's alpha is its mass.
 
 | Part       | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 |------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| emission   | each tick, at the bridge's size, the boundary's density, by its settings in `input`: a texel spawns `rate × amount × dt` particles, rounded by a hash so faint dye still spawns now and then; each takes an even share of the texel's amount as its mass, the density's color, a random place in the texel and a z drawn from the injection slab's gaussian; no velocity of its own, the grid carries it and the drag gave the grid the body's                          |
+| emission   | each tick, at the bridge's size, the boundary's density, by its settings in `input`: a texel spawns `rate × amount × dt` particles, rounded by a hash so faint dye still spawns now and then; each takes an even share of the texel's amount as its mass, the density's color, a random place in the texel and a z drawn from the z blur; no velocity of its own, the grid carries it and the drag gave the grid the body's                          |
 | one knob   | a high `rate` many light particles, the points' and the streaks' look; a low `rate` few heavy ones, the blobs'; the mass and the size follow                                                                                                                                                                                                                                                                                                                            |
 | duration   | three things end a particle, the first that comes: `density.fade_time`, the mass's exponential decay, as the grid density's; `evaporation_time`, the saturating loss, as the grid density's; the ring, once more are alive than `count`, the oldest fading over `ring_fade` before they are overwritten                                                                                                                                                                 |
 | the budget | in a steady state about `rate` × the emission × the lifetime are alive; while that stays under `count` the fade decides how long dye lasts and the ring is only the cap; the panel shows the seconds the ring takes to wrap, one counter read asynchronously, no particle                                                                                                                                                                                               |
@@ -811,7 +821,7 @@ detail than the bridge's 448 × 800 it comes from.
 | Part        | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 |-------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | two volumes | the color: the density's RGBA volume (`Density`, color × amount, the amount) at its own size; the amount alone (R16F), the fine density (`FineDensity`), at `fine_density.width` × `height` × `depth` (2160 × 3840 × 16, the output's size), over the same box; at 16 layers 265 MB a buffer                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| injection   | the bridge's density into both: the color × the amount into the density, the amount × the color's alpha into the fine density's gaussian slab                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| injection   | the bridge's density into both: the color × the amount into the density, the amount × the color's alpha into the fine density's z blur                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | a step      | both carried by the velocity, by `density.advection`; where the detail has fewer layers than the grid, one pass first averages the velocity over each detail layer's thickness and the detail moves with that; the fade and the evaporation as on the grid                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | composite   | the fine density's layers marched at the output: the brightness and the opacity from its amount, the color the density's rgb over its amount at the same place                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | off         | `fine_density.enabled` off: the fine density is not allocated, the density drawn                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

@@ -8,15 +8,15 @@ from .z_position_binding import bind_z_position
 
 
 class InjectDensity3D(ComputeShader):
-    """Blend the color × the amount (`density_blend.glsl`) into the density's slab at each pixel's z position."""
+    """Blend the color × the amount (`density_blend.glsl`) into the density's z blur at each pixel's z position."""
 
     WORKGROUP_SIZE_X = 16
     WORKGROUP_SIZE_Y = 16
     WORKGROUP_SIZE_Z = 1
 
-    def use(self, amount: Texture, color: Texture, volume: Texture3D, spread: float, strength: float, blend: int,
+    def use(self, amount: Texture, color: Texture, volume: Texture3D, z_blur_sigma: float, strength: float, blend: int,
             release: float, oklab: bool, z_position: Texture | None = None) -> None:
-        """`amount` the bridge's (red), `color` premultiplied by its alpha; `spread` the slab's sigma in the
+        """`amount` the bridge's (red), `color` premultiplied by its alpha; `z_blur_sigma` the z blur's sigma in the
         depth's share; `strength` over's and fill's drag share this step, or add's dt; `blend` `DensityBlend`;
         `release` the release's share where the cell falls (0 = never falls);
         `oklab` the volume holds Oklab; `z_position` (red over green), a pixel without one, or every pixel
@@ -28,7 +28,7 @@ class InjectDensity3D(ComputeShader):
         color.bind(2)
         self.bind_image_readwrite(0, volume, GL_RGBA16F)
         bind_z_position(self, 1, z_position)
-        glUniform1f(self.get_uniform_loc("uSpread"), spread)
+        glUniform1f(self.get_uniform_loc("uZBlurSigma"), z_blur_sigma)
         glUniform1f(self.get_uniform_loc("uStrength"), strength)
         glUniform1i(self.get_uniform_loc("uBlend"), blend)
         glUniform1f(self.get_uniform_loc("uRelease"), release)

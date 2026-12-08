@@ -5,11 +5,12 @@
  *
  *   0  a force: an RGBA volume at the cells (the confinement's), each face its two cells' mean, times uStrength (dt)
  *   1  the boundary's drag: each face pulled toward the body's velocity (uInput, the bridge's, at its place on
- *      the image plane) × uGain, by uShare × the body's presence × the injection's weight × the slab, never past it
- *   2  the body force: the bridge's acceleration at the face's place × uStrength (weight × gain × dt) × the slab
+ *      the image plane) × uGain, by uShare × the body's presence × the injection's weight × the z blur, never past it
+ *   2  the body force: the bridge's acceleration at the face's place × uStrength (weight × gain × dt) × the z blur
  *   3  the buoyancy: each cell's uGravity × (uKappa × the density's amount − uSigma × the warmth), the warmth read
  *      only while uSigma is above 0, an obstacle's cell 0; each face its two cells' mean, times uStrength (dt)
- * The slab is centered on the input's z position at the face's place (slab.glsl); without one nothing is added.
+ * The z blur is centered on the input's z position at the face's place (z_blur.glsl), peak 1, a boundary's and
+ * the body force's alike; without one nothing is added.
  *
  * The body's z is the volume's w turned (w away from the viewer), in L/s as x and y. A face held at 0
  * (a closed wall's, an obstacle's) is left.
@@ -35,7 +36,7 @@ uniform float uSigma;         // mode 3: the lift per unit of warmth (L/s²)
 uniform float uKappa;         // mode 3: the weight per unit of amount (L/s²)
 uniform vec3  uGravity;       // mode 3: gravity's direction, the grid's frame
 uniform bool  uHasZPosition;  // modes 1, 2
-uniform float uSpread;        // modes 1, 2: its sigma, a share of the depth
+uniform float uZBlurSigma;        // modes 1, 2: the z blur's sigma, a share of the depth
 uniform float uGain;          // mode 1
 uniform float uShare;         // mode 1: 1 - exp(-dt / velocity_drag)
 uniform float uWeight;        // mode 1
@@ -44,13 +45,13 @@ uniform float uFloor;         // mode 1: L/s below which the body drags nothing
 #define FACES_IN_PLACE
 #include "walls.glsl"
 #include "faces.glsl"
-#include "slab.glsl"
+#include "z_blur.glsl"
 
-// The slab at `p` (cells): the body's share over a layer's length around its depth, centered on its z position;
+// The z blur at `p` (cells): the body's share over a layer's length around its depth, centered on its z position;
 // 0 where it has none
-float slab(vec3 p) {
-    float center = slab_center(p.xy / vec2(uCells.xy));
-    return center == NO_Z_POSITION ? 0.0 : slab_at(p.z, center, uCells.z);
+float z_blur(vec3 p) {
+    float center = z_blur_center(p.xy / vec2(uCells.xy));
+    return center == NO_Z_POSITION ? 0.0 : z_blur_at(p.z, center, uCells.z);
 }
 
 // The buoyancy at cell `j`, clamped into the grid, along axis `c`; 0 in an obstacle
@@ -96,7 +97,7 @@ void main() {
             v[c] += 0.5 * (buoyancy_at(left, c) + buoyancy_at(i, c)) * uStrength;
             continue;
         }
-        float s = slab(p);
+        float s = z_blur(p);
         if (s < 0.001) continue;
         vec3 body = body_at(p);
         if (uMode == 1) {

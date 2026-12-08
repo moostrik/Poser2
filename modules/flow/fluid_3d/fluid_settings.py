@@ -87,11 +87,11 @@ class GravitySettings(BaseSettings):
 
 
 class InputSettings(BaseSettings):
-    """The bridge's input, in the order the layer injects it: how thick the body is in the box's depth; the
+    """The bridge's input, in the order the layer injects it: the z blur, how thick the body is in the box's depth; the
     boundary's velocity and temperature, each the water dragged toward the body's value times a gain (capped at
     ±1 warm) over a time; the body force's acceleration added × dt times a gain; the density, its dye
     over the water's, added, or the water drawn toward it."""
-    spread: Field[float]            = Field(0.2,    min=0.0,    max=1.0,    step=0.001,             description="The body's thickness in z, L, where it is at least half there; 0 = none")
+    z_blur: Field[float]            = Field(0.2,    min=0.0,    max=1.0,    step=0.001,             description="Thickness in z where the body is at least half there; full at its center, ADD and the expansion keep their total (L)")
     velocity_drag: Field[float]     = Field(50.0,   min=0.0,    max=1000.0, step=1.0, block=True, description="Time the water takes to close the gap to the body's velocity (ms); 0 = at once")
     velocity_gain: Field[float]     = Field(1.0,    min=-10.0,  max=10.0,   description="The body's velocity times this is what the water is dragged toward; 1 = as fast as the body")
     acceleration_gain: Field[float] = Field(1.0,    min=-10.0,  max=10.0,   description="The body force's acceleration times this is added × dt; 1 = its Δv added once")

@@ -143,7 +143,7 @@
       "z": -0.06
     },
     "input": {
-      "spread": 0.237,
+      "z_blur": 0.237,
       "velocity_drag": 76.0,
       "velocity_gain": 1.0,
       "acceleration_gain": 10.0,

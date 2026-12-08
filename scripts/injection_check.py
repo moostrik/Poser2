@@ -1,8 +1,9 @@
-"""The 3D fluid's injections at each pixel's z position against the slab they should fill: the largest difference.
+"""The 3D fluid's injections at each pixel's z position against the z blur they should fill: the largest difference.
 
-A 2D source of ones goes into a volume by `InjectDensity3D` and `InjectAmount3D` (ADD, strength 1), each column at its
+A 2D source of ones goes into a volume by `InjectDensity3D` and `InjectAmount3D` (ADD, strength 0.05, so no cell passes 1), each column at its
 z position, half the columns without one (nothing goes in there); each cell should hold the body's share of it,
-the gaussian's area between its faces over its length (slab.glsl). Without a z position bound nothing goes in.
+the gaussian's area between its faces over its length, divided by its whole area, as ADD is a source with a
+total of 1 (z_blur.glsl). Without a z position bound nothing goes in.
 No app: a hidden window gives the GL context.
 
     python scripts/injection_check.py
@@ -34,26 +35,26 @@ def texture(array: np.ndarray, internal_format: int) -> Texture:
     return result
 
 
-def slab_cells(center: float, spread: float, layers: int) -> np.ndarray:
-    """Each layer's share of a body at `center` with sigma `spread` (shares of the depth), as slab.glsl gives it:
-    the profile (1 at its middle) averaged over the cell."""
+def z_blur_cells(center: float, sigma: float, layers: int) -> np.ndarray:
+    """Each layer's share of a body at `center` with sigma `sigma` (shares of the depth), as z_blur.glsl gives a
+    source: the profile averaged over the cell, divided by its area (σ √2π), a total of 1."""
     middle: float = (0.5 + center * (layers - 1)) / layers
     faces = np.arange(layers + 1) / layers
-    cdf = np.array([0.5 * (1.0 + math.erf((f - middle) / (spread * math.sqrt(2.0)))) for f in faces])
-    return spread * math.sqrt(2.0 * math.pi) * np.diff(cdf) * layers       # the area over a cell of 1 / layers
+    cdf = np.array([0.5 * (1.0 + math.erf((f - middle) / (sigma * math.sqrt(2.0)))) for f in faces])
+    return np.diff(cdf) * layers       # the area over a cell of 1 / layers, over the whole area
 
 
 def main() -> None:
     context(False, 64, 64)
-    w, h, layers, spread = 24, 16, 24, 0.04
+    w, h, layers, sigma, strength = 24, 16, 24, 0.04, 0.05
     rng = np.random.default_rng(3)
     places = rng.uniform(0.0, 1.0, (h, w))
     weights = np.where(np.arange(w)[None, :] % 2 == 0, rng.uniform(0.2, 1.0, (h, w)), 0.0)    # odd columns: none
     z_position = texture(np.stack((places * weights, weights), -1), GL_RG32F)
     source = texture(np.ones((h, w, 4)), GL_RGBA16F)
-    expected = np.stack([np.stack([slab_cells(places[y, x], spread, layers) * (weights[y, x] > 0.0) for x in range(w)])
-                         for y in range(h)])   # (h, w, layers); a column without a z position holds nothing
-    expected = np.where(expected * 1.0 < 0.001, 0.0, expected)      # a share below this is skipped
+    expected = np.stack([np.stack([z_blur_cells(places[y, x], sigma, layers) * (weights[y, x] > 0.0) for x in range(w)])
+                         for y in range(h)]) * strength   # (h, w, layers); a column without a z position holds nothing
+    expected = np.where(expected < 0.001, 0.0, expected)      # a share below this is skipped
 
     passed = True
     add: int = int(DensityBlend.ADD)
@@ -62,7 +63,7 @@ def main() -> None:
     volume = Texture3D()
     volume.allocate(w, h, layers, GL_RGBA16F)
     volume.clear()
-    inject.use(source, source, volume, spread, 1.0, add, 0.0, False, z_position)
+    inject.use(source, source, volume, sigma, strength, add, 0.0, False, z_position)
     glFinish()
     got = volume.read_to_numpy()
     assert got is not None
@@ -75,7 +76,7 @@ def main() -> None:
     finer = Texture3D()
     finer.allocate(w, h, layers, GL_R16F)
     finer.clear()
-    amount.use(source, source, finer, spread, 1.0, add, 0.0, z_position=z_position)
+    amount.use(source, source, finer, sigma, strength, add, 0.0, z_position=z_position)
     glFinish()
     got = finer.read_to_numpy()
     assert got is not None
@@ -84,7 +85,7 @@ def main() -> None:
     print(f"inject amount at each column's z position: max diff {diff:.2e} {'ok' if diff < 5e-3 else 'FAIL'}")
 
     volume.clear()
-    inject.use(source, source, volume, spread, 1.0, add, 0.0, False)
+    inject.use(source, source, volume, sigma, strength, add, 0.0, False)
     glFinish()
     got = volume.read_to_numpy()
     assert got is not None

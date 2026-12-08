@@ -56,11 +56,11 @@ class DensityCarrier(ABC):
         """No density anywhere."""
 
     @abstractmethod
-    def add(self, amount: Texture, color: Texture, strength: float, dt: float, spread: float, blend: DensityBlend,
+    def add(self, amount: Texture, color: Texture, strength: float, dt: float, z_blur_sigma: float, blend: DensityBlend,
             release: float, z_position: Texture | None = None) -> None:
         """A source, the bridge's `amount` (red, a presence, 0 to 1) times its `color` (RGBA, premultiplied by its alpha,
-        the coverage), the dye, into the gaussian slab at each pixel's `z_position` (red over green), nothing
-        where it has none or without one, with sigma `spread`, by `blend` (`density_blend.glsl`): over the water's
+        the coverage), the dye, into the z blur at each pixel's `z_position` (red over green), nothing
+        where it has none or without one, with sigma `z_blur_sigma`, peak 1 (`ADD` a source's, total 1), by `blend` (`density_blend.glsl`): over the water's
         by the share `strength`, added × `strength` (dt), or drawn toward it, at most
         fully dyed, by the share `strength`; where the water holds more than the body, down by the share
         `release`; `dt` the step."""

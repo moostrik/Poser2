@@ -184,7 +184,7 @@ taking its last outputs; a stalled camera is the camera's to fix, not the flow's
 ## The z positions
 
 The camera sees the body's front surface, a plane of x, y and depth, so the fluid takes each pixel as a
-thin skin at its own depth ([FLUID_3D.md](FLUID_3D.md#the-inputs)). Where that is, a z position, the
+point at its own depth, blurred along z ([FLUID_3D.md](FLUID_3D.md#the-z-blur)). Where that is, a z position, the
 motion makes from the depth track: (depth − near) / (far − near) over the player's depth range, 0 front
 to 1 back ([MOTION.md](MOTION.md#depth_velocity-z)). Every z position travels as itself times its
 weight in red and the weight in green, so a clear, a reset or the image's border (0) is no z position,

@@ -1,4 +1,4 @@
-"""The z position an injection centers its slab on (slab.glsl's `slab_center`), bound beside its input."""
+"""The z position an injection centers its z blur on (z_blur.glsl's `z_blur_center`), bound beside its input."""
 from __future__ import annotations
 
 from OpenGL.GL import glUniform1i

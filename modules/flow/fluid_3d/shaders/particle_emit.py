@@ -18,7 +18,7 @@ class ParticleEmit(ComputeShader):
         super().__init__()
 
     def use(self, amount: Texture, color: Texture, particles: StorageBuffer, ring: StorageBuffer, count: int, *,
-            strength: float, blend: int, dt: float, rate: float, floor: float, layers: int, spread: float,
+            strength: float, blend: int, dt: float, rate: float, floor: float, layers: int, z_blur_sigma: float,
             seed: int, z_position: Texture | None = None) -> None:
         """Emit from the density, `amount` and `color`, into the ring of `count` particles, one texel of the color
         each.
@@ -34,8 +34,8 @@ class ParticleEmit(ComputeShader):
             dt: The step (s)
             rate: Particles per texel per second where density is
             floor: The amount below which a texel spawns fewer
-            layers: The grid's layers, which place the center and sum the slab for the mass
-            spread: Its sigma
+            layers: The grid's layers, which place the center and sum the z blur for the mass
+            z_blur_sigma: The z blur's sigma, a share of the depth
             seed: The frame, for the hash
             z_position: The amount's z position (red over green); a texel without one, or every texel
                 without it, spawns none
@@ -54,7 +54,7 @@ class ParticleEmit(ComputeShader):
         glUniform1f(self.get_uniform_loc("uFloor"), floor)
         bind_z_position(self, 1, z_position)
         glUniform1i(self.get_uniform_loc("uLayers"), layers)
-        glUniform1f(self.get_uniform_loc("uSpread"), spread)
+        glUniform1f(self.get_uniform_loc("uZBlurSigma"), z_blur_sigma)
         glUniform1ui(self.get_uniform_loc("uCount"), count)
         glUniform1ui(self.get_uniform_loc("uSeed"), seed & 0xFFFFFFFF)
         self.dispatch(color.width, color.height)

@@ -47,14 +47,14 @@ class AddToFaces3D(ComputeShader):
         glUniform1f(self.get_uniform_loc('uStrength'), strength)
         self._dispatch()
 
-    def drag(self, faces: Texture3D, cells: tuple[int, int, int], velocity: Texture, spread: float, gain: float, share: float, weight: float, floor: float,
+    def drag(self, faces: Texture3D, cells: tuple[int, int, int], velocity: Texture, z_blur_sigma: float, gain: float, share: float, weight: float, floor: float,
              obstacle: Texture3D, closed: tuple[bool, bool, bool], has_obstacles: bool,
              z_position: Texture | None = None) -> None:
-        """Each face in the slab pulled toward the body's velocity (L/s) × `gain` by `share` × its presence
-        × `weight`, never past it; the slab centered on `z_position` (red over green), nothing without one."""
+        """Each face in the z blur pulled toward the body's velocity (L/s) × `gain` by `share` × its presence
+        × `weight`, never past it; the z blur centered on `z_position` (red over green), nothing without one."""
         if not self._begin(DRAG, faces, cells, obstacle, closed, has_obstacles):
             return
-        self._bind_input(velocity, spread, z_position)
+        self._bind_input(velocity, z_blur_sigma, z_position)
         glUniform1f(self.get_uniform_loc('uGain'), gain)
         glUniform1f(self.get_uniform_loc('uShare'), share)
         glUniform1f(self.get_uniform_loc('uWeight'), weight)
@@ -62,14 +62,14 @@ class AddToFaces3D(ComputeShader):
         self._dispatch()
 
     def add_acceleration(self, faces: Texture3D, cells: tuple[int, int, int], acceleration: Texture,
-                         spread: float, strength: float,
+                         z_blur_sigma: float, strength: float,
                          obstacle: Texture3D, closed: tuple[bool, bool, bool], has_obstacles: bool,
                          z_position: Texture | None = None) -> None:
-        """The body's acceleration (L/s²) × `strength` (weight × gain × dt) added in the slab, centered on
+        """The body's acceleration (L/s²) × `strength` (weight × gain × dt) added in the z blur, centered on
         `z_position` (red over green), nothing without one."""
         if not self._begin(BODY_FORCE, faces, cells, obstacle, closed, has_obstacles):
             return
-        self._bind_input(acceleration, spread, z_position)
+        self._bind_input(acceleration, z_blur_sigma, z_position)
         glUniform1f(self.get_uniform_loc('uStrength'), strength)
         self._dispatch()
 
@@ -86,10 +86,10 @@ class AddToFaces3D(ComputeShader):
         self._cells = cells
         return True
 
-    def _bind_input(self, texture: Texture, spread: float, z_position: Texture | None) -> None:
+    def _bind_input(self, texture: Texture, z_blur_sigma: float, z_position: Texture | None) -> None:
         texture.bind(1)
         bind_z_position(self, 3, z_position)
-        glUniform1f(self.get_uniform_loc('uSpread'), spread)
+        glUniform1f(self.get_uniform_loc('uZBlurSigma'), z_blur_sigma)
 
     def _dispatch(self) -> None:
         self.dispatch(self._cells[0] + 1, self._cells[1] + 1, self._cells[2] + 1)

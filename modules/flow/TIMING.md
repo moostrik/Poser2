@@ -201,7 +201,7 @@ with the pose, on 256 × 448 × 128:
 ## The baseline
 
 The defaults (`modules/flow/fluid_3d/fluid_settings.py`): the grid `width` 256, `height` 448,
-`depth` 128, 0.5 L deep; `input.spread` 0.075 L, a body's
+`depth` 128, 0.5 L deep; `input.z_blur` 0.075 L, a body's
 thickness; the particles' `count` 2 M, the points' budget, and their ranges to what fits:
 `count` 10 k to 8 M, `rate` 0.01 to 50, `radius` 1 to 48 pixels, `spread` 0 to 10. The settings file
 takes the grid, the spread and, for its streaks, 1 M.
@@ -550,7 +550,7 @@ step's GPU time, mean / p95, ms:
 | standmoves    | 7.12 / 10.37     | 7.18 / 10.39  |
 
 The density injects a column a thread, the source and its z position read once, then only the cells the
-slab reaches; the drag and the body force read the z position at each face. The fluid's step varies by
+z blur reaches; the drag and the body force read the z position at each face. The fluid's step varies by
 2 ms between runs of the same code on this harness, so only a side against a side in one run compares.
 
 ### The confinements
@@ -597,9 +597,9 @@ off (its share 0) so what shows is xy turned into z; `isotropy_check.py` for the
 |------------------------------------------|--------------|--------------------------------------|-------------------------|
 | 0.22 L deep, cubic cells                 | 0.28         | 0.014                                | 7.30 / 8.91             |
 | as deep as wide (`depth_ratio` 1)        | 0.43         | 0.0015                               | 7.26 / 8.92             |
-| as deep as wide, `spread` 0.2            | 0.46         | 0.009                                | 7.45 / 8.97             |
+| as deep as wide, `z_blur` 0.2            | 0.46         | 0.009                                | 7.45 / 8.97             |
 
-The thin box's close walls hold z back: with room the water turns more into z, at any `spread`, so the turn
+The thin box's close walls hold z back: with room the water turns more into z, at any `z_blur`, so the turn
 is the injection's, a flat sheet that the water flows around over its faces **(deduction)**, not the box's.
 At `depth_ratio` 1 a swirl in the depth plane, 0.1 L in radius, stays round (its aspect 1.00 after 2 s)
 and keeps 0.88 of its speed, one in the image plane 0.84. The body's z from the bridge is 5.8 times its xy on

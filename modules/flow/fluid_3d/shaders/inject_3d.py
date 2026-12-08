@@ -1,4 +1,4 @@
-"""Inject3D - Inject a 2D scalar into a 3D volume at each pixel's z position with gaussian spread."""
+"""Inject3D - Inject a 2D scalar into a 3D volume at each pixel's z position, blurred along z (`z_blur.glsl`)."""
 from __future__ import annotations
 
 from enum import IntEnum
@@ -16,7 +16,7 @@ class InjectMode(IntEnum):
 
 
 class Inject3D(ComputeShader):
-    """Add a 2D scalar (red, signed) into a 3D volume with gaussian depth spread; the density goes in by
+    """Add a 2D scalar (red, signed) into a 3D volume in the z blur; the density goes in by
     `InjectDensity3D`."""
 
     WORKGROUP_SIZE_X = 16
@@ -27,7 +27,7 @@ class Inject3D(ComputeShader):
         super().__init__()
 
     def use(self, input_2d: Texture, volume: Texture3D,
-            spread: float, strength: float = 1.0,
+            z_blur_sigma: float, strength: float = 1.0,
             internal_format: int = GL_R16F, mode: int = 0, gain: float = 1.0,
             z_position: Texture | None = None) -> None:
         """Add the 2D input into the 3D volume.
@@ -35,7 +35,7 @@ class Inject3D(ComputeShader):
         Args:
             input_2d: 2D source texture, the scalar in red
             volume: 3D destination volume (read-write)
-            spread: Gaussian sigma in normalized depth units
+            z_blur_sigma: The z blur's sigma, a share of the depth; ADD takes it at total 1, FILL at peak 1
             strength: Injection strength multiplier
             internal_format: Image format for volume binding
             mode: 0 ADD, 1 FILL (dragged toward the input, never past it, only where it is further from 0)
@@ -56,7 +56,7 @@ class Inject3D(ComputeShader):
 
         # Uniforms
         bind_z_position(self, 1, z_position)
-        glUniform1f(self.get_uniform_loc("uSpread"), spread)
+        glUniform1f(self.get_uniform_loc("uZBlurSigma"), z_blur_sigma)
         glUniform1f(self.get_uniform_loc("uStrength"), strength)
         glUniform1i(self.get_uniform_loc("uMode"), mode)
         glUniform1f(self.get_uniform_loc("uGain"), gain)
