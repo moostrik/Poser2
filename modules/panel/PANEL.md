@@ -292,9 +292,12 @@ is placed, with its own settings, and is gone when it is removed.
 - The list's title sits on top, inside its box, 14 px bold white, so the list reads above its rows. The title's fold
   arrow folds the list; its open state is kept in the panel's state file.
 - A group list shows under its own name. A group of a bool field and one group list whose `switch` names that field
-  (a viewport, `page._list_place`) shows as that list, titled with the group's name, and its switch sits bare at the
-  right of the title, before the add icon (`TitleSwitch`). The rows of a list that is off look as normal; the switch
-  alone shows it. The page hands the group lists of one settings instance to one `LayerLists`.
+  (a viewport, `page._list_place`) shows as that list, titled with the group's name. A thin line runs from the name
+  to the add icon and, last, the switch as a bare eye (`TitleSwitch`): open in the hue when on, crossed and grey when
+  off. The rows of a list that is off look as normal; the eye alone shows it. The page hands the group lists of one
+  settings instance to one `LayerLists`.
+- Each row is a box of its own, a thin edge around a fill darker than its list's, 2 px from the next, so a row keeps
+  its 32 px; the held row takes the group's fill.
 - Above the lists of one settings instance a row of chips (`ChipRow`, `chip_row.js`), one per kind in the enum's
   order, drags a kind into any list, where it was dropped. NiceGUI's `make_sortable` moves the dragged element
   itself, so the row drags SortableJS's own copy and the list builds its rows again from its group list.
