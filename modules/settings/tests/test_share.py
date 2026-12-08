@@ -237,7 +237,7 @@ class TestGroupUpwardShare(unittest.TestCase):
         """INIT parent + non-INIT child must raise (asymmetric access)."""
         with self.assertRaises(TypeError) as ctx:
             class ChildNonInit(BaseSettings):
-                val = Field(0)  # READWRITE
+                val = Field(0)  # EDIT
 
             class ParentInit(BaseSettings):
                 val = Field(0, access=Field.INIT)

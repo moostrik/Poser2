@@ -2,8 +2,6 @@
 
 import unittest
 
-from modules.settings import BaseSettings, Field
-
 from .fixtures import RenderMode, CameraSettings, InnerSettings, OuterSettings
 
 
@@ -26,20 +24,6 @@ class TestDisplayAccess(unittest.TestCase):
         s.bind(CameraSettings.fps, lambda v: results.append(v))
         s.fps = 60.0
         self.assertEqual(results, [60.0])
-
-
-class TestReadWriteAccess(unittest.TestCase):
-    """READWRITE is deprecated: initialize() warns of each such field once a run."""
-
-    def test_initialize_warns_once_of_a_readwrite_field(self):
-        class TwoOwners(BaseSettings):
-            gain = Field(1.0, access=Field.READWRITE)
-
-        with self.assertLogs('modules.settings.base_settings', 'WARNING') as logs:
-            TwoOwners().initialize()
-            TwoOwners().initialize()
-        self.assertEqual(len(logs.output), 1)
-        self.assertIn('TwoOwners.gain is READWRITE', logs.output[0])
 
 
 class TestInitAccess(unittest.TestCase):

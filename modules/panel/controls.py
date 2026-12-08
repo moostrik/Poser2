@@ -73,7 +73,7 @@ def hide_css_class(field: Field) -> str:
         return "poser-init"
     if field.access is Access.DISPLAY:
         return "poser-feedback"
-    return "poser-input"  # EDIT or READWRITE
+    return "poser-input"  # EDIT
 
 
 def format_readout(value: Any) -> str:

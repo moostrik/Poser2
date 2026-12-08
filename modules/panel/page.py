@@ -299,7 +299,7 @@ def pinned_bar(root: BaseSettings, controls: list[Control], state: PanelState) -
     if not fields and not actions:
         return
 
-    inputs = [p for p in fields if p[2].access in (Access.EDIT, Access.READWRITE)]
+    inputs = [p for p in fields if p[2].access is Access.EDIT]
     readouts = [p for p in fields if p[2].access in (Access.DISPLAY, Access.INIT)]
     ids: dict[int, str] = cam_ids(root)
     readouts.sort(key=lambda p: p[2].widget is not Widget.status)   # stable: tree order otherwise

@@ -41,19 +41,16 @@ down to the children it is shared to and up to its parent's field. A button is n
 |-------------|---------------|--------|----------------------------------------------|
 | `DISPLAY`   | shows it      | yes    | the code (a frame rate)                      |
 | `EDIT`      | edits it      | yes    | the user                                     |
-| `READWRITE` | edits it      | yes    | the user and the code; deprecated            |
 | `INIT`      | a fixed label | no     | the files and the constructor, until `initialize()` |
 
 `EDIT` is the default. The panel shows a change of every field but an `INIT` one as it comes
 ([PANEL.md, How a value reaches the screen](../panel/PANEL.md#how-a-value-reaches-the-screen)), so a value the code
-writes shows whatever its access says; `DISPLAY` and `READWRITE` say the code writes it. `DISPLAY` is a hint: the code may
+writes shows whatever its access says; `DISPLAY` says the code writes it. `DISPLAY` is a hint: the code may
 write any field. `INIT` is enforced: after `initialize()` a write raises `AttributeError` and a load skips the field.
 
-`READWRITE` is deprecated: a field the user and the code both write has two owners, so a file holds whatever the code
-wrote last and the panel shows the file changed without the user changing anything. Such a field is two: the user's
-`EDIT` setting, saved, and a `DISPLAY` field of the value in use, which the code writes, declared right after it (a
-camera's `exposure` and `exposure_used`). `initialize()` logs a warning once a run for each field still declared
-`READWRITE`, by its class and name.
+A value the user and the code both write is two fields: the user's `EDIT` setting, saved, and a `DISPLAY` field of the
+value in use, which the code writes, declared right after it (a camera's `exposure` and `exposure_used`); one field
+would have two owners, so a file would hold whatever the code wrote last.
 
 ## Groups and sharing
 

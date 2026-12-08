@@ -49,7 +49,6 @@ class Access(Enum):
     """Who writes a field, and whether the panel lets the user edit it (SETTINGS.md, Access)."""
     DISPLAY = "display"
     EDIT = "edit"
-    READWRITE = "readwrite"     # deprecated: two owners (SETTINGS.md, Access)
     INIT = "init"
 
 
@@ -60,7 +59,6 @@ class Field(Generic[T]):
     # Convenience aliases so callers write Field.DISPLAY instead of Access.DISPLAY
     DISPLAY = Access.DISPLAY
     EDIT = Access.EDIT
-    READWRITE = Access.READWRITE
     INIT = Access.INIT
 
     def __init__(

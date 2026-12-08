@@ -2,14 +2,6 @@
 
 What is to be built in `modules/panel`: the settings panel, its process and its link to the app ([PANEL.md](PANEL.md)).
 
-## A. READWRITE goes
-
-`Field.READWRITE` is deprecated (SETTINGS.md, Access); no field declares it any more (hd_trio, 386d2c565).
-
-A1. `Access.READWRITE` goes: `Field.READWRITE`, the warning in `BaseSettings.initialize()` and its `_DEPRECATED`,
-the panel's handling (`page.py` inputs and pinned inputs, `controls.py` class) and their tests (`test_access`,
-`test_controls`, the comment in `test_share`), and its row and paragraph in SETTINGS.md.
-
 ## B. The viewport panel
 
 The viewports are four layer lists (`LayerList`) beside the monitors' group of layers; the panel builds them for
@@ -107,8 +99,7 @@ load), the panel tests and pyright; he opens the panel.
 
 ## The rules it touches
 
-- Remove obsolete pathways instead of leaving parallel legacy ones: A1
-- A document describes what is built: A1, B1, B2, B3, C1, C2, D1
+- A document describes what is built: B1, B2, B3, C1, C2, D1
 - The look is CSS written once, not set per control: B1, B2, B3, C1, C2, D1
 - A small icon is a bare Material icon, one size, no box: B1, B2, C2
 - Grey text is a name: B3, D1

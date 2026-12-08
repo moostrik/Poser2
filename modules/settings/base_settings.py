@@ -13,8 +13,6 @@ from .widget import Widget
 
 logger = logging.getLogger(__name__)
 
-_DEPRECATED: set[tuple[str, str]] = set()      # the READWRITE fields warned of, by class and name, once a run
-
 
 class BaseSettings:
     """A reactive data container: its `Field` and `Group` class attributes are its values and its children."""
@@ -232,15 +230,8 @@ class BaseSettings:
         return result
 
     def initialize(self) -> None:
-        """Lock the tree's `INIT` fields: from here a write raises and a load skips them. Warns once a run of each
-        field still declared `READWRITE`, which is deprecated (SETTINGS.md, Access)."""
+        """Lock the tree's `INIT` fields: from here a write raises and a load skips them."""
         object.__setattr__(self, '_initialized', True)
-        for name, field in self._fields.items():
-            key: tuple[str, str] = (type(self).__name__, name)
-            if field.access is Access.READWRITE and key not in _DEPRECATED:
-                _DEPRECATED.add(key)
-                logger.warning("%s.%s is READWRITE, which is deprecated: split it into the user's setting and a DISPLAY "
-                               "field of the value in use", *key)
         for child in self._children.values():
             child.initialize()
 
