@@ -16,13 +16,15 @@
     --poser-group-field: #0e0e0e;       /* ... in a group box */
     --poser-group-field-2: #131313;     /* ... in a group box in a group box */
     --poser-group-field-3: #181818;     /* ... two deep and deeper */
-    /* The hues a group can take, as r, g, b for their alpha steps; never a light's red, green or amber */
-    --poser-hue-blue: 68, 147, 248;     /* #4493f8, Primer fgColor-accent */
-    --poser-hue-purple: 171, 125, 248;  /* #ab7df8, Primer fgColor-done */
-    --poser-hue-pink: 219, 97, 162;     /* #db61a2, Primer fgColor-sponsors */
-    --poser-hue-orange: 219, 109, 40;   /* #db6d28, Primer fgColor-severe */
-    --poser-hue-teal: 47, 181, 168;     /* #2fb5a8 */
-    --poser-hue: var(--poser-hue-blue); /* the root's hue: the active tab, a held row; a group's hue replaces it */
+    /* The hues a group can be highlighted in (highlight.Highlight), as r, g, b for their alpha steps: OKLCH at one
+       lightness and chroma (L 0.76, C 0.11), hue angles from teal to orchid; none near a light's red, green or amber */
+    --poser-hue-teal: 77, 200, 186;     /* #4dc8ba, h 185 */
+    --poser-hue-cyan: 77, 195, 221;     /* #4dc3dd, h 215 */
+    --poser-hue-blue: 121, 182, 244;    /* #79b6f4, h 250 */
+    --poser-hue-indigo: 157, 171, 247;  /* #9dabf7, h 275 */
+    --poser-hue-purple: 188, 161, 237;  /* #bca1ed, h 300 */
+    --poser-hue-orchid: 213, 153, 216;  /* #d599d8, h 325 */
+    --poser-hue: 68, 147, 248;          /* #4493f8, Primer fgColor-accent: the root's hue, the active tab, a held row; a highlight replaces it */
     --poser-box: #181818;               /* an inner box: a list, a menu */
     --poser-border: #3a3a3a;            /* a box's edge */
     --poser-separator: #333;
@@ -352,24 +354,25 @@ fieldset.poser-group--depth-0 { --poser-fill: var(--poser-group); --poser-field-
 fieldset.poser-group--depth-1 { --poser-fill: var(--poser-group-2); --poser-field-fill: var(--poser-group-field-2); }
 fieldset.poser-group--depth-2 { --poser-fill: var(--poser-group-3); --poser-field-fill: var(--poser-group-field-3); }
 
-/* A group's hue (`poser-hue-N`), which every box inside it carries, only in its edge and tint: its edge the hue at
-   45 %, its tint the hue at 5 % at depth 0, 7 % at 1 and 10 % deeper. Its title stays white. A group without one is
-   grey. */
-.poser-hue-0 { --poser-hue: var(--poser-hue-blue); }
-.poser-hue-1 { --poser-hue: var(--poser-hue-purple); }
-.poser-hue-2 { --poser-hue: var(--poser-hue-pink); }
-.poser-hue-3 { --poser-hue: var(--poser-hue-orange); }
-.poser-hue-4 { --poser-hue: var(--poser-hue-teal); }
-/* The controls inside take the hue: Quasar's primary, which every widget's color reads, and our accent. */
+/* A highlighted group (`poser-hue-<name>`, controls.GroupBox): the hue in its own edge and tint only, its edge the hue
+   at 45 %, its tint the hue at 5 % at depth 0, 7 % at 1 and 10 % deeper; its title stays white and the groups inside
+   it stay grey unless highlighted themselves. A palette menu's swatch shows the hue. */
+.poser-hue-teal { --poser-hue: var(--poser-hue-teal); }
+.poser-hue-cyan { --poser-hue: var(--poser-hue-cyan); }
+.poser-hue-blue { --poser-hue: var(--poser-hue-blue); }
+.poser-hue-indigo { --poser-hue: var(--poser-hue-indigo); }
+.poser-hue-purple { --poser-hue: var(--poser-hue-purple); }
+.poser-hue-orchid { --poser-hue: var(--poser-hue-orchid); }
+/* The controls inside take the hue, its inner groups' included: Quasar's primary, which every widget's color reads,
+   and our accent. */
 [class*="poser-hue-"] { --q-primary: rgb(var(--poser-hue)); --poser-accent: rgb(var(--poser-hue)); }
-:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group) {
-    --poser-edge: rgba(var(--poser-hue), 0.45); }
-:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-0 {
-    --poser-tint: rgba(var(--poser-hue), 0.05); }
-:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-1 {
-    --poser-tint: rgba(var(--poser-hue), 0.07); }
-:is(fieldset.poser-group[class*="poser-hue-"], [class*="poser-hue-"] fieldset.poser-group).poser-group--depth-2 {
-    --poser-tint: rgba(var(--poser-hue), 0.10); }
+fieldset.poser-group[class*="poser-hue-"] { --poser-edge: rgba(var(--poser-hue), 0.45); }
+fieldset.poser-group[class*="poser-hue-"].poser-group--depth-0 { --poser-tint: rgba(var(--poser-hue), 0.05); }
+fieldset.poser-group[class*="poser-hue-"].poser-group--depth-1 { --poser-tint: rgba(var(--poser-hue), 0.07); }
+fieldset.poser-group[class*="poser-hue-"].poser-group--depth-2 { --poser-tint: rgba(var(--poser-hue), 0.10); }
+.poser-swatch { font-size: 16px; margin-right: 8px; color: var(--poser-text-muted); }
+.poser-swatch[class*="poser-hue-"] { color: rgb(var(--poser-hue)); }
+.poser-swatch-item { align-items: center; }
 fieldset.poser-group--folded { padding-bottom: 0; }
 .poser-group--folded > .poser-group-legend { margin-bottom: 0; }
 .poser-group--folded > .poser-group-body { display: none; }

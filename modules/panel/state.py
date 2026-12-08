@@ -1,19 +1,23 @@
 """The panel state: what the panel remembers between page loads, in the app's ``.ui_state.json``.
 
-One state per app, shared by every client, as the file is: the open cards, the active tab, the
-chosen address and the visibility toggles per tab. The keys are the file's format: ``"<tab>.<card>…"`` for a card,
-``"__active_tab__"`` for the tab, ``"__address__"`` for the address and ``"<tab>.__hide_<kind>__"`` for a toggle.
+One state per app, shared by every client, as the file is: the open cards, the groups' highlights, the active tab,
+the chosen address and the visibility toggles per tab. The keys are the file's format: ``"<tab>.<card>…"`` for a card,
+``"<tab>.<card>….__highlight__"`` for a group's highlight, by its name, ``"__active_tab__"`` for the tab,
+``"__address__"`` for the address and ``"<tab>.__hide_<kind>__"`` for a toggle.
 """
 
 import json
 import logging
 from pathlib import Path
 
+from .highlight import Highlight
+
 logger = logging.getLogger(__name__)
 
 STATE_FILE = ".ui_state.json"
 ACTIVE_TAB_KEY = "__active_tab__"
 ADDRESS_KEY = "__address__"
+HIGHLIGHT_KEY = "__highlight__"
 
 
 class PanelState:
@@ -60,6 +64,18 @@ class PanelState:
 
     def set_card_open(self, key: str, open: bool) -> None:
         self._data[key] = open
+        self.save()
+
+    def highlight(self, key: str) -> Highlight | None:
+        """A card's highlight; None when it has none or the state names a hue that is gone."""
+        saved = self._data.get(f"{key}.{HIGHLIGHT_KEY}")
+        return Highlight[saved] if isinstance(saved, str) and saved in Highlight.__members__ else None
+
+    def set_highlight(self, key: str, highlight: Highlight | None) -> None:
+        if highlight is None:
+            self._data.pop(f"{key}.{HIGHLIGHT_KEY}", None)
+        else:
+            self._data[f"{key}.{HIGHLIGHT_KEY}"] = highlight.name
         self.save()
 
     # -- tabs ----------------------------------------------------------------------

@@ -2,20 +2,7 @@
 
 What is to be built in `modules/panel`: the settings panel, its process and its link to the app ([PANEL.md](PANEL.md)).
 
-## C. Group colors
-
-Today each top group takes one of five Primer hues by its position (`poser-hue-N`, panel.css) and every group inside
-it carries the same hue in its edge and tint; the colors are loud, and a big group's subgroups all look alike. Checks
-per step: the panel tests (C2 also the state's round trip) and pyright; he opens the panel.
-
-C2. A group or subgroup is highlighted from the panel. A `palette` icon (Material Icons Outlined) at the right of a
-group's title row, the title itself still folding, opens a menu of a muted palette of even lightness in OKLCH (near
-L 0.76, C 0.11), and "none": today's blue, purple and teal in calmer form and a few hues between them, none near
-amber, red or green, which mark a status or an action. The pick colors that group's edge and gives it a faint tint;
-the groups inside it stay neutral unless highlighted themselves, and the controls inside it (sliders, switches, its
-groups' included) take the highlight's hue in place of the accent blue, as they take a group's hue today. The pick is
-kept in the panel's state file (`PanelState`) by the group's path, per app, beside its fold state; a path that no
-longer exists is ignored. Document: PANEL.md.
+## Questions
 
 Rule question for the Rules thread: panel-look.md says hue marks only what is on, chosen or how much, and that a hue
 comes from the group a widget sits in; a highlight is neither.

@@ -160,7 +160,12 @@ glance shows where each group starts and ends and how deep it lies. Each depth c
 neutral: its edge grey, its fill the depth's grey, its title white, so a big group's subgroups are told apart by their
 names and depths, not by a hue that every one of them would share. The controls keep the one accent, blue, where they
 show what is on, chosen or how much, and on what is held while it is held (Quasar's `--q-primary` and
-`--poser-accent`); the root's hue, blue, also marks the active tab and a held row. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys
+`--poser-accent`); the root's hue, blue, also marks the active tab and a held row. A palette icon at the right of a
+group's title row highlights it (`highlight.Highlight`): a muted palette at one OKLCH lightness and chroma (L 0.76,
+C 0.11), teal to orchid, none near the lights' red, green or amber, or none. The highlight colors the group's edge
+and gives it a faint tint, as by depth above; the groups inside it stay grey unless highlighted themselves, and the
+controls inside it, its groups' included, take its hue in place of the blue. It is kept in the panel's state file
+by the group's path, beside its open state; a path that no longer exists is not asked for. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys
 when inactive. A group with `active_when` builds its body again at each change of the field it names, greyed and
 locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. A group that holds groups has an expand-all icon beside its title.
 

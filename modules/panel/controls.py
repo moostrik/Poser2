@@ -21,6 +21,7 @@ from modules.utils import Color, Point2f, Rect, Verdict
 
 from .chip_row import ChipRow
 from .drag_number import CHANGE_THROTTLE, DragNumber
+from .highlight import Highlight
 
 VALUE_DIGITS: int = 3       # the room a status badge keeps for its value
 COLUMNS: int = 12           # the columns of a group's grid
@@ -1226,11 +1227,14 @@ def expand_all(on_all: Callable[[], None]) -> ui.icon:
 class GroupBox:
     """A group box, built in the current slot: a thin edge with its fold arrow and white title in the top line (HTML's
     `fieldset` and `legend`), its edge grey and its fill a step lighter at each *depth* from its container, up to
-    `GROUP_DEPTHS`. Folded, its top line alone. `on_fold` is told each open and fold; `on_all`, when
+    `GROUP_DEPTHS`. With `on_highlight`, a palette icon at the title row's right picks its *highlight*, a hue in its
+    edge and tint and in the controls inside it, or none; `on_highlight` is told each pick. Folded, its top line
+    alone. `on_fold` is told each open and fold; `on_all`, when
     given, gets an icon at the title row's right that opens or folds every group inside; `body` is where its content
     goes."""
 
     def __init__(self, label: str, *, open: bool = False, description: str = "", depth: int = 0,
+                 highlight: Highlight | None = None, on_highlight: Callable[[Highlight | None], None] | None = None,
                  on_fold: Callable[[bool], None] | None = None,
                  on_all: Callable[[], None] | None = None) -> None:
         self.on_fold: Callable[[bool], None] | None = on_fold
@@ -1242,12 +1246,42 @@ class GroupBox:
                 if description:
                     title.tooltip(description)
                 ui.element("span").classes("poser-group-edge")
+                if on_highlight is not None:
+                    self._palette()
                 if on_all is not None:
                     expand_all(on_all)
             legend.on("click", self.toggle)
             self.body: ui.column = ui.column().classes("poser-group-body w-full")
         self.is_open: bool = open
+        self.highlight: Highlight | None = None
+        self.on_highlight: Callable[[Highlight | None], None] | None = None
+        self.set_highlight(highlight)
+        self.on_highlight = on_highlight
         self._show()
+
+    def _palette(self) -> None:
+        """The palette icon and its menu: a swatch per hue, and none; a click on the icon does not fold the group."""
+        with ui.icon("o_palette").classes("poser-icon").tooltip("Highlight") as icon:
+            with ui.menu() as menu:
+                for highlight in [*Highlight, None]:
+                    with ui.menu_item(on_click=lambda _, h=highlight: (menu.close(), self.set_highlight(h))).props(
+                            "dense").classes("poser-swatch-item"):
+                        swatch = ui.icon("circle" if highlight is not None else "block").classes("poser-swatch")
+                        if highlight is not None:
+                            swatch.classes(highlight.css)
+                        ui.label(generate_label(highlight.name.lower()) if highlight is not None else "None")
+        icon.on("click.stop", lambda: None)
+
+    def set_highlight(self, highlight: Highlight | None) -> None:
+        """Give the group *highlight*'s hue, or none."""
+        for other in Highlight:
+            self.element.classes(remove=other.css)
+        if highlight is not None:
+            self.element.classes(add=highlight.css)
+        changed: bool = highlight != self.highlight
+        self.highlight = highlight
+        if changed and self.on_highlight is not None:
+            self.on_highlight(highlight)
 
     @property
     def is_deleted(self) -> bool:

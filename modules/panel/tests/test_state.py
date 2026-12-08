@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from modules.panel.highlight import Highlight
 from modules.panel.state import ACTIVE_TAB_KEY, STATE_FILE, PanelState
 
 
@@ -75,6 +76,24 @@ class TestFile(unittest.TestCase):
         self.assertTrue(again.card_open("tab.card"))
         self.assertEqual(again.active_tab(["other", "tab"]), "tab")
         self.assertFalse(again.hidden("tab", "__hide_init__", True))
+
+    def test_a_highlight_round_trips_by_its_name(self):
+        state = PanelState(self.path)
+        state.load()
+        state.set_highlight("tab.card", Highlight.PURPLE)
+        self.assertEqual(json.loads(self.path.read_text()), {"tab.card.__highlight__": "PURPLE"})
+        again = PanelState(self.path)
+        again.load()
+        self.assertIs(again.highlight("tab.card"), Highlight.PURPLE)
+        self.assertIsNone(again.highlight("tab.other"))
+        again.set_highlight("tab.card", None)
+        self.assertEqual(json.loads(self.path.read_text()), {})
+
+    def test_a_hue_that_is_gone_is_no_highlight(self):
+        self.path.write_text(json.dumps({"tab.card.__highlight__": "MAUVE"}))
+        state = PanelState(self.path)
+        state.load()
+        self.assertIsNone(state.highlight("tab.card"))
 
     def test_reads_the_old_file(self):
         self.path.write_text('{"tab.every": true, "tab.inner": false, "__active_tab__": "tab", "tab.__hide_feedback__": true}')
