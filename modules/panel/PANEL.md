@@ -201,7 +201,8 @@ hint gives the span. In 4 columns a span of 1 or 2 stays and a wider one takes t
 
 Every widget is one box of the grid's row height, 40 px, its name inside at the left and its control at the right
 (`Control.box`, `Control.named`), so the widgets of a block line up top and bottom. A widget taller than a row, a
-list or a textarea, is a whole number of rows high: the rows and the gutters between them.
+list or a textarea, is a whole number of rows high: the rows and the gutters between them. A layer list is as high
+as its own rows, so it ends under its last layer.
 
 A kind's span is a minimum: a widget grows column by column to the smallest span that fits its content, measured in
 the browser (`panel.fitSpans`), so it still snaps and its text is never cut. A button, a

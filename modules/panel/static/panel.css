@@ -286,9 +286,9 @@ body { color: var(--poser-text); }
 .poser-file-check, .poser-file-command-icon { font-size: 18px; color: var(--poser-text); }
 .poser-file-delete { font-size: 16px; color: var(--poser-action-destructive); cursor: pointer; flex: none; }
 
-/* The layer lists, two by two (a span of 6); the lists on one line are as high as the highest. A layer's row folds
+/* The layer lists, two by two (a span of 6); each as high as its own rows. A layer's row folds
    open its fields and groups under it; its expand/collapse-all shows only while it is open. */
-.poser-block > .poser-layer-list { align-self: stretch; display: flex; }
+.poser-block > .poser-layer-list { display: flex; }
 .poser-layer-list > .poser-list { flex: 1 1 auto; }
 /* The new list (layer_list.LayerLists): one 40 px row with a dashed edge, "New <name>" and a grey hint; it does not
    fold. Its rows lie over the whole box and take a dropped chip. Another empty list is hidden. */

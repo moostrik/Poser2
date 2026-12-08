@@ -122,7 +122,8 @@ class LayerList:
             remove.on("click.stop", lambda: ask(self.clear))
 
     def _rebuild(self) -> None:
-        """A row per child, in order, the page's row of its settings."""
+        """A row per child, in order, the page's row of its settings; the list is as high as its rows, not padded to
+        whole grid rows."""
         unbind_all(self.card_controls)
         self.container.clear()
         items = self.settings_list.items()
@@ -131,7 +132,6 @@ class LayerList:
             for child_id, kind, child in items:
                 self.build_card(child_id, member_label(kind), child, lambda child_id=child_id: self._buttons(child_id),
                                 self.card_controls)
-        self.list.pad(len(items))
 
     def _buttons(self, child_id: str) -> None:
         """A row's eye, then its remove, last."""

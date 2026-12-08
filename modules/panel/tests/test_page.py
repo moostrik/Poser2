@@ -67,11 +67,12 @@ class TestPage(unittest.TestCase):
 
     def heights(self) -> dict[str, float]:
         """Each shown field's control by its description, the height of its box."""
-        return self.page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.poser-field')]
+        return self.page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.poser-field:not(.poser-layer-list)')]
             .filter(f => f.offsetParent)
             .map(f => [f.dataset.description, f.firstElementChild.getBoundingClientRect().height]))""")
 
     def test_every_widget_is_a_row_or_whole_rows_high(self) -> None:
+        """A layer list is as high as its rows and is left out."""
         heights = self.heights()
         self.assertGreaterEqual(len(heights), 24)
         for name, height in heights.items():
@@ -114,6 +115,14 @@ class TestPage(unittest.TestCase):
         chips = self.page.locator(".poser-fields:has(.poser-field[data-description=group_list]) .poser-layer-chip")
         self.assertEqual((chips.count(), self.page.locator(".poser-fields:has(.poser-field[data-description=group_list]) "
                                                            ".poser-layer-chip.poser-off").count()), (2, 0))     # none dims
+
+    def test_a_layer_list_ends_under_its_last_layer(self) -> None:
+        gap: float = self.page.evaluate("""() => {
+            const list = document.querySelector('.poser-field[data-description=group_list] .poser-list');
+            const rows = list.querySelectorAll('.poser-layer');
+            return list.getBoundingClientRect().bottom - rows[rows.length - 1].getBoundingClientRect().bottom;
+        }""")
+        self.assertAlmostEqual(gap, 8 + 1, delta=0.5)     # its padding and its edge
 
     def test_a_layer_s_settings_open_under_its_row_and_as_wide(self) -> None:
         row = self.page.locator(".poser-field[data-description=group_list] .poser-layer-row").first
