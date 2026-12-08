@@ -41,9 +41,7 @@ is passed, a pose line takes its track's player color over its own `PoseLineLaye
 the color stage (`TrackColorLayer`, `Foreground`, `Colorize`), the silhouette and the center pose (`_track_color`)
 **(seen)**, while they belong to the flow's color system (Matthias, 2026-12-08).
 
-- **B1.** The flow apps without a picker. To do: `render.colors` goes from deep_flow's and low_flow's settings and
-  their pose monitors' calls; `setup/settings.json` of both and low_flow's `wave_test.json` lose `colors`.
-- **B2.** hd_trio's players' colors in its color stage. To do: three `Color` fields on the flow tab's color card
+- **B1.** hd_trio's players' colors in its color stage. To do: three `Color` fields on the flow tab's color card
   (`TrackColorLayerSettings`, `flow.color`; names to settle), one per camera's player, read where they are used by `TrackColorLayer`,
   `Foreground` and `Colorize`; the silhouette (`SimilaritySilhouetteLayer`, which takes a
   `Callable[[], list[Color]]` in place of `ColorSettings`), the center pose and the pose monitor's per-track plots
@@ -52,7 +50,7 @@ the color stage (`TrackColorLayer`, `Foreground`, `Colorize`), the silhouette an
   hd_trio hands the monitor's lines the player's color from the card or their own `color`; `render.colors` goes from hd_trio; `flow/umu.json` and `flow/studio.json`
   get the three colors as `setup/umu.json` and `setup/studio.json` hold them now, and lose `colors`; HD_TRIO.md's
   render section follows.
-- **B3.** `ColorSettings` is white_space's own. To do: white_space is then its only user; it moves into white_space's
+- **B2.** `ColorSettings` is white_space's own. To do: white_space is then its only user; it moves into white_space's
   settings with the player colors and `history`; the module layers it reaches (`TrackerCompositor`,
   `PanoramaCompositor`, `PoseCompositor`, `PoseBoxDraw`, `PoseDraw`, `PoseLineLayer`) take the players' colors as a
   `Callable[[], list[Color]]` and a color of their own settings where they use `history`, since modules never import
@@ -99,5 +97,5 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: A, the on-location camera test
-- Settings connect the user and a component, not two components: B2
-- `modules/` must never import app code: B3
+- Settings connect the user and a component, not two components: B1
+- `modules/` must never import app code: B2

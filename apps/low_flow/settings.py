@@ -270,9 +270,8 @@ class LowFlowWindowManagerSettings(WindowManagerSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the colors, the recorder of the output and the window."""
+    """The render: the freeze, the recorder of the output and the window."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    colors : Group[render.ColorSettings]         = Group(render.ColorSettings)
     recorder: Group[ScreenRecorderSettings]      = Group(ScreenRecorderSettings, description="The screen recorder: records the output")
     window  : Group[LowFlowWindowManagerSettings] = Group(LowFlowWindowManagerSettings)
 
