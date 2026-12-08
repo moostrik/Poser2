@@ -1,24 +1,26 @@
+# Standard library imports
+from typing import Callable
+
 # Local application imports
 from modules.board import HasFrames
 from modules.pose import BBox
 from modules.gl import shaders
 from ...layer_base import LayerBase
-from ...color_settings import ColorSettings
 from modules.utils import Color, Rect
 
 
 class PoseBoxDraw(LayerBase):
-    """The boxes of a camera's tracks, each in its track's color from `color_settings`, or in `color` without them.
+    """The boxes of a camera's tracks, each in its track's color of `track_colors`, or in `color` without it.
     `stage`, `line_width` (pixels) and `color` are inputs its owner sets."""
 
-    def __init__(self, cam_id: int, board: HasFrames, color_settings: ColorSettings | None = None, *, stage: int = 0,
+    def __init__(self, cam_id: int, board: HasFrames, track_colors: Callable[[], list[Color]] | None = None, *, stage: int = 0,
                  line_width: float = 2.0, color: Color = Color(1.0, 1.0, 1.0)) -> None:
         self.stage: int = stage
         self.line_width: float = line_width
         self.color: Color = color
         self._board: HasFrames = board
         self._cam_id: int = cam_id
-        self._color_settings: ColorSettings | None = color_settings
+        self._track_colors: Callable[[], list[Color]] | None = track_colors
         self._cam_bbox_rects: list[tuple[Rect, int]] = []
         self._width: int = 0
         self._height: int = 0
@@ -36,7 +38,7 @@ class PoseBoxDraw(LayerBase):
         self._shader.deallocate()
 
     def draw(self) -> None:
-        track_colors = self._color_settings.track_colors if self._color_settings else None
+        track_colors: list[Color] | None = self._track_colors() if self._track_colors else None
         for bbox_rect, track_id in self._cam_bbox_rects:
             color: Color = track_colors[track_id % len(track_colors)] if track_colors else self.color
             # Convert pixel line width to normalized coordinates relative to the rectangle

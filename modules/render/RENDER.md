@@ -18,7 +18,7 @@ A layer that is not general and that one app uses sits in that app, in `apps/<ap
 `shared/` when a second app takes it.
 
 Beside the categories, the package's root holds what every layer uses: `LayerBase` and `HasCaptureTime`
-(`layer_base.py`), `DataCache`, `ColorSettings`, the render's reader of the board (`frozen_board.py`), the window's
+(`layer_base.py`), `DataCache`, the render's reader of the board (`frozen_board.py`), the window's
 layout (`subdivision.py`), and the viewports (`viewports.py`).
 
 ## Packages

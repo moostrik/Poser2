@@ -336,6 +336,29 @@ class PlayheadDataLayerSettings(BaseSettings):
     angle_offset:     Field[render.AngleOffset]         = Field(render.AngleOffset.NONE, description="Shift ±π angles before drawing: HALF_PI puts the seam at -π/2, PI at 0")
 
 
+class ColorSettings(BaseSettings):
+    """The players' colors, one per track id (one color picker per player in the panel)."""
+    player_0: Field[Color] = Field(Color(1.0, 0.0, 0.0), description="Player 0's color")
+    player_1: Field[Color] = Field(Color(0.0, 0.0, 1.0), description="Player 1's color")
+    player_2: Field[Color] = Field(Color(0.0, 1.0, 0.0), description="Player 2's color")
+    player_3: Field[Color] = Field(Color(1.0, 1.0, 0.0), description="Player 3's color")
+    player_4: Field[Color] = Field(Color(1.0, 0.0, 1.0), description="Player 4's color")
+    player_5: Field[Color] = Field(Color(0.0, 1.0, 1.0), description="Player 5's color")
+    player_6: Field[Color] = Field(Color(1.0, 0.5, 0.0), description="Player 6's color")
+    player_7: Field[Color] = Field(Color(0.5, 0.0, 1.0), description="Player 7's color")
+
+    @property
+    def track_colors(self) -> list[Color]:
+        """The players' colors, in track id order."""
+        return [self.player_0, self.player_1, self.player_2, self.player_3,
+                self.player_4, self.player_5, self.player_6, self.player_7]
+
+    @property
+    def track_color_tuples(self) -> list[tuple[float, float, float, float]]:
+        """The players' colors as RGBA tuples."""
+        return [c.to_tuple() for c in self.track_colors]
+
+
 class BeamLightSimSettings(BaseSettings):
     """The render's simulation of the bar in beam mode: the four beam lights as lines on the
     walls."""
@@ -365,7 +388,7 @@ class RenderSettings(BaseSettings):
     # Shared down from the root so the panorama can size itself to the picture the mount
     # actually delivers; it moves nothing, the warp has already levelled the frame.
     panorama:    Group[render.PanoramaCompositorSettings] = Group(render.PanoramaCompositorSettings, share=[view_tilt])
-    colors:      Group[render.ColorSettings] = Group(render.ColorSettings)
+    colors:      Group[ColorSettings]       = Group(ColorSettings)
     window:      Group[WhiteSpaceWindowManagerSettings] = Group(WhiteSpaceWindowManagerSettings, pinned=False)      # the output is the light's frames
 
 

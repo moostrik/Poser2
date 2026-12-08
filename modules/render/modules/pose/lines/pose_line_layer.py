@@ -10,7 +10,6 @@ from modules.gl import Fbo, Texture, clear_color
 from modules.pose import Frame, Points2D, BBox
 from ....layer_base import LayerBase
 from ....data_cache import DataCache
-from ....color_settings import ColorSettings
 from ..shaders import PosePointLines as shader
 from modules.utils import Color, Rect
 
@@ -34,10 +33,9 @@ class PoseLineLayer(LayerBase):
     """A track's pose lines, drawn again when the pose, the window or the look changes. `track_id`, `stage`, `window`,
     `line_width` and `line_smooth` (pixels) are inputs its owner sets: in a `window` of the camera image, an upright
     rect in 0 to 1 of it, rows down, or a `PointPlacement`, the points lie where the image has them; without one their
-    box fills the layer. Colored with the track's color of `color_settings`, else in the color `color` gives at each
-    update, else in the settings' color."""
+    box fills the layer. Colored in the color `color` gives at each update, without it in the settings' color."""
 
-    def __init__(self, track_id: int, board: HasFrames, settings: PoseLineLayerSettings, color_settings: ColorSettings | None = None, *,
+    def __init__(self, track_id: int, board: HasFrames, settings: PoseLineLayerSettings, *,
                  stage: int = 0, window: Rect | PointPlacement | None = None, line_width: float = 4.0, line_smooth: float = 2.0,
                  color: Callable[[], Color] | None = None) -> None:
         self.settings: PoseLineLayerSettings = settings
@@ -46,7 +44,6 @@ class PoseLineLayer(LayerBase):
         self.line_smooth: float = line_smooth
         self.track_id: int = track_id
         self.window: Rect | PointPlacement | None = window
-        self._color_settings: ColorSettings | None = color_settings
         self._color: Callable[[], Color] | None = color
         self._board: HasFrames = board
         self._fbo: Fbo = Fbo()
@@ -89,10 +86,7 @@ class PoseLineLayer(LayerBase):
 
         s: PoseLineLayerSettings = self.settings
         color: tuple[float, float, float, float] = s.color.to_tuple()
-        if self._color_settings is not None:
-            colors = self._color_settings.track_color_tuples
-            color = colors[self.track_id % len(colors)]
-        elif self._color is not None:
+        if self._color is not None:
             color = self._color().to_tuple()
         window: tuple | None = (None if self.window is None else tuple(self.window) if isinstance(self.window, Rect)
                                 else self.window.placement)

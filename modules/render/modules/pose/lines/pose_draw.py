@@ -1,12 +1,15 @@
 """ Renders pose lines for all tracks visible in a camera """
 
+# Standard library imports
+from typing import Callable
+
 # Local application imports
 from modules.settings import Field, BaseSettings
 from modules.board import HasFrames
 from modules.pose import Frame, Points2D, BBox
 from ....layer_base import LayerBase
 from ..shaders import PosePointLines
-from ....color_settings import ColorSettings
+from modules.utils import Color
 
 
 class PoseDrawSettings(BaseSettings):
@@ -16,16 +19,17 @@ class PoseDrawSettings(BaseSettings):
 
 
 class PoseDraw(LayerBase):
-    """The pose lines of a camera's tracks. `stage` and `line_width` (pixels) are inputs its owner sets."""
+    """The pose lines of a camera's tracks, each in its track's color of `track_colors`, without it in the
+    anatomical colors. `stage` and `line_width` (pixels) are inputs its owner sets."""
 
-    def __init__(self, cam_id: int, board: HasFrames, settings: PoseDrawSettings, color_settings: ColorSettings | None = None,
+    def __init__(self, cam_id: int, board: HasFrames, settings: PoseDrawSettings, track_colors: Callable[[], list[Color]] | None = None,
                  *, stage: int = 0, line_width: float = 1.0) -> None:
         self.settings: PoseDrawSettings = settings
         self.stage: int = stage
         self.line_width: float = line_width
         self._board: HasFrames = board
         self._cam_id: int = cam_id
-        self._color_settings: ColorSettings | None = color_settings
+        self._track_colors: Callable[[], list[Color]] | None = track_colors
         self._cam_poses: set[Frame] = set()
         self._height: int = 1
 
@@ -44,11 +48,11 @@ class PoseDraw(LayerBase):
         line_smooth: float = 1.0 / self._height * self.settings.line_smooth
 
         for pose in self._cam_poses:
-            # Get color for this track from color settings, otherwise use anatomical colors (None)
+            # The track's color, or the anatomical colors (None)
             color: tuple[float, float, float, float] | None = None
-            if self._color_settings is not None:
-                colors = self._color_settings.track_color_tuples
-                color = colors[pose.track_id % len(colors)]
+            if self._track_colors is not None:
+                colors: list[Color] = self._track_colors()
+                color = colors[pose.track_id % len(colors)].to_tuple()
 
             # Transform points to image space if use_bbox is enabled
             points: Points2D = pose[Points2D]

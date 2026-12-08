@@ -1,6 +1,6 @@
 """ Composite layer showing track camera crop with RAW, SMOOTH, and LERP pose overlays """
 
-from typing import Any
+from typing import Any, Callable
 
 # Local application imports
 from modules.settings import Field, BaseSettings
@@ -9,7 +9,6 @@ from ...layer_base import LayerBase
 
 from ..perception import CropLayer
 from .lines import PoseLineLayer, PoseLineLayerSettings
-from ...color_settings import ColorSettings
 from modules.utils import Color
 
 
@@ -24,11 +23,12 @@ class PoseCompositorSettings(BaseSettings):
 
 
 class PoseCompositor(LayerBase):
-    """The crop with the pose lines over it. `gpu_crop` is the app's crop source layer (the model's
-    input), shared rather than uploaded a second time; the app updates it before this layer."""
+    """The crop with the pose lines over it, the front line in the track's color of `track_colors`. `gpu_crop` is the
+    app's crop source layer (the model's input), shared rather than uploaded a second time; the app updates it before
+    this layer."""
 
     def __init__(self, track_id: int, board: Any, cam_texture: Texture, gpu_crop: LayerBase, settings: PoseCompositorSettings,
-                 color_settings: ColorSettings) -> None:
+                 track_colors: Callable[[], list[Color]]) -> None:
         self._track_id: int = track_id
         self.settings: PoseCompositorSettings = settings
         self._fbo: Fbo = Fbo()
@@ -43,13 +43,19 @@ class PoseCompositor(LayerBase):
             use_scores=True, use_bbox=False, color=Color(0.0, 0.0, 0.0)))
         self._pose_middle_layer: PoseLineLayer = PoseLineLayer(track_id, board, PoseLineLayerSettings(
             use_scores=True, use_bbox=False, color=Color(1.0, 1.0, 1.0)))
+        self._track_colors: Callable[[], list[Color]] = track_colors
         self._pose_front_layer: PoseLineLayer = PoseLineLayer(track_id, board, PoseLineLayerSettings(
-            use_scores=True, use_bbox=False, color=color_settings.track_colors[track_id]))
+            use_scores=True, use_bbox=False), color=self._track_color)
         self._set_inputs()
 
     @property
     def texture(self) -> Texture:
         return self._fbo
+
+    def _track_color(self) -> Color:
+        """The track's color, the front line's."""
+        colors: list[Color] = self._track_colors()
+        return colors[self._track_id % len(colors)]
 
     def allocate(self, width: int, height: int, internal_format: int) -> None:
         self._fbo.allocate(width, height, internal_format)

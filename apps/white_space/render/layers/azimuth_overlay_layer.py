@@ -15,7 +15,7 @@ from modules.gl import shaders
 from modules.utils import Color, Rect
 
 from .azimuth_marks import AzimuthMark, build_azimuth_marks, signed_azimuth_gap
-from ...settings import Stage
+from ...settings import ColorSettings, Stage
 
 _EYE_PX: float = 2.0
 _BBOX_PX: float = 1.0
@@ -35,9 +35,9 @@ class AzimuthOverlayLayer(render.LayerBase):
     the projection row's, sized by the last `allocate`.
     """
 
-    def __init__(self, board: AzimuthOverlayBoard, colors: render.ColorSettings) -> None:
+    def __init__(self, board: AzimuthOverlayBoard, colors: ColorSettings) -> None:
         self._board: AzimuthOverlayBoard = board
-        self._colors: render.ColorSettings = colors
+        self._colors: ColorSettings = colors
         self._rect: shaders.FillRect = shaders.FillRect()
         self._width: int = 1
         self._height: int = 1

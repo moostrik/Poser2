@@ -29,27 +29,7 @@ makes stale.
 | view per frame (built) | -sim measured: the motion 30 captures/s of 30 on the cameras with a player; owed: -sim by eye (Matthias): the view steady, the center pose's lines on the player, the intro's window on LERP |
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
 | tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
-
-## B. The colors, each with its owner
-
-Problem: one color picker, `render.ColorSettings` (`render.colors`: `player_0`..`player_7`, `pose_left`, `pose_right`,
-`pose_center`, `history`), sits in the render tab of deep_flow, low_flow, hd_trio and white_space **(seen)**. Whenever it
-is passed, a pose line takes its track's player color over its own `PoseLineLayerSettings.color` (`PoseLineLayer`,
-`PoseDraw`), and the pose monitors always pass it, so every stage is drawn in one color **(seen)**. The plots take
-`pose_left` and `pose_right`, `history`, or the player colors for per-track features (`FeaturePlot`) **(seen)**;
-`pose_center` has no reader **(seen)**. deep_flow and low_flow run one player, so the eight colors only tint it
-**(seen)**. hd_trio's three players' colors (one per camera) are `track_colors[cam_id]` of the render's picker, read by
-the color stage (`TrackColorLayer`, `Foreground`, `Colorize`), the silhouette and the center pose (`_track_color`)
-**(seen)**, while they belong to the flow's color system (Matthias, 2026-12-08).
-
-- **B1.** `ColorSettings` is white_space's own. To do: white_space is then its only user; it moves into white_space's
-  settings with the player colors and `history`; the module layers it reaches (`TrackerCompositor`,
-  `PanoramaCompositor`, `PoseCompositor`, `PoseBoxDraw`, `PoseDraw`, `PoseLineLayer`) take the players' colors as a
-  `Callable[[], list[Color]]` and a color of their own settings where they use `history`, since modules never import
-  an app, so white_space's poses keep following their player's color (Matthias, 2026-12-08); `setup/public.json` and `setup/studio.json` of white_space keep their colors under the new group.
-
-Checked by each app's tests, the render's and the guard tests; the apps started, each pose monitor's lines in its own
-color, hd_trio's three players in their colors on the screens and the monitors, by eye (Matthias).
+| colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
 
 ## On location (later)
 
@@ -73,4 +53,3 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
 - Rely on running the real-time system for integration: A, the on-location camera test
-- `modules/` must never import app code: B1

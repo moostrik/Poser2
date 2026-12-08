@@ -60,6 +60,10 @@ class WhiteSpaceRender(Render):
 
         self.L: dict[Layers, dict[int, render.LayerBase]] = {layer: {} for layer in Layers}
 
+        def track_colors() -> list[Color]:
+            """The players' colors, which the module layers draw the tracks in."""
+            return settings.colors.track_colors
+
         # Row 1 — per-camera: source layers + tracker compositor
         for i in range(self.num_cams):
             self.L[Layers.cam_image][i] = render.camera_image_layer(i, board)
@@ -67,17 +71,13 @@ class WhiteSpaceRender(Render):
                 i, board,
                 self.L[Layers.cam_image][i].texture,
                 settings.preview.tracker,
-                settings.colors,
+                track_colors,
             )
             self.L[Layers.cam_readings][i] = render.CameraReadingsDraw(sources[i])
 
         # Row 5 — per-player: the player's crop, pose compositor + data overlays
         # cam_image[0] texture used as fallback for non-GPU crop path (GPU crop is default)
         fallback_cam_texture = self.L[Layers.cam_image][0].texture
-
-        def track_colors() -> list[Color]:
-            """The players' colors, for the features drawn per track."""
-            return settings.colors.track_colors
 
         for i in range(self.max_players):
             cam_crop = self.L[Layers.cam_crop][i] = render.crop_image_layer(i, board)
@@ -86,7 +86,7 @@ class WhiteSpaceRender(Render):
                 fallback_cam_texture,
                 cam_crop,
                 settings.preview.pose,
-                settings.colors,
+                track_colors,
             )
             self.L[Layers.data_W][i]    = render.FeatureWindowLayer(i, board, settings.data, track_colors)
             self.L[Layers.data_F][i]    = render.FeatureFrameLayer( i, board, settings.data, track_colors)
@@ -113,7 +113,7 @@ class WhiteSpaceRender(Render):
         self.L[Layers.cam_panorama][0] = render.PanoramaCompositor(
             board,
             [self.L[Layers.cam_image][i].texture for i in range(self.num_cams)],
-            self.num_cams, settings.colors, tracker, settings.panorama,
+            self.num_cams, track_colors, tracker, settings.panorama,
         )
         self.L[Layers.light_simulation][0]      = LightSimulationLayer(board)
         self.L[Layers.beam_light_simulation][0] = BeamLightSimulationLayer(board, settings.beam_light_sim)

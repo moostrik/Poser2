@@ -17,7 +17,7 @@ from modules.pose import Azimuth, Points2D, PointLandmark
 from modules import render
 
 from ...light.layers import normalize_azimuth
-from ...settings import Stage
+from ...settings import ColorSettings, Stage
 
 _HEIGHT: float = 0.8        # of the row
 _LINE_PX: float = 2.0
@@ -56,9 +56,9 @@ class PoseFigureLayer(render.LayerBase):
     the projection row's, sized by the last `allocate`.
     """
 
-    def __init__(self, board: PoseFigureBoard, colors: render.ColorSettings, aspect_ratio: float) -> None:
+    def __init__(self, board: PoseFigureBoard, colors: ColorSettings, aspect_ratio: float) -> None:
         self._board: PoseFigureBoard = board
-        self._colors: render.ColorSettings = colors
+        self._colors: ColorSettings = colors
         self._aspect_ratio: float = aspect_ratio      # the crop's, the pose model's input
         self._shader: render.PosePointLines = render.PosePointLines()
         self._width: int = 1

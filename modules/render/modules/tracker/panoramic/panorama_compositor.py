@@ -1,5 +1,5 @@
 # Standard library imports
-from typing import Protocol
+from typing import Callable, Protocol
 
 # Local application imports
 from modules.board import HasObservations, HasTracklets
@@ -7,8 +7,8 @@ from modules.gl import Fbo, BlendState, Texture, clear_color
 from modules.camera import Tracklet
 from modules.tracker import PanoramicAnnotation, PanoramicTrackerSettings, row_model
 
+from modules.utils import Color
 from ....layer_base import LayerBase
-from ....color_settings import ColorSettings
 from .grid_draw import GridDraw
 from .label_draw import LabelDraw
 from .mark_draw import MarkDraw
@@ -36,12 +36,12 @@ class PanoramaCompositor(LayerBase):
     """
 
     def __init__(self, board: PanoramaBoard, cam_textures: list[Texture], num_cams: int,
-                 color_settings: ColorSettings, tracker: PanoramicTrackerSettings,
+                 track_colors: Callable[[], list[Color]], tracker: PanoramicTrackerSettings,
                  settings: PanoramaCompositorSettings) -> None:
         self._board: PanoramaBoard = board
         self.num_cams: int = max(1, num_cams)
         self.target_fov: float = 360.0 / self.num_cams    # the sector one camera owns: the tracker's own `360 / num_cams`
-        self._color_settings: ColorSettings = color_settings
+        self._track_colors: Callable[[], list[Color]] = track_colors     # the players' colors, the marks'
         self._tracker: PanoramicTrackerSettings = tracker
         self._settings: PanoramaCompositorSettings = settings
 
@@ -228,7 +228,7 @@ class PanoramaCompositor(LayerBase):
             now=self._frame_timestamp,
         )
         marks: list[Mark] = build_marks(
-            observations, primaries, self._color_settings.track_color_tuples, REJECTED_COLOR,
+            observations, primaries, [c.to_tuple() for c in self._track_colors()], REJECTED_COLOR,
             WAITING_COLOR, context)
         self._marks.set_marks(marks)
         self._labels.set_marks(marks)

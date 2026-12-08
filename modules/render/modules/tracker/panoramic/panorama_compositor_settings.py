@@ -47,8 +47,8 @@ class PanoramaCompositorSettings(BaseSettings):
                                               description="Draw every camera's own view, not just the primary")
 
 
-# Fixed meanings, so not in ColorSettings: those are per-player track colors a user may tune, and
-# a reader has to be able to tell a seam from an axis from the horizon.
+# Fixed meanings, so not among the players' colors a user may tune: a reader has to be able to tell
+# a seam from an axis from the horizon.
 GRID_COLOR:    Color = Color(1.0, 1.0, 1.0, 0.18)
 HORIZON_COLOR: Color = Color(0.3, 1.0, 0.3, 1.0)    # its own hue, opaque
 HORIZON_PX:    float = 1.0                        # the color sets it apart, not the width
