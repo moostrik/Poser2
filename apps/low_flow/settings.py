@@ -7,6 +7,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 from enum import IntEnum, auto
 
 from modules.settings import Pinned, BaseSettings, Field, Group, Widget
+from modules.utils import Color
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings, StreamSettings
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
@@ -286,6 +287,7 @@ class ViewportsSettings(render.ViewportsSettings):
 class LowFlowWindowManagerSettings(WindowManagerSettings):
     """The render's window"""
     latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
+    operator_background: Field[Color] = Field(Color(0.0, 0.0, 0.0), widget=Widget.color, description="The color behind the monitors in the operator window")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
 
 

@@ -34,6 +34,7 @@ class DeepFlowRender(Render):
         """`flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to;
         `gates` the player selector's, whose areas the perception monitor shows."""
         super().__init__(window)
+        self.window: DeepFlowWindowManagerSettings = window
         self.max_players: int = max_players
         self.num_cams: int = num_cams
         self.settings: RenderSettings = settings
@@ -425,7 +426,7 @@ class DeepFlowRender(Render):
 
     def _draw_panels(self, width: int, height: int) -> None:
         """Each viewport's panel, side by side or stacked."""
-        background: Color = self.settings.viewports.background
+        background: Color = self.window.operator_background
         clear_color(background.r, background.g, background.b, 1.0)
 
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)

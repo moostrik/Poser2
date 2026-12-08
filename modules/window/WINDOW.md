@@ -17,6 +17,8 @@ in its Render tab, subclasses `WindowManagerSettings`: the loop's fields at the 
 rates first (the average and the target: the display's refresh rate with v-sync, else `fps_limit`), then
 the windows it declares, `window_0`, `window_1`, …, their number fixed at start. `v_sync_window` names one of the shown
 windows (`shown_windows`, kept by the loop); a name the app does not declare falls back to `window_0`, logged.
+A flow app's subclass also holds `operator_background`, the color behind the monitors in the operator window
+([RENDER.md](../render/RENDER.md#viewports)).
 Every window is made at start, window 0 first, the others sharing its objects. A window that is off is hidden, not
 destroyed, and is neither drawn nor swapped. Fullscreen is a borderless window the size of its monitor, so the other
 monitors stay on. A window whose monitor is missing waits small on the primary monitor with its settings untouched,

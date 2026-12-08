@@ -42,6 +42,7 @@ class HdTrioRender(Render):
         player selector's, whose areas the perception monitor shows; `pose_at` a player's pose at a capture's time,
         LERP's crossing read there, which places each perception frame's view."""
         super().__init__(window)
+        self.window: HdTrioWindowManagerSettings = window
         self.max_players: int = max_players
         self.num_cams: int = num_cams
         self.settings: RenderSettings = settings
@@ -442,7 +443,7 @@ class HdTrioRender(Render):
 
     def _draw_panels(self, width: int, height: int) -> None:
         """Each viewport in use as a row, each camera's in its column."""
-        background: Color = self.settings.viewports.background
+        background: Color = self.window.operator_background
         clear_color(background.r, background.g, background.b, 1.0)
 
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)

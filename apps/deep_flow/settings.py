@@ -7,6 +7,7 @@ Its root ``Settings`` holds ``setup`` and ``flow``; each root group's files are 
 from enum import IntEnum, auto
 
 from modules.settings import BaseSettings, Field, Group, Pinned, Widget
+from modules.utils import Color
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings, StreamSettings
 from modules.camera.oak4 import CameraPersonDetectorSettings, CameraPoseCropSettings, DepthSettings, IrLightSettings, \
@@ -255,6 +256,7 @@ class ViewportsSettings(render.ViewportsSettings):
 class DeepFlowWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, window 1 the output's"""
     latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="RGB-D", description="Capture of an image and its depth to the swap that first shows them, average (ms)")
+    operator_background: Field[Color] = Field(Color(0.0, 0.0, 0.0), widget=Widget.color, description="The color behind the monitors in the operator window")
     window_0: Group[WindowSettings]        = Group(WindowSettings)
     window_1: Group[WindowSettings]        = Group(WindowSettings, defaults={'enabled': False})     # the output's, off
 
