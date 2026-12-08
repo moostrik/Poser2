@@ -29,7 +29,7 @@ makes stale.
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
 | tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
 | colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
-| masks (B) | `modules/video`'s gray and 12-bit round trips with 0 and 255 (0 and 4095) back unchanged; ffprobe: `color_range=pc` on every gray track of the new recording and of the two retagged ones, which play in ours as before; the codec's tests and its quality round trip; -sim recording a session: the first frames of the recording keep their color, the recorder drops no capture (the encoder budget, its drop count), each camera's masks file plays in any player as the player's gray silhouette in its crop; that recording on -sim with `replay_masks` on: the mask on `VIEW_0`/`VIEW_1` and the silhouette on the screens as when it was recorded, RVM greyed on the perception tab and not in the perception light (Matthias); an old recording on -sim with `replay_masks` off as today |
+| masks (B) | `modules/video`'s gray and 12-bit round trips with 0 and 255 (0 and 4095) back unchanged; ffprobe: `color_range=pc` on every gray track of the new recording; the codec's tests and its quality round trip; -sim recording a session: the first frames of the recording keep their color, the recorder drops no capture (the encoder budget, its drop count), each camera's masks file plays in any player as the player's gray silhouette in its crop; that recording on -sim with `replay_masks` on: the mask on `VIEW_0`/`VIEW_1` and the silhouette on the screens as when it was recorded, RVM greyed on the perception tab and not in the perception light (Matthias); an old recording on -sim with `replay_masks` off as today |
 
 ## B. hd_trio records its masks
 
@@ -40,13 +40,6 @@ written; the render reads only its `mask` and `box` (`ViewMask.place`) **(seen)*
 its own picture track, 8-bit gray, lossy (`PixelFormat.GRAY`, `Fidelity.LOSSY`), declared by its producer's codec
 (`CameraTrackCodec`) **(seen)**.
 
-2. **Today's converted recordings retagged.** Problem: the recordings converted today carry the video-range tag on
-   their gray tracks (their files **seen**, the tag **(deduction)** from `picture_encode`):
-   `deep_flow/.../20261203-114356_DeepMeasurement_v2` (`depth`, `confidence`, two chunks) and
-   `low_flow/.../20261207-002218_LowMes_v2` (`masks`); `hd_trio`'s `intro_2_v2` and smile's `Oak Test_v2` hold only
-   color, and need nothing. To do: each gray `.mp4` retagged by stream copy, no
-   re-encode (`-c copy -bsf:v hevc_metadata=video_full_range_flag=1`), written beside it and swapped in once ffprobe
-   shows `pc` and our reader plays it as before, the original kept until then.
 3. **The codec.** Problem: no codec holds RVM's mask. low_flow's `MasksTrackCodec` does not fit **(seen)**: it holds
    the camera's hard labels, each pixel a player's slot over the frame, as gray levels read back to the nearest slot; an
    alpha would come back as two levels, and its box would be lost. To do: a codec of perception's `Masks`, one camera's
