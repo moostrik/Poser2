@@ -16,13 +16,13 @@
     --poser-group-field: #0e0e0e;       /* ... in a group box */
     --poser-group-field-2: #131313;     /* ... in a group box in a group box */
     --poser-group-field-3: #181818;     /* ... two deep and deeper */
-    /* The hues the top groups take in turn, as r, g, b for their alpha steps; never a light's red, green or amber */
+    /* The hues a group can take, as r, g, b for their alpha steps; never a light's red, green or amber */
     --poser-hue-blue: 68, 147, 248;     /* #4493f8, Primer fgColor-accent */
     --poser-hue-purple: 171, 125, 248;  /* #ab7df8, Primer fgColor-done */
     --poser-hue-pink: 219, 97, 162;     /* #db61a2, Primer fgColor-sponsors */
     --poser-hue-orange: 219, 109, 40;   /* #db6d28, Primer fgColor-severe */
     --poser-hue-teal: 47, 181, 168;     /* #2fb5a8 */
-    --poser-hue: var(--poser-hue-blue); /* the root's hue, which a top group replaces with its own */
+    --poser-hue: var(--poser-hue-blue); /* the root's hue: the active tab, a held row; a group's hue replaces it */
     --poser-box: #181818;               /* an inner box: a list, a menu */
     --poser-border: #3a3a3a;            /* a box's edge */
     --poser-separator: #333;
@@ -352,9 +352,9 @@ fieldset.poser-group--depth-0 { --poser-fill: var(--poser-group); --poser-field-
 fieldset.poser-group--depth-1 { --poser-fill: var(--poser-group-2); --poser-field-fill: var(--poser-group-field-2); }
 fieldset.poser-group--depth-2 { --poser-fill: var(--poser-group-3); --poser-field-fill: var(--poser-group-field-3); }
 
-/* A top group's hue, by its position among its container's (`poser-hue-N`), which every box inside it carries, only in
-   its edge and tint: its edge the hue at 45 %, its tint the hue at 5 % at depth 0, 7 % at 1 and 10 % deeper. Its
-   title stays white. */
+/* A group's hue (`poser-hue-N`), which every box inside it carries, only in its edge and tint: its edge the hue at
+   45 %, its tint the hue at 5 % at depth 0, 7 % at 1 and 10 % deeper. Its title stays white. A group without one is
+   grey. */
 .poser-hue-0 { --poser-hue: var(--poser-hue-blue); }
 .poser-hue-1 { --poser-hue: var(--poser-hue-purple); }
 .poser-hue-2 { --poser-hue: var(--poser-hue-pink); }

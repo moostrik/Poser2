@@ -25,7 +25,6 @@ from .drag_number import CHANGE_THROTTLE, DragNumber
 VALUE_DIGITS: int = 3       # the room a status badge keeps for its value
 COLUMNS: int = 12           # the columns of a group's grid
 GROUP_DEPTHS: int = 3       # the fills of nested group boxes, a step lighter each (panel.css); deeper ones keep the last
-GROUP_HUES: int = 5         # the hues the top groups take in turn (panel.css, `poser-hue-N`)
 # The columns a widget spans at least: a list a third of the row, a layer list half of it, so two sit side by side; a
 # timeline and a textarea the whole row
 SPANS: dict[Widget, int] = {
@@ -1211,11 +1210,9 @@ class Foldable(Protocol):
     def close(self) -> Any: ...
 
 
-def group_classes(depth: int, hue: int | None) -> str:
-    """A group box's classes: its fill by its *depth*, the last of `GROUP_DEPTHS` for any deeper, and a top group's
-    hue by its position *hue*, the `GROUP_HUES` in turn."""
-    classes: str = f"poser-group poser-group--depth-{min(depth, GROUP_DEPTHS - 1)}"
-    return classes if hue is None else f"{classes} poser-hue-{hue % GROUP_HUES}"
+def group_classes(depth: int) -> str:
+    """A group box's classes: its fill by its *depth*, the last of `GROUP_DEPTHS` for any deeper."""
+    return f"poser-group poser-group--depth-{min(depth, GROUP_DEPTHS - 1)}"
 
 
 def expand_all(on_all: Callable[[], None]) -> ui.icon:
@@ -1228,17 +1225,16 @@ def expand_all(on_all: Callable[[], None]) -> ui.icon:
 
 class GroupBox:
     """A group box, built in the current slot: a thin edge with its fold arrow and white title in the top line (HTML's
-    `fieldset` and `legend`), its fill a step lighter at each *depth* from its container, up to `GROUP_DEPTHS`; a top
-    group's *hue*, its position among its container's, picks one of `GROUP_HUES` in turn, which the boxes inside it
-    carry too, in their edge and tint. Folded, its top line alone. `on_fold` is told each open and fold; `on_all`, when
+    `fieldset` and `legend`), its edge grey and its fill a step lighter at each *depth* from its container, up to
+    `GROUP_DEPTHS`. Folded, its top line alone. `on_fold` is told each open and fold; `on_all`, when
     given, gets an icon at the title row's right that opens or folds every group inside; `body` is where its content
     goes."""
 
     def __init__(self, label: str, *, open: bool = False, description: str = "", depth: int = 0,
-                 hue: int | None = None, on_fold: Callable[[bool], None] | None = None,
+                 on_fold: Callable[[bool], None] | None = None,
                  on_all: Callable[[], None] | None = None) -> None:
         self.on_fold: Callable[[bool], None] | None = on_fold
-        self.element: ui.element = ui.element("fieldset").classes(group_classes(depth, hue))
+        self.element: ui.element = ui.element("fieldset").classes(group_classes(depth))
         with self.element:
             with ui.element("legend").classes("poser-group-legend") as legend:
                 self.arrow: ui.icon = ui.icon("arrow_right").classes("poser-icon poser-fold-arrow")

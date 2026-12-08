@@ -8,11 +8,6 @@ Today each top group takes one of five Primer hues by its position (`poser-hue-N
 it carries the same hue in its edge and tint; the colors are loud, and a big group's subgroups all look alike. Checks
 per step: the panel tests (C2 also the state's round trip) and pyright; he opens the panel.
 
-C1. Every group is neutral. The position hues and their tints go: a group's edge is grey, its fill grey by depth as
-today, its title white. The controls keep the one accent, blue. `GROUP_HUES` (controls.py) and the page's
-`hue=position` go; the `poser-hue-N` classes stay for C2's palette, and the root's `--poser-hue` stays blue for the
-active tab and a held row. Document: PANEL.md.
-
 C2. A group or subgroup is highlighted from the panel. A `palette` icon (Material Icons Outlined) at the right of a
 group's title row, the title itself still folding, opens a menu of a muted palette of even lightness in OKLCH (near
 L 0.76, C 0.11), and "none": today's blue, purple and teal in calmer form and a few hues between them, none near

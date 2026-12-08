@@ -156,13 +156,11 @@ path in the panel's state file, so each app remembers it between runs. Its depth
 container, a tab's body or a layer's row, decides only its look. Every group is a group box: a thin edge with its
 title and fold arrow in the top line, the way HTML draws a `fieldset` with its `legend`. Its fill is a step lighter at
 each depth (`--poser-group` to `--poser-group-3`, three depths, deeper ones as the third), so with many settings a
-glance shows where each group starts and ends and how deep it lies. Each depth costs 9 px of width a side. A tab's top
-group takes a hue by its position, in turn blue, purple, pink, orange and teal (no setting
-picks it), and every box inside it carries that hue in its edge and fill only: its edge the hue at 45 %, its fill the
-hue over the depth's grey, 5 %, 7 % and 10 % by depth; its title is white. The controls inside take the hue where they
-show what is on, chosen or how much, and on what is held while it is held, because the top group sets Quasar's
-`--q-primary` and `--poser-accent` to it; tabs, the header and the pinned bar keep the blue. No hue is a light's red,
-green or amber. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys
+glance shows where each group starts and ends and how deep it lies. Each depth costs 9 px of width a side. A group is
+neutral: its edge grey, its fill the depth's grey, its title white, so a big group's subgroups are told apart by their
+names and depths, not by a hue that every one of them would share. The controls keep the one accent, blue, where they
+show what is on, chosen or how much, and on what is held while it is held (Quasar's `--q-primary` and
+`--poser-accent`); the root's hue, blue, also marks the active tab and a held row. Folded, a group is its top line alone. Its group's description is its title's tooltip, and it greys
 when inactive. A group with `active_when` builds its body again at each change of the field it names, greyed and
 locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. A group that holds groups has an expand-all icon beside its title.
 

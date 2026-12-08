@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from modules.panel.controls import GROUP_DEPTHS, GROUP_HUES, GroupBox, group_classes
+from modules.panel.controls import GROUP_DEPTHS, GroupBox, group_classes
 from modules.panel.state import STATE_FILE, PanelState
 
 
@@ -52,12 +52,8 @@ class TestGroupBox(unittest.TestCase):
         self.assertFalse(self.state.card_open(self.key))
 
     def test_a_box_is_a_step_lighter_per_depth_up_to_the_last(self) -> None:
-        self.assertEqual(group_classes(0, None), "poser-group poser-group--depth-0")
-        self.assertEqual(group_classes(5, None), f"poser-group poser-group--depth-{GROUP_DEPTHS - 1}")
-
-    def test_top_groups_take_the_hues_in_turn(self) -> None:
-        self.assertTrue(group_classes(0, 1).endswith(" poser-hue-1"))
-        self.assertTrue(group_classes(0, GROUP_HUES).endswith(" poser-hue-0"))
+        self.assertEqual(group_classes(0), "poser-group poser-group--depth-0")
+        self.assertEqual(group_classes(5), f"poser-group poser-group--depth-{GROUP_DEPTHS - 1}")
 
     def test_no_change_tells_nothing(self) -> None:
         told: list[bool] = []

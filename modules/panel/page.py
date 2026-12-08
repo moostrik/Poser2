@@ -75,7 +75,7 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 # -- groups ------------------------------------------------------------------------------
 
 def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
-         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None, hues: bool = True,
+         depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None,
          overlays: bool = True) -> None:
     """One settings instance's content, in the current slot: its fields in blocks, then a group per child
     with visible content but a child of layers (`Group(layers=True)`), and without *overlays* but a child that
@@ -85,8 +85,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
     at each depth. A field's `block` starts a block, a wrapping row of its fields; the fields before the
     first one are a block too. *controls* collects the bound controls, to unbind when the client is gone,
     *expansions* the groups, for the expand/collapse-all buttons; *layers* what the layer lists show in their rows,
-    its own child of layers or else its row's. Without *hues* its top groups take no hue of their own: a layer's,
-    which carry the hue of the group its list is in. A list's fold state is kept as a group's, open at first.
+    its own child of layers or else its row's. A list's fold state is kept as a group's, open at first.
     *root* is the tree *path* starts from.
     """
     for name, child in settings.children.items():
@@ -112,7 +111,6 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
                     if control.bound:
                         controls.append(control)
 
-        position: int = 0       # a top group's place among its container's, which picks its hue
         for name, child in settings.children.items():
             group = getattr(type(settings), name, None)
             if not has_visible_content(child) or isinstance(group, Group) and (group.layers or group.overlay and not overlays):
@@ -120,9 +118,8 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
             description: str = group.description if isinstance(group, Group) else ""
             active_when = group.active_when if isinstance(group, Group) else None
             group_box(name, child, controls, state, root=root, depth=depth, expansions=expansions, path=path,
-                      description=description, layers=layers, hue=position if depth == 0 and hues else None,
+                      description=description, layers=layers,
                       parent=settings if active_when is not None else None, active_when=active_when)
-            position += 1
 
 
 def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold | None:
@@ -135,10 +132,9 @@ def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold
 
 def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
               depth: int, expansions: list[Foldable], path: str, description: str = "",
-              layers: Layers | None = None, hue: int | None = None, parent: BaseSettings | None = None,
+              layers: Layers | None = None, parent: BaseSettings | None = None,
               active_when: tuple[str, Any] | None = None) -> None:
-    """One settings instance as a group (`controls.GroupBox`), a step lighter at each *depth*; a top group in the
-    *hue* of its position, which the groups inside it carry too; its name in the top line, its group's `description`
+    """One settings instance as a group (`controls.GroupBox`), a step lighter at each *depth*; its name in the top line, its group's `description`
     as the name's tooltip, its body inside, greyed and locked when it is inactive; with groups inside, a button that
     opens or folds them all. The state remembers whether it is open. A group with `active_when` follows the named
     field of its *parent* (`controls.GroupActivity`): its body is built again, greyed and locked or live, at each
@@ -146,7 +142,7 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
     key = state.card_key(path, name)
     inner: list[Foldable] = []
     holds_groups: bool = any(has_visible_content(child) for child in settings.children.values())
-    box = GroupBox(generate_label(name), open=state.card_open(key), description=description, depth=depth, hue=hue,
+    box = GroupBox(generate_label(name), open=state.card_open(key), description=description, depth=depth,
                    on_fold=lambda open: state.set_card_open(key, open),
                    on_all=(lambda: fold_all([box, *inner])) if holds_groups else None)
     box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
@@ -196,8 +192,8 @@ def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], N
 
 def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
               path: str, expansions: list[Foldable], header: Callable[[], None] | None = None) -> None:
-    """A layer's row and, open, its settings under it (`controls.LayerRow`): its fields, then its groups as group boxes
-    in the hue of the group its list is in, greyed and locked when it is inactive; with groups inside, an icon in the
+    """A layer's row and, open, its settings under it (`controls.LayerRow`): its fields, then its groups as group boxes,
+    greyed and locked when it is inactive; with groups inside, an icon in the
     row that opens or folds them all. A group that opens in an overlay (`Group(overlay=True)`) is a `tune` icon in
     the row instead (`overlay`). A layer whose fields are all choices (`INLINE`) and whose groups all open in
     overlays shows its fields in the row as compact dropdowns, after its name, and does not fold. The state
@@ -236,7 +232,7 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Control], state:
     if settings.inactive:
         row.element.classes("poser-inactive")
     with row.body:
-        body(settings, controls, state, root=root, depth=1, expansions=inner, path=key, hues=False, overlays=False)
+        body(settings, controls, state, root=root, depth=1, expansions=inner, path=key, overlays=False)
     expansions.extend([row, *inner])
 
 
@@ -265,7 +261,7 @@ def overlay(layer: str, name: str, settings: BaseSettings, controls: list[Contro
                 reset = ui.icon("o_restart_alt").classes("poser-icon poser-icon-destructive").tooltip("Reset to defaults")
                 reset.on("click", lambda: ask(lambda: mirror.reset(root, path)))
                 ui.icon("close").classes("poser-icon").tooltip("Close").on("click", menu.close)
-            body(settings, controls, state, root=root, depth=0, expansions=[], path=path, hues=False)
+            body(settings, controls, state, root=root, depth=0, expansions=[], path=path)
     icon.on("click.stop", lambda: None)
 
 
