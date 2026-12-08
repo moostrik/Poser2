@@ -881,7 +881,10 @@ cooling); `temperature.buoyancy` is per unit of warmth.
 How the density is drawn, using the depth the coarse fluid already simulates (its 128 layers). The look
 is set in L: `composite.opacity` and `fog` are the distances that hide half and dim half, and the
 monitor's `scale` 1 shows each port's nominal value full: a full density or temperature, a velocity of 0.5 L/s
-([MONITOR.md](MONITOR.md)).
+([MONITOR.md](MONITOR.md)). The `transmittance` port is what the march lets through the whole view, per channel,
+1 clear and 0 fully blocked: the volume's, without the particles, written only while a monitor reads it
+(`composite_3d.comp`'s `uTransmittance`). It shows where `opacity` hides what lies behind, apart from how
+bright `emission` makes the dye.
 
 The transfer curve, `composite.clear_below` (dye 0 to 1, 0 off): each sample of the march shows its dye and
 its amount times smoothstep(0, `clear_below`, amount) (`composite_3d.comp`, `transfer` in `composite_3d.py`),

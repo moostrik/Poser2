@@ -16,6 +16,8 @@
  *                and the sky's, LayerLight3D) × the caustic net on the sun's share × uIntensity, the net at
  *                its own size
  *   rays         with uHasRays, the water's own light in the layer (LayerLight3D), under what lies in front
+ * With uHasTransmittance the transmittance through the whole view, per channel (1 clear, 0 fully blocked), into
+ * uTransmittance; the output's alpha is 1 − its luminance.
  *
  * Dispatched as a 2D compute (one thread per output pixel). The output may
  * be larger than the volume: the volume is sampled by uv. Split, the amount is
@@ -37,6 +39,7 @@ layout(binding = 2) uniform sampler3D uDirect;   // with uLit: the direct light 
 layout(binding = 3) uniform sampler3D uRays;     // with uHasRays: the water's light, a column and a layer each
 
 layout(rgba16f, binding = 0) writeonly uniform image2D uOutput;
+layout(rgba16f, binding = 1) writeonly uniform image2D uTransmittance;    // with uHasTransmittance
 
 #include "light.glsl"
 
@@ -51,6 +54,7 @@ uniform bool  uHasRays;      // the water's light added from uRays
 uniform float uIntensity;    // the light on thick density at full light, 1 = its own color
 uniform float uClearBelow;   // the dye below which a sample fades softly to clear, the transfer curve; 0 off
 uniform bool  uOklab;        // the density holds Oklab
+uniform bool  uHasTransmittance;
 
 #include "color.glsl"
 
@@ -115,4 +119,5 @@ void main() {
     vec3 rgb = vol;
     float alpha = 1.0 - dot(T, vec3(0.299, 0.587, 0.114));
     imageStore(uOutput, gid, vec4(rgb, alpha));
+    if (uHasTransmittance) imageStore(uTransmittance, gid, vec4(T, 1.0));
 }

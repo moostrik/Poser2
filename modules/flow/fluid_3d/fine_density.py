@@ -139,11 +139,12 @@ class FineDensity(DensityCarrier):
                                    has_obstacles=step.has_obstacles)
         glMemoryBarrier(_BARRIER)
 
-    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None) -> None:
+    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None,
+                  transmittance: Texture | None = None) -> None:
         if not self.allocated:
             return
         self._composite_shader.use(self._amount, output, look, color=self._density.weight, light=light,
-                                   oklab=self.settings.density.color_space == ColorSpace.OKLAB)
+                                   oklab=self.settings.density.color_space == ColorSpace.OKLAB, transmittance=transmittance)
         glMemoryBarrier(_BARRIER)
 
     @property

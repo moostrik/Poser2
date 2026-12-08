@@ -71,8 +71,10 @@ class DensityCarrier(ABC):
         """Move the density one step along the solver's velocity, faded."""
 
     @abstractmethod
-    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None) -> None:
-        """Draw the density into the 2D output (RGBA16F) by the march's `look`, lit by `light` where it is given."""
+    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None,
+                  transmittance: Texture | None = None) -> None:
+        """Draw the density into the 2D output (RGBA16F) by the march's `look`, lit by `light` where it is given;
+        the transmittance through the view into `transmittance` where it is given and the carrier marches one."""
 
     @property
     @abstractmethod

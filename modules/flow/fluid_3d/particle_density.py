@@ -172,8 +172,9 @@ class ParticleDensity(DensityCarrier):
 
     # ========== Drawing ==========
 
-    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None) -> None:
-        """The particles into `output`; the light is not theirs yet, their look is a step of its own. The
+    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None,
+                  transmittance: Texture | None = None) -> None:
+        """The particles into `output`; the light and the transmittance are not theirs yet, their look is a step of its own. The
         composite's `emission` and `absorption` are over the whole depth, so a particle look takes them over
         its `slices`."""
         if not self.allocated:

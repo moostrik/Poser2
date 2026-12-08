@@ -172,8 +172,7 @@ they share the bridge's settings and the fluids' injection; J6 is the 3D's own.
   L of fully dyed water that hides half of what is behind (`march_look`): emission–absorption in its textbook
   units, so no change of unit. Thin dye glows by emission × ln 2 / opacity × the dye's thickness in L, so the
   files' `emission` 17 and their 8× spread in brightness follow from thin dye (the z blur's peak, z in the box), not from a
-  unit **(deduction)**. The step: the composite's `transmittance` (1 clear, 0 fully blocked) as a port, and
-  `emission` set again on screen.
+  unit **(deduction)**. The step: `emission` set again on screen, with the `transmittance` port beside the look.
 
 The documents that change with it: [BRIDGE_3D.md](BRIDGE_3D.md) and [BRIDGE_2D.md](BRIDGE_2D.md) (the amounts),
 [FLUID_3D.md](FLUID_3D.md) and [FLUID_2D.md](FLUID_2D.md) (the inputs, the blend, the z blur, z), and

@@ -71,10 +71,11 @@ class Density(DensityCarrier):
                                  limiter=step.limiter):
             self._apply_walls()
 
-    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None) -> None:
+    def composite(self, output: Texture, look: MarchLook, light: CompositeLight | None = None,
+                  transmittance: Texture | None = None) -> None:
         if not self.allocated:
             return
-        self._composite_shader.use(self._density, output, look, light=light, oklab=self._oklab)
+        self._composite_shader.use(self._density, output, look, light=light, oklab=self._oklab, transmittance=transmittance)
         glMemoryBarrier(_BARRIER_IMAGE)
 
     @property

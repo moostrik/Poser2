@@ -210,6 +210,8 @@ class Fluid3D:
                                              for _ in range(VorticityForce3D.MAX_CONFINEMENTS - 1)]
         self._buoyancy_force_vol: Texture3D = Texture3D()       # the buoyancy at the cells, for its monitor
         self._buoyancy_shown: bool = False      # a monitor read the buoyancy since the last step
+        self._transmittance: Texture = Texture()        # the composite's transmittance, for its monitor
+        self._transmittance_shown: bool = False # a monitor read the transmittance since the last composite
         self._vorticity_force_vol: Texture3D = Texture3D()     # the confinements' force × dt at the cells
 
         # ---- 2D composited output (for downstream render layers) ----
@@ -278,6 +280,7 @@ class Fluid3D:
 
         # 2D composited output
         self._output_texture.allocate(self._output_width, self._output_height, GL_RGBA16F)
+        self._transmittance.allocate(self._output_width, self._output_height, GL_RGBA16F)
 
         # Allocate shaders
         self._divergence_shader.allocate()
@@ -407,6 +410,7 @@ class Fluid3D:
         self._buoyancy_force_vol.deallocate()
         self._vorticity_force_vol.deallocate()
         self._output_texture.deallocate()
+        self._transmittance.deallocate()
         for scratch in (self._temperature_scratch,):
             scratch.deallocate()
 
@@ -653,6 +657,10 @@ class Fluid3D:
                                       sigma, kappa, gravity=gravity, has_obstacles=self._has_obstacles)
             glMemoryBarrier(_BARRIER_IMAGE)
 
+    def _show_transmittance(self) -> None:
+        """A monitor reads the transmittance: the next composite writes it."""
+        self._transmittance_shown = True
+
     def _show_buoyancy(self) -> None:
         """A monitor reads the buoyancy: the next step makes it at the cells."""
         self._buoyancy_shown = True
@@ -805,10 +813,13 @@ class Fluid3D:
 
     def _composite_output(self) -> None:
         """The volume into the 2D output, the fine density where enabled, else the density; the particles
-        drawn into their own image and laid over it; then the highlights bent above the knee instead of clipped."""
+        drawn into their own image and laid over it; then the highlights bent above the knee instead of clipped. The
+        volume's transmittance too while a monitor reads it."""
         volume: DensityCarrier = self._fine_density if self.settings.fine_density.enabled else self._density
         look: MarchLook = self._march_look()
-        volume.composite(self._output_texture, look, self._light_now)
+        shown: bool = self._transmittance_shown
+        self._transmittance_shown = False
+        volume.composite(self._output_texture, look, self._light_now, self._transmittance if shown else None)
         if self.settings.particles.enabled and self._particle_texture.allocated:
             self._particle_density.composite(self._particle_texture, look)
             self._over_shader.use(self._particle_texture, self._output_texture)
@@ -1217,4 +1228,5 @@ class Fluid3D:
                 **({'wave': volume(self._carried, TextureKind.SCALAR)} if self._carried.allocated else {}),
                 **({'light': Port(self._light_shown, TextureKind.IMAGE, extent, held=3, light=light)} if self._light_shown.allocated else {}),
                 **{name: replace(port, light=light) if port.volume else port
-                   for carrier in self._densities for name, port in carrier.ports.items()}}
+                   for carrier in self._densities for name, port in carrier.ports.items()},
+                'transmittance': Port(self._transmittance, TextureKind.IMAGE, prepare=self._show_transmittance, held=3)}

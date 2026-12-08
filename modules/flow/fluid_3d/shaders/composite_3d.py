@@ -143,7 +143,8 @@ class Composite3D(ComputeShader):
     volume is sampled by uv."""
 
     def use(self, density: Texture3D, output_2d: Texture, look: MarchLook, *,
-            color: Texture3D | None = None, light: CompositeLight | None = None, oklab: bool = False) -> None:
+            color: Texture3D | None = None, light: CompositeLight | None = None, oklab: bool = False,
+            transmittance: Texture | None = None) -> None:
         """Composite the density volume into the 2D output, one march step per layer.
 
         Args:
@@ -154,6 +155,8 @@ class Composite3D(ComputeShader):
             light: With its light per layer, each sample also lit: its color × that light, the caustic net on the
                 sun's share, × `light.intensity`; with its rays, the water's light added
             oklab: The density's color (`density`'s, or `color`'s) is Oklab, turned back to RGB per sample
+            transmittance: With it, the transmittance through the view per channel (RGBA16F, 1 clear, 0 fully
+                blocked) written there too
         """
         if not self.allocated or not self.shader_program:
             return
@@ -171,6 +174,9 @@ class Composite3D(ComputeShader):
         glUniform1f(self.get_uniform_loc("uClearBelow"), look.clear_below)
         glUniform1i(self.get_uniform_loc("uSplit"), int(color is not None))
         glUniform1i(self.get_uniform_loc("uOklab"), int(oklab))
+        glUniform1i(self.get_uniform_loc("uHasTransmittance"), int(transmittance is not None))
+        if transmittance is not None:
+            self.bind_image_write(1, transmittance, GL_RGBA16F)
         if color is not None:
             color.bind(1)
         direct: Texture3D | None = light.direct if light is not None else None
