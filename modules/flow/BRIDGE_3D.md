@@ -132,14 +132,14 @@ Navier–Stokes force term, what is added: an acceleration, which the water keep
 stop can throw the water on. The panel shows `filters` (`lowpass`, `bandpass`), then one subpanel per output,
 named as the output, in the order the bridge makes them. Each output's group holds the six shares as knobs on
 the first row (`MixSettings`: `trail`, `change`, `start`, `bow`, `stop`, `wake`), an amount's (the density's,
-the temperature's, the expansion's) a seventh, `mask` (`AmountMixSettings`).
+the temperature's, the expansion's) a seventh, `mask`, and its `reference_speed` (`AmountMixSettings`).
 
 | Subpanel       | Readings enter as | Goes in as     | Output, its unit                                                                                     | Default       |
 |----------------|-------------------|----------------|------------------------------------------------------------------------------------------------------|---------------|
 | `filters`      |                   |                | the filters' settings, `lowpass` and `bandpass`                                                      |               |
 | `velocity`     | velocities        | boundary       | L/s, the body's velocity; with its `peak` ([The peak](#the-peak))                                    | the trail 1   |
 | `acceleration` | accelerations     | body force     | L/s², a Δv added once over a change                                                                  | all 0: `None` |
-| `density`      | velocities        | boundary value | the dye's amount, L/s; its `color` the view's, RGBA, premultiplied by its alpha                      | the trail 1   |
+| `density`      | velocities        | boundary value | the dye's presence, 0 to 1, capped there; its `color` the view's, RGBA, premultiplied by its alpha   | the trail 1   |
 | `temperature`  | velocities        | boundary value | the warmth's presence, 0 to 1, capped there; the fluid's `temperature_gain` its sign and size        | the trail 1   |
 | `expansion`    | velocities        | source         | where the water swells, a presence 0 to 1, capped there; the newest capture's in a tick of several   | all 0: `None` |
 
@@ -147,21 +147,22 @@ The five outputs (`BridgeOutput`, `Injection`) are the subpanels' names, each na
 in a unit of the body; how it goes in, as the boundary or the body force, is in the column beside it. The
 density's `color` goes with it, an output of its own beside the amount.
 
-An amount is the mix's speed in L/s, the sum of its readings' sizes (the length of each, at
-its share). The temperature's and the expansion's presence is it capped at 1, and the fluid caps the
-density's amount the same way ([FLUID_3D.md](FLUID_3D.md#the-inputs)): a part moving at 1 L/s or faster
-is fully there, a slower one partly, and a still body leaves no dye. The `mask` share adds the view's mask (`BridgeInput.mask`, 0 to 1 where the
-player is) at the share, a presence 0 to 1 by being there: at share 1 a still
-body is fully there. The mask is a scalar, read by its red: a single-channel texture reads (r, r, r, 1), so the
-length the readings take would be the mask times √3. L/s is the velocity's own unit, so no reference speed is chosen.
+An amount is a presence, 0 to 1: the sum of its readings' sizes (the length of each, at its share) over its
+`reference_speed` (L/s, `amount_weights`), capped at 1. A part moving at the reference speed or faster is fully
+there, a slower one partly, and a still body leaves no dye. The reference speed is the amount's scale, the speed
+the body counts as fully there, as a characteristic speed makes a quantity dimensionless; its default, 0.5 L/s, is
+the body's fast pixels (FLOW_PLAN.md's measured table). The `mask` share adds the view's mask (`BridgeInput.mask`,
+0 to 1 where the player is) at the share, not divided, a presence by being there: at share 1 a still body is
+fully there. The mask is a scalar, read by its red: a single-channel texture reads (r, r, r, 1), so the
+length the readings take would be the mask times √3.
 The density's color is the `color` stage's as it comes, copied each step so a tick of several captures holds each
 one's (white without one): the stage grades it, mattes it and premultiplies it by its own feathered mask
 ([COLOR.md](COLOR.md)), so alpha is the color's coverage (Porter and Duff 1984), and the bridge gates it by no mask
 of its own, as the 2D bridge does. The amount and the color stay apart,
 as the fluid takes them; a capture's color goes with its amount wherever captures are picked by it. The warmth
 comes from the motion alone, its presence, so the lift does not follow the player's clothes. The readings of one unit share the mix, so
-the mix has no gain: the motion's gains balance the axes and the fluid's gains set how the water
-follows; a weight is a share. The acceleration and the expansion are `None` while their shares are
+the mix has no gain: the motion's gains balance the axes, an amount's reference speed sets its scale and the
+fluid's gains set how the water follows; a weight is a share. The acceleration and the expansion are `None` while their shares are
 all 0. The ports follow the outputs, a group each, named as the output, in the order the bridge makes
 them: `velocity.velocity`, `acceleration.acceleration`, `density.amount`, `temperature.amount` and
 `expansion.expansion`, each with its `z_position`. The density's color is the stage's output `color`.

@@ -88,7 +88,8 @@
       "bow": 0.05,
       "stop": 0.0,
       "wake": 0.0,
-      "mask": 0.0
+      "mask": 0.0,
+      "reference_speed": 0.2
     },
     "temperature": {
       "trail": 1.0,
@@ -97,7 +98,8 @@
       "bow": 0.0,
       "stop": 0.0,
       "wake": 0.0,
-      "mask": 0.0
+      "mask": 0.0,
+      "reference_speed": 0.2
     },
     "expansion": {
       "trail": 0.0,
@@ -106,7 +108,8 @@
       "bow": 0.0,
       "stop": 1.0,
       "wake": 0.0,
-      "mask": 0.05
+      "mask": 0.05,
+      "reference_speed": 1.0
     }
   },
   "fluid": {
@@ -132,10 +135,9 @@
       "acceleration_gain": 10.0,
       "density_drag": 200.0,
       "density_release": 0.0,
-      "density_gain": 5.0,
       "density_blend": "OVER",
       "temperature_drag": 200.0,
-      "temperature_gain": 5.0
+      "temperature_gain": 1.0
     },
     "velocity": {
       "advection": "SEMI_LAGRANGIAN",

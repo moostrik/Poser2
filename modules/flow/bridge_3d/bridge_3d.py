@@ -8,7 +8,7 @@ from OpenGL.GL import GL_RG16F, GL_RGBA16F
 
 from modules.gl import Fbo, Texture
 from ..domain import Domain
-from ..bridge import AmountMixSettings, Bridge, BridgeSettings, MixSettings, READINGS
+from ..bridge import AmountMixSettings, Bridge, BridgeSettings, MixSettings, READINGS, amount_weights
 from ..port import Port, TextureKind
 from ..visualization import HistogramCount
 from .shaders import SourceMix, ZPositionMix
@@ -83,32 +83,35 @@ class Bridge3D(Bridge[VelocityLowpass, VelocityBandpass]):
         """The readings at the output's shares, summed, and their z positions."""
         target: Fbo = self._outputs[output]
         target.begin()
-        self._mix_shader.use([(readings[name], getattr(mix, name)) for name in READINGS])
+        shares: dict[str, float] = {name: getattr(mix, name) for name in READINGS}
+        self._mix_shader.use([(readings[name], shares[name]) for name in READINGS])
         target.end()
-        self._mix_z_position(self._z_positions[output], readings, mix)
+        self._mix_z_position(self._z_positions[output], readings, shares)
 
-    def _mix_z_position(self, target: Fbo, readings: dict[str, Texture], mix: MixSettings,
+    def _mix_z_position(self, target: Fbo, readings: dict[str, Texture], weights: dict[str, float],
                         mask: tuple[Texture, Texture, float] | None = None) -> None:
-        """The z position of an output mixing `readings` at its shares, and `mask` (the mask, the motion's z
+        """The z position of an output mixing `readings` at their `weights`, and `mask` (the mask, the motion's z
         position now, its share), into `target`."""
         lowpass, bandpass = self._lowpass, self._bandpass
         target.begin()
-        self._z_position_mix_shader.use([(readings[name], getattr(mix, name)) for name in READINGS],
+        self._z_position_mix_shader.use([(readings[name], weights[name]) for name in READINGS],
                                         (lowpass.trail, bandpass.fast, bandpass.slow),
                                         (lowpass.z_position, bandpass.fast_z_position, bandpass.slow_z_position), mask)
         target.end()
 
-    def _mix_amount(self, output: str, mask: Texture | None, mix: AmountMixSettings, capped: bool = False) -> None:
-        """An amount and its z position; without a mask or the motion's z position the mask's share adds
+    def _mix_amount(self, output: str, mask: Texture | None, mix: AmountMixSettings) -> None:
+        """An amount's presence, the readings' speeds at `amount_weights` and the mask at its share, held at 1, and
+        its z position, mixed at the same weights; without a mask or the motion's z position the mask's share adds
         nothing."""
         readings: dict[str, Texture] = self._velocities()
-        sources: list[tuple[Texture, float]] = [(readings[name], getattr(mix, name)) for name in READINGS]
+        weights: dict[str, float] = amount_weights(mix)
+        sources: list[tuple[Texture, float]] = [(readings[name], weights[name]) for name in READINGS]
         masked: tuple[Texture, Texture, float] | None = None
         if mix.mask > 0.0 and mask is not None and self._motion_z_position is not None:
             masked = (mask, self._motion_z_position, mix.mask)
             sources.append((mask, mix.mask))
         amount: Fbo = self._outputs[output]
         amount.begin()
-        self._mix_shader.use(sources, lengths=True, capped=capped, scalars=int(masked is not None))
+        self._mix_shader.use(sources, lengths=True, capped=True, scalars=int(masked is not None))
         amount.end()
-        self._mix_z_position(self._z_positions[output], readings, mix, masked)
+        self._mix_z_position(self._z_positions[output], readings, weights, masked)

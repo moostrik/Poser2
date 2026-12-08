@@ -135,7 +135,7 @@ class ParticleDensity(DensityCarrier):
         return slab_sum(REFERENCE_Z_POSITION, spread, self._layers) / max(self.settings.particles.rate, 1e-6)
 
     def add(self, amount: Texture, color: Texture, strength: float, dt: float, spread: float, blend: DensityBlend,
-            gain: float, release: float, z_position: Texture | None = None) -> None:
+            release: float, z_position: Texture | None = None) -> None:
         """Particles born where the dye is, as many as its amount × the rate, their mass the share of it the blend
         adds this step: over's and fill's share counted as that share of fully dyed added, as the grid's first
         step from clear water does, so a particle look sees the three alike; particles are only born, so the
@@ -147,7 +147,7 @@ class ParticleDensity(DensityCarrier):
         self._scale = (self._output[0] * self._output[1]) / max(1, color.width * color.height)
         self._emit_timer.begin()
         self._emit_shader.use(amount, color, self._particles, self._ring, self._count, strength=strength,
-                              blend=int(blend), gain=gain, dt=dt,
+                              blend=int(blend), dt=dt,
                               rate=self.settings.particles.rate, floor=AMOUNT_FLOOR,
                               layers=self._layers, spread=spread, seed=self._seed, z_position=z_position)
         self._emit_timer.end()

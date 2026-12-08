@@ -36,10 +36,9 @@ class InputSettings(BaseSettings):
     acceleration_gain: Field[float] = Field(1.0,    min=-10.0,  max=10.0,   description="The body force's acceleration times this is added × dt; 1 = its Δv added once")
     density_drag: Field[float]      = Field(200.0,  min=0.0,    max=1000.0, step=1.0, block=True, description="Over, fill: time the water takes to take on the body's dye (ms); 0 = at once")
     density_release: Field[float]   = Field(0.0,    min=0.0,    max=1000.0, step=1.0, description="Time the water's dye takes to fall to the body's where it is less (ms); 0 = never falls")
-    density_gain: Field[float]      = Field(1.0,    min=0.0,    max=10.0,   description="The body's amount times this; over, fill: at most fully dyed; 1 = fully dyed at 1 L/s")
     density_blend: Field[DensityBlend] = Field(DensityBlend.OVER,                                  description="The body's dye over the water's, added to it, or the water drawn toward it")
     temperature_drag: Field[float]  = Field(200.0,  min=0.0,    max=1000.0, step=1.0, block=True, description="Time the water takes to take on the body's warmth (ms); 0 = at once")
-    temperature_gain: Field[float]  = Field(1.0,    min=-10.0,  max=10.0,   description="The body's presence times this, at most ±1, is its warmth; below 0 cold; 1 = fully warm at 1 L/s")
+    temperature_gain: Field[float]  = Field(1.0,    min=-10.0,  max=10.0,   description="The body's presence times this, at most ±1, is its warmth; below 0 cold; 1 = fully warm at the bridge's reference speed")
 
 
 class VelocitySettings(BaseSettings):

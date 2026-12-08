@@ -16,18 +16,16 @@ const int BLEND_ADD = 1;
 const int BLEND_FILL = 2;
 
 uniform int   uBlend;       // BLEND_OVER, BLEND_ADD or BLEND_FILL
-uniform float uGain;        // the bridge's amount times this
 
-// The amount a pixel brings, from the bridge's: times the gain, capped at 1 over
+// The amount a pixel brings: the bridge's presence, 0 to 1 (held there, as the bridge holds it)
 float density_amount(float amount) {
-    float a = abs(amount) * uGain;
-    return uBlend == BLEND_OVER ? min(a, 1.0) : a;
+    return min(abs(amount), 1.0);
 }
 
-// The level a pixel holds a cell down to by the release, over and add: the bridge's amount times the gain,
-// capped at 1; the coverage weights the release's share, it is not a level
+// The level a pixel holds a cell down to by the release, over and add: the bridge's presence; the coverage
+// weights the release's share, it is not a level
 float density_level(float amount) {
-    return min(abs(amount) * uGain, 1.0);
+    return min(abs(amount), 1.0);
 }
 
 // The release's share in a cell, `release` the slab's: over and add, times the pixel's coverage

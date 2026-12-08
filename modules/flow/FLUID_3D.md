@@ -109,8 +109,8 @@ panel in the order the layer injects them, says how the water follows each; the 
 |----------------|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------|-----------------------------------|
 | `velocity`     | L/s                               | the boundary: drags the water toward it where it is non-zero, over `velocity_drag`, never past it (`add_to_faces_3d`, [The drag](#the-drag)) | `input.velocity_gain`     | the water as fast as the body     |
 | `acceleration` | L/s²                              | the body force: adds it × dt (`add_to_faces_3d`)                                                                                              | `input.acceleration_gain` | a Δv added once                   |
-| `density`      | L/s, with its `color`             | the dye, the color × the amount × `density_gain`, blended in by `density_blend`: over the water's by `density_drag`'s share, added × dt, or the water drawn toward it (fill) | `input.density_gain` | fully dyed at 1 L/s |
-| `temperature`  | presence, 0 to 1                  | drags the water toward it × `temperature_gain`, its sign and size, at most ±1, in the slab where the body is, over `temperature_drag`         | `input.temperature_gain`  | fully warm or cold at 1 L/s   |
+| `density`      | presence, 0 to 1, with its `color` | the dye, the color × the presence, blended in by `density_blend`: over the water's by `density_drag`'s share, added × dt, or the water drawn toward it (fill) | `input.density_blend` | fully dyed |
+| `temperature`  | presence, 0 to 1                  | drags the water toward it × `temperature_gain`, its sign and size, at most ±1, in the slab where the body is, over `temperature_drag`         | `input.temperature_gain`  | fully warm or cold at the reference speed |
 | `expansion`    | presence, 0 to 1                  | the projection makes the divergence the rate × it, not 0 ([The expansion](#the-expansion))                                                    | `expansion.rate`          | its volume gained per second, 1/s |
 
 The boundary and the body force are the two systems every solver distinguishes: a moving boundary,
@@ -539,7 +539,7 @@ as a tuning:
 | `input.velocity_gain`                                                          | 1             | the water as fast as the body                                                                |
 | `input.velocity_drag`                                                          | 50 ms         | how fast the water takes the body's speed                                                    |
 | `input.acceleration_gain`                                                      | 1             | a Δv added once                                                                              |
-| `input.density_drag`, `temperature_drag`; `density_gain`, `temperature_gain`   | 200 ms; 1     | the water takes the dye in a fifth of a second, fully dyed where the body moves at 1 L/s |
+| `input.density_drag`, `temperature_drag`; `temperature_gain`                   | 200 ms; 1     | the water takes the dye in a fifth of a second, fully dyed where the body moves at the bridge's reference speed |
 | `input.density_blend`                                                          | over          | the dye held at the body, a boundary value, never falling there                              |
 | `input.density_release`                                                        | 0 ms          | the water's dye never falls toward the body's                                               |
 | `density.color_space`                                                          | RGB           | the colors stored as the camera gives them                                                   |
@@ -670,20 +670,20 @@ field advection, semi-Lagrangian or MacCormack, is one part they share (`FieldAd
 ### The density's blend
 
 The density is premultiplied (Porter and Duff 1984): a cell holds its color times its amount, and its amount.
-A pixel of the bridge brings its color, premultiplied by its coverage, times its amount × `input.density_gain`,
+A pixel of the bridge brings its color, premultiplied by its coverage, times its presence (0 to 1, the bridge's),
 and `input.density_blend` says how that goes into each cell of its slab, the same in the density, the fine
 density's amount and the particles (`density_blend.glsl`):
 
 | `density_blend` | A cell                                                                                         | The amount                                  | The color                               |
 |-----------------|------------------------------------------------------------------------------------------------|---------------------------------------------|-----------------------------------------|
 | `OVER`          | becomes the source + the cell × (1 − the source's amount), by `density_drag`'s share each tick | never passes 1; falls only by the release   | the amount-weighted mix                 |
-| `ADD`           | the source × dt added (Stam 2003; Bridson 2015)                                                | past 1, all four channels scaled down to it | the amount-weighted mix of what went in |
+| `ADD`           | the source × dt added, at most fully dyed per second (Stam 2003; Bridson 2015)                 | past 1, all four channels scaled down to it | the amount-weighted mix of what went in |
 | `FILL`          | drawn toward the source, by `density_drag`'s share where its amount is above the cell's, else by `density_release`'s | toward the source's, at most 1; 0 release = never falls | drawn toward the source's |
 
 `OVER` is the default: the density is a boundary value, held at the body, and over is that hold without a
 fall, so where the body meets older dye the two mix instead of leaving its edge as a patch, and a fading body
-does not pull the water clear. The gain amplifies the speed, a slow player putting in more; the coverage comes
-in as given. The particles take over's share as that share of fully dyed added, as the grid's first tick from
+does not pull the water clear. The bridge's reference speed sets the presence, a lower one letting a slow player
+put in more; the coverage comes in as given. The particles take over's share as that share of fully dyed added, as the grid's first tick from
 clear water does, and fill's the same, its target at most 1; a particle keeps its own color, RGB, and mixes
 with none.
 
@@ -694,7 +694,7 @@ meets older dye the cell takes the body's color by the drag's share whatever it 
 `input.density_release` is the fall, in all three, there to test: where the body is and the water holds more
 dye than it, the cell falls toward it by the release's share each tick, 0 never. In `FILL` the cell is drawn
 toward the target, color and amount. In `OVER` and `ADD`, after the blend, all four channels are scaled down
-together toward the body's level, its amount × `density_gain` capped at 1 (in `ADD` the level, not the rate),
+together toward the body's level, its presence (in `ADD` the level, not the rate),
 so the cell keeps its own color mix; the coverage weights the release's share, as it weights over's, and is not
 part of the level, so a feathered or matted edge falls less, not further. Above 0 it brings back what over is chosen for not doing:
 a fading body pulls the water clear. The particles are only born and do not fall.

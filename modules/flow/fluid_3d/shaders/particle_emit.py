@@ -18,21 +18,19 @@ class ParticleEmit(ComputeShader):
         super().__init__()
 
     def use(self, amount: Texture, color: Texture, particles: StorageBuffer, ring: StorageBuffer, count: int, *,
-            strength: float, blend: int, gain: float, dt: float, rate: float, floor: float, layers: int, spread: float,
+            strength: float, blend: int, dt: float, rate: float, floor: float, layers: int, spread: float,
             seed: int, z_position: Texture | None = None) -> None:
         """Emit from the density, `amount` and `color`, into the ring of `count` particles, one texel of the color
         each.
 
         Args:
-            amount: The bridge's amount, red; times the gain (over: capped at 1), times the color's alpha
-                (fill: capped at 1)
+            amount: The bridge's presence, red, 0 to 1; times the color's alpha
             color: The color, premultiplied by its alpha
             particles: The particles' buffer
             ring: The ring's head (one uint)
             count: The ring's size
             strength: The share of the amount added this step (over, fill: the drag's, add: dt) × the injection's weight
-            blend: `DensityBlend`, which caps the amount at 1 (over, fill) or not (add)
-            gain: The bridge's amount times this
+            blend: `DensityBlend`
             dt: The step (s)
             rate: Particles per texel per second where density is
             floor: The amount below which a texel spawns fewer
@@ -51,7 +49,6 @@ class ParticleEmit(ComputeShader):
         ring.bind_base(1)
         glUniform1f(self.get_uniform_loc("uStrength"), strength)
         glUniform1i(self.get_uniform_loc("uBlend"), blend)
-        glUniform1f(self.get_uniform_loc("uGain"), gain)
         glUniform1f(self.get_uniform_loc("uDt"), dt)
         glUniform1f(self.get_uniform_loc("uRate"), rate)
         glUniform1f(self.get_uniform_loc("uFloor"), floor)

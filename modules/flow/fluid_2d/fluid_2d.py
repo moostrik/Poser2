@@ -756,9 +756,9 @@ class Fluid2D:
         self._velocity_fbo.end()
 
     def add_density(self, amount: Texture, color: Texture, weight: float = 1.0) -> None:
-        """The boundary's dye, the bridge's `amount` (red) times input.density_gain times its `color` (RGBA,
+        """The boundary's dye, the bridge's `amount` (red, a presence, 0 to 1) times its `color` (RGBA,
         premultiplied by its alpha, the coverage), by input.density_blend: over the water's dye by input.density_drag's
-        share, the amount capped at 1; added × dt; or the water drawn toward it, at most fully dyed, over
+        share; added × dt; or the water drawn toward it, at most fully dyed, over
         input.density_drag; where the water holds more than the body, down over input.density_release (0 = never
         down)."""
         if not self._allocated:
@@ -770,8 +770,7 @@ class Fluid2D:
         self._follow_color_space()
         self._density_fbo.swap()
         self._density_fbo.begin()
-        self._inject_density_shader.use(self._density_fbo.back, amount, color, strength, release, blend, input.density_gain,
-                                        self._oklab)
+        self._inject_density_shader.use(self._density_fbo.back, amount, color, strength, release, blend, self._oklab)
         self._density_fbo.end()
 
     def add_temperature(self, texture: Texture, weight: float = 1.0) -> None:

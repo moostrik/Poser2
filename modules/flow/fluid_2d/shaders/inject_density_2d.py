@@ -10,7 +10,7 @@ class InjectDensity2D(Shader):
     buffer."""
 
     def use(self, density: Texture, amount: Texture, color: Texture, strength: float, release: float,
-            blend: DensityBlend, gain: float, oklab: bool) -> None:
+            blend: DensityBlend, oklab: bool) -> None:
         """Blend the dye in.
 
         Args:
@@ -20,7 +20,6 @@ class InjectDensity2D(Shader):
             strength: Over's and fill's drag share this step, or add's dt
             release: The release's share this step where the texel falls; 0 = never falls
             blend: Over, add or fill
-            gain: The amount times this
             oklab: The density holds Oklab
         """
         if not self.allocated or not self.shader_program:
@@ -34,5 +33,4 @@ class InjectDensity2D(Shader):
         glUniform1f(self.get_uniform_loc("uRelease"), release)
         glUniform1i(self.get_uniform_loc("uOklab"), int(oklab))
         glUniform1i(self.get_uniform_loc("uBlend"), int(blend))
-        glUniform1f(self.get_uniform_loc("uGain"), gain)
         draw_quad()

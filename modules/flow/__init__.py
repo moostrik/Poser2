@@ -30,7 +30,7 @@ from .color import DensityColor, DensityColorSettings, white_balance_matrix
 from .bridge import     Bridge, BridgeSettings, BridgeFiltersSettings, Lowpass, Bandpass, READINGS, \
                         decay_weight, gaussian_weights, blur_sigma, blur_dispatches, step_peak, band_width, change_acceleration_scale, \
                         Change, FrameMax, VelocityPeak, VelocityPeakSettings, SpeedCount, speed_percentile, \
-                        VelocityLowpassSettings, VelocityBandpassSettings
+                        VelocityLowpassSettings, VelocityBandpassSettings, AmountMixSettings, amount_weights
 from .bridge_2d import  Bridge2D, VelocityLowpass2D, VelocityBandpass2D, SpeedCount2D
 from .bridge_3d import  Bridge3D, Magnitude, VelocityMagnitude, VelocityLowpass, VelocityBandpass, ZPositionMix, SourceMix
 

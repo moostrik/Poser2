@@ -6,7 +6,7 @@ from OpenGL.GL import GL_RG16F
 
 from modules.gl import Fbo, Texture
 from ..domain import Domain
-from ..bridge import AmountMixSettings, Bridge, BridgeSettings, MixSettings, READINGS
+from ..bridge import AmountMixSettings, Bridge, BridgeSettings, MixSettings, READINGS, amount_weights
 from .shaders import SpeedCount2D, SourceMix2D
 from .velocity_bandpass_2d import VelocityBandpass2D
 from .velocity_lowpass_2d import VelocityLowpass2D
@@ -39,16 +39,17 @@ class Bridge2D(Bridge[VelocityLowpass2D, VelocityBandpass2D]):
         self._mix_shader.use([(readings[name], getattr(mix, name)) for name in READINGS])
         target.end()
 
-    def _mix_amount(self, output: str, mask: Texture | None, mix: AmountMixSettings, capped: bool = False) -> None:
-        """An amount: the readings' speeds and the mask at their shares; without a mask the mask's share adds
-        nothing."""
+    def _mix_amount(self, output: str, mask: Texture | None, mix: AmountMixSettings) -> None:
+        """An amount's presence: the readings' speeds at `amount_weights` and the mask at its share, held at 1;
+        without a mask the mask's share adds nothing."""
         readings: dict[str, Texture] = self._velocities()
-        sources: list[tuple[Texture, float]] = [(readings[name], getattr(mix, name)) for name in READINGS]
+        weights: dict[str, float] = amount_weights(mix)
+        sources: list[tuple[Texture, float]] = [(readings[name], weights[name]) for name in READINGS]
         masked: bool = mix.mask > 0.0 and mask is not None
         if masked:
             assert mask is not None
             sources.append((mask, mix.mask))
         amount: Fbo = self._outputs[output]
         amount.begin()
-        self._mix_shader.use(sources, lengths=True, capped=capped, scalars=int(masked))
+        self._mix_shader.use(sources, lengths=True, capped=True, scalars=int(masked))
         amount.end()

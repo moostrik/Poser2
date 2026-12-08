@@ -1085,9 +1085,9 @@ class Fluid3D:
         glMemoryBarrier(_BARRIER_FETCH_AND_IMAGE)
 
     def add_density(self, amount: Texture, color: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:
-        """The boundary's dye, the bridge's `amount` (red) times input.density_gain times its `color` (RGBA,
+        """The boundary's dye, the bridge's `amount` (red, a presence, 0 to 1) times its `color` (RGBA,
         premultiplied by its alpha, the coverage), into the carriers by input.density_blend: over the water's dye
-        by input.density_drag's share, the amount capped at 1; added × dt; or the water drawn toward it, at most
+        by input.density_drag's share; added × dt; or the water drawn toward it, at most
         fully dyed, over input.density_drag; where the water holds more than the body, down over
         input.density_release (0 = never down)."""
         if not self._allocated:
@@ -1097,7 +1097,7 @@ class Fluid3D:
         strength: float = (self._dt if blend == DensityBlend.ADD else drag_share(self._dt, input.density_drag)) * weight
         release: float = drag_share(self._dt, input.density_release) * weight if input.density_release > 0.0 else 0.0
         for carrier in self._densities:
-            carrier.add(amount, color, strength, self._dt, self._spread(), blend, input.density_gain, release,
+            carrier.add(amount, color, strength, self._dt, self._spread(), blend, release,
                         z_position)
 
     def add_temperature(self, texture: Texture, weight: float = 1.0, z_position: Texture | None = None) -> None:

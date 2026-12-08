@@ -10,4 +10,4 @@ from .frame_max import FrameMax
 from .velocity_peak import VelocityPeak, VelocityPeakSettings, SpeedCount, speed_percentile
 from .bridge_settings import BridgeSettings, BridgeFiltersSettings, VelocityLowpassSettings, VelocityBandpassSettings, \
                              MixSettings, AmountMixSettings
-from .bridge import Bridge, Lowpass, Bandpass, READINGS, BANDPASS_READINGS, PARTS
+from .bridge import Bridge, Lowpass, Bandpass, READINGS, BANDPASS_READINGS, PARTS, amount_weights

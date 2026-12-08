@@ -2,9 +2,10 @@
 read the motion's velocity into six readings, each as a velocity and as an acceleration; one mix per output makes
 what the fluid takes from them: the boundary's velocity, density and temperature from the readings as velocities,
 the body force's acceleration from the readings as accelerations, and the expansion, where the water swells, a
-presence from the readings as velocities and the mask. The density is its amount, the readings' speeds in L/s
-and the mask, and its color, the `color` stage's as it comes, its alpha the coverage; the temperature a presence,
-the readings' speeds and the mask capped at 1, which the fluid's gain makes the warmth.
+presence from the readings as velocities and the mask. The density, the temperature and the expansion are each a
+presence: the readings' speeds over the mix's reference speed and the mask at its share, capped at 1; the density's
+color is the `color` stage's as it comes, its alpha the coverage, and the fluid's gain makes the temperature the
+warmth.
 
 The filters and the mixes are each bridge's own kernels, on its own velocity's format; this holds when each runs,
 the outputs, the merge of a tick's frames and the ports. How and why: modules/flow/BRIDGE_3D.md and BRIDGE_2D.md."""
@@ -27,6 +28,12 @@ READINGS: tuple[str, ...] = ('trail', 'change', 'start', 'bow', 'stop', 'wake')
 BANDPASS_READINGS: tuple[str, ...] = READINGS[1:]
 PARTS: dict[str, Change] = {'start': Change.START, 'bow': Change.BOW, 'stop': Change.STOP, 'wake': Change.WAKE}
 AMOUNTS: tuple[str, ...] = ('density', 'temperature', 'expansion')     # the outputs that are an amount
+
+
+def amount_weights(mix: AmountMixSettings) -> dict[str, float]:
+    """Each reading's weight in an amount's presence: its share over the mix's reference speed (s/L)."""
+    speed: float = max(mix.reference_speed, 1e-6)
+    return {name: getattr(mix, name) / speed for name in READINGS}
 
 
 class Lowpass(Protocol):
@@ -65,10 +72,11 @@ class Bandpass(Protocol):
 class Bridge[L: Lowpass, B: Bandpass](ABC):
     """A bridge. The lowpass reads the trail, the bandpass the change, start, bow, stop and wake, each reading as a
     velocity (L/s) and as an acceleration (L/s²). Each output mixes the six at a share, 0 to 1, as the light
-    renderer mixes its layers; the readings of one unit share it, so the mix has no gain.
+    renderer mixes its layers; the readings of one unit share it, so the mix has no gain. An amount's speeds are
+    divided by its reference speed (`amount_weights`), which makes them a presence.
         velocity      the readings as velocities: the boundary, dragged toward
         acceleration  the readings as accelerations: the body force, added; None while its shares are all 0
-        density       the readings' speeds and the mask, the amount; its color the image's as it comes
+        density       the readings' speeds and the mask: a presence, capped at 1; its color the image's as it comes
         temperature   the readings' speeds and the mask: a presence, capped at 1
         expansion     the readings' speeds and the mask: a presence, capped at 1; None while its
                       shares are all 0, and the newest frame's in a tick of several
@@ -273,9 +281,9 @@ class Bridge[L: Lowpass, B: Bandpass](ABC):
         if self._mixed(acceleration):
             self._mix('acceleration', self._accelerations(), acceleration)
         self._mix_amount('density', mask, settings.density)
-        self._mix_amount('temperature', mask, settings.temperature, capped=True)
+        self._mix_amount('temperature', mask, settings.temperature)
         if self._mixed(settings.expansion):
-            self._mix_amount('expansion', mask, settings.expansion, capped=True)
+            self._mix_amount('expansion', mask, settings.expansion)
         if self._merging:
             made: dict[str, Texture] = self._made()
             frame_max: dict[str, FrameMax] = self._frame_max
@@ -300,9 +308,9 @@ class Bridge[L: Lowpass, B: Bandpass](ABC):
         """The readings at the output's shares, summed into `output`'s texture."""
 
     @abstractmethod
-    def _mix_amount(self, output: str, mask: Texture | None, mix: AmountMixSettings, capped: bool = False) -> None:
-        """An amount: the readings' speeds at its shares and `mask` at its share, into `output`'s texture, with
-        `capped` held at 1, a presence."""
+    def _mix_amount(self, output: str, mask: Texture | None, mix: AmountMixSettings) -> None:
+        """An amount's presence: the readings' speeds at `amount_weights` and `mask` at its share, held at 1, into
+        `output`'s texture."""
 
     def _update_bandpass(self, velocity: Texture, dt: float, run: bool, acceleration: bool) -> None:
         """Step the bandpass while it is `run`, from rest when it starts again."""
