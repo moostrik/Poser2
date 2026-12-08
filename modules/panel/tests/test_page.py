@@ -150,6 +150,11 @@ class TestPage(unittest.TestCase):
         self.assertAlmostEqual(box["width"], row_box["width"], delta=1.0)
         self.assertAlmostEqual(box["x"], row_box["x"], delta=1.0)
         self.assertGreaterEqual(box["y"], row_box["y"] + row_box["height"] - 1.0)
+        self.assertEqual(overlay.locator(".poser-overlay-title, :text-is('close'), :text-is('o_restart_alt')").count(), 0)
+        row.locator("text=tune").click()        # the icon again closes it
+        overlay.wait_for(state="hidden")
+        row.locator("text=tune").click()
+        overlay.wait_for(state="visible")
         self.page.keyboard.press("Escape")
         overlay.wait_for(state="hidden")
 

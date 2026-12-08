@@ -421,12 +421,10 @@ fieldset.poser-group--folded { padding-bottom: 0; }
 }
 .log-drag-handle-held { background: var(--poser-accent); }     /* in the hue while held (panel.dragHandle) */
 
-/* A layer's settings in an overlay (page.overlay): a menu under the layer's row, a container like a tab, its title the
-   layer's name as a group's title, its reset and close icons at the right. Its width is the row's: Quasar's `fit` sets
-   its min-width to the row's, which beats a width of 0. Its height stops at Quasar's 65 % of the window and scrolls. */
+/* A layer's settings in an overlay (page.overlay): a menu under the layer's row, a container like a tab, its settings
+   alone. Its width is the row's: Quasar's `fit` sets its min-width to the row's, which beats a width of 0. Its height
+   stops at Quasar's 65 % of the window and scrolls. */
 .poser-overlay { width: 0; box-sizing: border-box; padding: 8px; border: 1px solid var(--poser-border); border-radius: 6px; }
-.poser-overlay-title { gap: 8px; margin-bottom: 8px; }
-.poser-overlay-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }
 
 /* An unsaved mark (marks.Marks): a tab's name, a group's title, a layer row's name, a field's name or a layer's tune
    icon in amber, a status, while a value in it differs from its loaded file. */

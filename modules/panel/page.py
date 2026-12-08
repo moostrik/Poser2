@@ -16,7 +16,7 @@ from typing import Any, Callable, NamedTuple
 from nicegui import ui
 
 from modules.utils import LogRingBuffer
-from modules.settings import BaseSettings, Field, Access, Group, GroupList, SettingsList, Widget, mirror
+from modules.settings import BaseSettings, Field, Access, Group, GroupList, SettingsList, Widget
 
 from .controls import ICON_BUTTON, LAYER_LIST_SPAN, LISTS, ActionButton, Bound, Control, Foldable, GroupActivity, GroupBox, LayerRow, ListFold, PinnedReadout, build_control, build_entry, control_class, generate_label, unbind_all
 from .address_button import address_button
@@ -248,7 +248,7 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Bound], state: P
 
     def icons() -> None:
         if has_visible_content(settings):
-            overlay(text, settings, controls, state, marks=marks, path=state.card_key(path, name))
+            overlay(settings, controls, state, marks=marks, path=state.card_key(path, name))
         if header is not None:
             header()
 
@@ -258,25 +258,16 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Bound], state: P
         row.element.classes("poser-inactive")
 
 
-def overlay(layer: str, settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks,
-            path: str) -> None:
-    """A layer's settings in an overlay, in the current slot, the layer's row: a `tune` icon that opens it under the
-    row and as wide as it (Quasar's `target` and `fit`), titled with the layer's name, its fields and groups built as
-    in a tab. It stays open while its controls are used and closes on a click outside or on its close icon; its red
-    reset icon asks, then sets the whole layer back to its starting values (`mirror.reset`)."""
-    ask = confirm(f"Reset {layer} to defaults?", "Reset")
+def overlay(settings: BaseSettings, controls: list[Bound], state: PanelState, *, marks: Marks, path: str) -> None:
+    """A layer's settings in an overlay, in the current slot, the layer's row: a `tune` icon that opens and closes it
+    under the row and as wide as it (Quasar's `target` and `fit`), its fields and groups alone, built as in a tab. It
+    stays open while its controls are used and closes on a click outside it or on Escape."""
     row = ui.context.slot.parent
     with ui.icon("o_tune").classes("poser-icon").tooltip("Settings") as icon:
         with ui.menu().props(f'target="#c{row.id}" fit anchor="bottom left" self="top left" no-parent-event no-focus '
                              'no-refocus').classes("poser-overlay poser-tab") as menu:
-            with ui.row().classes("poser-overlay-title w-full items-center no-wrap"):
-                ui.label(layer).classes("poser-overlay-name")
-                ui.space()
-                reset = ui.icon("o_restart_alt").classes("poser-icon poser-icon-destructive").tooltip("Reset to defaults")
-                reset.on("click", lambda: ask(lambda: mirror.reset(marks.root, path)))
-                ui.icon("close").classes("poser-icon").tooltip("Close").on("click", menu.close)
             body(settings, controls, state, marks=marks, depth=0, expansions=[], path=path)
-    icon.on("click.stop", menu.open)
+    icon.on("click.stop", menu.toggle)
     marks.add(icon, settings)
 
 

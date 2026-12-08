@@ -287,11 +287,11 @@ is placed, with its own settings, and is gone when it is removed.
   its icons still works (SortableJS through NiceGUI's `make_sortable`, by pointer events, so a mouse and a touch
   alike); the held row takes the group's hue. The other lists (`SortableList`, `Checklist`, `Playlist`, `Order`) move
   their rows the same way, by a drag handle at the row's right.
-- The `tune` icon opens all the layer's settings in an overlay at the row (`page.overlay`), titled with the layer's
-  name, its fields and groups built as in a tab (a monitor's `advanced` as a group box). The overlay is a menu, so it
-  stays open while its controls are used and closes on a click outside or on its close icon. Its red `restart_alt`
-  icon asks "Reset <layer> to defaults?" and sets the whole layer back to its starting values (`mirror.reset`,
-  [SETTINGS.md](../settings/SETTINGS.md#groups-and-sharing)). A layer whose settings show nothing has no `tune` icon.
+- The `tune` icon opens and closes all the layer's settings in an overlay under the row, as wide as it
+  (`page.overlay`): its fields and groups alone, built as in a tab (a monitor's `advanced` as a group box), without a
+  title, so nothing repeats the row above it. The overlay is a menu, so it stays open while its controls are used and
+  closes on a click outside it or on Escape. A layer whose settings show nothing has no `tune` icon. A layer's
+  defaults come with a new layer: remove it and drop its chip again.
 - The page passes its row builder in (`LayerCard`), so the list imports nothing of the page; the list unbinds its
   rows' controls when it builds its rows again.
 - The list is a group box (`controls.GroupBox`) at its place's depth, its title the group's top line with its fold
