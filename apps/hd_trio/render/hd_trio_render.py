@@ -92,7 +92,7 @@ class HdTrioRender(Render):
                 self._states[state].append(cls(i, board, settings, cam_layers, partial(self._set_similarity_scale, i)))
 
         # What the viewports show: the monitors, beside the chain's layers
-        self.viewports: render.Viewports[Monitor] = render.Viewports(viewports, self._make_monitors(viewports.monitors, sources, gates))
+        self.viewports: render.SlotViewports[Monitor] = render.SlotViewports(viewports, self._make_monitors(viewports.monitors, sources, gates))
 
         # The operator's window: a row of the cameras for each viewport in use
         self._window_size: tuple[int, int]                  # window 0's, from allocate on

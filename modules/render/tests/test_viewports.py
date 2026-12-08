@@ -1,11 +1,11 @@
-"""The viewports' stacks: each list's order, a monitor in several lists, the viewports in the main window, and what
-is shown."""
+"""The viewports' stacks: each list's order, the monitors made and gone with the lists' children, the viewports in the
+main window, and what is shown; and the slot-based viewports."""
 
 import unittest
 from enum import IntEnum
 
-from modules.render import Monitor, Viewports, ViewportSettings, ViewportsSettings
-from modules.settings import Field, Group, Widget
+from modules.render import EmptyLayerSettings, Monitor, SlotViewports, Viewports, ViewportSettings, ViewportsSettings
+from modules.settings import BaseSettings, Field, Group, GroupList, Widget
 
 
 class Shown(IntEnum):
@@ -35,9 +35,9 @@ def viewport_lists(**lists: list[Shown]) -> Groups:
     return settings
 
 
-def make(settings: Groups) -> tuple[Viewports[Shown], dict[Shown, Monitor]]:
+def make(settings: Groups) -> tuple[SlotViewports[Shown], dict[Shown, Monitor]]:
     monitors: dict[Shown, Monitor] = {name: Monitor(place=name.value) for name in Shown}
-    return Viewports(settings, monitors), monitors
+    return SlotViewports(settings, monitors), monitors
 
 
 class StackTest(unittest.TestCase):
@@ -98,6 +98,83 @@ class UsedTest(unittest.TestCase):
     def test_the_shown_are_the_listed_in_the_chain_s_order(self) -> None:
         viewports, monitors = make(viewport_lists(viewport_0=[Shown.POSE], viewport_3=[Shown.MOTION_0]))
         self.assertEqual(viewports.shown, [monitors[Shown.MOTION_0], monitors[Shown.POSE]])
+
+
+
+class Look(BaseSettings):
+    scale = Field(1.0)
+
+
+class Listed(ViewportSettings):
+    layers = GroupList({Shown.FINAL: EmptyLayerSettings, Shown.MOTION_0: Look, Shown.POSE: Look})
+
+
+class ListGroups(ViewportsSettings):
+    viewport_0 = Group(Listed, defaults={'layers': [Shown.FINAL]})
+    viewport_1 = Group(Listed)
+    viewport_2 = Group(Listed)
+    viewport_3 = Group(Listed)
+
+
+class GroupListTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.settings = ListGroups()
+        self.settings.initialize()
+        self.made: list[tuple[Shown, BaseSettings]] = []
+
+        def make(kind, settings: BaseSettings) -> Monitor:
+            self.made.append((Shown(kind), settings))
+            return Monitor(place=Shown(kind).value, owned=kind != Shown.FINAL)
+
+        self.viewports = Viewports(self.settings, make)
+
+    def test_a_monitor_is_made_for_each_child_with_its_settings(self) -> None:
+        final_id = self.settings.viewport_0.layers.ids()[0]
+        self.assertEqual(self.made, [(Shown.FINAL, self.settings.viewport_0.layers.children[final_id])])
+        self.assertEqual(self.viewports.stacks[0], [self.viewports.monitors[final_id]])
+
+    def test_a_new_child_is_added_and_a_removed_one_goes(self) -> None:
+        layers = self.settings.viewport_1.layers
+        child_id = layers.add(Shown.POSE)
+        changes = self.viewports.update()
+        self.assertEqual(changes.added, [self.viewports.monitors[child_id]])
+        self.assertEqual(changes.removed, [])
+        pose = self.viewports.monitors[child_id]
+        layers.remove(child_id)
+        self.assertEqual(self.viewports.update(), ([], [pose]))
+
+    def test_a_child_moved_to_another_list_keeps_its_monitor(self) -> None:
+        motion_id = self.settings.viewport_1.layers.add(Shown.MOTION_0)
+        self.viewports.update()
+        motion = self.viewports.monitors[motion_id]
+        child = self.settings.viewport_1.layers.remove(motion_id)
+        self.settings.viewport_2.layers.insert(motion_id, Shown.MOTION_0, child)
+        self.assertEqual(self.viewports.update(), ([], []))
+        self.assertEqual(self.viewports.stacks[2], [motion])
+
+    def test_a_load_makes_its_monitors_again(self) -> None:
+        old = self.viewports.stacks[0][0]
+        self.settings.update_from_dict(self.settings.to_dict())     # the same ids, new children
+        changes = self.viewports.update()
+        self.assertEqual((len(changes.added), changes.removed), (1, [old]))
+
+    def test_two_of_a_kind_are_two_monitors(self) -> None:
+        layers = self.settings.viewport_1.layers
+        layers.add(Shown.POSE)
+        layers.add(Shown.POSE)
+        self.viewports.update()
+        self.assertEqual(len(set(map(id, self.viewports.stacks[1]))), 2)
+
+    def test_the_panels_and_the_shown_in_the_chain_s_order(self) -> None:
+        self.settings.viewport_2.layers.add(Shown.POSE)
+        self.settings.viewport_3.layers.add(Shown.MOTION_0)
+        self.settings.viewport_3.enabled = False
+        self.viewports.update()
+        self.assertEqual(self.viewports.panels, [0, 2])
+        self.assertEqual([monitor.place for monitor in self.viewports.shown], [Shown.FINAL, Shown.POSE])
+        self.settings.viewport_0.enabled = False
+        self.viewports.update()
+        self.assertEqual([monitor.place for monitor in self.viewports.shown], [Shown.FINAL, Shown.POSE])     # the output's always
 
 
 if __name__ == '__main__':

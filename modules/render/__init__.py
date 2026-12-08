@@ -3,7 +3,7 @@ from .subdivision import    make_subdivision, best_grid, grid_cell_aspect_ratio,
 from .layer_base import     LayerBase, HasCaptureTime
 from .data_cache import     DataCache
 from .frozen_board import   FrozenBoard, FreezableBoard
-from .viewports import      Monitor, MonitorKind, Viewport, Viewports, ViewportSettings, ViewportsSettings, OUTPUT_VIEWPORT
+from .viewports import      EmptyLayerSettings, MakeMonitor, Monitor, MonitorKind, SlotViewports, Viewport, ViewportChanges, Viewports, ViewportSettings, ViewportsSettings, OUTPUT_VIEWPORT
 
 # modules: the layers that draw a module's data
 from .modules.pose import       DataLayerSettings, ScalarFeatureSelect, LayerMode, AngleOffset, FEATURE_MAP, TRACK_COLOR_FEATURES, \

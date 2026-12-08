@@ -57,7 +57,7 @@ class LowFlowRender(Render):
             self.L[ChainLayers.final][i] =                        FinalDraw(fluid, flow.lut)
 
         # What the viewports show: the monitors, each stage's two, beside the chain's layers
-        self.viewports: render.Viewports[Monitor] = render.Viewports(viewports, self._make_monitors(viewports.monitors, gates))
+        self.viewports: render.SlotViewports[Monitor] = render.SlotViewports(viewports, self._make_monitors(viewports.monitors, gates))
 
         # The viewports' panels, in the grid that shows what they hold largest
         self._window_size: tuple[int, int]                  # window 0's, from allocate on

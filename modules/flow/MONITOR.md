@@ -25,6 +25,11 @@ The monitor's panel group (`Monitor2DLayerSettings`, `Monitor3DLayerSettings`) s
 `Monitor3DAdvancedSettings` adds the cube's `opacity`, `depth_fade`, `slice`, `slice_position` and `slice_focus`, and
 the `orbit` group. It has no row breaks of its own; the panel wraps them.
 
+A placed monitor starts on its stage's main output, its kind's `texture` in the app's monitor kinds (deep_flow's
+`MONITORS`): the view's filled depth (`depth.filled`), the color's `output.color`, the motion's `output.velocity`,
+the bridge's and the fluid's `output.density`; `apps/deep_flow/tests/test_monitor_defaults.py` checks each names a
+port of its stage.
+
 | Setting                  | Values                                                      | Means                                       |
 |--------------------------|-------------------------------------------------------------|---------------------------------------------|
 | `texture`                | the stage's port paths, in the order the data runs          | the port shown, picked in one nested list (a path select: a button with the path, opening one list in which a step expands in place, its textures underneath on the next card tint, the shown path's steps expanded; it stays open on a pick and closes on a click outside or Escape); a path the stage no longer has shows its first output |

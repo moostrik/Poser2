@@ -1,12 +1,12 @@
 """deep_flow's settings files load into its settings: no unknown key, no value refused, every value kept; its groups are in the pipeline's
-order, every monitor has its settings in the viewports tab, and no flow stage holds one."""
+order, every kind of monitor has its settings, and no flow stage holds one."""
 
 import json
 import unittest
 from pathlib import Path
 from typing import Any
 
-from apps.deep_flow.settings import Monitor, Settings
+from apps.deep_flow.settings import MONITORS, Monitor, Settings
 from modules.settings import BaseSettings, Field, Group, SettingsStore, mirror
 
 STORE: SettingsStore = SettingsStore(Path(__file__).resolve().parents[1] / 'data' / 'settings')
@@ -58,9 +58,8 @@ class SettingsFilesTest(unittest.TestCase):
         self.assertEqual(list(pose.smooth.children), ['point_estimator', 'motion_extractor', 'moving_average', 'window'])
         self.assertEqual(list(pose.lerp.children), ['interpolator', 'spring_follower', 'window'])
 
-    def test_every_monitor_but_the_final_picture_has_its_settings_in_the_render(self) -> None:
-        monitors = Settings().setup.viewports.monitors
-        self.assertEqual(list(monitors.children), [name.name.lower() for name in Monitor if name != Monitor.FINAL])
+    def test_every_kind_of_monitor_has_its_settings(self) -> None:
+        self.assertEqual(list(MONITORS), list(Monitor))
 
     def test_no_flow_stage_holds_a_monitor_or_the_final_picture(self) -> None:
         for path, stage in mirror.walk(Settings().setup.flow):

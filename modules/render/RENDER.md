@@ -65,27 +65,39 @@ varies*). The layout's reasons:
 A viewport is where you look; a monitor is a layer that a viewport shows. deep_flow, low_flow and hd_trio have four
 viewports, side by side in the main window, each a group in the Viewports tab: `viewports.viewport_0`, the output, to
 `viewport_3`. A viewport's group (`ViewportSettings`) holds `enabled`, whether it is on in the main window, and
-`layers`, its list of monitors. Each app names its monitors in an `IntEnum`, `Monitor`, and types `layers` on it in its
-own `ViewportSettings`, since `modules/render` cannot know an app's enum. That class is the setup's `viewports` tab,
-with settings files of its own (`data/settings/viewports/<name>.json`), and the render takes it in its constructor
-beside its own settings.
+`layers`, its monitors. An app declares `layers` in its own `ViewportSettings`, since `modules/render` cannot know an
+app's monitors. That class is the setup's `viewports` tab, with settings files of its own
+(`data/settings/viewports/<name>.json`), and the render takes it in its constructor beside its own settings.
 
-- Being in a list is being drawn; the list's order is the draw order, its first at the bottom (`Viewports`).
-- A monitor without settings (the final picture) can be in several lists; it is drawn in each and its layer is updated
-  once a frame. A monitor with settings sits in one list.
-- A monitor's `kind` (`MonitorKind`) names what it shows; the monitors of one kind are its slots (`FLUID_0`,
-  `FLUID_1`), each with its own settings, so one kind can show in two viewports with two looks. A monitor without a
-  kind (the final picture) is a kind of its own.
+In deep_flow `layers` is a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) of the kinds of monitor,
+`Monitor`, each with its settings class and its starting values (`MONITORS`):
+
+- Placing a monitor makes it, with its own settings, and removing it removes them, so a viewports file holds only the
+  placed monitors, each beside its id and kind. One kind may be placed in several viewports, or twice in one, each a
+  monitor of its own; a flow kind starts on its stage's main output ([MONITOR.md](../flow/MONITOR.md)).
+- `Viewports` keeps each viewport's stack, its list's first at the bottom, and a monitor for each child, by its id;
+  at each update it makes the monitor of a child that is new, or that a load made again, by the app's `make`, and
+  hands back what it made and what went (`ViewportChanges`). The render allocates a new monitor's layers on that tick,
+  on the main thread, and deallocates a gone one's. A child moved into another viewport keeps its monitor.
+- The final picture, the fluid's picture through the flow tab's LUT (`flow.lut`), is a kind whose monitor hands out
+  the chain's fluid layer (`Monitor.owned` false) and has no settings (`EmptyLayerSettings`); the render keeps that
+  layer when the monitor goes.
+
+low_flow and hd_trio type `layers` on an `IntEnum` of monitor slots (`SlotViewports`): the monitors of one kind are its
+slots (`FLUID_0`, `FLUID_1`), named by the member's `kind` (`MonitorKind`), each with its settings beside the lists,
+`viewports.monitors.<name>`; a monitor without settings (the final picture) can be in several lists, a monitor with
+settings in one.
+
+- Being in a list is being drawn; the list's order is the draw order, its first at the bottom.
 - The main window is divided among the viewports that are on and hold a monitor (`Viewports.panels`), so an empty
   one or one that is off costs no screen; with none, the main window shows only its background. A viewport switched
   off keeps its layers.
 - `enabled` decides only the main window: viewport 0's stack goes to the output's window and the screen recording
   whether it is on or not. Its monitors are updated always; a monitor only in viewports that are off is not
-  (`Viewports.shown`).
-- Each monitor's settings sit beside the lists, `viewports.monitors.<name>` (`motion_1`), so they save with the
-  viewports, apart from the setup, and no flow, perception or pose file touches a screen. The stages, the perception and
-  the pose hold only what they compute. Viewport 0 is the output, so a viewports file decides what the audience and
-  the screen recording see.
+  (`Viewports.shown`, in the chain's order).
+- The monitors' settings save with the viewports, apart from the setup, and no flow, perception or pose file touches
+  a screen. The stages, the perception and the pose hold only what they compute. Viewport 0 is the output, so a
+  viewports file decides what the audience and the screen recording see.
 - The Viewports tab shows each viewport as its list, with its `enabled` switch at the right of the list's title, and
   the list's monitors as rows, the bottom first, each with its monitor's settings behind its
   `tune` icon ([PANEL.md](../panel/PANEL.md#the-layer-lists)).
@@ -95,10 +107,7 @@ beside its own settings.
   output's own window and the other windows stay black.
 - Viewport 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
   fills the output's, without borders and at its blend.
-- The final picture, the fluid's picture through the flow tab's LUT (`flow.lut`), is a monitor like the others (`Monitor.FINAL`),
-  with no settings of its own.
 - A monitor in no list is neither updated nor drawn, so the names of its textures are not filled in before it is shown.
-- The monitors are each flow stage's two, the perception's two, the pose's two, the time series and the final picture.
 
 ## The pose monitor
 

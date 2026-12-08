@@ -2,15 +2,69 @@
   "viewport_0": {
     "enabled": true,
     "layers": [
-      "FINAL",
-      "POSE_0",
-      "PERCEPTION_0"
+      {
+        "id": "1b673e74",
+        "kind": "FINAL"
+      },
+      {
+        "id": "692f6deb",
+        "kind": "POSE",
+        "stage": "LERP",
+        "features": "NONE",
+        "lines": {
+          "use_scores": false,
+          "line_width": 3.0,
+          "line_smooth": 0.0
+        },
+        "data": {
+          "mode": "WINDOW",
+          "feature_field": "AngleMotion",
+          "line_width": 3.0,
+          "line_smooth": 1.0,
+          "use_scores": false,
+          "render_labels": true,
+          "use_history_color": false,
+          "angle_offset": "NONE"
+        }
+      },
+      {
+        "id": "5e6af77a",
+        "kind": "PERCEPTION",
+        "view": "BOTH",
+        "colormap": "JET",
+        "tracklets": true,
+        "areas": true,
+        "pose": "RAW"
+      }
     ]
   },
   "viewport_1": {
     "enabled": true,
     "layers": [
-      "FLUID_1"
+      {
+        "id": "860d6d5b",
+        "kind": "FLUID",
+        "texture": "density",
+        "view": "IMAGE",
+        "advanced": {
+          "channel": "ALL",
+          "scale": 2.0,
+          "blend_mode": "ADD",
+          "glyph_spacing": "SPACING_32",
+          "colormap": "JET",
+          "legend": true,
+          "opacity": 3.0,
+          "depth_fade": 0.0,
+          "slice": true,
+          "slice_position": 0.5546875,
+          "slice_focus": 0.36,
+          "orbit": {
+            "yaw": 52.59975975870282,
+            "pitch": 4.846153846153827,
+            "zoom": 0.5808784171697464
+          }
+        }
+      }
     ]
   },
   "viewport_2": {
@@ -20,206 +74,5 @@
   "viewport_3": {
     "enabled": true,
     "layers": []
-  },
-  "monitors": {
-    "perception_0": {
-      "view": "BOTH",
-      "colormap": "JET",
-      "tracklets": true,
-      "areas": true,
-      "pose": "RAW"
-    },
-    "perception_1": {
-      "view": "BOTH",
-      "colormap": "JET",
-      "tracklets": true,
-      "areas": true,
-      "pose": "RAW"
-    },
-    "view_0": {
-      "texture": "depth.filled",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "view_1": {
-      "texture": "depth.filled",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "color_0": {
-      "texture": "output.velocity",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "color_1": {
-      "texture": "output.velocity",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "motion_0": {
-      "texture": "output.velocity",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 58.9,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_16",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "motion_1": {
-      "texture": "output.velocity",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 100.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "bridge_0": {
-      "texture": "output.density",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "bridge_1": {
-      "texture": "density.amount",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true
-      }
-    },
-    "fluid_0": {
-      "texture": "output.density",
-      "view": "COLORMAP",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 1.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true,
-        "opacity": 6.0,
-        "depth_fade": 0.0,
-        "slice": false,
-        "slice_position": 0.5859375,
-        "slice_focus": 0.5,
-        "orbit": {
-          "yaw": 0.0,
-          "pitch": 0.0,
-          "zoom": 0.6450280089106346
-        }
-      }
-    },
-    "fluid_1": {
-      "texture": "density",
-      "view": "IMAGE",
-      "advanced": {
-        "channel": "ALL",
-        "scale": 2.0,
-        "blend_mode": "ADD",
-        "glyph_spacing": "SPACING_32",
-        "colormap": "JET",
-        "legend": true,
-        "opacity": 3.0,
-        "depth_fade": 0.0,
-        "slice": true,
-        "slice_position": 0.5546875,
-        "slice_focus": 0.36,
-        "orbit": {
-          "yaw": 52.59975975870282,
-          "pitch": 4.846153846153827,
-          "zoom": 0.5808784171697464
-        }
-      }
-    },
-    "time_series": {
-      "window": 10.0,
-      "max_values": [
-        0.0
-      ],
-      "line_width": 2.0
-    },
-    "pose_0": {
-      "stage": "LERP",
-      "features": "NONE",
-      "lines": {
-        "use_scores": false,
-        "line_width": 3.0,
-        "line_smooth": 0.0
-      },
-      "data": {
-        "mode": "WINDOW",
-        "feature_field": "AngleMotion",
-        "line_width": 3.0,
-        "line_smooth": 1.0,
-        "use_scores": false,
-        "render_labels": true,
-        "use_history_color": false,
-        "angle_offset": "NONE"
-      }
-    },
-    "pose_1": {
-      "stage": "LERP",
-      "features": "NONE",
-      "lines": {
-        "use_scores": false,
-        "line_width": 3.0,
-        "line_smooth": 0.0
-      },
-      "data": {
-        "mode": "WINDOW",
-        "feature_field": "AngleMotion",
-        "line_width": 3.0,
-        "line_smooth": 1.0,
-        "use_scores": false,
-        "render_labels": true,
-        "use_history_color": false,
-        "angle_offset": "NONE"
-      }
-    }
   }
 }
