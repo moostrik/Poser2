@@ -48,6 +48,11 @@ class InterpolatorNode(NodeBase):
         output clock. Returns None if not ready."""
         pass
 
+    def pose_at(self, time: float) -> Frame | None:
+        """The interpolated pose at ``time`` (``perf_counter``), read without advancing the node; None where the
+        node has no such read or is not ready."""
+        return None
+
     @property
     @abstractmethod
     def feature_type(self) -> type[BaseFeature]:

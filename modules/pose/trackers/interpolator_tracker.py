@@ -4,7 +4,7 @@ from time import perf_counter
 
 from modules.utils import PerformanceTimer
 
-from ..frame import FrameDict
+from ..frame import Frame, FrameDict
 from .interpolator_pipeline import InterpolatorPipeline
 
 import logging
@@ -60,6 +60,17 @@ class InterpolatorTracker:
             self._timer.add_time((perf_counter() - start) * 1000.0, report=False)
 
         return interpolated_poses
+
+    def pose_at(self, track_id: int, time: float) -> Frame | None:
+        """``track_id``'s interpolated pose read at ``time``, without advancing it; None without one."""
+        pipeline: InterpolatorPipeline | None = self._pipelines.get(track_id)
+        if pipeline is None:
+            return None
+        try:
+            return pipeline.pose_at(time)
+        except Exception:
+            logger.exception(f"Error reading pose {track_id} at {time}")
+            return None
 
     def reset(self) -> None:
         """Reset all pipelines."""

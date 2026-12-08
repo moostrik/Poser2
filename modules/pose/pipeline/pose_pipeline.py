@@ -30,7 +30,7 @@ from typing import Callable
 from modules.utils import FPS, Broadcast, Latency, PerformanceTimer, Stage
 
 from ..features import Points2D
-from ..frame import FrameDict, FrameDictCallback, GroupRecord, GroupCallback, has_points, replace, replace_group
+from ..frame import Frame, FrameDict, FrameDictCallback, GroupRecord, GroupCallback, has_points, replace, replace_group
 from ..nodes import GroupNode
 from ..trackers import FilterPipeline, FilterTracker, InterpolatorPipeline, InterpolatorTracker
 from ..window import WindowTracker
@@ -143,6 +143,14 @@ class PosePipeline:
                 frames = self._merge(frames, stage.sources, now)
             assert stage.entry is not None
             stage.entry(frames, replace_group(stage.held_group, {}, timestamp=now))
+
+    def pose_at(self, stage: int, track_id: int, time: float) -> Frame | None:
+        """``track_id``'s pose as the crossing into ``stage`` reads it at ``time`` (perf_counter), without advancing
+        it: the interpolators' pose, before the stage's steps; None without one."""
+        interpolators: InterpolatorTracker | None = self._stage(stage).interpolators
+        if interpolators is None:
+            raise ValueError(f"pose stage {_stage_name(stage)} is not a crossing")
+        return interpolators.pose_at(track_id, time)
 
     def _write_rates(self, now: float) -> None:
         s = self.settings

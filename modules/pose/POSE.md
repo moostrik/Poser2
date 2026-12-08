@@ -66,7 +66,10 @@ A step names its node and, where the node works on any feature, the feature:
 - An output domain runs on the consumer's tick: LERP.
 
 The interpolators of a stage are the one crossing from the frame domain to an output domain. A feature
-without an interpolator crosses as the newest frame has it.
+without an interpolator crosses as the newest frame has it. `PosePipeline.pose_at(stage, track_id, time)` reads the
+crossing at any time without advancing it, the interpolators' pose before the stage's steps; an interpolator
+without such a read (`InterpolatorNode.pose_at` returns None, all but the dead-reckoning one) adds nothing to it. hd_trio places each camera
+frame's view by it, at the frame's capture time.
 
 deep_flow and low_flow run this pipeline:
 

@@ -3,8 +3,9 @@
 ``set_target(values, timestamp)`` adds a frame to the fit (``array_predict.Predict``) and keeps the fit it replaces;
 ``at(time)`` evaluates both there and returns the new fit's value with the previous fit's weighted in by the
 blend mode and the time since the first evaluation after the frame: at that first evaluation the output equals
-what the previous fit showed, so a frame never jumps. The distance past the newest stamp is capped at
-``max_horizon``. Not thread-safe by design.
+what the previous fit showed, so a frame never jumps. ``value_at(time)`` reads the same value without moving the
+blend, a read before the first evaluation taking ``time`` as its start. The distance past the newest stamp is capped
+at ``max_horizon``. Not thread-safe by design.
 """
 
 # Standard library imports
@@ -67,22 +68,20 @@ class PredictBlend:
         self._blend_from = None
 
     def at(self, time: float) -> np.ndarray:
-        """The value shown at ``time``."""
-        value = self._evaluate(self._fit.coefficients(), time)
-        self.weight = 0.0
-        if self._previous is None or self.blend_mode == BlendMode.NONE:
-            return self._constrain(value)
-        if self._blend_from is None:
+        """The value shown at ``time``; the first evaluation after a frame starts the blend."""
+        blending: bool = self._previous is not None and self.blend_mode != BlendMode.NONE
+        if blending and self._blend_from is None:
             self._blend_from = time
-        weight = self._weight(time - self._blend_from)
-        if weight <= 0.0:
-            self._previous = None
-            return self._constrain(value)
+        value, weight = self._blended(time, self._blend_from)
+        self.horizon = min(time - self._fit.timestamp, self.max_horizon)
         self.weight = weight
-        old = self._evaluate(self._previous, time)
-        # Where the previous fit has no value, the new one stands alone
-        blended = np.where(np.isfinite(old), value + self._difference(old, value) * weight, value)
-        return self._constrain(blended)
+        if blending and weight <= 0.0:
+            self._previous = None
+        return value
+
+    def value_at(self, time: float) -> np.ndarray:
+        """The value shown at ``time``, read without moving the blend or the readouts."""
+        return self._blended(time, self._blend_from if self._blend_from is not None else time)[0]
 
     def reset(self) -> None:
         self._fit.reset()
@@ -94,11 +93,22 @@ class PredictBlend:
 
     # -- Internals -----------------------------------------------------------------------
 
+    def _blended(self, time: float, blend_from: float | None) -> tuple[np.ndarray, float]:
+        """The value at ``time`` with the blend started at ``blend_from``, and the previous fit's share in it."""
+        value = self._evaluate(self._fit.coefficients(), time)
+        if self._previous is None or self.blend_mode == BlendMode.NONE or blend_from is None:
+            return self._constrain(value), 0.0
+        weight = self._weight(max(0.0, time - blend_from))
+        if weight <= 0.0:
+            return self._constrain(value), 0.0
+        old = self._evaluate(self._previous, time)
+        # Where the previous fit has no value, the new one stands alone
+        blended = np.where(np.isfinite(old), value + self._difference(old, value) * weight, value)
+        return self._constrain(blended), weight
+
     def _evaluate(self, coefficients: tuple[np.ndarray, np.ndarray, np.ndarray, float], time: float) -> np.ndarray:
         p, v, a, t = coefficients
         dt = min(time - t, self.max_horizon)
-        if coefficients[3] == self._fit.timestamp:
-            self.horizon = dt
         return p + v * dt + a * dt * dt
 
     def _weight(self, elapsed: float) -> float:
@@ -148,6 +158,9 @@ class PointPredictBlend(PredictBlend):
 
     def at(self, time: float) -> np.ndarray:
         return super().at(time).reshape(self._num_points, 2)
+
+    def value_at(self, time: float) -> np.ndarray:
+        return super().value_at(time).reshape(self._num_points, 2)
 
 
 class PointStateBlend(PointPredictBlend):

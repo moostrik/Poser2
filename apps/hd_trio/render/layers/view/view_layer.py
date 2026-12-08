@@ -1,8 +1,9 @@
 """The view stage: the flow's view of a frame, centered on the player, the stage before the color.
 
-`ViewInput` is the frame as the render hands it each tick: the camera image (the perception frame's, taken into GL by
-its layer) with its capture time, and its player's mask, RVM's, from the perception frame. `ViewOutput` is what the
-color stage, the motion and the bridge read. The view's window (`ViewWindow`) follows the player's pose each tick.
+`ViewInput` is the frame as the render hands it, one per perception frame: the camera image (the perception frame's,
+taken into GL by its layer) with its capture time, its player's mask, RVM's, from the perception frame, and the
+player's pose at that capture's time. `ViewOutput` is what the color stage, the motion and the bridge read. The view's
+window (`ViewWindow`) is placed from that pose, so the window and the image are of one moment.
 `ViewCrop` cuts the image at it; `ViewMask` places RVM's mask at it, at the box its crop was cut at, as low_flow's, so
 the image and the mask of one capture lie on each other. The view is made again when a new capture comes in, told by
 its capture time, or when its size changes (`made`).
@@ -14,10 +15,10 @@ from dataclasses import dataclass
 from typing import Annotated
 
 # Local application imports
-from modules.board import HasFrames
 from modules.flow import HasPorts, TextureKind
 from modules.gl import BlendState, Texture
 from modules.perception import segmentation
+from modules.pose import Frame
 from modules.render import StageLayer, StageOutput
 from ....settings import ViewLayerSettings
 from .view_window import ViewWindow
@@ -28,10 +29,12 @@ from .view_mask import ViewMask
 @dataclass
 class ViewInput:
     """One camera's frame for the view stage: `image` the camera image and `timestamp` its capture time (None: no
-    frame yet); `mask` its player's mask, RVM's, None without a player."""
+    frame yet); `mask` its player's mask, RVM's, None without a player; `pose` the player's pose at the capture's time,
+    None without one."""
     image: Annotated[Texture, TextureKind.IMAGE]
     timestamp: float | None
     mask: segmentation.Image | None
+    pose: Frame | None
 
 
 @dataclass
@@ -42,14 +45,14 @@ class ViewOutput(StageOutput):
 
 
 class ViewLayer(StageLayer[ViewInput, ViewOutput]):
-    """The view stage's layer for camera `cam_id`: its window reads the player's pose from `board`, on `image`, the
-    camera image. Its ports are its parts' textures under their names, the input's and the outputs. Draws nothing."""
+    """The view stage's layer: its window on `image`, the camera image, placed from the input's pose. Its ports are
+    its parts' textures under their names, the input's and the outputs. Draws nothing."""
 
-    def __init__(self, cam_id: int, board: HasFrames, image: Texture, settings: ViewLayerSettings) -> None:
+    def __init__(self, image: Texture, settings: ViewLayerSettings) -> None:
         super().__init__(settings)
         self.settings: ViewLayerSettings = settings
 
-        self._window: ViewWindow = ViewWindow(cam_id, board, image, settings.window)
+        self._window: ViewWindow = ViewWindow(image, settings.window)
         self._crop: ViewCrop = ViewCrop()
         self._mask: ViewMask = ViewMask()
 
@@ -117,13 +120,13 @@ class ViewLayer(StageLayer[ViewInput, ViewOutput]):
     # ========== Processing ==========
 
     def _update(self) -> None:
-        """The window from the pose every tick; the image cut at it and the mask placed at it once per capture; all
+        """The window from the input's pose; the image cut at it and the mask placed at it once per capture; all
         cleared when the pose went."""
         input: ViewInput | None = self._input
         if input is None:
             return
         window: ViewWindow = self._window
-        window.update()
+        window.update(input.pose)
         if window.lost:
             self.reset()
             return

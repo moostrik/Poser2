@@ -13,7 +13,8 @@ readout are the predict interpolator's (``tick_time``); the readout is the dista
 shows when ``max_horizon`` is hit.
 
 The tick's pose is the newest frame's with ``ImagePoints2D`` replaced; ``ImagePointVelocity2D`` crosses as the
-frame has it, the state's velocity.
+frame has it, the state's velocity. ``pose_at(time)`` reads the points at any time the same way, without
+``output_delay``, the score's blend or the readouts, and without moving the tick's blend.
 
 Thread safety: the base class's lock serializes ``set()`` (the frame's thread) and ``update()`` (the tick's).
 """
@@ -105,6 +106,16 @@ class DeadReckoningInterpolator(FeatureInterpolatorBase[DeadReckoningInterpolato
             self.settings.horizon = horizon          # outside the lock: the write calls the settings listeners
 
         return replace(last_pose, {ImagePoints2D: ImagePoints2D(values.astype(np.float32), scores.copy())})
+
+    def pose_at(self, time: float) -> Frame | None:
+        """The points where their state puts them at ``time``, stamped with it; the scores the newest frame's."""
+        with self._lock:
+            if self._last_pose is None:
+                return None
+            last_pose = self._last_pose
+            values: np.ndarray = cast(PointStateBlend, self._interpolator).value_at(time)
+        scores = np.where(np.any(np.isnan(values), axis=1), 0.0, last_pose[ImagePoints2D].scores).astype(np.float32)
+        return replace(last_pose, {ImagePoints2D: ImagePoints2D(values.astype(np.float32), scores)}, timestamp=time)
 
     def reset(self) -> None:
         super().reset()

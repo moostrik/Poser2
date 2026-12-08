@@ -51,7 +51,7 @@ class Size(IntEnum):
 @dataclass(frozen=True)
 class ChainLayer:
     """A layer of the chain: its size, the layer whose texture is its shape in a viewport (None: the output's), and
-    whether it runs every tick (else only while a viewport shows it)."""
+    whether it runs every tick (else the render runs it, or a viewport while it shows it)."""
     layer: ChainLayers
     size: Size = Size.OUTPUT
     shape: ChainLayers | None = None
@@ -59,21 +59,21 @@ class ChainLayer:
 
 
 CHAIN: tuple[ChainLayer, ...] = (
-    # the perception: the frame's image into GL
-    ChainLayer(ChainLayers.perception_image,    shape=ChainLayers.perception_image, tick=True),
+    # the perception frame's layers, run by the render per perception frame (`_run_perception_frames`): its image into GL
+    ChainLayer(ChainLayers.perception_image,    shape=ChainLayers.perception_image),
     ChainLayer(ChainLayers.perception_monitor,  shape=ChainLayers.perception_image),
     ChainLayer(ChainLayers.camera_readings,     Size.PANEL, ChainLayers.perception_image),
-    # the view, every tick: its window follows the pose
-    ChainLayer(ChainLayers.view,                Size.VIEW, ChainLayers.view, tick=True),
+    # the view: its window from the pose at the capture's time
+    ChainLayer(ChainLayers.view,                Size.VIEW, ChainLayers.view),
     ChainLayer(ChainLayers.view_monitor,        Size.VIEW, ChainLayers.view),
-    # the color, every tick, as the view: the silhouette takes its foreground
-    ChainLayer(ChainLayers.color,               Size.VIEW, ChainLayers.view, tick=True),
+    # the color, as the view: the silhouette takes its foreground
+    ChainLayer(ChainLayers.color,               Size.VIEW, ChainLayers.view),
     ChainLayer(ChainLayers.color_monitor,       Size.VIEW, ChainLayers.view),
     # the final picture's layers on the view, every tick, the silhouette after every camera's color
     ChainLayer(ChainLayers.view_pose,           tick=True),
     ChainLayer(ChainLayers.intro_pose),         # ticked by the intro figure, while it plays
     ChainLayer(ChainLayers.silhouette,          tick=True),
-    # the flow's stages, run by the render (`_run_flow`)
+    # the flow's stages, the motion and the bridge run per perception frame, the fluid a step a tick
     ChainLayer(ChainLayers.motion,              Size.LARGE),
     ChainLayer(ChainLayers.motion_monitor,      Size.LARGE),
     ChainLayer(ChainLayers.bridge,              Size.LARGE),

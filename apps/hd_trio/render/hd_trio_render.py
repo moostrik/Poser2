@@ -12,7 +12,7 @@ from modules.gl import Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.camera import HasCameraStatus
 from modules.flow import Domain, Port, hold_tick
-from modules.perception import Masks, PlayerGates, segmentation
+from modules.perception import Masks, PerceptionFrame, PlayerGates, segmentation
 from modules.pose import Frame, Similarity, AngleMotion, SCALAR_FEATURES
 from modules import render
 from modules.utils import Rect, Point2f, Color, fit
@@ -38,9 +38,10 @@ BORDER_WIDTH: float = 2.0       # px
 class HdTrioRender(Render):
     def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: Intro,
                  window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
-                 gates: Callable[[], PlayerGates]) -> None:
+                 gates: Callable[[], PlayerGates], pose_at: Callable[[int, float], Frame | None]) -> None:
         """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the intro figure, whose frames its window reads; `sources` the cameras, whose readings a monitor shows; `gates` the
-        player selector's, whose areas the perception monitor shows."""
+        player selector's, whose areas the perception monitor shows; `pose_at` a player's pose at a capture's time,
+        LERP's crossing read there, which places each perception frame's view."""
         super().__init__(window)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
@@ -48,6 +49,7 @@ class HdTrioRender(Render):
         self.flow: FlowSettings = flow
 
         self.board: RenderBoard = board
+        self._pose_at: Callable[[int, float], Frame | None] = pose_at
         self.frozen_board: render.FrozenBoard = render.FrozenBoard(board, Stage, SCALAR_FEATURES, self.num_cams)     # what the layers read the board through
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
@@ -58,13 +60,14 @@ class HdTrioRender(Render):
         view_masks: dict[int, Texture] = {}
         images: dict[int, render.PerceptionImageLayer] = {i: render.PerceptionImageLayer() for i in range(self.num_cams)}
         # The intro figure's window, worked out once on its camera's image; its figure is drawn on every screen
-        self._intro_window: ViewWindow = ViewWindow(intro.settings.cam_id, intro.frames, images[intro.settings.cam_id].texture, flow.view.window)
+        self._intro: Intro = intro
+        self._intro_window: ViewWindow = ViewWindow(images[intro.settings.cam_id].texture, flow.view.window)
         for i in range(self.num_cams):
             # One perception frame's image
             cam_image =     self.L[ChainLayers.perception_image][i] = images[i]
 
             # The view: the camera image and the mask, centered on the player's pose
-            view =          self.L[ChainLayers.view][i] =           ViewLayer(i, frozen, cam_image.texture, flow.view)
+            view =          self.L[ChainLayers.view][i] =           ViewLayer(cam_image.texture, flow.view)
             view_masks[i] = view.output.mask
 
             # The color: the view's image colorized and the density's track color
@@ -247,52 +250,60 @@ class HdTrioRender(Render):
 
     # ========== The perception's frames ==========
 
-    def _take_perception_frames(self) -> None:
-        """Each camera's perception frames since the last tick, oldest first: the image of the newest into its layer,
-        and its player's mask (RVM's), the last kept where a frame's segmentation did not run or the player's mask was
-        dropped, none where the frame has no player. While frozen the board gives none."""
+    def _run_perception_frames(self) -> None:
+        """Every perception frame since the last tick, each camera's oldest first, through the frame's layers
+        (`_run_perception_frame`). A tick without a frame runs none of them, so no stage works on a frame twice. With
+        `freeze_frame` the frozen board gives none and only the view and the color run, on the last frame."""
         for i in range(self.num_cams):
-            image = cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
-            for frame in self.frozen_board.take_perception_frames(i):
-                image.set_perception_frame(frame)
-                masks: segmentation.ImageDict | None = frame[Masks].masks
-                if masks is not None:                           # None: the segmenter did not run on it, the last one stays
-                    found: segmentation.Image | None = masks[min(masks)] if masks else None
-                    if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
-                        self._masks[i] = found
-
-    # ========== The flow ==========
-
-    def _set_view_inputs(self) -> None:
-        """Each camera's view input: the camera image, as the perception's layer holds it, and its player's mask."""
-        for i, _view in self.L[ChainLayers.view].items():
-            image = cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
-            cast(ViewLayer, _view).set_input(ViewInput(image.texture, image.timestamp, self._masks.get(i)))
-
-    def _set_color_inputs(self) -> None:
-        """Each camera's color input: its view's image and mask, and what the view was made from."""
-        for i, _color in self.L[ChainLayers.color].items():
-            view = cast(ViewLayer, self.L[ChainLayers.view][i])
-            cast(TrackColorLayer, _color).set_input(TrackColorInput(view.output.image, view.output.mask, view.made))
-
-    def _run_flow(self) -> None:
-        """Each camera's motion on its view's image, gated by its view's mask, and its bridge over the time since the
-        capture before, its density in the color stage's color; run when the view holds a new capture."""
-        for i in range(self.num_cams):
-            view = cast(ViewLayer, self.L[ChainLayers.view][i])
-            timestamp: float | None = view.timestamp
-            last: float | None = self._flow_timestamps.get(i)
-            if timestamp is None or timestamp == last:
+            frames: list[PerceptionFrame] = self.frozen_board.take_perception_frames(i)
+            if self.settings.freeze_frame:
+                self.L[ChainLayers.view][i].update()
+                self._run_color(i)
                 continue
-            interval: float = render.camera_frame_interval(timestamp, last, self.flow.motion.fps, self._dt, self._dt)
-            self._flow_timestamps[i] = timestamp
-            motion = cast(render.Motion2DLayer, self.L[ChainLayers.motion][i])
-            bridge = cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i])
-            color = cast(TrackColorLayer, self.L[ChainLayers.color][i])
-            motion.set_input(render.MotionInput(view.output.image, timestamp, interval, mask=view.output.mask))
-            motion.update()
-            bridge.set_input(render.BridgeInput(motion.output.velocity, interval, color.output.color, mask=view.output.mask))
-            bridge.update()
+            for index, frame in enumerate(frames):
+                self._run_perception_frame(i, frame, same_tick=index > 0)
+
+    def _run_perception_frame(self, i: int, frame: PerceptionFrame, same_tick: bool) -> None:
+        """One frame of camera `i`: its image into GL; the view of it with its player's mask (RVM's, the last kept
+        where the frame's segmentation did not run or the player's mask was dropped, none where the frame has no
+        player), its window from the player's pose at the frame's capture time; the color from the view; and, when the
+        view holds the frame, the motion on the view's image, gated by its mask, and the bridge over the time since the
+        capture before, its density in the color stage's color. `same_tick`: another frame in this tick, whose bridge
+        outputs the fluid takes with the last's."""
+        image = cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i])
+        view = cast(ViewLayer, self.L[ChainLayers.view][i])
+
+        image.set_perception_frame(frame)
+        image.update()
+        masks: segmentation.ImageDict | None = frame[Masks].masks
+        if masks is not None:                           # None: the segmenter did not run on it, the last one stays
+            found: segmentation.Image | None = masks[min(masks)] if masks else None
+            if found is None or found.mask is not None:     # a mask None (a batch the segmenter dropped) keeps the last one
+                self._masks[i] = found
+        view.set_input(ViewInput(image.texture, frame.timestamp, self._masks.get(i), self._pose_at(i, frame.timestamp)))
+        view.update()
+        color: TrackColorLayer = self._run_color(i)
+
+        if view.timestamp != frame.timestamp:           # no view of it: no player placed it
+            return
+        last: float | None = self._flow_timestamps.get(i)
+        interval: float = render.camera_frame_interval(frame.timestamp, last, self.flow.motion.fps, self._dt, self._dt)
+        self._flow_timestamps[i] = frame.timestamp
+        motion = cast(render.Motion2DLayer, self.L[ChainLayers.motion][i])
+        bridge = cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i])
+        motion.set_input(render.MotionInput(view.output.image, frame.timestamp, interval, mask=view.output.mask))
+        motion.update()
+        bridge.set_input(render.BridgeInput(motion.output.velocity, interval, color.output.color, mask=view.output.mask,
+                                            same_tick=same_tick))
+        bridge.update()
+
+    def _run_color(self, i: int) -> TrackColorLayer:
+        """Camera `i`'s color from its view's image and mask, and what the view was made from."""
+        view = cast(ViewLayer, self.L[ChainLayers.view][i])
+        color = cast(TrackColorLayer, self.L[ChainLayers.color][i])
+        color.set_input(TrackColorInput(view.output.image, view.output.mask, view.made))
+        color.update()
+        return color
 
     def _track_color(self, cam_id: int) -> Color:
         """`cam_id`'s player's track color."""
@@ -355,23 +366,17 @@ class HdTrioRender(Render):
                 s.enter()
             self._prev_state = state
 
-        self._take_perception_frames()
-
-        # The chain's layers, in its order, the view first, then the flow on the view
+        # The chain: each perception frame through the view and the flow, the layers on the view, the fluids
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
+        self._run_perception_frames()
         for layer_type in TICK_LAYERS:
-            if layer_type == ChainLayers.view:
-                self._set_view_inputs()     # from the perception's layers, taken in this tick
-            elif layer_type == ChainLayers.color:
-                self._set_color_inputs()
             for layer in self.L[layer_type].values():
                 layer.update()
-        self._run_flow()
         self._run_fluids()
 
-        # The intro figure, while the intro states show it: its window once, its lines on every screen
+        # The intro figure, while the intro states show it: its window once, from its LERP pose, its lines on every screen
         if state in INTRO_STATES:
-            self._intro_window.update()
+            self._intro_window.update(self._intro.frames.get_frame(Stage.LERP, self._intro.settings.cam_id))
             for layer in self.L[ChainLayers.intro_pose].values():
                 layer.update()
 

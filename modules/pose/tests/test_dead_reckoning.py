@@ -108,6 +108,28 @@ class DeadReckoningInterpolatorTest(unittest.TestCase):
         ok, err = out[ImagePoints2D].validate()
         self.assertTrue(ok, err)
 
+    def test_pose_at_reads_the_points_at_any_time_without_the_delay(self) -> None:
+        node = DeadReckoningInterpolator(_settings(output_delay=0.02))
+        self.assertIsNone(node.pose_at(10.0))
+        node.set(_pose(10.0, 0.5, 1.0))
+        out = node.pose_at(9.99)                       # before the frame: its state carried back
+        assert out is not None
+        self.assertAlmostEqual(_nose_x(out), 0.49, places=6)
+        self.assertEqual(out.timestamp, 9.99)
+        self.assertAlmostEqual(out[ImagePoints2D].get_score(P.nose), 0.8, places=6)
+
+    def test_pose_at_leaves_the_ticks_blend_as_it_is(self) -> None:
+        settings = _settings(max_horizon=0.2)
+        settings.blend_mode = BlendMode.RAMP
+        read, ticked = DeadReckoningInterpolator(settings), DeadReckoningInterpolator(settings)
+        for node in (read, ticked):
+            node.set(_pose(10.0, 0.5, 1.0))
+            node.update(10.02)
+            node.set(_pose(10.0 + FRAME, 0.55, 1.0))
+        read.pose_at(10.01)
+        for now in (10.05, 10.05 + FRAME / 2, 10.05 + FRAME):
+            self.assertAlmostEqual(_nose_x(read.update(now)), _nose_x(ticked.update(now)), places=6)
+
     def test_output_delay_aims_past_the_tick(self) -> None:
         node = DeadReckoningInterpolator(_settings(output_delay=0.02))
         node.set(_pose(10.0, 0.5, 1.0))

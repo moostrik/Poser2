@@ -4,7 +4,6 @@ import math
 import unittest
 from typing import cast
 
-from modules.board import HasFrames
 from modules.gl import Texture
 from modules.pose import BBox, Frame
 from modules.flow import fixed_window
@@ -46,14 +45,6 @@ class FakeTexture:
     allocated: bool = True
 
 
-class FakeBoard:
-    def __init__(self) -> None:
-        self.pose: Frame | None = None
-
-    def get_frame(self, stage: int, track_id: int) -> Frame | None:
-        return self.pose
-
-
 def pose_at(x: float) -> Frame:
     return Frame(track_id=0, cam_id=0, timestamp=x, features={BBox: BBox.from_rect(Rect(x, 0.2, 0.3, 0.6))})
 
@@ -62,23 +53,21 @@ class FixedViewTest(unittest.TestCase):
     def setUp(self) -> None:
         self.settings = ViewWindowSettings()
         self.settings.follow_pose = False
-        self.board = FakeBoard()
-        self.geometry = ViewWindow(0, cast(HasFrames, self.board), cast(Texture, FakeTexture()), self.settings)
+        self.geometry = ViewWindow(cast(Texture, FakeTexture()), self.settings)
 
     def test_the_view_stays_put_while_the_pose_moves_and_is_there_without_one(self) -> None:
-        self.geometry.update()
+        self.geometry.update(None)
         self.assertTrue(self.geometry.ready)
         without = self.geometry.image_geometry.crop_roi
         for x in (0.1, 0.5):
-            self.board.pose = pose_at(x)
-            self.geometry.update()
+            self.geometry.update(pose_at(x))
             self.assertEqual(self.geometry.image_geometry.crop_roi, without)
             self.assertEqual(self.geometry.image_geometry.rotation, 0.0)
         self.assertFalse(self.geometry.lost)
 
     def test_following_the_pose_needs_one(self) -> None:
         self.settings.follow_pose = True
-        self.geometry.update()
+        self.geometry.update(None)
         self.assertFalse(self.geometry.ready)
 
 
@@ -89,8 +78,8 @@ class DepthViewTest(unittest.TestCase):
         self.settings = ViewWindowSettings()
         self.settings.follow_pose = False
         self.settings.fixed_height = 0.5
-        self.geometry = ViewWindow(0, cast(HasFrames, FakeBoard()), cast(Texture, FakeTexture()), self.settings, fov=90.0)
-        self.geometry.update()
+        self.geometry = ViewWindow(cast(Texture, FakeTexture()), self.settings, fov=90.0)
+        self.geometry.update(None)
 
     def test_the_span_is_the_crops_share_of_the_image_span(self) -> None:
         crop = self.geometry.image_geometry.crop_roi
@@ -103,8 +92,8 @@ class DepthViewTest(unittest.TestCase):
         self.assertAlmostEqual(step[1], 1.0 / 200.0 / crop.height)
 
     def test_no_field_of_view_spans_nothing(self) -> None:
-        geometry = ViewWindow(0, cast(HasFrames, FakeBoard()), cast(Texture, FakeTexture()), self.settings)
-        geometry.update()
+        geometry = ViewWindow(cast(Texture, FakeTexture()), self.settings)
+        geometry.update(None)
         self.assertEqual(geometry.view_span, 0.0)
 
 

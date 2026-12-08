@@ -6,13 +6,12 @@ import numpy as np
 from dataclasses import dataclass
 
 # Local application imports
-from modules.board import HasFrames
 from modules.flow import fixed_window
 from modules.pose import Frame, ImagePoints2D, Points2D, PointLandmark
 from modules.render import DataCache
 from modules.utils import Rect, Point2f, Quad
 from modules.gl import Texture
-from ....settings import ViewWindowSettings, SnapPoint, Stage
+from ....settings import ViewWindowSettings, SnapPoint
 
 
 @dataclass
@@ -26,15 +25,13 @@ class CamGeometry:
 class ViewWindow:
     """The window of the camera image the view shows, placed from the player's pose points in the image
     (`ImagePoints2D`) by its anchor points (the shoulders' and the hips' midpoints), or a fixed window; and the pose's
-    points in it. It draws nothing; the view's
+    points in it. Its owner hands it the pose (`update`). It draws nothing; the view's
     crop and mask, the foreground and the center pose read it. Image coordinates are normalized per axis, so
     `cam_texture`'s aspect is what turns them into true proportions.
     """
 
-    def __init__(self, cam_id: int, board: HasFrames, cam_texture: Texture, settings: ViewWindowSettings | None = None, fov: float = 0.0) -> None:
+    def __init__(self, cam_texture: Texture, settings: ViewWindowSettings | None = None, fov: float = 0.0) -> None:
         """`fov` is the camera image's horizontal field of view (degrees), for `view_span`; 0 for a camera without depth."""
-        self._cam_id: int = cam_id
-        self._board: HasFrames = board
         self._cam_texture: Texture = cam_texture
         self._image_span: float = 2.0 * math.tan(math.radians(fov) / 2.0)     # metres the camera image spans per metre of depth
         self._data_cache: DataCache[Frame] = DataCache[Frame]()
@@ -123,9 +120,8 @@ class ViewWindow:
         """Pose points in crop space [0,1], or None if no pose."""
         return self._transformed_points
 
-    def update(self) -> None:
-        """Calculate anchor points and derived geometry from the current pose, LERP's."""
-        pose: Frame | None = self._board.get_frame(Stage.LERP, self._cam_id)
+    def update(self, pose: Frame | None) -> None:
+        """Calculate anchor points and derived geometry from `pose`, None without a player."""
         self._data_cache.set(pose)
         if not self.settings.follow_pose:
             self._update_fixed(pose)

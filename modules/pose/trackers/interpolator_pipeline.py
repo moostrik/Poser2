@@ -40,6 +40,16 @@ class InterpolatorPipeline:
                     pose = replace(pose, {ft: interpolated[ft]})
         return None if pose is None else replace(pose, {}, timestamp=now)
 
+    def pose_at(self, time: float) -> Frame | None:
+        """The nodes' poses read at ``time`` (`InterpolatorNode.pose_at`), merged into one frame stamped ``time``;
+        None when no node reads one."""
+        pose: Frame | None = None
+        for node in self._nodes:
+            interpolated: Frame | None = node.pose_at(time)
+            if interpolated is not None:
+                pose = interpolated if pose is None else replace(pose, {node.feature_type: interpolated[node.feature_type]})
+        return None if pose is None else replace(pose, {}, timestamp=time)
+
     def reset(self) -> None:
         """Reset all nodes in the pipeline."""
         for node in self._nodes:
