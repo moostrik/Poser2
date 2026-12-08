@@ -202,11 +202,11 @@ def build_log_drawer(buf: LogRingBuffer | None) -> tuple:
 
     ui.timer(LOG_INTERVAL, _poll_log)   # stopped by NiceGUI when the client is gone
 
-    # The page's script (panel.js) tells the server when the user scrolls away from the bottom
-    # and makes the handle drag the drawer's height.
+    # The page's script (panel.js) tells the server when the user scrolls away from the bottom,
+    # makes the handle drag the drawer's height, and leaves room at the page's foot as high as the drawer is.
     log_area.on('scroll', lambda: ui.run_javascript(f'panel.reportScroll({log_area.id})'))
     ui.on('log_scroll', lambda e: state.update({'auto_scroll': e.args.get('atBottom', True)}))
-    ui.run_javascript(f'panel.dragHandle({drag_handle.id}, {drawer.id})')
+    ui.run_javascript(f'panel.dragHandle({drag_handle.id}, {drawer.id}); panel.drawerRoom({drawer.id})')
 
     visible = {'v': False}
 

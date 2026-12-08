@@ -36,7 +36,8 @@ app changes a list's children only on a load, so its tick sends a changed list w
 (`ValueDiff.lists`), and the panel replaces that list's children. A change the app refuses sends the list back.
 
 The log drawer looks for new lines every `LOG_INTERVAL` (250 ms) while it is open, and holds at most as many lines
-as its log buffer.
+as its log buffer. It lies over the page's foot, so the page leaves room under a tab as high as the drawer is, none
+while it is closed (`panel.drawerRoom`); a tab ends where its content does.
 
 ## Measured
 

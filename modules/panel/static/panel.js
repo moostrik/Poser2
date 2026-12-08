@@ -234,6 +234,16 @@ window.panel = (function () {
     });
   }
 
+  // The page's foot leaves room as high as the log drawer is, which lies over it: none while it is closed, its height
+  // while it is open or dragged, so a tab's end scrolls up above it.
+  function drawerRoom(drawerId) {
+    const drawer = element(drawerId);
+    if (!drawer) return;
+    new ResizeObserver(function () {
+      document.body.style.paddingBottom = drawer.offsetHeight + "px";
+    }).observe(drawer);
+  }
+
   // Tells the server whether the log area is scrolled to its bottom (`log_scroll` event), so it
   // keeps following new lines only while the user has not scrolled up.
   function reportScroll(areaId) {
@@ -256,6 +266,7 @@ window.panel = (function () {
     showDescriptions: showDescriptions,
     titleCutText: titleCutText,
     dragHandle: dragHandle,
+    drawerRoom: drawerRoom,
     reportScroll: reportScroll,
     scrollToBottom: scrollToBottom,
   };

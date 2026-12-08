@@ -442,7 +442,7 @@ class TabBar:
     def panels_for(self, entries: list[TabEntry], controls: list[Bound], marks: Marks) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
-        with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-tab rounded").style("padding-bottom: 320px;"):
+        with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-tab rounded"):
             for name, settings in entries:
                 with ui.tab_panel(self.tab_of[name]) as panel:
                     for toggle in TOGGLES:

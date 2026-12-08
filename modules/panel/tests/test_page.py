@@ -129,6 +129,21 @@ class TestPage(unittest.TestCase):
         self.page.keyboard.press("Escape")
         overlay.wait_for(state="hidden")
 
+    def test_the_page_leaves_room_for_the_open_log_drawer_only(self) -> None:
+        room = "() => parseFloat(getComputedStyle(document.body).paddingBottom) || 0"
+        self.assertEqual(self.page.evaluate(room), 0)
+        self.page.locator(".test-log-toggle").click()
+        drawer = self.page.locator(".log-drawer")
+        drawer.wait_for(state="visible")
+        self.page.wait_for_timeout(200)
+        height = self.page.evaluate("() => document.querySelector('.log-drawer').offsetHeight")
+        self.assertGreater(height, 0)
+        self.assertAlmostEqual(self.page.evaluate(room), height, delta=1.0)
+        self.page.locator(".log-drawer .q-btn:has(i:text-is('terminal'))").first.click()
+        drawer.wait_for(state="hidden")
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.page.evaluate(room), 0)
+
     def test_a_digit_drag_steps_its_place_and_clamps(self) -> None:
         # the number is 1.0, 0 to 5: its ones are character 0, its tenths character 2
         self.assertEqual(self.drag(0, 2 * PIXELS + 2), "3.0")

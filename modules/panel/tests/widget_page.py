@@ -12,6 +12,7 @@ from nicegui import app, ui
 from modules.settings import BaseSettings, Field, Group, GroupList, Pinned, Widget
 from modules.utils import Color, Point2f, Rect, Verdict
 
+from ..log_drawer import build_log_drawer
 from ..page import STATIC_DIR, STATIC_URL, body, head, pinned_bar
 from ..marks import Marks
 from ..state import PanelState
@@ -98,6 +99,8 @@ def main() -> None:
         with ui.column().classes("w-full max-w-3xl mx-auto px-4"):
             pinned_bar(root, [], state)
             body(root, [], state, marks=Marks(root, {}), depth=0, expansions=[], path="")
+        _, toggle = build_log_drawer(None)
+        ui.button("Log", on_click=toggle).classes("test-log-toggle")
         # the light's word comes after the page is drawn, as a camera's verdict does
         ui.timer(0.5, lambda: setattr(root.widgets, "status", Verdict.GREEN), once=True)
 
