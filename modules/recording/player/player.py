@@ -532,9 +532,10 @@ class Player(Thread):
     def _pause(self, state: State) -> State:
         """What plays holds on the frame it handed over last; what loads to play shows its first frame instead. The
         state after it."""
-        if state == State.PLAYING and self.playing is not None:
-            self.playing.clock.hold(perf_counter())     # shared by the chunk ending, if any
-            for readers in (self.playing, self.ending):
+        playing: ChunkReaders | None = self.playing
+        if state == State.PLAYING and playing is not None:
+            playing.clock.hold(perf_counter())     # shared by the chunk ending, if any
+            for readers in (playing, self.ending):
                 if readers is not None:
                     readers.wake()
             shown: tuple[int, int] | None = self.hand_over.handed_over(0)
@@ -542,6 +543,10 @@ class Player(Thread):
                 place: int = self._timeline().global_frame(*shown)
                 with self.playback_lock:
                     self.paused_place = place
+                line: CaptureLine | None = playing.capture_line(0, shown[1]) if shown[0] == playing.chunk else None
+                if line is not None:        # every other camera on to the frame of camera 0's moment, as a step lands
+                    playing.clock.step(line.timestamp, playing.period / 2.0, perf_counter())
+                    playing.wake()
             return State.PAUSED
         if state in (State.PAUSED, State.SHOWING):
             return state
