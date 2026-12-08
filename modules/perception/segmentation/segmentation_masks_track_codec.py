@@ -21,7 +21,7 @@ from .image import Image, ImageDict
 SEGMENTATION_MASKS_TRACK: str = 'segmentation_masks'
 SEGMENTATION_BOXES_TRACK: str = 'segmentation_boxes'
 
-MASK_QUALITY: int = 10          # the masks' constant quality, `-q:v`: the edge's error 0.5 of 255 (RECORDING.md)
+MASK_QUALITY: int = 30          # the masks' constant quality, `-q:v`: the video's (RECORDING.md)
 BOX_COLUMNS: tuple[str, ...] = ('box_x_px', 'box_y_px', 'box_width_px', 'box_height_px')
 SEGMENTATION_BOX_COLUMNS: tuple[str, ...] = ('tile', 'track_id', *BOX_COLUMNS)
 BOX_DECIMALS: int = 2

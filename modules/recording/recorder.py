@@ -51,7 +51,7 @@ class RecorderSettings(BaseSettings):
     join_queued:        Field[int]              = Field(0, access=Field.DISPLAY, description="Items waiting in the join's inbox")
     silent_tracks:      Field[str]              = Field("", access=Field.DISPLAY, description="Tracks that send nothing, per camera")
 
-    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The codec of a picture that is only looked at")
+    video_codec:        Field[ClipCodec]        = Field(ClipCodec.H264, access=Field.INIT, block=True, description="The codec of a lossy 8-bit picture")
     video_quality:      Field[int]              = Field(0, min=0, max=51, access=Field.INIT, description="Its constant quality, lower is better (0 = encoder default)")
     keyframe_interval:  Field[int]              = Field(0, access=Field.INIT, description="Keyframe interval in frames (0 = encoder default, 1 = every frame)")
     video_encoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip every picture track is encoded on")

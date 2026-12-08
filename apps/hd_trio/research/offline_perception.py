@@ -174,7 +174,7 @@ class OfflinePass:
             timestamps: list[float] = [line.timestamp for line in captures[cam_id].lines]
             assert mask_header.pixel_format is not None and mask_header.fidelity is not None
             writer = StreamWriter(mask_header.pixel_format, mask_header.fidelity, video.video_encoder, video.keyframe_interval,
-                                  mask_header.quality)
+                                  mask_header.quality, video.video_codec)
             writer.start(str(ChunkFiles(work, cam_id, CHUNK).picture(mask_header.name)), fps)
             outputs[cam_id] = CameraOutput(timestamps, {t: i for i, t in enumerate(timestamps)}, writer,
                                            np.zeros((self.mask_size[1], self.mask_size[0] * CAM_PLAYERS), np.uint8))

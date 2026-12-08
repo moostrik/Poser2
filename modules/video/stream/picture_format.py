@@ -81,8 +81,8 @@ def decode_pix_fmt(pixel_format: PixelFormat, nv12: bool, color: bool) -> str:
 def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, quality: int = 0,
                    codec: ClipCodec = ClipCodec.HEVC, keyframe_interval: int = 0) -> list[str]:
     """ffmpeg's output options for a picture track on `hardware` (not AUTO): exact, lossless, on the GPU or the CPU;
-    lossy at the producer's `quality` in HEVC; at the recorder's `codec` and `quality` (0: the encoder's default). A
-    12-bit picture is HEVC, on the iGPU or the CPU, and HEVC is tagged `hvc1`. A gray picture's stream is tagged full
+    lossy at the producer's `quality` in the recorder's `codec`; at the recorder's `codec` and `quality` (0: the
+    encoder's default). A 12-bit picture is HEVC, on the iGPU or the CPU, and HEVC is tagged `hvc1`. A gray picture's stream is tagged full
     range, as its codes are. Only the recorder's pictures have B-frames, so every other stream's
     frames are stored in their order. A keyframe every `keyframe_interval` frames exactly (0: as the encoder likes).
     Raises ValueError where `hardware` has no encoder that holds the picture."""
@@ -99,8 +99,6 @@ def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hard
             args = ['-c:v', encoder_name(ClipCodec.HEVC, hardware), '-x265-params', 'lossless=1']
         else:
             raise ValueError(f'{hardware.value} has no lossless encoder: an exact picture is recorded on the GPU or the CPU')
-    elif fidelity == Fidelity.LOSSY:
-        args = ['-c:v', encoder_name(ClipCodec.HEVC, hardware)] + (['-q:v', str(quality)] if quality > 0 else [])
     else:
         args = ['-c:v', encoder_name(ClipCodec.HEVC if twelve else codec, hardware)] + (['-q:v', str(quality)] if quality > 0 else [])
     args += ['-pix_fmt', pix_fmt]
