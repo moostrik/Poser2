@@ -429,6 +429,49 @@ class SeekTest(unittest.TestCase):
                 self.check(path, pixel_format, video.Hardware.iGPU)
 
     @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
+    def test_an_8_bit_picture_reads_the_same_on_each_chip_as_on_the_cpu(self) -> None:
+        shape: tuple[int, int] = (304, 480)
+        rng: np.random.Generator = np.random.default_rng(1)
+        noise: np.ndarray = rng.integers(0, 40, (*shape, 3), np.uint8)     # so a chip's rounding would show
+        # the decoded pictures: BGR is converted from them, from NV12 off a chip and from planar YUV off the CPU
+        tracks: list[tuple[str, video.PixelFormat, video.Fidelity, bool, Callable[[int], np.ndarray]]] = [
+            ('color', video.PixelFormat.COLOR, video.Fidelity.RECORDER, True,
+             lambda i: np.stack([self.picture(i, shape, 30, 180)] * 3, axis=2) + noise),
+            ('masks', video.PixelFormat.GRAY, video.Fidelity.LOSSY, False,
+             lambda i: self.picture(i, shape, 0, 215) + noise[..., 0])]
+        chips: list[video.Hardware] = [video.Hardware.iGPU, video.Hardware.GPU]
+        for title, pixel_format, fidelity, nv12, picture in tracks:
+            path: str = os.path.join(self.folder.name, f'0_{title}_000.mp4')
+            writer = video.StreamWriter(pixel_format, fidelity, video.Hardware.CPU, codec=video.ClipCodec.H264)
+            writer.start(path, 60.0)
+            for i in range(self.COUNT):
+                writer.submit_frame(picture(i))
+            writer.stop()
+            self.assertFalse(writer.failed)
+            cpu: list[np.ndarray] = self.read(path, pixel_format, nv12, video.Hardware.CPU)
+            self.assertEqual(len(cpu), self.COUNT - self.FIRST)
+            for chip in chips:
+                if not video.decoder_works(chip, path):
+                    continue
+                with self.subTest(track=title, nv12=nv12, chip=chip.value):
+                    on_chip: list[np.ndarray] = self.read(path, pixel_format, nv12, chip)
+                    self.assertEqual(len(on_chip), len(cpu))
+                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(on_chip, cpu)))
+
+    def read(self, path: str, pixel_format: video.PixelFormat, nv12: bool, decoder: video.Hardware) -> list[np.ndarray]:
+        """The frames from `FIRST` on, as the reader hands them out."""
+        read: list[np.ndarray] = []
+        reader = StreamReader(0, 'stream', lambda _c, _t, frame, _chunk, _number: read.append(frame.copy()),
+                              pixel_format == video.PixelFormat.COLOR, decoder, 1000.0, pixel_format, nv12=nv12)
+        reader.load(path, 0, self.FIRST)
+        self.assertTrue(wait_for(reader.is_loaded))
+        with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
+            reader.play()
+            self.assertTrue(wait_for(lambda: not reader.is_playing(), 20.0))
+            reader.join()
+        return read
+
+    @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
     def test_a_clip_plays(self) -> None:
         path: str = os.path.join(self.folder.name, '0_color_000.mp4')
         writer = video.ClipWriter(path, 30.0, video.h264_encode(video.Hardware.CPU))

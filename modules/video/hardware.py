@@ -40,12 +40,19 @@ def encoder_name(codec: ClipCodec, hardware: Hardware) -> str:
     return ENCODER_NAMES[(codec, hardware)]
 
 
-def hwaccel_args(hardware: Hardware) -> list[str]:
+DOWNLOAD_FILTER: str = 'hwdownload,format=nv12'     # an 8-bit frame on the chip copied to memory
+
+
+def hwaccel_args(hardware: Hardware, on_chip: bool = False) -> list[str]:
     """ffmpeg's input options for a hardware decode on `hardware`; none for the CPU (and AUTO), which decodes in
-    software."""
+    software. `on_chip`: the frames stay on the chip, for `DOWNLOAD_FILTER` to copy to memory, which ffmpeg's own copy
+    does slower; a decode that falls back to software then fails instead of going on without a word."""
     adapter = DECODE_ADAPTERS.get(hardware)
     if adapter is None:
         return []
+    if on_chip:
+        return ['-init_hw_device', f'{DECODE_API}=chip:{adapter}', '-hwaccel', DECODE_API, '-hwaccel_device', 'chip',
+                '-hwaccel_output_format', 'd3d12']
     return ['-hwaccel', DECODE_API, '-hwaccel_device', str(adapter)]
 
 
@@ -56,8 +63,8 @@ def decoder_works(hardware: Hardware, path: str) -> bool:
     adapter = DECODE_ADAPTERS.get(hardware)
     if adapter is None:
         return True
-    args = ['-nostdin', '-init_hw_device', f'{DECODE_API}=chip:{adapter}', '-hwaccel', DECODE_API, '-hwaccel_device', 'chip',
-            '-hwaccel_output_format', 'd3d12', '-i', path, '-frames:v', '3', '-vf', 'hwdownload,format=nv12', '-f', 'null', '-']
+    args = ['-nostdin', *hwaccel_args(hardware, on_chip=True), '-i', path, '-frames:v', '3', '-vf', DOWNLOAD_FILTER,
+            '-f', 'null', '-']
     try:
         run(args, timeout=20)
     except (OSError, RuntimeError) as e:
