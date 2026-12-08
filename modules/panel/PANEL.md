@@ -93,6 +93,15 @@ compared: a `DISPLAY` or unsaved field an older file still holds is left out, an
 change them. After a load the app's values arrive with the next link tick, so the icon can show amber for that
 long.
 
+The comparison gives the paths of the fields that differ (`SettingsFile.paths`, ``"<instance path>.<field>"``), so the
+page marks where a change is, amber as the file button, a status (`marks.Marks`, one per client): a tab's name while
+a path lies under it, the active tab's included, or while its part has no file loaded; a group's title or a layer
+row's name while a path lies under it, folded or open; a field's name while its path is in the set; a layer's `tune`
+icon while a path lies in its overlay's group. Each element takes its path from the tree (`mirror.walk`), a layer
+row its monitor's (`monitors.fluid_0`), not its list's. A file holds a shared value only at its source, so only the
+source is marked; a layer list is marked whole. Save, Revert and a load compare again, so every mark clears; an
+element the page builds again leaves the marks.
+
 ## The pinned bar
 
 The bar above the tabs holds the pinned fields of the whole tree (`Pinned.MAIN`), in the order of the panel's cards; a pinned

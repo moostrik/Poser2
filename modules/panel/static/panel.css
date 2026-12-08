@@ -436,3 +436,8 @@ fieldset.poser-group--folded { padding-bottom: 0; }
 .poser-overlay { width: 560px; max-width: 90vw; padding: 8px; border: 1px solid var(--poser-border); border-radius: 6px; }
 .poser-overlay-title { gap: 8px; margin-bottom: 8px; }
 .poser-overlay-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); }
+
+/* An unsaved mark (marks.Marks): a tab's name, a group's title, a layer row's name, a field's name or a layer's tune
+   icon in amber, a status, while a value in it differs from its loaded file. */
+.poser-unsaved, .poser-field-name.poser-unsaved { color: var(--poser-attention) !important; }
+.q-tab.poser-unsaved .q-tab__label { color: var(--poser-attention); }

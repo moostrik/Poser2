@@ -24,6 +24,7 @@ from .log_drawer import LOG_DRAWER_DEFAULT_HEIGHT, build_log_drawer
 from .dialog import ROLE_CLASSES, ActionRole, confirm
 from .file_button import file_button
 from .settings_file import SettingsFile
+from .marks import Marks
 from .state import PanelState
 
 logger = logging.getLogger(__name__)
@@ -74,7 +75,7 @@ def tab_entries(root: BaseSettings) -> list[TabEntry]:
 
 # -- groups ------------------------------------------------------------------------------
 
-def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
+def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
          depth: int, expansions: list[Foldable], path: str, layers: Layers | None = None,
          overlays: bool = True) -> None:
     """One settings instance's content, in the current slot: its fields in blocks, then a group per child
@@ -86,12 +87,12 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
     first one are a block too. *controls* collects the bound controls, to unbind when the client is gone,
     *expansions* the groups, for the expand/collapse-all buttons; *layers* what the layer lists show in their rows,
     its own child of layers or else its row's. A list's fold state is kept as a group's, open at first.
-    *root* is the tree *path* starts from.
+    *marks* are the client's unsaved marks, and its tree.
     """
     for name, child in settings.children.items():
         group = getattr(type(settings), name, None)
         if isinstance(group, Group) and group.layers:
-            layers = Layers(child, partial(_layer_card, state=state, root=root, path=state.card_key(path, name),
+            layers = Layers(child, partial(_layer_card, state=state, marks=marks, path=state.card_key(path, name),
                                            expansions=expansions))
     with ui.column().classes("poser-body w-full"):
         fields = [(name, field) for name, field in settings.fields.items() if field.visible]
@@ -108,6 +109,8 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
                         block = ui.element("div").classes("poser-block")
                     with block:
                         control = build_entry(settings, name, field, layers, list_fold(field, state, path, name), lists)
+                    if control.title_label is not None:
+                        marks.add(control.title_label, settings, name)
                     if control.bound:
                         controls.append(control)
 
@@ -117,7 +120,7 @@ def body(settings: BaseSettings, controls: list[Control], state: PanelState, *, 
                 continue
             description: str = group.description if isinstance(group, Group) else ""
             active_when = group.active_when if isinstance(group, Group) else None
-            group_box(name, child, controls, state, root=root, depth=depth, expansions=expansions, path=path,
+            group_box(name, child, controls, state, marks=marks, depth=depth, expansions=expansions, path=path,
                       description=description, layers=layers,
                       parent=settings if active_when is not None else None, active_when=active_when)
 
@@ -130,7 +133,7 @@ def list_fold(field: Field, state: PanelState, path: str, name: str) -> ListFold
     return ListFold(state.card_open(key, default=True), lambda open: state.set_card_open(key, open))
 
 
-def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
+def group_box(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
               depth: int, expansions: list[Foldable], path: str, description: str = "",
               layers: Layers | None = None, parent: BaseSettings | None = None,
               active_when: tuple[str, Any] | None = None) -> None:
@@ -148,10 +151,11 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
                    on_fold=lambda open: state.set_card_open(key, open),
                    on_all=(lambda: fold_all([box, *inner])) if holds_groups else None)
     box.element.classes("w-full" + (" poser-inactive" if settings.inactive else ""))
+    marks.add(box.title, settings)
     expansions.append(box)
     if parent is None or active_when is None:
         with box.body:
-            body(settings, controls, state, root=root, depth=depth + 1, expansions=inner, path=key, layers=layers)
+            body(settings, controls, state, marks=marks, depth=depth + 1, expansions=inner, path=key, layers=layers)
         expansions.extend(inner)
         return
 
@@ -161,7 +165,7 @@ def group_box(name: str, settings: BaseSettings, controls: list[Control], state:
         box.body.clear()
         inner.clear()
         with box.body:
-            body(settings, activity.controls, state, root=root, depth=depth + 1, expansions=inner, path=key,
+            body(settings, activity.controls, state, marks=marks, depth=depth + 1, expansions=inner, path=key,
                  layers=layers)
         expansions.extend(inner)
 
@@ -183,16 +187,16 @@ def fold_all(groups: list[Foldable]) -> None:
 
 
 def _layer_card(name: str, settings: BaseSettings | None, header: Callable[[], None], controls: list[Control], *,
-                state: PanelState, root: BaseSettings, path: str, expansions: list[Foldable]) -> None:
+                state: PanelState, marks: Marks, path: str, expansions: list[Foldable]) -> None:
     """A layer's row of a layer list: `header` builds its remove and its drag handle; a layer without settings is its
     row alone (`controls.CardBuilder`). *expansions* are the tab's, which take the row and its groups."""
     if settings is None:
         LayerRow(generate_label(name), header, foldable=False)
         return
-    layer_row(name, settings, controls, state, root=root, path=path, header=header, expansions=expansions)
+    layer_row(name, settings, controls, state, marks=marks, path=path, header=header, expansions=expansions)
 
 
-def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, root: BaseSettings,
+def layer_row(name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *, marks: Marks,
               path: str, expansions: list[Foldable], header: Callable[[], None] | None = None) -> None:
     """A layer's row and, open, its settings under it (`controls.LayerRow`): its fields, then its groups as group boxes,
     greyed and locked when it is inactive; with groups inside, an icon in the
@@ -219,22 +223,24 @@ def layer_row(name: str, settings: BaseSettings, controls: list[Control], state:
                     if control.bound:
                         controls.append(control)
         for child_name, child in overlays:
-            overlay(label, child_name, child, controls, state, root=root, path=state.card_key(key, child_name))
+            overlay(label, child_name, child, controls, state, marks=marks, path=state.card_key(key, child_name))
         if header is not None:
             header()
 
     if inline:
         row = LayerRow(label, icons, foldable=False)
+        marks.add(row.title, settings)
         if settings.inactive:
             row.element.classes("poser-inactive")
         return
     row = LayerRow(label, icons, open=state.card_open(key),
                    on_fold=lambda open: state.set_card_open(key, open),
                    on_all=(lambda: fold_all([row, *inner])) if holds_groups else None)
+    marks.add(row.title, settings)
     if settings.inactive:
         row.element.classes("poser-inactive")
     with row.body:
-        body(settings, controls, state, root=root, depth=1, expansions=inner, path=key, overlays=False)
+        body(settings, controls, state, marks=marks, depth=1, expansions=inner, path=key, overlays=False)
     expansions.extend([row, *inner])
 
 
@@ -248,7 +254,7 @@ def _is_overlay(settings: BaseSettings, name: str) -> bool:
 
 
 def overlay(layer: str, name: str, settings: BaseSettings, controls: list[Control], state: PanelState, *,
-            root: BaseSettings, path: str) -> None:
+            marks: Marks, path: str) -> None:
     """A layer's group in an overlay, in the current slot: a `tune` icon that opens it at the row, titled
     "<layer> · <group>", its fields and groups built as in a tab. It stays open while its controls are used and
     closes on a click outside or on its close icon; its red reset icon asks, then sets the group back to its
@@ -261,10 +267,11 @@ def overlay(layer: str, name: str, settings: BaseSettings, controls: list[Contro
                 ui.label(title).classes("poser-overlay-name")
                 ui.space()
                 reset = ui.icon("o_restart_alt").classes("poser-icon poser-icon-destructive").tooltip("Reset to defaults")
-                reset.on("click", lambda: ask(lambda: mirror.reset(root, path)))
+                reset.on("click", lambda: ask(lambda: mirror.reset(marks.root, path)))
                 ui.icon("close").classes("poser-icon").tooltip("Close").on("click", menu.close)
-            body(settings, controls, state, root=root, depth=0, expansions=[], path=path)
+            body(settings, controls, state, marks=marks, depth=0, expansions=[], path=path)
     icon.on("click.stop", lambda: None)
+    marks.add(icon, settings)
 
 
 # -- the header --------------------------------------------------------------------------
@@ -399,9 +406,10 @@ def _readout_row(readouts: list[tuple[BaseSettings, str, Field]], controls: list
 
 class TabBar:
     """The tabs of one client and, at the right of their row, their toolbar: the init toggle and expand/collapse-all
-    act on the active tab. The state remembers the active tab and each tab's toggles."""
+    act on the active tab. The state remembers the active tab and each tab's toggles. A tab's name is marked while a
+    value in it differs from its file (`Marks`)."""
 
-    def __init__(self, entries: list[TabEntry], state: PanelState) -> None:
+    def __init__(self, entries: list[TabEntry], state: PanelState, marks: Marks) -> None:
         self.state = state
         self.active = state.active_tab([entry.path for entry in entries])
         self.panels: dict[str, ui.tab_panel] = {}
@@ -416,6 +424,7 @@ class TabBar:
                     tab = ui.tab(entry.path, label=generate_label(entry.path.rsplit(".", 1)[-1]))
                     tab.on("click", partial(self.select, entry.path))
                     self.tab_of[entry.path] = tab
+                    marks.add_tab(tab, entry.path, marks.files.get(entry.path.rsplit(".", 1)[-1]))
             for toggle in TOGGLES:
                 self.buttons[toggle] = ui.button(icon=toggle.icon, on_click=partial(self.toggle, toggle),
                                                  color=None).props(ICON_BUTTON).classes("poser-icon-button").tooltip(
@@ -425,7 +434,7 @@ class TabBar:
         self.show_toggles()
         ui.add_head_html("<script>panel.keepTabScroll();</script>")   # each tab keeps its scroll position
 
-    def panels_for(self, entries: list[TabEntry], controls: list[Control], root: BaseSettings) -> None:
+    def panels_for(self, entries: list[TabEntry], controls: list[Control], marks: Marks) -> None:
         """The tab panels, one per entry, each holding its settings' body with the tab's hidden
         types applied; the active tab's panel is shown."""
         with ui.tab_panels(self.tabs, value=self.tab_of[self.active]).classes("w-full poser-tab rounded").style("padding-bottom: 320px;"):
@@ -435,7 +444,7 @@ class TabBar:
                         if self.state.hidden(name, toggle.key, toggle.default):
                             panel.classes(add=toggle.css)
                     expansions: list[Foldable] = []
-                    body(settings, controls, self.state, root=root, depth=0, expansions=expansions, path=name)
+                    body(settings, controls, self.state, marks=marks, depth=0, expansions=expansions, path=name)
                 self.panels[name] = panel
                 self.expansions[name] = expansions
 
@@ -493,6 +502,8 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
     feeds the log drawer; *files* are the parts' settings files, by part."""
     controls: list[Control] = []    # the bound controls of this client
     ui.context.client.on_delete(partial(unbind, controls))     # before the build, which can fail halfway
+    marks = Marks(root, files)
+    ui.context.client.on_delete(marks.unbind)
     head(name)
     entries = tab_entries(root)
     toggle_log: list[Callable[[], None]] = []
@@ -501,7 +512,7 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
         header(list(files.values()), state, name=name, port=port, on_exit=on_exit, toggle_log=toggle_log)
         pinned_bar(root, controls, state)
         if entries:
-            tab_bar = TabBar(entries, state)
+            tab_bar = TabBar(entries, state, marks)
         else:
             ui.label("No settings registered.")
 
@@ -510,5 +521,5 @@ def build_page(root: BaseSettings, state: PanelState, *, name: str, port: int,
     toggle_log.append(toggle)
 
     if entries:
-        tab_bar.panels_for(entries, controls, root)
+        tab_bar.panels_for(entries, controls, marks)
     return len(controls)

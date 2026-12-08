@@ -167,6 +167,7 @@ class Control:
         self.shown = self.value()
         self._writing = False
         self.fits = False       # set by `fit`: a box of the control's grows its span to fit a text
+        self.title_label: ui.label | None = None    # its name, set by `title`
         self.build()
         self._watched: list[Field] = self.watched() if self.bound else []
         for watched in self._watched:
@@ -240,6 +241,7 @@ class Control:
         """A title label with the description as its hover tooltip, unless `hover` is off; a link icon after it when
         the field is one end of a share (`BaseSettings.wiring_label`), whose owner or targets the tooltip names."""
         title = ui.label(self.label).classes(f"poser-field-name {classes}")
+        self.title_label = title
         with title:
             if self.settings.wiring_label(self.name) is not None:
                 ui.icon("o_link").classes("poser-link-icon")
@@ -1242,9 +1244,9 @@ class GroupBox:
         with self.element:
             with ui.element("legend").classes("poser-group-legend") as legend:
                 self.arrow: ui.icon = ui.icon("arrow_right").classes("poser-icon poser-fold-arrow")
-                title = ui.label(label)
+                self.title: ui.label = ui.label(label)
                 if description:
-                    title.tooltip(description)
+                    self.title.tooltip(description)
                 ui.element("span").classes("poser-group-edge")
                 if on_highlight is not None:
                     self._palette()
@@ -1328,9 +1330,9 @@ class LayerRow:
             with ui.row().classes("poser-list-row poser-layer-row no-wrap") as row:
                 ui.icon("arrow_right").classes("poser-icon poser-fold-arrow"
                                                + ("" if foldable else " poser-no-fold"))
-                title = ui.label(label).classes("poser-item")
+                self.title: ui.label = ui.label(label).classes("poser-item")
                 if description:
-                    title.tooltip(description)
+                    self.title.tooltip(description)
                 if on_all is not None:
                     expand_all(on_all)
                 header()
@@ -1479,7 +1481,7 @@ class LayerList(SortableList):
         fold the list. As the new list it reads "New <name>" with a hint, its number left out."""
         name, _, note = self.label.partition(" · ")
         with ui.row().classes("items-baseline gap-1 no-wrap"):
-            self.tooltip(ui.label(name).classes("poser-list-name"))
+            self.title_label = self.tooltip(ui.label(name).classes("poser-list-name"))
             if note:
                 ui.label(f"· {note}").classes("poser-field-name poser-list-note")
             ui.label(f"New {name.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")

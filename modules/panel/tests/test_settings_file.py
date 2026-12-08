@@ -71,6 +71,23 @@ class TestSettingsFile(unittest.TestCase):
         self.assertTrue(self.file.changed)
         self.assertEqual(self.told, [("studio", True)])
 
+    def test_the_changed_fields_paths(self) -> None:
+        self.write(self.root.setup, "speed", 2.0)
+        self.assertEqual(self.file.paths, {"setup.speed"})
+        tab = SettingsFile(self.app, self.store, self.root, "flow")
+        self.root.setup.flow.gain = 3.0
+        tab.touch()
+        tab.check()
+        self.assertEqual(tab.paths, {"setup.flow.gain"})
+
+    def test_save_and_load_clear_the_paths(self) -> None:
+        self.write(self.root.setup, "speed", 2.0)
+        self.assertTrue(self.file.save())
+        self.assertEqual(self.file.paths, frozenset())
+        self.write(self.root.setup, "speed", 3.0)
+        self.file.load("studio")
+        self.assertEqual(self.file.paths, frozenset())
+
     def test_the_value_set_back_is_no_change(self) -> None:
         self.write(self.root.setup, "speed", 2.0)
         self.write(self.root.setup, "speed", 1.0)

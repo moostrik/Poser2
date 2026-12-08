@@ -26,11 +26,13 @@ Ask = Callable[[Callable[[], Any]], None]
 
 
 class SettingsFile:
-    """Part *part*'s loaded file, shared by every client: its name (None when none is), and whether the values
-    differ from it, `changed`. The panel compares its own mirror of the tree (*root*) with the file, so the app does
-    nothing for it; it compares only what a file is saved with (`BaseSettings.to_dict`), and `INIT` fields are left
-    out, as a load cannot change them, and so are values the mirror only shows as text. `touch` says the mirror was written; `check` then compares again, and tells `on_change` when the name or
-    `changed` differ from what it last told."""
+    """Part *part*'s loaded file, shared by every client: its name (None when none is), the paths of the fields whose
+    values differ from it, `paths` (``"<instance path>.<field>"``, as `mirror.walk` gives the instance's), and whether
+    any do or no file is loaded, `changed`. The panel compares its own mirror of the tree (*root*) with the file, so
+    the app does nothing for it; it compares only what a file is saved with (`BaseSettings.to_dict`), so a shared
+    value only at its source, and `INIT` fields are left out, as a load cannot change them, and so are values the
+    mirror only shows as text. `touch` says the mirror was written; `check` then compares again, and tells
+    `on_change` when the name or the paths differ from what it last told."""
 
     def __init__(self, link: SettingsLink, store: SettingsStore, root: BaseSettings, part: str) -> None:
         self.link = link
@@ -42,8 +44,13 @@ class SettingsFile:
         self.name: str | None = default if store.path(part, default).exists() else None
         self._data: dict[str, Any] | None = None
         self._read()
-        self.changed: bool = self._compare()
+        self.paths: frozenset[str] = self._compare()
         self._stale = False
+
+    @property
+    def changed(self) -> bool:
+        """Whether the values differ from the loaded file; without a file they do."""
+        return self._data is None or bool(self.paths)
 
     # -- the comparison ------------------------------------------------------------
 
@@ -70,20 +77,23 @@ class SettingsFile:
             return
         self._data = data if isinstance(data, dict) else None
 
-    def _settings(self) -> BaseSettings:
-        """The part's settings in the mirror: the root for the setup, else its tab."""
-        return self.root if self.part == SETUP else self.root.children[SETUP].children[self.part]
+    def _settings(self) -> tuple[BaseSettings, str]:
+        """The part's settings in the mirror, with their path: the root for the setup, else its tab."""
+        if self.part == SETUP:
+            return self.root, ""
+        return self.root.children[SETUP].children[self.part], f"{SETUP}.{self.part}"
 
-    def _compare(self) -> bool:
-        """Whether the mirror's values differ from the file's; without a file they do."""
+    def _compare(self) -> frozenset[str]:
+        """The paths of the mirror's values that differ from the file's; none without a file."""
         if self._data is None:
-            return True
-        return _differs(self._settings(), self._data)
+            return frozenset()
+        settings, path = self._settings()
+        return frozenset(_differs(settings, self._data, path))
 
-    def _set(self, name: str | None, changed: bool) -> None:
-        if (name, changed) == (self.name, self.changed):
+    def _set(self, name: str | None, paths: frozenset[str]) -> None:
+        if (name, paths) == (self.name, self.paths):
             return
-        self.name, self.changed = name, changed
+        self.name, self.paths = name, paths
         self.on_change()
 
     # -- the menu's actions --------------------------------------------------------
@@ -159,22 +169,24 @@ class SettingsFile:
     def _loaded(self, name: str | None) -> None:
         self.name = name
         self._read()
-        self.changed = self._compare()
+        self.paths = self._compare()
         self.on_change()
 
 
-def _differs(settings: BaseSettings, data: dict[str, Any]) -> bool:
-    """Whether any value *data* holds differs from *settings*'; what it does not hold, or a file is not saved with
-    (an older file's `DISPLAY` or unsaved field), is not compared."""
+def _differs(settings: BaseSettings, data: dict[str, Any], path: str) -> set[str]:
+    """The paths of the values *data* holds that differ from *settings*', which sit at *path*; what it does not hold,
+    or a file is not saved with (an older file's `DISPLAY` or unsaved field), is not compared."""
+    paths: set[str] = set()
     for key, raw in data.items():
+        key_path: str = f"{path}.{key}" if path else key
         child: BaseSettings | None = settings.children.get(key)
         if child is not None:
-            if isinstance(raw, dict) and _differs(child, raw):
-                return True
+            if isinstance(raw, dict):
+                paths |= _differs(child, raw, key_path)
             continue
         field = settings.fields.get(key)
         if field is None or field.access in (Access.INIT, Access.DISPLAY) or not field.saved or field.type_ is mirror.Shown:
             continue
         if field.to_json_value(settings) != raw:
-            return True
-    return False
+            paths.add(key_path)
+    return paths
