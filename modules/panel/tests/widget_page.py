@@ -74,6 +74,7 @@ class Stack(BaseSettings):
 
 class Stacks(BaseSettings):
     stack = Group(Stack)
+    stack_2 = Group(Stack, defaults={"layers": []})
 
 
 class Root(BaseSettings):

@@ -296,19 +296,17 @@ body { color: var(--poser-text); }
 .poser-layer-rows > .poser-layer { width: 100%; }
 /* A remove sits 12 px from the eye before it, so a tap on the eye does not hit it. */
 .poser-remove { margin-left: 6px; }
-/* The new list (layer_list.LayerLists): its group box one 40 px box high, its title inside a dashed edge (a floated
-   legend does not break the edge), "New <name>" and a grey hint alone; it does not fold. Its rows lie over the whole
-   box and take a dropped chip. Another empty list is hidden. */
+/* The next list (layer_list.LayerLists), the first empty one: a list as the others, its body one dashed 40 px drop row
+   reading "drag a layer here" in grey; the empty rows lie over it and take a dropped chip or layer. Another empty
+   list is hidden. */
 .poser-layer-list:has(.poser-layer-group--hidden) { display: none; }
-.poser-layer-group--new { position: relative; padding-bottom: 0; border-style: dashed;
-    border-color: var(--poser-field-edge); }
-.poser-layer-group--new > .poser-group-legend { float: left; height: 38px; margin-bottom: 0; pointer-events: none; }
-.poser-layer-group--new > .poser-group-legend > :not(.poser-list-new-name, .poser-list-new-hint) { display: none; }
-.poser-list-new-name, .poser-list-new-hint { display: none; }
-.poser-layer-group--new .poser-list-new-name { display: block; white-space: nowrap; }
-.poser-layer-group--new .poser-list-new-hint { display: block; font-weight: normal; }
-.poser-layer-group--new > .poser-group-body { display: flex; }
-.poser-layer-group--new .poser-layer-rows { position: absolute; inset: 0; }
+.poser-layer-drop { display: none; }
+.poser-layer-group--new:not(.poser-group--folded) > .poser-group-body { display: grid; }
+.poser-layer-group--new > .poser-group-body > * { grid-area: 1 / 1; }
+.poser-layer-group--new .poser-layer-rows { min-height: 40px; box-sizing: border-box;
+    border: 1px dashed var(--poser-field-edge); border-radius: 4px; }
+.poser-layer-group--new .poser-layer-drop { display: flex; align-items: center; height: 40px; padding: 0 10px;
+    font-size: 13px; pointer-events: none; }
 /* The eye of a layer and of a layer list: open in the hue when on, crossed in white when off (`controls.eye`). */
 .poser-eye { color: var(--poser-text); }
 .poser-eye.poser-eye--on { color: var(--q-primary); }

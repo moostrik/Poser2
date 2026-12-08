@@ -139,6 +139,29 @@ class TestPage(unittest.TestCase):
                 gap = next_top - bottom if name == "rows" else next_left - right
                 self.assertAlmostEqual(gap, GUTTER, delta=0.5)
 
+    def test_the_next_list_is_a_list_with_a_drop_row_that_takes_a_chip(self) -> None:
+        next_list = self.page.locator(".poser-layer-group--new")
+        self.assertEqual(next_list.locator(".poser-group-legend").inner_text().split("\n")[1:2], ["Stack 2"])
+        self.assertEqual(next_list.locator(".poser-eye").count(), 1)
+        drop = next_list.locator(".poser-layer-rows")
+        drop_box = drop.bounding_box()
+        assert drop_box is not None
+        self.assertAlmostEqual(drop_box["height"], ROW, delta=0.5)
+        chip = self.page.locator(".poser-layer-chip").first.bounding_box()
+        assert chip is not None
+        self.page.mouse.move(chip["x"] + chip["width"] / 2, chip["y"] + chip["height"] / 2)
+        self.page.mouse.down()
+        self.page.mouse.move(drop_box["x"] + drop_box["width"] / 2, drop_box["y"] + drop_box["height"] / 2, steps=12)
+        self.page.mouse.up()
+        stack_2 = self.page.locator(".poser-layer-group:has(.poser-group-legend:has-text('Stack 2'))")
+        stack_2.locator(".poser-layer").wait_for()
+        try:
+            self.assertEqual(stack_2.locator(".poser-layer").count(), 1)
+            self.assertNotIn("poser-layer-group--new", stack_2.get_attribute("class") or "")
+        finally:
+            stack_2.locator(".poser-layer .poser-remove").click()
+            self.page.locator(".poser-layer-group--new").wait_for()
+
     def test_a_layer_s_settings_open_under_its_row_and_as_wide(self) -> None:
         row = self.page.locator(".poser-field[data-description=group_list] .poser-layer-row").first
         row.locator("text=tune").click()

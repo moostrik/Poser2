@@ -23,8 +23,8 @@ rest of its row after its settings icon (its eye and its remove), and the list t
 class LayerLists:
     """The layer lists of one settings instance and their chip row (`ChipRow`): a chip per kind of the lists, in the
     order of the kinds' enum, each a `LayerRow` without icons on the grid. A chip dragged into a list adds a new child of the kind where it is dropped, so a list
-    may hold two of a kind. Each list that holds a child shows, then the first empty list as one row that takes a new
-    layer (`LayerList.show_use`); the other empty lists are hidden. A list removed takes the place of none: the later
+    may hold two of a kind. Each list that holds a child shows, then the first empty list, the next one, as itself
+    with a drop row that takes a new layer (`LayerList.show_use`); the other empty lists are hidden. A list removed takes the place of none: the later
     lists move one down (`remove`). The chips are off while the lists are inactive."""
 
     def __init__(self, first: SettingsList) -> None:
@@ -50,7 +50,7 @@ class LayerLists:
         self.changed()
 
     def changed(self) -> None:
-        """A list changed: the lists in use show, with the first empty one as the new list."""
+        """A list changed: the lists in use show, with the first empty one as the next list."""
         new_shown: bool = False
         for index, layer_list in enumerate(self.lists):
             used: bool = bool(layer_list.settings_list.ids())
@@ -122,6 +122,7 @@ class LayerList:
         self.title_label = self.box.title
         with self.box.body:
             self.container = ui.column().classes("poser-layer-rows")
+            ui.label("drag a layer here").classes("poser-field-name poser-layer-drop")
         if not self.locked:
             sortable(self.container, self._moved, group=self.lists.group, on_carry=self._carried, whole=True)
         self._rebuild()
@@ -129,10 +130,7 @@ class LayerList:
 
     def _title(self) -> None:
         """The title row's right end, after the group's line: the switch *switch* names as an eye (`TitleSwitch`) and a
-        remove that takes the list out (`LayerLists.remove`); a click on an icon does not fold the list. As the new list
-        the title reads "New <name>" with a hint, its name, line, eye and remove left out."""
-        ui.label(f"New {self.label.rstrip('0123456789 ').lower()}").classes("poser-list-new-name")
-        ui.label("· drag a layer here").classes("poser-field-name poser-list-new-hint")
+        remove that takes the list out (`LayerLists.remove`); a click on an icon does not fold the list."""
         if self.owner is not None and self.switch_name is not None:
             field: Field = self.owner.fields[self.switch_name]
             self.switch = TitleSwitch(self.owner, self.switch_name, field)
@@ -216,7 +214,8 @@ class LayerList:
         self.settings_list.add(kind, index)
 
     def show_use(self, *, new: bool, hidden: bool) -> None:
-        """Shown as the new list, one box that takes a dropped chip, or hidden, or as itself."""
+        """Shown as the next list, itself with a drop row that takes a dropped chip or layer, or hidden, or as
+        itself."""
         element: ui.element = self.box.element
         element.classes(add="poser-layer-group--new") if new else element.classes(remove="poser-layer-group--new")
         element.classes(add="poser-layer-group--hidden") if hidden else element.classes(

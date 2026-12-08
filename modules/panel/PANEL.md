@@ -303,20 +303,19 @@ is placed, with its own settings, and is gone when it is removed.
   of a list that is off look as normal; the eye alone shows it. After the eye a white remove icon takes the list out
   at once, as a layer's does (`LayerLists.remove`): its layers and their settings go, and each later list moves one
   down with its layers, their ids, settings and eyes, and its own eye, so viewport 1 becomes viewport 0; the last
-  list ends empty, its eye at its default. The new list has no eye and no remove. The page hands the group lists of
-  one settings instance to one `LayerLists`.
+  list ends empty, its eye at its default. The page hands the group lists of one settings instance to one
+  `LayerLists`.
 - Each row is the panel's normal 40 px box (`LayerRow`), filled pitch black (`--poser-layer`), 8 px from the next
   as every box is; the held row takes the group's fill. The title's icons are 6 px apart.
 - Above the lists of one settings instance a row of chips (`ChipRow`, `chip_row.js`), one per kind in the enum's
   order, drags a kind into any list, where it was dropped. A chip is a `LayerRow` without icons, a field of the grid
   spanning 2 columns, and drags whole. NiceGUI's `make_sortable` moves the dragged element
   itself, so the row drags SortableJS's own copy and the list builds its rows again from its group list.
-- Of the lists of one settings instance each that holds a child shows, then the first empty one as the new list,
-  so with none left the new list alone shows: its group box one 40 px box high, with a dashed edge in the box edge
-  color and its title inside it, "New <name>" and the hint "· drag a layer here". A dropped chip
-  makes it a list; a list emptied of its last row goes. The other empty lists are
-  hidden, as the render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)). The new list's
-  rows lie over its box and take the drop.
+- Of the lists of one settings instance each that holds a child shows, then the first empty one, the next list, so
+  with none left the next list alone shows. It is a list as the others, its name, eye and remove included; its body is
+  one dashed 40 px drop row reading "drag a layer here" in grey, under its empty rows, which take the drop. A dropped
+  chip or layer ends the drop row; a list emptied of its last row goes. The other empty lists are hidden, as the
+  render gives an empty viewport no space ([RENDER.md](../render/RENDER.md#viewports)).
 
 ## The window
 
