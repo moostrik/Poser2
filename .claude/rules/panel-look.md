@@ -12,7 +12,8 @@ paths:
 - In the interface white is for values you can change
 - Hue marks what is on, chosen or how much, and what you hold while you hold it; nothing else marks it
 - A box with a white edge is a button
-- Green, amber and red mark a status or an action, nothing else; a dialog's main action is green, one that stops or loses something red, any other white
+- An action is red when it stops or loses something, else white
+- A status is green, amber or red
 - Dim is what cannot be changed now
 - A small icon is a bare Material icon, no box
 - In a row, the eye sits just before the remove, which is last
