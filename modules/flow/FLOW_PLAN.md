@@ -18,6 +18,7 @@ operator saw.
 | E   | [The 3D fluid's physics](#e-the-3d-fluids-physics)                           | built; E6 the app's check         | [FLUID_3D.md](FLUID_3D.md)                         |
 | F   | [The 3D fluid's look at 4K](#f-the-3d-fluids-look-at-4k)                     | F1, F2 white                      | [FLUID_3D.md](FLUID_3D.md), [TIMING.md](TIMING.md) |
 | I   | [The 2D flow follows the 3D](#i-the-2d-flow-follows-the-3d)                  | in low_flow's plan                | [FLOW.md](FLOW.md)                                 |
+| J   | [The units](#j-the-units)                                                    | J1–J6; J3 waits on a measurement  | [BRIDGE_3D.md](BRIDGE_3D.md), [FLUID_3D.md](FLUID_3D.md), [MONITOR.md](MONITOR.md) |
 
 E6 needs the operator at the screen; the other lines go on meanwhile.
 
@@ -142,6 +143,90 @@ What is built: [FLUID_3D.md](FLUID_3D.md#the-density).
 Its plan is low_flow's ([LOW_FLOW_PLAN.md](../../apps/low_flow/LOW_FLOW_PLAN.md)):
 the app on the 2D flow, the 2D motion, bridge and fluid as their own kernels beside the 3D's.
 
+## J. The units
+
+The speeds are in L/s from the motion on; the dye's scale is not. The body's speeds, measured (a result,
+2026-12-08, 07e13561a, low_flow -sim on `20261207-002218_LowMes`, flow `wave.json`, the 30 s after the first 10,
+1499 frames at 50 fps, one run), in L/s over the mask, each a frame's value, the median over the frames:
+
+| Texture               | p50   | p95  | p99  | max  |
+|-----------------------|-------|------|------|------|
+| motion \|x, y\|       | 0.028 | 0.33 | 0.43 | 0.55 |
+| bridge density amount | 0.049 | 0.38 | 0.49 | 0.57 |
+
+A fast move's frame max is 2.3 L/s (p95 over the frames), 6.1 at most. J1–J3 change the 2D and the 3D together, since
+they share the bridge's settings and the fluids' injection; J4–J6 are the 3D's own.
+
+- **J1.** The reference speed. The amount's scale is a bare gain in two places: the fluid's `density_gain` (5:
+  fully dyed at 0.2 L/s, under the body's p95) and the bridge's cap at 1 L/s on the temperature and the expansion,
+  times the fluid's `temperature_gain`. The `mask` share, a presence, is summed with the speeds and so takes the
+  gain too: at gain 5, 0.2 is already fully there, and only its first steps of 0.05 do anything. Each amount the
+  bridge makes (density, temperature, expansion) gets a `reference_speed` (L/s) in `AmountMixSettings`
+  (`bridge/bridge_settings.py`, both bridges'): its presence is the readings' sum / `reference_speed` plus the
+  mask's share, not divided (today's 0.01 becomes 0.05), capped at 1 in `_mix_amount` of `Bridge2D` and `Bridge3D`;
+  default 0.5 L/s, the body's fast pixels; its description "Speed at which the presence saturates: the player fully there (L/s)". The fluids' `density_gain` goes: `uGain` leaves `density_blend.glsl`,
+  and so from `Fluid2D` and `Fluid3D` and every injection that reads `density_amount` (the density, the fine
+  density's amount, the particles). `ADD` is capped too: a source of at most fully dyed per second.
+  `temperature_gain` keeps its sign and size. The settings files of deep_flow, hd_trio and low_flow are converted
+  so the look stays: the density's `reference_speed` = 1 / `density_gain`; the temperature's 1 / |gain| with the
+  gain's sign kept as ±1 where |gain| ≥ 1, else `reference_speed` 1 and the gain kept; the expansion's 1, since it
+  is capped at 1 L/s today with no gain. Checked by a unit test of
+  the amount's math against today's (gain × amount, capped), and a -sim run of each app judged by eye.
+- **J2.** How the dye goes in. Under `OVER` every cell the body reaches ends fully dyed (`blend_density`); the
+  gain, the drag, the coverage and the weight set only how fast. The level blend exists: `FILL` draws the cell
+  toward its presence × its color over `density_drag`, so a slow arm leaves faint dye and a fast one full. The
+  `mask` share needs it most: under `OVER` a still player's share fills the silhouette to full at any value, so
+  only about 0.01 looks right, and stays a fill speed there; under `FILL`, 0.3 holds a still player at 30%, over
+  its whole range. The step: `OVER` and `FILL` compared on screen after J1, and the mask share's step 0.01.
+  Question, after the comparison: does one replace the other?
+- **J3.** The monitors' scale. Scale 1 draws 1 in the texture's unit at full, so the body's velocity (0.5 L/s at
+  most) needs 58.9 to show. A port carries its nominal value, the value drawn full at scale 1, set by the stage that
+  knows its unit (`Port.nominal_value`): the motion's and the bridge's velocities 0.5 L/s, their accelerations their
+  own, the presences and the densities 1; a port in another unit (the motion's uv per frame, the vorticity in 1/s,
+  the pressure) its own or 1. The monitor divides by it; `REFERENCE_STEP`'s mapping of an acceleration goes into
+  its nominal value. The scale stays, as a zoom. The viewports' saved scales (deep_flow, hd_trio's two, low_flow's two)
+  go back to 1, not converted: the 58.9 was there only because scale 1 showed nothing. Checked by eye: if a
+  monitor still needs about 30, the nominal value or the defaults are off, not the scale. The accelerations' nominal value waits on a
+  measurement of the bridge's acceleration on the same recording (about 5 L/s² estimated **(deduction)**).
+- **J4.** The z blur. Each pixel goes into the box as its point at its z position, blurred along z by a gaussian.
+  The code calls it "the slab" (`slab.glsl`), the documents "the skin"; it gets one name, the z blur.
+  - The rename: `input.spread` → `z_blur`, `slab.glsl` → `z_blur.glsl`, `slab_between` → `z_blur_between`; deep_flow's
+    settings files and the documents follow. The `z_` keeps it apart from the bridge's `blur`, the trail's in x
+    and y.
+  - Its size stays the full width at half maximum in L, as the bridge's `blur` is, so the values and the look stay.
+    Its description: "Thickness in z where the body is at least half there; full at its center, ADD and the
+    expansion keep their total (L)".
+  - The profile: a boundary value (the velocity's drag, `OVER`, `FILL`, the temperature) keeps peak 1, the body's
+    presence in a cell, as Brinkman's mask χ is 1 inside a body. A source (`ADD`, and the expansion where it reads
+    the blur **(deduction)**) takes total 1: divided by its area, σ √2π in the box's share, so its amount per second
+    does not grow with `z_blur`.
+  - FLUID_3D.md's z blur section says which inputs take the peak and which the total, and why, beside its inputs
+    table's column of how each goes in.
+  - Checked by a deep_flow -sim run judged by eye.
+- **J5.** z in the box. The motion's z is the true speed in L at the player's depth (`z_gain` 1, MOTION.md), but
+  the box maps near to far (m) onto `depth_ratio` L, so one true L of z travel is `view_span × d / (far − near)`
+  of the box's depth: about 0.31 at 1.2 m with far 3.0, 0.57 with far 1.7 **(deduction)**. `z_gain` 0.4 stands in for
+  it in every deep_flow file, right for neither crop. The conversion where z enters the fluid, per pixel from its
+  depth d = near + z position × (far − near): c = `depth_ratio` × `view_span` × d / (far − near), on the z of the
+  velocity and the acceleration (`add_to_faces_3d`) and on `z_blur` (now in true L). The
+  `Injection` carries `view_span`, near and far beside its z positions, from the view's `DepthView` and crop;
+  deep_flow's render (`deep_flow_render.py`) builds it.
+  Not the box's depth from the crop: d differs per player and per pixel, and the grid and the composite follow
+  `depth_ratio`. The bridge keeps z in true L/s, since its amounts take the length of x, y and z. `z_gain` stays
+  the motion's knob on z's size; the files take `z_gain` / c at 1.2 m to keep the look (0.4 / 0.31 ≈ 1.3 at far
+  3.0, 0.4 / 0.57 ≈ 0.7 at far 1.7), and `z_blur` / c the same way (0.237 / 0.31 ≈ 0.76, 0.237 / 0.57 ≈ 0.42).
+  Checked by a deep_flow -sim run judged by eye.
+- **J6.** The composite's brightness. `emission` is the glow of thick dye (1 = its own color) and `opacity` the
+  L of fully dyed water that hides half of what is behind (`march_look`): emission–absorption in its textbook
+  units, so no change of unit. Thin dye glows by emission × ln 2 / opacity × the dye's thickness in L, so the
+  files' `emission` 17 and their 8× spread in brightness follow from thin dye (J4's peak, J5's z), not from a
+  unit **(deduction)**. The step: after J1, J4 and J5, the composite's `transmittance` (1 clear, 0 fully blocked) as a port, and
+  `emission` set again on screen.
+
+The documents that change with it: [BRIDGE_3D.md](BRIDGE_3D.md) and [BRIDGE_2D.md](BRIDGE_2D.md) (the amounts),
+[FLUID_3D.md](FLUID_3D.md) and [FLUID_2D.md](FLUID_2D.md) (the inputs, the blend, the z blur, z), and
+[MONITOR.md](MONITOR.md) (the scale).
+
 ## Parked
 
 Not worked on until asked for; each with what is known.
@@ -209,6 +294,11 @@ The cameras:
 
 - Compare a result only with rows of the same recording, settings and code paths: C2.
 - Ask to measure a time again when its pass's code or size changes: D6.
-- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3.
+- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: B3, J1, J3, J4, J5, J6.
+- Prefer the flow's textbook units: L, L/s, L/s², seconds: J1, J3, J5.
+- Keep settings files in sync with code changes: J1, J3, J5.
+- Remove obsolete pathways instead of leaving parallel legacy ones: J2.
+- Fix a problem where it is made, not where it shows: J5.
+- Keep `Field` descriptions to one short line of panel text: what the value is and its unit: J1.
 
 Not designed yet, so their rules are not named: C3, F1, F2.
