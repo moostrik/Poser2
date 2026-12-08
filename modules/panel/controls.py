@@ -1346,8 +1346,8 @@ class GroupBox:
 
 
 class LayerRow:
-    """A layer's row of a layer list, built in the current slot: its name, then what `header` builds (its eye, its
-    settings icon and its remove)."""
+    """A layer's row of a layer list, built in the current slot: its name, then what `header` builds (its settings
+    icon, its eye and its remove)."""
 
     def __init__(self, label: str, header: Callable[[], None]) -> None:
         self.element: ui.element = ui.element("div").classes("poser-layer")

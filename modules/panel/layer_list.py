@@ -14,9 +14,9 @@ from .chip_row import ChipRow
 from .controls import Bound, ListBox, ListFold, TitleSwitch, eye, member_label, sortable, unbind_all
 from .dialog import confirm
 
-LayerCard = Callable[[str, str, BaseSettings, Callable[[], None], Callable[[], None], list[Bound]], None]
-"""The page's row of a group list's child, built in the current slot: its id, its text, its settings, what builds its
-eye before its settings icon, what builds its remove after it, and the list that collects its bound controls."""
+LayerCard = Callable[[str, str, BaseSettings, Callable[[], None], list[Bound]], None]
+"""The page's row of a group list's child, built in the current slot: its id, its text, its settings, what builds the
+rest of its row after its settings icon (its eye and its remove), and the list that collects its bound controls."""
 
 
 class LayerLists:
@@ -129,9 +129,14 @@ class LayerList:
         self.rows = [child_id for child_id, _, _ in items]
         with self.container:
             for child_id, kind, child in items:
-                self.build_card(child_id, member_label(kind), child, lambda child_id=child_id: self._eye(child_id),
-                                lambda child_id=child_id: self._remove_icon(child_id), self.card_controls)
+                self.build_card(child_id, member_label(kind), child, lambda child_id=child_id: self._buttons(child_id),
+                                self.card_controls)
         self.list.pad(len(items))
+
+    def _buttons(self, child_id: str) -> None:
+        """A row's eye, then its remove, last."""
+        self._eye(child_id)
+        self._remove_icon(child_id)
 
     def _eye(self, child_id: str) -> None:
         """A row's eye, which turns its child on or off; greyed and still when the list is locked."""

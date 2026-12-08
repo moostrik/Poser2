@@ -186,7 +186,7 @@ by the group's path, beside its open state; a path that no longer exists is not 
 when inactive. A group with `active_when` builds its body again at each change of the field it names, greyed and
 locked or live (`controls.GroupActivity`), as a control's lock is set when it is built. Every group has an expand-all icon beside its title: it opens or folds the group and the groups inside, so a tab of one group has one too.
 
-A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its eye, its `tune` icon
+A layer list's row is not a group but an item of the list (`controls.LayerRow`): its name, its `tune` icon, its eye
 and its remove icon in one row, the whole row its drag handle; its settings open in an overlay, a container, so its own groups are group boxes.
 
 ### The grid
@@ -270,7 +270,7 @@ verdict's (`Widget.status`).
 draw order, the bottom first, the textbook layer list (OBS's sources, After Effects' layers): a layer is made when it
 is placed, with its own settings, and is gone when it is removed.
 
-- A row is its child's `LayerRow`: its kind's name, an eye, a `tune` icon and a remove icon, in one row that does
+- A row is its child's `LayerRow`: its kind's name, a `tune` icon, an eye and a remove icon, in one row that does
   not fold (the textbook layer row: the options sit behind one properties icon). Its fold and highlight state,
   its overlay and its unsaved mark go by the child's id.
 - A chip dropped into a list adds a new child of the kind where it is dropped, at its kind's starting values; no

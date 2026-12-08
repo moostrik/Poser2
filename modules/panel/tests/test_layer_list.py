@@ -132,7 +132,7 @@ class TestLayerList(unittest.TestCase):
         rows: Any = type("Rows", (LayerList,), {"build": lambda control: None})
         control = rows.__new__(rows)
         control.settings_list = self.root.viewports.viewport_0.layers
-        control.build_card = lambda child_id, label, settings, lead, header, controls: built.append((child_id, label, settings))
+        control.build_card = lambda child_id, label, settings, header, controls: built.append((child_id, label, settings))
         control.card_controls = []
         control.container = Slot()
         control.list = SimpleNamespace(pad=lambda count: None)
