@@ -1443,7 +1443,7 @@ class LayerList(SortableList):
         fold the list."""
         name, _, note = self.label.partition(" · ")
         with ui.row().classes("items-baseline gap-1 no-wrap"):
-            self.tooltip(ui.label(name).classes("poser-field-name"))
+            self.tooltip(ui.label(name).classes("poser-list-name"))
             if note:
                 ui.label(f"· {note}").classes("poser-field-name")
         ui.space()

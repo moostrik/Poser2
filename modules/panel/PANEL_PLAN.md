@@ -8,9 +8,6 @@ The viewports are four layer lists (`LayerList`) beside the monitors' group of l
 any `Widget.layer_list` fields of one settings instance. Checks per step: the panel tests and pyright; he opens the
 panel.
 
-B3. A list's title at a group title's size. Today a list's title is 13 px grey, quieter than its rows. Its name
-becomes 14 px bold white, as a group's title; the note after it ("· output") stays 13 px grey. Document: PANEL.md.
-
 B4. Only the viewports in use. Today the panel always shows the four lists, though the render gives space only to
 viewport 0 and the viewports that hold a monitor (`Viewports.update`). The panel shows viewport 0 (the output), each
 list that holds a monitor, and after them one empty list, the first empty viewport field: one row high (40 px),

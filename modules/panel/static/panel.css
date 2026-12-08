@@ -292,6 +292,8 @@ body { color: var(--poser-text); }
    open its fields and groups under it; its expand/collapse-all shows only while it is open. */
 .poser-block > .poser-layer-list { align-self: stretch; display: flex; }
 .poser-layer-list > .poser-list { flex: 1 1 auto; }
+/* A layer list's name is a group's title, its note after it a grey name. */
+.poser-list-name { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--poser-text); white-space: nowrap; }
 /* The chip row above the layer lists (`controls.LayerLists`): a pill per kind, dragged into a list; dim, it has no
    slot free and does not drag. */
 .poser-layer-chips { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
