@@ -77,17 +77,17 @@ the board; every loop of a `-sim` recording starts the flow from rest.
 ## Recordings
 
 The recordings are research data: their video and their poses are in one image, the image as the final picture has it,
-mirrored, as mp4 chunks any player plays. The OAK-D's warp bakes the mirror in
+mirrored, as mp4 files any player plays, one per camera and track from start to stop: the app hands its recorder no
+chunks. The OAK-D's warp bakes the mirror in
 ([RECORDING.md](../../modules/recording/RECORDING.md#what-is-recorded)), so every hd_trio recording, old and new, is
 mirrored in the file and needs no flag read to match its poses. Each OAK-D straightens its frames on the device, in
 perspective, so the recordings are straight as delivered and nothing straightens them again
 ([CAMERA.md](../../modules/camera/CAMERA.md#the-contract)).
 
-The session's two recorders make one recording: the video recorder starts, cuts and stops the pose recorder
-(`connect_recorders`, `session.py`), so a `pose_<chunk>.h5` is in the video's folder and holds the entries captured up to that
-chunk's cut. An entry is the poses of one set of the three cameras, with each pose's own capture time; the cameras run
-unsynced, so at a cut one pose of an entry can belong to the video chunk on the other side, at most one frame
-**(deduction)**, which its capture time says. A video recorder that fails to start records no poses. The pose recorder's own start records
+The session's two recorders make one recording: the video recorder starts and stops the pose recorder
+(`connect_recorders`, `session.py`), so `pose_000.h5` is in the video's folder and holds the recording's entries. An
+entry is the poses of one set of the three cameras, with each pose's own capture time. A video recorder that fails to
+start records no poses. The pose recorder's own start records
 the poses alone.
 
 A recording holds per camera the video, the poses, the camera's tracklets as the tracker hands them on, each named

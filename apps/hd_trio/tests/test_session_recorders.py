@@ -173,10 +173,5 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertTrue(self.wait(lambda: not self.session.video.recording and not self.session.pose.recording))
 
 
-class SessionSplitTest(unittest.TestCase):
-    def test_the_video_recorder_splits_every_10_seconds_by_default(self) -> None:
-        self.assertEqual(Settings().setup.sequencer.session.video.chunks.split_seconds, 10.0)
-
-
 if __name__ == '__main__':
     unittest.main()
