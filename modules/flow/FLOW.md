@@ -217,9 +217,7 @@ a kind are its ports; `_components()`, the parts by group name; `ports`, input, 
 thread, then runs `_update()`. It unbinds the button in `deallocate()`.
 
 `MotionLayer`'s `_update()` is the template method: `_measure` on a new frame. It holds the allocate
-and resize pattern; the flow runs at `settings.width` by `settings.height`, and it draws nothing. The
-2D flow's velocity is per frame, not per second, and it reads no mask, until the 2D flow moves to the
-Lucas–Kanade solve.
+and resize pattern; the flow runs at `settings.width` by `settings.height`, and it draws nothing.
 
 `BridgeLayer`'s `_update()`: `_bridge` the input's velocity into velocity, density and temperature, the
 density's color first: the color stage's image copied as it comes, in both bridges; the density goes out as its
