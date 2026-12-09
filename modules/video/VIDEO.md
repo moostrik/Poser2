@@ -3,9 +3,10 @@
 The video package writes and reads clips through ffmpeg. Its root holds ffmpeg itself, a file per subject: the
 process and its pipes (`process.py`), the chips (`hardware.py`), the encoders (`encoder.py`), what ffprobe says
 (`probe.py`), the clip writer (`clip_writer.py`), the clip decode (`clip_decode.py`) and audio (`audio.py`).
-`stream/` holds the recordings' picture streams (`stream_writer.py`, `stream_reader.py`, `picture_format.py`); `screen/`
-the screen recorder (`screen_recorder.py`, `screen_format.py`, `screen_frame.py`, `screen_frame_store.py`,
-`screen_size.py`). This document holds the streams' and the screen recorder's design; the screen capture, which
+`stream/` writes and reads the video stream of a recording's picture track, one mp4 each (`stream_writer.py`,
+`stream_reader.py`, `picture_format.py`); `screen/` the screen recorder (`screen_recorder.py`, `screen_format.py`,
+`screen_frame.py`, `screen_frame_store.py`, `screen_size.py`). This document holds the video streams' and the screen
+recorder's design; the screen capture, which
 hands the recorder its frames, is render's ([SCREEN_RECORDING.md](../render/general/screen_recording/SCREEN_RECORDING.md)).
 
 Every process is started with `popen`: the apps run under pythonw, so it is started with CREATE_NO_WINDOW and
@@ -50,17 +51,20 @@ The chip a clip is encoded on is picked by a one-frame trial encode (`encoder_wo
 list alone does not prove the driver works. A picture track's trial tries the codec and pixel format it is written in
 (`picture_encoder_works`), as a chip that encodes H.264 may refuse 12-bit HEVC (Intel's hevc_qsv refuses `p012le` on
 some iGPUs **(site fact)**); a track its chip refuses is written on the CPU, logged once (`picture_hardware`), where
-the quality is libx264's and libx265's `-crf`, as they ignore `-q:v`. Audio is transcoded or read by one `run` each (`audio.py`); AAC
-(`transcode_aac`) because every phone decodes it, where Safari refuses some MP3s, at about a third of the MP3's size.
+the quality is libx264's and libx265's `-crf`, as they ignore `-q:v`.
 
-Every video file is written by `ClipWriter`: raw frames of one pixel format (`ClipInput`) through the 8 MB pipe into one
-ffmpeg process, its error lines read while it writes, with the output options of one encode: in `encoder.py`,
+Audio is transcoded or read by one `run` each (`audio.py`); AAC (`transcode_aac`) because every phone decodes it,
+where Safari refuses some MP3s, at about a third of the MP3's size.
+
+A video file encoded from raw frames is written by `ClipWriter`: raw frames of one pixel format (`ClipInput`) through
+the 8 MB pipe into one ffmpeg process, its error lines read while it writes, with the output options of one encode: in `encoder.py`,
 `h264_encode` (smile's clips and, with its own quality, its share clip) and `master_encode` (the screen recorder's HEVC
 master, below); in `stream/picture_format.py`, `picture_encode` (a recording's picture track, live:
-[Streams](#streams)).
+[Streams](#streams)). A file made from another is one `run`: smile's share clip, re-encoded from its clip with
+`h264_encode`, and a recording's converted picture, copied packet for packet (recording's `copy_picture`).
 `StreamWriter` feeds one from a queue on its own thread, in its track's pixel format.
-It writes every frame it is given, in order: a stream of a recording must hold every frame its other streams and its
-metadata hold, so whatever is dropped is dropped whole, by the recorder, before any part of it is written; the bytes
+It writes every frame it is given, in order: a picture track of a recording must hold every frame its other tracks and
+its captures hold, so whatever is dropped is dropped whole, by the recorder, before any part of it is written; the bytes
 it holds are the recorder's bound. The chip each
 writer encodes on is its own, so the camera records on the iGPU while the screen recorder encodes on the GPU. In
 deep_flow live (the camera at 50 fps recording its color and depth on the iGPU, a 15 s UHD 4:4:4 screen take held and
@@ -76,7 +80,7 @@ saved on the GPU meanwhile, 60 Hz with v_sync) **(measured 2026-11-20)**:
 The chunk held 2285 color and 2285 depth frames against 2285 metadata lines, at 50 fps, with nothing dropped or
 missed; the screen take dropped no frame and saved in 24.6 s.
 
-A camera recording's stream is read by `StreamReader`: one decoder started with `popen`, its frames
+A picture track's video stream is read by `StreamReader`: one decoder started with `popen`, its frames
 through the 8 MB pipe, its first read by the load, so a loaded reader's play starts with it there; its error lines are logged until the reader ends the decoder itself (at its end frame, the
 stream's end, `stop` or a failed play), as a decoder cut off mid-write says so. A mono pipeline gets gray, the luma straight from ffmpeg without a
 color conversion and at a third of BGR's bytes in the pipe; NV12, as a camera delivers it, is half of BGR's bytes.
@@ -91,7 +95,7 @@ It waits for each frame's moment on a `modules.utils.Waker`, which
 
 ## Streams
 
-A recording's picture track is one stream, written by a `StreamWriter` and read by a `StreamReader` in the pixel
+A recording's picture track is one mp4's video stream, written by a `StreamWriter` and read by a `StreamReader` in the pixel
 format its track's header names (`PixelFormat`), at the fidelity its producer asks (`Fidelity`); `picture_encode`
 picks the encode that holds them on the recorder's chip, and raises where the chip has none:
 
@@ -170,7 +174,7 @@ recorder uses them:
 |-----------|--------------------------------------------------------|--------------------------|
 | `frame`   | main_window, size, portrait, width, height, snap, fill |                          |
 | `quality` | chroma, bit_depth, frame_step                          | max_duration             |
-| `record`  | start, stop, look_back, duration, ram_reserve          | state, recorded, dropped |
+| `record`  | start, stop, look_back, duration, ram_reserve          | state, recorded          |
 | `take`    | in_out, play, save, discard, name, quality             | playhead                 |
 
 Each button has one meaning: Stop ends a recording and holds the take, in look back too; `save` writes the held take

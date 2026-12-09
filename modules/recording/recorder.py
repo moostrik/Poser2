@@ -1,4 +1,4 @@
-"""Records every camera's captures, from start to stop: one ffmpeg stream per camera and picture track, and one `.csv` per
+"""Records every camera's captures, from start to stop: a picture track's `StreamWriter` per camera and picture track, and one `.csv` per
 camera and line track, as the producers' track headers name them (`TrackHeader`), files named `<cam>_<track>_000` in a
 folder named after the start time (`chunk`), written to a temp folder and, at stop, finished into the recording's folder
 (`chunk.finish_chunk`). Recording only moves named pictures and rows: each producer's `TrackCodec`

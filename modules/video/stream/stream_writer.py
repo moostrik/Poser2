@@ -1,4 +1,4 @@
-"""A ClipWriter fed raw frames from a queue on its own thread: the writer of one picture track of a recording.
+"""A ClipWriter fed raw frames from a queue on its own thread: the writer of a recording's picture track, its file's video stream.
 
 It writes every frame it is given, in order, as its pixel format says, in the encode that holds that format at its
 fidelity (`picture_encode`), into a fragmented `.mp4`, which a crash leaves readable up to its last fragment, and says
@@ -70,7 +70,7 @@ class StreamWriter:
 
     def split(self, output_file: str, fps: float) -> None:
         """Close this file and go on in `output_file`. What is queued goes into this file, so a
-        caller that stops feeding first gets the same frames in every stream's chunk."""
+        caller that stops feeding first gets the same frames in every picture track's chunk."""
         if not self.is_recording.is_set():
             return
         self._finish()
@@ -120,7 +120,7 @@ class StreamWriter:
         except Exception as e:
             self._failed.set()
             self.is_receiving.clear()
-            logger.error('Encoder of %s ended: %s; the stream is dropped from here', self.output_file, e)
+            logger.error('Encoder of %s ended: %s; the track is dropped from here', self.output_file, e)
         finally:
             if writer is not None:
                 writer.close()

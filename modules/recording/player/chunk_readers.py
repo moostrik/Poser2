@@ -1,4 +1,4 @@
-"""One chunk's play: a reader for every camera's picture track the app needs and the chunk holds, from one moment to
+"""One chunk's play: a picture track's `StreamReader` for every camera's picture track the app needs and the chunk holds, from one moment to
 another, the chunk's captures and the line tracks the app needs, and its clock (`PlayClock`). The player holds the
 readers of the chunk playing, of the one loading, of the one ending while the next plays, and of those closing; a
 chunk's readers load at once and start together.

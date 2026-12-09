@@ -56,7 +56,7 @@ alone:
 
 | File                         | Holds                                                                  |
 |------------------------------|------------------------------------------------------------------------|
-| `<cam>_<track>_<chunk>.mp4`  | a picture track, one stream                                            |
+| `<cam>_<track>_<chunk>.mp4`  | a picture track, one video stream                                      |
 | `<cam>_<track>_<chunk>.csv`  | a line track, a row per sample and per player                          |
 | `<cam>_captures_<chunk>.csv` | a row per capture: whether each track came, and its latency            |
 | `<cam>_headers_<chunk>.json` | the version, the fps, every track's header, the recording's `info`     |
@@ -288,7 +288,7 @@ chunk refused or unreadable ("camera 0 chunk 3: …"). A folder that opens clear
 Its transport is the panel's: start, stop, pause, a step forward or back, a seek by fraction (the bar) or to camera 0's
 frame number (`seek_frame`, for an app that sets it from code), and the in and out markers.
 
-A chunk's readers decode the picture tracks the app needs and the chunk holds, each from its own file and decoded to the format its consumer asks (color as NV12, BGR or gray); each picture says whether it is packed NV12
+A chunk's readers, a picture track's `StreamReader` each, decode the picture tracks the app needs and the chunk holds, each from its own file and decoded to the format its consumer asks (color as NV12, BGR or gray); each picture says whether it is packed NV12
 (`Picture`), which its 2-D shape alone does not, as gray is 2-D too. The hand-over hands each camera's capture on as
 one `Capture`: its capture time on the play's clock, its pictures by track with their recorded latencies, the samples
 of the line tracks the app needs at its time, and the chunk's headers. The rules it keeps, each with its reason:

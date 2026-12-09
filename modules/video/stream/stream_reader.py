@@ -1,4 +1,4 @@
-"""One ffmpeg decoder process read frame by frame: the reader of one camera recording stream, paced
+"""One ffmpeg decoder process read frame by frame: the reader of one file's video stream, paced
 on `perf_counter` and handing each frame to a callback with its index. It paces on its own at `fps`
 from its start, or on a `FrameSchedule` it is given, which several readers can share."""
 

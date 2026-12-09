@@ -1,4 +1,4 @@
-"""What a recorded picture is, as its stream's writer takes it and its reader hands it back (`PixelFormat`), how
+"""What a recorded picture is, as its video stream's writer takes it and its reader hands it back (`PixelFormat`), how
 closely it must come back (`Fidelity`), the encode that holds it on a chip, and the chip that encode runs on.
 Design: VIDEO.md, Streams."""
 
