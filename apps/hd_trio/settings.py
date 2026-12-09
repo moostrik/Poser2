@@ -94,7 +94,7 @@ class HdTrioCameraSettings(CameraSettings):
     sensor:       Group[OakColorSensorSettings] = Group(OakColorSensorSettings, description="The color sensor's exposure, white balance and image")
     ir_lights:    Group[IrLightSettings]        = Group(IrLightSettings, description="The device's IR lights")
     reprojection: Group[OakReprojectionSettings] = Group(OakReprojectionSettings, description="How the frame is straightened")
-    warp:         Group[WarpSettings]           = Group(WarpSettings)
+    warp:         Group[WarpSettings]           = Group(WarpSettings, description="The warp's calibration, from the IMU at Straighten")
 
 
 class OakGroup(BaseSettings):
@@ -107,12 +107,12 @@ class OakGroup(BaseSettings):
 
     _cam_share: list = [requested_fps, resolution.as_('sensor.resolution')]
 
-    camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
-    cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
-    cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
-    cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
-    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[requested_fps.as_('fps')])
-    frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[requested_fps.as_('fps')])
+    camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings, description="Whether the cameras run as set")
+    cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share, description="Camera 0")
+    cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share, description="Camera 1")
+    cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share, description="Camera 2")
+    simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[requested_fps.as_('fps')], description="-sim: the recording played in the cameras' place")
+    frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[requested_fps.as_('fps')], description="The cameras' frames joined by capture time")
 
     @property
     def cameras(self) -> list[HdTrioCameraSettings]:
@@ -124,14 +124,14 @@ class OakGroup(BaseSettings):
 # ---------------------------------------------------------------------------
 
 class _OscSoundSettings(OscSoundSettings):
-    stage: Field[Stage] = Field(Stage.LERP)
+    stage: Field[Stage] = Field(Stage.LERP, description="The pose stage sent to the sound")
 
 
 class InOutGroup(BaseSettings):
-    osc_sound:        Group[_OscSoundSettings]   = Group(_OscSoundSettings)
-    artnet_0 :        Group[ArtNetBarsSettings]  = Group(ArtNetBarsSettings)
-    artnet_1 :        Group[ArtNetBarsSettings]  = Group(ArtNetBarsSettings)
-    artnet_2 :        Group[ArtNetBarsSettings]  = Group(ArtNetBarsSettings)
+    osc_sound:        Group[_OscSoundSettings]   = Group(_OscSoundSettings, description="The OSC to the sound in Max")
+    artnet_0 :        Group[ArtNetBarsSettings]  = Group(ArtNetBarsSettings, description="Player 0's Art-Net bars")
+    artnet_1 :        Group[ArtNetBarsSettings]  = Group(ArtNetBarsSettings, description="Player 1's Art-Net bars")
+    artnet_2 :        Group[ArtNetBarsSettings]  = Group(ArtNetBarsSettings, description="Player 2's Art-Net bars")
 
     @property
     def artnets(self) -> list[ArtNetBarsSettings]:
@@ -144,34 +144,34 @@ class InOutGroup(BaseSettings):
 
 class RawStageSettings(BaseSettings):
     """The raw stage: the poses as perception hands them."""
-    window            : Group[WindowNodeSettings]                = Group(WindowNodeSettings)
+    window            : Group[WindowNodeSettings]                = Group(WindowNodeSettings, description="The raw poses' window of frames")
 
 
 class CleanStageSettings(BaseSettings):
     """The clean stage: the points' confidence filter, then the angles' velocities between frames."""
-    confidence_filter : Group[nodes.DualConfidenceFilterSettings]   = Group(nodes.DualConfidenceFilterSettings)
-    velocity_extractor: Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings)
-    window            : Group[WindowNodeSettings]                   = Group(WindowNodeSettings)
+    confidence_filter : Group[nodes.DualConfidenceFilterSettings]   = Group(nodes.DualConfidenceFilterSettings, description="Drops the points whose score is too low")
+    velocity_extractor: Group[nodes.AngleVelocityExtractorSettings] = Group(nodes.AngleVelocityExtractorSettings, description="The angles' velocities between frames")
+    window            : Group[WindowNodeSettings]                   = Group(WindowNodeSettings, description="The clean poses' window of frames")
 
 
 class SmoothStageSettings(BaseSettings):
     """The smooth stage: the points' estimator, the motion and its moving average over the frames, then the group's
     window correlation and its result's sticky filler."""
-    point_estimator     : Group[nodes.PointEstimatorSettings]         = Group(nodes.PointEstimatorSettings)
-    motion_extractor    : Group[nodes.AngleMotionExtractorSettings]   = Group(nodes.AngleMotionExtractorSettings)
-    moving_average      : Group[nodes.MovingAverageSmootherSettings]  = Group(nodes.MovingAverageSmootherSettings)
-    window_correlation  : Group[analytics.WindowCorrelationSettings]  = Group(analytics.WindowCorrelationSettings)
-    similarity_sticky   : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings)
-    window              : Group[WindowNodeSettings]                   = Group(WindowNodeSettings)
+    point_estimator     : Group[nodes.PointEstimatorSettings]         = Group(nodes.PointEstimatorSettings, description="Smooths the points")
+    motion_extractor    : Group[nodes.AngleMotionExtractorSettings]   = Group(nodes.AngleMotionExtractorSettings, description="The motion from the angles' speeds")
+    moving_average      : Group[nodes.MovingAverageSmootherSettings]  = Group(nodes.MovingAverageSmootherSettings, description="The motion's moving average")
+    window_correlation  : Group[analytics.WindowCorrelationSettings]  = Group(analytics.WindowCorrelationSettings, description="The players' similarity over the window")
+    similarity_sticky   : Group[nodes.SimilarityStickyFillerSettings] = Group(nodes.SimilarityStickyFillerSettings, description="Holds a pair's similarity across a frame without one")
+    window              : Group[WindowNodeSettings]                   = Group(WindowNodeSettings, description="The smooth poses' window of frames, which the correlation reads")
 
 
 class LerpStageSettings(BaseSettings):
     """The lerp stage, on the tick: the points' interpolator, then the motion's and the similarity's spring followers;
     its motion extractor is the smooth stage's."""
-    interpolator       : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings)
-    spring_follower    : Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings)
-    similarity_follower: Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings)
-    window             : Group[WindowNodeSettings]                      = Group(WindowNodeSettings)
+    interpolator       : Group[nodes.DeadReckoningInterpolatorSettings] = Group(nodes.DeadReckoningInterpolatorSettings, description="Carries the points to the tick's time")
+    spring_follower    : Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings, description="Eases the motion to the tick")
+    similarity_follower: Group[nodes.SpringFollowerSettings]            = Group(nodes.SpringFollowerSettings, description="Eases the similarity to the tick")
+    window             : Group[WindowNodeSettings]                      = Group(WindowNodeSettings, description="The lerp poses' window of frames")
 
 
 # ---------------------------------------------------------------------------
@@ -211,11 +211,11 @@ class PerceptionGroup(BaseSettings):
 
 class PoseGroup(BaseSettings):
     """The processing after the raw pose, by stage in the order they run."""
-    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings)
-    raw            : Group[RawStageSettings]                 = Group(RawStageSettings)
-    clean          : Group[CleanStageSettings]               = Group(CleanStageSettings)
-    smooth         : Group[SmoothStageSettings]              = Group(SmoothStageSettings)
-    lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings)
+    pose_pipeline  : Group[pipeline.PosePipelineSettings]    = Group(pipeline.PosePipelineSettings, description="The pose pipeline's rate and latency")
+    raw            : Group[RawStageSettings]                 = Group(RawStageSettings, description="The poses as perception hands them")
+    clean          : Group[CleanStageSettings]               = Group(CleanStageSettings, description="The points filtered, the angles' velocities")
+    smooth         : Group[SmoothStageSettings]              = Group(SmoothStageSettings, description="The points smoothed, the motion and the similarity")
+    lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings, description="The poses carried to the render's tick")
 
 
 # ---------------------------------------------------------------------------
@@ -230,8 +230,8 @@ class SessionGroup(BaseSettings):
     name:          Field[str]   = Field("", widget=Widget.input, description="Recording group ID")
     record:        Field[bool]  = Field(True, description="Record the session")
 
-    osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
-    video:      Group[RecorderSettings] = Group(RecorderSettings, share=[recording])
+    osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings, description="The OSC coming in: start and stop the recording, its group's name")
+    video:      Group[RecorderSettings] = Group(RecorderSettings, share=[recording], description="Records the cameras' frames, tracklets, poses and masks in chunks")
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +240,7 @@ class SessionGroup(BaseSettings):
 
 # Stage-aware subclasses — override Field[int] with Field[Stage] for dropdown UI
 class _DataLayerSettings(render.DataLayerSettings):
-    stage: Field[Stage] = Field(Stage.SMOOTH)
+    stage: Field[Stage] = Field(Stage.SMOOTH, description="The pose stage drawn")
 
 class _MotionTimeDrawSettings(render.MotionTimeDrawSettings):
     stage: Field[Stage] = Field(Stage.RAW, description="Pipeline stage for pose data")
@@ -295,7 +295,7 @@ class ViewLayerSettings(render.StageLayerSettings):
     """The view's size; its window in its panel."""
     width:  Field[int] = Field(1080, min=32, max=4096, step=8, description="The view's width (pixels)")
     height: Field[int] = Field(1920, min=32, max=4096, step=8, description="The view's height (pixels)")
-    window: Group[ViewWindowSettings] = Group(ViewWindowSettings)
+    window: Group[ViewWindowSettings] = Group(ViewWindowSettings, description="The view's window on the camera image, on the player's pose or fixed")
 
 
 class ForegroundSettings(BaseSettings):
@@ -364,19 +364,19 @@ class IntroSettings(BaseSettings):
 class SequencerGroup(BaseSettings):
     """The sequencer: its playlist of states, the intro figure that plays in it and the session that records a run."""
     input_fps: Field[float] = Field(30.0, access=Field.INIT, visible=False, description="The cameras' rate (fps), shared from the root")
-    states:  Group[HdTrioSequencerSettings] = Group(HdTrioSequencerSettings)
-    intro:   Group[IntroSettings]           = Group(IntroSettings)
-    session: Group[SessionGroup]            = Group(SessionGroup, share=[input_fps.as_('video.fps')])
+    states:  Group[HdTrioSequencerSettings] = Group(HdTrioSequencerSettings, description="The states, their durations and the one playing")
+    intro:   Group[IntroSettings]           = Group(IntroSettings, description="The intro figure: its recording, camera and lines")
+    session: Group[SessionGroup]            = Group(SessionGroup, share=[input_fps.as_('video.fps')], description="The session the sequencer runs, and its recording")
 
 
 class HdTrioWindowManagerSettings(WindowManagerSettings):
     """The render's windows: window 0 the operator's, windows 1-3 the cameras'"""
     latency: Field[float] = Field(float('nan'), access=Field.DISPLAY, pinned=Pinned.MAIN, label="Segmentations", description="Capture of an image to the swap that first shows it with its mask, average (ms)")
     operator_background: Field[Color] = Field(Color(0.0, 0.0, 0.0), widget=Widget.color, description="The color behind the monitors in the operator window")
-    window_0: Group[WindowSettings]        = Group(WindowSettings)
-    window_1: Group[WindowSettings]        = Group(WindowSettings)
-    window_2: Group[WindowSettings]        = Group(WindowSettings)
-    window_3: Group[WindowSettings]        = Group(WindowSettings)
+    window_0: Group[WindowSettings]        = Group(WindowSettings, description="Window 0: the operator's viewports")
+    window_1: Group[WindowSettings]        = Group(WindowSettings, description="Window 1: camera 0's output")
+    window_2: Group[WindowSettings]        = Group(WindowSettings, description="Window 2: camera 1's output")
+    window_3: Group[WindowSettings]        = Group(WindowSettings, description="Window 3: camera 2's output")
 
 
 class Monitor(IntEnum):
@@ -426,10 +426,10 @@ class ViewportsSettings(render.ViewportsSettings):
     """The viewports in the operator's window, each on or off and a row of the cameras with its monitors, the bottom
     layer first; viewport 0 is the output, which windows 1-3 show, a camera each. Part of the render, with presets of
     its own."""
-    viewport_0: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.FINAL]})
-    viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.PERCEPTION, Monitor.CAMERA_READINGS]})
-    viewport_2: Group[ViewportSettings] = Group(ViewportSettings)
-    viewport_3: Group[ViewportSettings] = Group(ViewportSettings)
+    viewport_0: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.FINAL]}, description="Viewport 0's monitors")
+    viewport_1: Group[ViewportSettings] = Group(ViewportSettings, defaults={'layers': [Monitor.PERCEPTION, Monitor.CAMERA_READINGS]}, description="Viewport 1's monitors")
+    viewport_2: Group[ViewportSettings] = Group(ViewportSettings, description="Viewport 2's monitors")
+    viewport_3: Group[ViewportSettings] = Group(ViewportSettings, description="Viewport 3's monitors")
 
 
 class RenderSettings(BaseSettings):
@@ -437,7 +437,7 @@ class RenderSettings(BaseSettings):
     stage:       Field[Stage] = Field(Stage.LERP, description="The pose stage the fluid, the similarity and the states read")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
-    window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
+    window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings, description="The windows: the operator's and each camera's output")
 
 
 class _DensitySettings(DensitySettings):
@@ -448,7 +448,7 @@ class _DensitySettings(DensitySettings):
 class MotionFadeFluid2DLayerSettings(render.Fluid2DLayerSettings):
     """Each screen's fluid, its density fading faster the more its player moves: from `fade_time_still` at rest to
     `fade_time_moving` at full motion, along the motion squared (`RenderSettings.stage`'s `AngleMotion`, 0 to 1)."""
-    density: Group[_DensitySettings] = Group(_DensitySettings)
+    density: Group[_DensitySettings] = Group(_DensitySettings, description="The density: its color, weight and fade")
     fade_time_still:  Field[float] = Field(18.0, min=0.0, max=300.0, step=1.0, block=True, description="Seconds the density takes to fade to 1% while the player stands still")
     fade_time_moving: Field[float] = Field(4.0, min=0.0, max=300.0, step=1.0, description="Seconds at full motion; between the two along the motion squared")
     fade_time_used:   Field[list[float]] = Field([0.0, 0.0, 0.0], access=Field.DISPLAY, description="Each screen's fade now (s)")
@@ -457,13 +457,13 @@ class MotionFadeFluid2DLayerSettings(render.Fluid2DLayerSettings):
 class FlowSettings(BaseSettings):
     """The flow chain, in its order: the view, the color, the figure, the similarity, the motion, the bridge and the
     fluid; the LUT the final picture is drawn through."""
-    view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
+    view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings, description="The camera image and the mask, centered on the player's pose")
     color  : Group[PlayerColorLayerSettings]     = Group(PlayerColorLayerSettings, description="The players' colors and what is made from them: the density's color, the mask and the foreground")
     figure : Group[FigureLayerSettings]          = Group(FigureLayerSettings, description="The player's pose on the view, as lines")
     similarity: Group[SimilarityLayerSettings] = Group(SimilarityLayerSettings, description="The players' masks by how alike they move, the own one mixed with its foreground")
-    motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
-    bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
-    fluid  : Group[MotionFadeFluid2DLayerSettings] = Group(MotionFadeFluid2DLayerSettings)
+    motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings, description="The optical flow on the view's image")
+    bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings, description="The motion turned into the fluid's velocity and density")
+    fluid  : Group[MotionFadeFluid2DLayerSettings] = Group(MotionFadeFluid2DLayerSettings, description="The fluid, its density fading by the player's motion")
     lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the final picture, the fluid and the similarity, is drawn through")
 
 
@@ -476,20 +476,20 @@ class SetupSettings(BaseSettings):
     """The machine and the site, in the data's order: the cameras, the perception, the pose, the flow,
     the sequencer with the session that records it, the render with its windows, the panel and, last, what goes out to
     the sound and the lights."""
-    max_players: Field[int]   = Field(3, access=Field.INIT)
+    max_players: Field[int]   = Field(3, access=Field.INIT, description="Number of players")
     num_cams   : Field[int]   = Field(3, access=Field.INIT, description="Number of cameras")
-    input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT)
+    input_fps  : Field[float] = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="The cameras' rate (fps)")
 
-    camera : Group[OakGroup]     = Group(OakGroup, share=[input_fps.as_('requested_fps')])
+    camera : Group[OakGroup]     = Group(OakGroup, share=[input_fps.as_('requested_fps')], description="The OAK-D cameras")
     perception: Group[PerceptionGroup] = Group(PerceptionGroup, description="The perception on the PC")
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
-                                                     input_fps.as_('smooth.window_correlation.input_frequency')])
-    flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], presets=True)      # the chain, with presets of its own
-    render: Group[RenderSettings]  = Group(RenderSettings)
-    sequencer: Group[SequencerGroup] = Group(SequencerGroup, share=[input_fps])
-    panel : Group[PanelSettings] = Group(PanelSettings)
-    inout  : Group[InOutGroup]   = Group(InOutGroup)
+                                                     input_fps.as_('smooth.window_correlation.input_frequency')], description="The pose stages after the raw pose")
+    flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], presets=True, description="The flow chain, with presets of its own")
+    render: Group[RenderSettings]  = Group(RenderSettings, description="The render: its pose stage, the viewports and the windows")
+    sequencer: Group[SequencerGroup] = Group(SequencerGroup, share=[input_fps], description="The sequencer, the intro figure and the session")
+    panel : Group[PanelSettings] = Group(PanelSettings, description="This panel")
+    inout  : Group[InOutGroup]   = Group(InOutGroup, description="The OSC to the sound and the Art-Net bars")
 
 
 class Settings(BaseSettings):
-    setup: Group[SetupSettings] = Group(SetupSettings)
+    setup: Group[SetupSettings] = Group(SetupSettings, description="The machine and the site")
