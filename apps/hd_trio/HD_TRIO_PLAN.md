@@ -12,6 +12,21 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
+## A. The chain's layers in the flow's settings
+
+1. **`view_pose` and `silhouette` into the flow chain's settings.** Problem: both are layers of the chain the screens
+   show, drawn every tick and composed in most states (`render/chain.py` `CHAIN`, `render_states.py`) **(seen)**, yet
+   their settings sit in the render tab beside what serves the operator's window. The render tab now: `stage`,
+   `freeze_frame`, `viewports`, `view_pose`, `silhouette`, `window`; the flow tab: `view`, `color`, `motion`,
+   `bridge`, `fluid`, `lut` **(seen)**. Fix: `RenderSettings.view_pose` and `.silhouette` move to `FlowSettings` in
+   the chain's order (`CHAIN`: the view, the color, the view pose, the silhouette, the motion …), so the flow tab
+   becomes `view`, `color`, `view_pose`, `silhouette`, `motion`, `bridge`, `fluid`, `lut` and the render tab `stage`,
+   `freeze_frame`, `viewports`, `window`. `HdTrioRender` reads them from the flow's settings. The saved values move
+   with them, none lost: from `render` in `umu.json` and `studio.json` into the flow presets
+   (`data/presets/FlowSettings/studio.json`, `umu.json`). The docstrings of `RenderSettings` and `FlowSettings`, and
+   HD_TRIO.md, follow. Check: hd_trio tests (the flow presets load with nothing left over) and pyright; the panel by
+   him.
+
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
