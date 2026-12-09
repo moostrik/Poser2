@@ -47,24 +47,6 @@ OAK-D app, on the user's go.
 
 Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it".
 
-## B. Every track the apps record is recorded and played back in a test
-
-1. **A round trip per codec and per picture track.** Problem: HEVC color, which deep_flow and low_flow record
-   (their settings files' `video_codec` **(seen)**), low_flow's `masks` track and hd_trio's `segmentation_masks` track
-   are never recorded by the `Recorder` and played back by the `Player` in a test, and the recorder is tested on the
-   iGPU encoder only **(seen, `modules/recording/tests/recordings.py` `record`)**; a fault there shows only in an app
-   run. Do: add a `hardware` argument to `recordings.py` `record()` and `recorder()`; run `RoundTripTest`'s round
-   trip as subtests over (H.264, HEVC) x (iGPU, CPU) in place of `HevcChunkTest`, which goes, each subtest gated on
-   its own encoder (the class's `IGPU_RECORDS` gate would skip the CPU cases too), the HEVC subtests asserting the
-   `hvc1` tag; add a masks round trip and a segmentation-masks round trip over the same subtests (`video_codec`
-   applies to the masks' lossy 8-bit gray: low_flow's are HEVC **(seen)**; the latter skipped without CUDA, as the
-   segmentation tests are), comparing slots, boxes and rows exactly and the pixel levels within the codec's tolerance.
-   Assumes the bundled ffmpeg has libx265 (the gyan full build; the 12-bit CPU `StreamWriter` test uses it
-   **(seen)**). Check: modules/recording and the perception codecs' unit tests.
-
-Rules it touches: "Rely on running the real-time system for integration; unit-test infrastructure (settings,
-frame/features, serialization, utility primitives, geometry)".
-
 ## Recording format changes, collected
 
 Changes that rename or reshape what a recording holds are gathered here and made at once, with one conversion of the

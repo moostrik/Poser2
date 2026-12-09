@@ -34,15 +34,20 @@ def headers(codecs: list[TrackCodec]) -> list[TrackHeader]:
     return [header for codec in codecs for header in codec.headers]
 
 
-def igpu_records(codecs: list[TrackCodec], codec: video.ClipCodec = video.ClipCodec.H264) -> bool:
-    """The iGPU's trial passes for every picture track of `codecs`, in the format the tests' recorder writes it."""
+def records(codecs: list[TrackCodec], codec: video.ClipCodec = video.ClipCodec.H264,
+            hardware: video.Hardware = video.Hardware.iGPU) -> bool:
+    """`hardware`'s trial passes for every picture track of `codecs`, in the format the tests' recorder writes it."""
     return video.available() and all(
-        video.picture_encoder_works(header.pixel_format, header.fidelity, video.Hardware.iGPU,
+        video.picture_encoder_works(header.pixel_format, header.fidelity, hardware,
                                     header.quality if header.fidelity == video.Fidelity.LOSSY else 0, codec)
         for header in headers(codecs) if header.pixel_format is not None and header.fidelity is not None)
 
 
-IGPU_RECORDS: bool = igpu_records([DEPTH_CAMERA])      # the camera's color, depth and confidence
+IGPU_RECORDS: bool = records([DEPTH_CAMERA])      # the camera's color, depth and confidence
+
+# The encodes a recorder writes in: each codec on the iGPU and on the CPU
+ENCODES: list[tuple[video.ClipCodec, video.Hardware]] = [(codec, hardware) for codec in (video.ClipCodec.H264, video.ClipCodec.HEVC)
+                                                         for hardware in (video.Hardware.iGPU, video.Hardware.CPU)]
 
 
 def video_frame(i: int, timestamp: float | None = None) -> CameraFrame:
@@ -115,11 +120,20 @@ def stream_frames(path: Path) -> int:
     return video.probe(str(path)).frames
 
 
+def codec_tag(path: Path) -> str:
+    """A picture track's file's codec tag (`avc1`, `hvc1`)."""
+    args = ['-select_streams', 'v:0', '-show_entries', 'stream=codec_tag_string', '-of', 'csv=p=0', str(path)]
+    out, _ = video.popen(args, subprocess.DEVNULL, subprocess.PIPE, command=video.FFPROBE).communicate(timeout=20)
+    return out.decode().strip()
+
+
 def recorder(codecs: list[TrackCodec], temp: str = 'temp', output: str = 'out', data_path: str = '',
-             keyframe_interval: int = 1) -> Recorder:
-    """A recorder of one camera of `codecs`' tracks."""
+             keyframe_interval: int = 1, codec: video.ClipCodec = video.ClipCodec.H264,
+             hardware: video.Hardware = video.Hardware.iGPU) -> Recorder:
+    """A recorder of one camera of `codecs`' tracks, in `codec` on `hardware`."""
     settings = RecorderSettings()
-    settings.video_encoder = video.Hardware.iGPU
+    settings.video_encoder = hardware
+    settings.video_codec = codec
     settings.temp_path = temp
     settings.output_path = output
     settings.fps = 60.0
@@ -142,10 +156,11 @@ def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> C
 
 
 def record(root: Path, codecs: list[TrackCodec], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
-           codec: video.ClipCodec = video.ClipCodec.H264) -> Path:
-    """A recording in `root`'s recordings of `codecs`' tracks, of what `feed` hands the recorder; its folder."""
+           codec: video.ClipCodec = video.ClipCodec.H264, hardware: video.Hardware = video.Hardware.iGPU) -> Path:
+    """A recording in `root`'s recordings of `codecs`' tracks, of what `feed` hands the recorder, in `codec` on
+    `hardware`; its folder."""
     settings = RecorderSettings()
-    settings.video_encoder = video.Hardware.iGPU
+    settings.video_encoder = hardware
     settings.video_codec = codec
     settings.temp_path = str(root / 'temp')
     settings.output_path = 'recordings'

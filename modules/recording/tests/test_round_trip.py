@@ -1,7 +1,8 @@
 """One camera recorded with the producers' codecs and played back through the real encoders, the finish and the player,
-where the iGPU is there: the recorded time and each picture's own latency, color only, two recordings, a
-chunk's tracks, a picture that never came, the straight image's tracklets and flag, the players a camera held, the
-depth's unit, captures dropped for the bound."""
+where the encoder is there: the recorded time and each picture's own latency, in each codec on the iGPU and the CPU,
+color only, two recordings, a chunk's tracks, a picture that never came, the straight image's tracklets and flag, the
+players a camera held, the depth's unit, captures dropped for the bound, and the player masks and the segmentation's
+masks in each codec on the iGPU and the CPU."""
 
 import tempfile
 import time
@@ -12,19 +13,22 @@ from typing import Callable
 from unittest.mock import patch
 
 import numpy as np
+import torch
 
 from modules import video
 from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, CAMERA_TRACK, PLAYERS_TRACK, TRACKLETS_TRACK, CameraFrame,
-                            CameraTrackInfo, CameraTracklets, FrameType, ImuReading, SensorReading, TiltCorrection, Tracklet, TrackingStatus,
+                            CameraMasks, CameraTrackInfo, CameraTracklets, FrameType, ImuReading, MASKS_TRACK, MasksTrackCodec, NO_SLOT,
+                            SensorReading, TiltCorrection, Tracklet, TrackingStatus,
                             TrackletTrackCodec, line_imu, line_sensor, recorded_imu, recorded_sensor, replay)
 from modules.camera import track_codec
-from modules.perception import POSES_TRACK
+from modules.perception import POSES_TRACK, Masks, segmentation
 from modules.recording import Capture, Recorder, TrackCodec, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
-from modules.recording.tests.recordings import (CAMERA, DEPTH_CAMERA, IGPU_RECORDS, LENS, POSES, TRACKLETS, FPS, Played, cam_frame, cam_tracklets,
-                                                collect, depth_frame, files, headers, player, pose_item, record,
-                                                recorder, stream_frames, stream_images, stream_packets, video_frame)
+from modules.recording.tests.recordings import (CAMERA, DEPTH_CAMERA, ENCODES, IGPU_RECORDS, LENS, POSES, TRACKLETS, FPS, Played, cam_frame, cam_tracklets,
+                                                codec_tag, collect, depth_frame, files, headers, player, pose_item, record,
+                                                recorder, records, stream_frames, stream_images, stream_packets, video_frame)
+from modules.utils import Rect
 
 PICTURES: tuple[str, str, str] = (COLOR_TRACK, DEPTH_TRACK, CONFIDENCE_TRACK)
 
@@ -70,13 +74,20 @@ def replay_settings() -> replay.ReplayCameraSettings:
     return settings
 
 
-@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class RoundTripTest(unittest.TestCase):
     def test_a_recording_plays_back_in_step_each_picture_with_its_own_latency(self) -> None:
+        """In each codec, on the iGPU and on the CPU, where its trial passes."""
+        for codec, hardware in ENCODES:
+            with self.subTest(codec=codec.name, hardware=hardware.name):
+                if not records([DEPTH_CAMERA], codec, hardware):
+                    self.skipTest(f'{hardware.name} encodes no recorded picture in {codec.name}')
+                self.round_trip(codec, hardware)
+
+    def round_trip(self, codec: video.ClipCodec, hardware: video.Hardware) -> None:
         count = 40
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:   # a stopped decoder holds its file for a moment
             root = Path(folder)
-            rec = recorder([DEPTH_CAMERA], str(root / 'temp'), 'recordings', str(root))
+            rec = recorder([DEPTH_CAMERA], str(root / 'temp'), 'recordings', str(root), codec=codec, hardware=hardware)
 
             def body() -> None:
                 for i in range(count):
@@ -88,7 +99,10 @@ class RoundTripTest(unittest.TestCase):
             recordings = list((root / 'recordings').iterdir())
             self.assertEqual(len(recordings), 1)
             chunk = files(recordings[0])
-            self.assertEqual(video.probe(str(chunk.picture(COLOR_TRACK))).frames, count)
+            stream = video.probe(str(chunk.picture(COLOR_TRACK)))
+            self.assertEqual((stream.frames, stream.fps), (count, 60.0))
+            if codec == video.ClipCodec.HEVC:
+                self.assertEqual(codec_tag(chunk.picture(COLOR_TRACK)), 'hvc1')
             captures = read_captures(chunk)
             assert captures.info is not None
             self.assertEqual(captures.info.fps, 60.0)
@@ -129,6 +143,7 @@ class RoundTripTest(unittest.TestCase):
         self.assertGreaterEqual(min(lags), 0.0)
         self.assertLess(float(np.median(lags)), 0.015)
 
+    @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
     def test_a_color_only_recording_is_one_chunk_with_its_captures(self) -> None:
         count = 20
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -245,26 +260,6 @@ class ConfidencePlaybackTest(unittest.TestCase):
         for f, c in after[frames.index(50):]:
             assert c is not None
             self.assertLess(abs(c - (50 + f * 2)), 4.0, f'frame {f}')
-
-
-@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
-class HevcChunkTest(unittest.TestCase):
-    def test_an_hevc_chunk_keeps_its_rate_and_frames(self) -> None:
-        """The color is an `.mp4` whatever the codec, HEVC tagged `hvc1`."""
-        count: int = 30
-
-        def color(rec: Recorder) -> None:
-            for i in range(count):
-                rec.submit(CAMERA, cam_frame(0, 60 + i * 4, 100.0 + i / FPS))
-                time.sleep(0.003)
-
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            recording = record(Path(folder), [CAMERA], 1, color, codec=video.ClipCodec.HEVC)
-            chunk = files(recording).picture(COLOR_TRACK)
-            self.assertTrue(chunk.is_file())
-            info = video.probe(str(chunk))
-            self.assertEqual(info.frames, count)
-            self.assertAlmostEqual(info.fps, FPS)
 
 
 @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
@@ -574,6 +569,132 @@ class DroppedCaptureTest(unittest.TestCase):
         self.assertEqual(counted, [2])
         self.assertEqual([h.name for h in captures.info.pictures], list(PICTURES))
         self.assertEqual((len(captures.lines), frames), (18, [18, 18, 18]))
+
+
+LEVEL_TOLERANCE: int = 8        # gray levels a lossy picture's flat area may move
+EDGE: int = 4                   # px of a flat area's edge left out of the comparison, where a lossy picture rings
+
+
+def flat_levels(found: np.ndarray, expected: np.ndarray) -> float:
+    """The largest move of a gray picture's levels inside its flat areas (`EDGE` px from any change)."""
+    inside: np.ndarray = np.ones(expected.shape, bool)
+    for shift in range(1, EDGE + 1):
+        for axis in (0, 1):
+            for step in (shift, -shift):
+                inside &= np.roll(expected, step, axis) == expected
+    return float(np.abs(found.astype(np.int16) - expected.astype(np.int16))[inside].max())
+
+
+def play_captures(root: Path, recording: Path, codecs: list[TrackCodec], count: int) -> list[Capture]:
+    """The captures a player of `codecs`' tracks hands over, until `count`."""
+    play = player(root, 1, headers(codecs))
+    play.settings.folder = recording.name
+    captures: list[Capture] = []
+    play.add_capture_callback(captures.append)
+    play_until(play, lambda: len(captures) >= count)
+    return captures
+
+
+class MasksRoundTripTest(unittest.TestCase):
+    """A camera pipeline's player masks recorded beside the color and played back, in each codec, on the iGPU and on
+    the CPU, where its trial passes."""
+    SLOTS: int = 3
+    COUNT: int = 12
+
+    @staticmethod
+    def mask(i: int) -> np.ndarray:
+        """Frame `i`'s mask: slot 0 on the left, slot `i` % 3 in the middle, nobody on the right."""
+        image: np.ndarray = np.full((240, 320), NO_SLOT, np.uint8)
+        image[40:200, 16:112] = 0
+        image[40:200, 128:224] = i % 3
+        return image
+
+    def test_the_masks_and_their_slots_play_back_as_recorded(self) -> None:
+        for codec, hardware in ENCODES:
+            with self.subTest(codec=codec.name, hardware=hardware.name):
+                masks_codec = MasksTrackCodec(self.SLOTS)
+                if not records([CAMERA, masks_codec], codec, hardware):
+                    self.skipTest(f'{hardware.name} encodes no recorded picture in {codec.name}')
+                self.round_trip(masks_codec, codec, hardware)
+
+    def round_trip(self, masks_codec: MasksTrackCodec, codec: video.ClipCodec, hardware: video.Hardware) -> None:
+        def feed(rec: Recorder) -> None:
+            for i in range(self.COUNT):
+                t: float = 100.0 + i / FPS
+                rec.submit(CAMERA, cam_frame(0, 40, t, True))
+                rec.submit(masks_codec, CameraMasks(0, t, self.mask(i), frozenset({0, i % 3}), straightened=True))
+                time.sleep(0.003)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            recording = record(root, [CAMERA, masks_codec], 1, feed, codec=codec, hardware=hardware)
+            if codec == video.ClipCodec.HEVC:
+                self.assertEqual(codec_tag(files(recording).picture(MASKS_TRACK)), 'hvc1')
+            captures = play_captures(root, recording, [CAMERA, masks_codec], self.COUNT)
+        self.assertEqual(len(captures), self.COUNT)
+        for i, capture in enumerate(captures):
+            [masks] = masks_codec.decode(capture)
+            self.assertEqual(masks.slots, frozenset({0, i % 3}))
+            picture = capture.pictures[MASKS_TRACK]
+            self.assertLessEqual(flat_levels(picture.image, track_codec.slot_levels(self.mask(i), self.SLOTS)), LEVEL_TOLERANCE)
+            assert masks.image is not None
+            self.assertGreater(float(np.mean(masks.image == self.mask(i))), 0.99)
+
+
+@unittest.skipUnless(torch.cuda.is_available(), 'no CUDA')
+class SegmentationMasksRoundTripTest(unittest.TestCase):
+    """The segmentation's masks recorded beside the color and played back, in each codec, on the iGPU and on the CPU,
+    where its trial passes."""
+    TILE: tuple[int, int] = (64, 128)           # width, height
+    IMAGE: tuple[int, int] = (320, 240)
+    BOX: Rect = Rect(0.25, 0.5, 0.5, 0.25)      # whole pixels of `IMAGE`, as the boxes are recorded
+    COUNT: int = 12
+
+    def alpha(self, value: float) -> torch.Tensor:
+        """A tile's mask: `value` in a block, 1 below it, 0 elsewhere."""
+        width, height = self.TILE
+        mask = torch.zeros((height, width), dtype=torch.float16, device='cuda')
+        mask[16:64, 8:56] = value
+        mask[64:112, 8:56] = 1.0
+        return mask
+
+    def test_the_masks_and_their_boxes_play_back_as_recorded(self) -> None:
+        for codec, hardware in ENCODES:
+            with self.subTest(codec=codec.name, hardware=hardware.name):
+                masks_codec = segmentation.SegmentationMasksTrackCodec(2, self.TILE, [self.IMAGE])
+                if not records([CAMERA, masks_codec], codec, hardware):
+                    self.skipTest(f'{hardware.name} encodes no recorded picture in {codec.name}')
+                self.round_trip(masks_codec, codec, hardware)
+
+    def round_trip(self, masks_codec: segmentation.SegmentationMasksTrackCodec, codec: video.ClipCodec, hardware: video.Hardware) -> None:
+        def feed(rec: Recorder) -> None:
+            for i in range(self.COUNT):
+                t: float = 100.0 + i / FPS
+                rec.submit(CAMERA, cam_frame(0, 40, t, True))
+                found = {3: segmentation.Image(self.alpha(0.5), None, t, box=self.BOX),
+                         7: segmentation.Image(self.alpha(1.0), None, t, box=self.BOX)}
+                rec.submit(masks_codec, Masks(0, t, found))
+                time.sleep(0.003)
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            recording = record(root, [CAMERA, masks_codec], 1, feed, codec=codec, hardware=hardware)
+            if codec == video.ClipCodec.HEVC:
+                self.assertEqual(codec_tag(files(recording).picture(segmentation.SEGMENTATION_MASKS_TRACK)), 'hvc1')
+            captures = play_captures(root, recording, [CAMERA, masks_codec], self.COUNT)
+        self.assertEqual(len(captures), self.COUNT)
+        expected = {track_id: (self.alpha(value) * 255.0).round().to(torch.uint8).cpu().numpy() for track_id, value in ((3, 0.5), (7, 1.0))}
+        for capture in captures:
+            [masks] = masks_codec.decode(capture)
+            assert masks.masks is not None
+            self.assertEqual(sorted(masks.masks), [3, 7])
+            boxes = capture.lines[segmentation.SEGMENTATION_BOXES_TRACK]
+            self.assertEqual([(row.get('tile'), row.get('track_id')) for row in boxes.rows], [('0', '3'), ('1', '7')])
+            for track_id, image in masks.masks.items():
+                self.assertEqual(image.box, self.BOX)
+                assert image.mask is not None
+                found = (image.mask.float() * 255.0).round().to(torch.uint8).cpu().numpy()
+                self.assertLessEqual(flat_levels(found, expected[track_id]), LEVEL_TOLERANCE)
 
 
 if __name__ == '__main__':

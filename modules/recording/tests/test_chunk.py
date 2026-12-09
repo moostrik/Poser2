@@ -4,7 +4,6 @@ the layout before; a recording's folder name."""
 
 import json
 import math
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,7 +19,7 @@ from modules.recording.chunk import CAPTURES, VERSION, ChunkFiles, ChunkInfo, Ch
     read_info, read_line_track, read_optional_int, row_lines, track_of
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
 from modules.recording.player.recording_folder import RecordingFolder
-from modules.recording.tests.recordings import IGPU_RECORDS
+from modules.recording.tests.recordings import IGPU_RECORDS, codec_tag
 from modules.video import Fidelity, PixelFormat, StreamWriter
 
 COLOR: TrackHeader = picture_header('color', CaptureRole.COMPLETES, PixelFormat.COLOR, Fidelity.RECORDER).with_info({'width': 320})
@@ -168,12 +167,6 @@ def write_parts(folder: Path, depth: bool = True) -> ChunkFiles:
     for writer in writers.values():
         writer.stop()
     return files
-
-
-def codec_tag(path: Path) -> str:
-    args = ['-select_streams', 'v:0', '-show_entries', 'stream=codec_tag_string', '-of', 'csv=p=0', str(path)]
-    out, _ = video.popen(args, subprocess.DEVNULL, subprocess.PIPE, command=video.FFPROBE).communicate(timeout=20)
-    return out.decode().strip()
 
 
 @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
