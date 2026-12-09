@@ -20,7 +20,7 @@ import torch  # noqa: E402
 from OpenGL.GL import GL_NEAREST, GL_R32F, GL_R32UI, GL_RED, GL_FLOAT, GL_TEXTURE_2D, glBindTexture, glFinish, glGetTexImage  # noqa: E402
 
 import monitor_harness as mh  # noqa: E402
-from modules.camera import (DEPTH_TRACK, CAMERA_TRACK, CameraTrackInfo, DepthAlignment, FrameType, Reprojection,  # noqa: E402
+from modules.camera import (DEPTH_TRACK, CAMERA_TRACK, CameraTrackInfo, DepthAlignment, Reprojection,  # noqa: E402
                            TiltCorrection, aligned_depth_size, codes_depth, depth_projection, line_imu)
 from modules.recording import Captures, ChunkFiles, LineSample, read_captures, read_line_samples  # noqa: E402
 from modules.gl import Image, Texture  # noqa: E402
@@ -34,9 +34,9 @@ RECORDINGS = Path('apps/deep_flow/data/recordings')
 
 def depth_frames(chunk: ChunkFiles, count: int, step_mm: int) -> list[np.ndarray]:
     frames: list[np.ndarray] = []
-    reader = StreamReader(0, FrameType.DEPTH, lambda _c, _t, codes, _chunk, _i: frames.append(codes_depth(codes, step_mm)) if len(frames) < count else None,
+    reader = StreamReader(0, lambda codes, _i: frames.append(codes_depth(codes, step_mm)) if len(frames) < count else None,
                           False, fps=1000.0, pixel_format=PixelFormat.GRAY12)
-    reader.load(str(chunk.picture(DEPTH_TRACK)), 0, 0, count)
+    reader.load(str(chunk.picture(DEPTH_TRACK)), 0, count)
     while not reader.is_loaded():
         time.sleep(0.01)
     reader.play()

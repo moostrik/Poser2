@@ -55,9 +55,9 @@ def round_trip(frames: list[np.ndarray], pixel_format: PixelFormat, fidelity: Fi
         if ranges is not None:
             ranges.append(info.full_range)
         read: list[np.ndarray] = []
-        reader = StreamReader(0, 'track', lambda _c, _t, frame, _chunk, _id: read.append(frame.copy()), False, fps=1000.0,
+        reader = StreamReader(0, lambda frame, _id: read.append(frame.copy()), False, fps=1000.0,
                               pixel_format=pixel_format)
-        reader.load(str(path), 0)
+        reader.load(str(path))
         while not reader.is_loaded():
             time.sleep(0.01)
         reader.play()

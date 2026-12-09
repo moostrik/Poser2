@@ -35,13 +35,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
 
 ## A. Video
 
-1. **StreamReader hands over the frame only.** Problem: `StreamReader` carries `frame_type: object` (the track's name)
-   and `chunk_id` only to give them back; its one caller, `chunk_readers.py` `_load`, wraps the callback in a lambda and
-   casts the name back to `str` **(seen)**. Do: the callback is `(frame, frame_id)` and `load` loses `chunk_id`;
-   `cam_id` stays for the `FrameSchedule`; `chunk_readers.py`, `apps/deep_flow/scripts/view_check.py`, the scripts
-   `depth_align_check`, `gpu_input_timing`, `oak4_probe` and `seek_check`, `recording/tests/recordings.py`,
-   `video/tests/test_stream_reader.py` and `video/tests/test_stream_writer.py` follow.
-2. **VIDEO.md matches the code.** Problem: the readouts table lists a `dropped` field that does not exist (drops go
+1. **VIDEO.md matches the code.** Problem: the readouts table lists a `dropped` field that does not exist (drops go
    to the 'Screen recorder frames' `DropWarning`); "Every video file is written by `ClipWriter`" is false (smile's
    share clip, the converter's `copy_picture`); the audio sentence sits in the encoder-trial paragraph; four
    docstrings say "stream" for a recording's track (`stream_reader.py`, `stream/__init__.py`, `stream_writer.py`
@@ -50,7 +44,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    table and the sentence, give audio its own place; video's docstrings and VIDEO.md say "video stream" where they
    mean the file's stream and "track" only where a recording's track is meant; recording's code and RECORDING.md say
    "a picture track's `StreamReader`". No renames.
-3. **The screen recorder's settings.** Problem: `ScreenRecorderFrameSettings.main_window`, `fill` and `snap` are read
+2. **The screen recorder's settings.** Problem: `ScreenRecorderFrameSettings.main_window`, `fill` and `snap` are read
    only by render's `ScreenRecordingCompositor`; the group `quality` is a bag: `chroma` and `bit_depth` are the
    frame's format (`ScreenFormat` is width, height, chroma, bit depth), `frame_step` is copied at `_begin` when
    recording into RAM starts, `max_duration` is the RAM estimate beside `record.duration` and `ram_reserve`; and
@@ -66,7 +60,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    key and the groups), VIDEO.md's settings table and its "Length" text, SCREEN_RECORDING.md, `test_screen_recorder`
    and `test_screen_recording_compositor` follow.
 
-Check, each step: `modules/video` and `modules/recording` unit tests and pyright; 3 also `modules/render`'s unit
+Check, each step: `modules/video` and `modules/recording` unit tests and pyright; 2 also `modules/render`'s unit
 tests and a short -sim start of deep_flow and low_flow.
 
 Rules it touches: "Inside a package, prefer writing code that does the same once"; "Prefer one settings class for a

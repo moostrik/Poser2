@@ -14,7 +14,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, cast
+from typing import Callable
 
 from modules.video import Hardware, PixelFormat, StreamReader
 
@@ -121,6 +121,7 @@ class ChunkReaders:
         self.clock: PlayClock = PlayClock(timed, self.first, decoding.fps)
         self.ready: bool = False                      # loaded, and a camera's first picture track plays (`make_ready`)
         self._readers: list[StreamReader] = []
+        self._reader_tracks: dict[StreamReader, str] = {}   # each reader's picture track
         for c, camera in self.cameras.items():
             first, end = ranges[c]
             for header in picture_headers(needs):
@@ -151,12 +152,13 @@ class ChunkReaders:
         """A reader of the picture track `header`, its file at `path`."""
         pixel_format: PixelFormat = header.pixel_format if header.pixel_format is not None else PixelFormat.COLOR
         color: bool = pixel_format == PixelFormat.COLOR and not decoding.gray
-        reader = StreamReader(cam_id, header.name, lambda c, track, image, chunk, frame:
-                              frame_callback(c, cast(str, track), Picture(image, reader.nv12), chunk, frame),
+        track, chunk = header.name, self.chunk
+        reader = StreamReader(cam_id, lambda image, frame: frame_callback(cam_id, track, Picture(image, reader.nv12), chunk, frame),
                               color, decoding.decoder, decoding.fps, pixel_format=pixel_format, schedule=self.clock,
                               nv12=color and decoding.nv12)
-        reader.load(str(path), self.chunk, lo, hi)
+        reader.load(str(path), lo, hi)
         self._readers.append(reader)
+        self._reader_tracks[reader] = track
         self.tracks.setdefault(cam_id, set()).add(header.name)
 
     def capture_line(self, cam_id: int, frame_id: int) -> CaptureLine | None:
@@ -190,7 +192,7 @@ class ChunkReaders:
         """Once loaded: a track whose load failed does not play, so no capture waits for it. Whether the chunk is
         ready to play: a camera plays the app's first picture track, without any it does not."""
         for reader in self._readers:
-            track: str = cast(str, reader.frame_type)
+            track: str = self._reader_tracks[reader]
             if reader.has_failed() and track in self.tracks.get(reader.cam_id, ()):
                 self.tracks[reader.cam_id].discard(track)
                 logger.error('Camera %d plays no %s of chunk %d of %s: it did not load', reader.cam_id, track, self.chunk, self.folder.name)

@@ -112,9 +112,9 @@ class RecordingClips:
             imu: ImuReading | None = line_imu(sample)
             self.imu.append(replace(imu, tilt=imu.tilt + swing * (n % 2)) if imu is not None else None)
         self.images: list[np.ndarray] = []
-        reader = StreamReader(0, FrameType.VIDEO, lambda _c, _t, image, _chunk, _n: self.images.append(image), True,
+        reader = StreamReader(0, lambda image, _n: self.images.append(image), True,
                               Hardware.iGPU, fps=1000.0, nv12=True)
-        reader.load(str(chunk.picture(COLOR_TRACK)), 0, first, first + round(seconds * fps))
+        reader.load(str(chunk.picture(COLOR_TRACK)), first, first + round(seconds * fps))
         while not reader.is_loaded():
             time.sleep(0.01)
         reader.play()

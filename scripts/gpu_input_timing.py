@@ -31,9 +31,9 @@ MODEL_SIZE = (192, 256)         # the pose model's input, STANDARD
 
 def color_frame(chunk: ChunkFiles) -> np.ndarray:
     found: list[np.ndarray] = []
-    reader = StreamReader(0, FrameType.VIDEO, lambda _c, _t, frame, _chunk, _i: found.append(frame.copy()) if not found else None,
+    reader = StreamReader(0, lambda frame, _i: found.append(frame.copy()) if not found else None,
                           True, fps=1000.0)
-    reader.load(str(chunk.picture(COLOR_TRACK)), 0, 0, 1)
+    reader.load(str(chunk.picture(COLOR_TRACK)), 0, 1)
     while not reader.is_loaded():
         time.sleep(0.01)
     reader.play()

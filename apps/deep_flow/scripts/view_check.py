@@ -48,9 +48,9 @@ def frames(chunk: ChunkFiles, count: int, header: TrackHeader) -> list[np.ndarra
     """The chunk's first `count` pictures of the track `header`: color as BGR, depth as codes, the confidence grey."""
     found: list[np.ndarray] = []
     pixel_format: PixelFormat = header.pixel_format if header.pixel_format is not None else PixelFormat.COLOR
-    reader = StreamReader(0, header.name, lambda _c, _t, frame, _chunk, _i: found.append(frame.copy()) if len(found) < count else None,
+    reader = StreamReader(0, lambda frame, _i: found.append(frame.copy()) if len(found) < count else None,
                           pixel_format == PixelFormat.COLOR, fps=1000.0, pixel_format=pixel_format)
-    reader.load(str(chunk.picture(header.name)), 0, 0, count)
+    reader.load(str(chunk.picture(header.name)), 0, count)
     while not reader.is_loaded():
         time.sleep(0.01)
     reader.play()

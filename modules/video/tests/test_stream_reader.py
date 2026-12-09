@@ -80,11 +80,11 @@ class StreamReaderTest(unittest.TestCase):
             self.assertEqual(video.probe(path).frames, 37, name)
 
     def reader(self, fps: float = 1000.0) -> StreamReader:
-        return StreamReader(0, 'video', lambda _c, _t, _f, _chunk, frame_id: self.frames.append(frame_id), True, fps=fps)
+        return StreamReader(0, lambda _f, frame_id: self.frames.append(frame_id), True, fps=fps)
 
     def test_a_reader_stopped_before_it_plays_ends_its_decoder(self) -> None:
         reader = self.reader()
-        reader.load(self.path, 0)
+        reader.load(self.path)
         self.assertTrue(wait_for(reader.is_loaded))
         process = reader.ffmpeg_process
         assert process is not None
@@ -95,7 +95,7 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_a_stop_does_not_wait_for_the_decoder_of_a_reader_that_never_played(self) -> None:
         reader = self.reader()
-        reader.load(self.path, 0)
+        reader.load(self.path)
         self.assertTrue(wait_for(reader.is_loaded))
         process = reader.ffmpeg_process
         assert process is not None
@@ -111,7 +111,7 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_a_reader_stopped_during_its_load_ends_its_decoder(self) -> None:
         reader = self.reader()
-        reader.load(self.path, 0)
+        reader.load(self.path)
         reader.stop()
         reader.join()
         self.assertFalse(reader.is_loaded())
@@ -130,10 +130,10 @@ class StreamReaderTest(unittest.TestCase):
             return read(reader, frames_in)
 
         came: list[tuple[int, int]] = []        # each frame's number, and the one its picture says
-        reader = StreamReader(0, 'video', lambda _c, _t, frame, _chunk, frame_id:
+        reader = StreamReader(0, lambda frame, frame_id:
                               came.append((frame_id, round((int(np.median(frame)) - 20) / 50))), True, fps=1000.0)
         with mock.patch.object(StreamReader, '_read_frame', held):
-            reader.load(path, 0)
+            reader.load(path)
             self.assertTrue(wait_for(lambda: reader.ffmpeg_process is not None))
             time.sleep(0.2)
             self.assertFalse(reader.is_loaded())        # its decoder runs, its first frame is not read
@@ -148,7 +148,7 @@ class StreamReaderTest(unittest.TestCase):
     def test_a_stop_during_a_load_whose_decoder_gives_no_frame_ends_it(self) -> None:
         reader = self.reader()
         with mock.patch.object(stream_reader, 'popen', silent):
-            reader.load(self.path, 0)
+            reader.load(self.path)
             self.assertTrue(wait_for(lambda: reader.ffmpeg_process is not None))
         process = reader.ffmpeg_process
         assert process is not None
@@ -170,7 +170,7 @@ class StreamReaderTest(unittest.TestCase):
         for path in (os.path.join(self.folder.name, 'missing.mp4'), cut):
             reader = self.reader()
             with self.assertLogs('modules.video.stream.stream_reader', 'ERROR') as logs:
-                reader.load(path, 0)
+                reader.load(path)
                 self.assertTrue(wait_for(reader.has_failed))
                 reader.join()
             self.assertIn(os.path.basename(path), logs.output[0])
@@ -182,7 +182,7 @@ class StreamReaderTest(unittest.TestCase):
             return subprocess.Popen([sys.executable, '-c', 'import sys; sys.exit(1)'], stdin=stdin, stdout=stdout, stderr=subprocess.PIPE)
         reader = self.reader()
         with mock.patch.object(stream_reader, 'popen', failing), self.assertLogs('modules.video.stream.stream_reader', 'ERROR') as logs:
-            reader.load(self.path, 0)
+            reader.load(self.path)
             self.assertTrue(wait_for(reader.has_failed))
             reader.join()
         self.assertIn('gave no frame', logs.output[0])
@@ -190,7 +190,7 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_a_range_past_the_stream_s_end_is_loaded_and_plays_nothing(self) -> None:
         reader = self.reader()
-        reader.load(self.path, 0, 60)
+        reader.load(self.path, 60)
         self.assertTrue(wait_for(reader.is_loaded))
         reader.play()
         self.assertTrue(wait_for(lambda: not reader.is_playing()))
@@ -199,7 +199,7 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_an_empty_range_is_loaded_and_plays_nothing(self) -> None:
         reader = self.reader()
-        reader.load(self.path, 0, 12, 12)
+        reader.load(self.path, 12, 12)
         self.assertTrue(wait_for(reader.is_loaded))
         reader.play()
         self.assertTrue(wait_for(lambda: not reader.is_playing()))
@@ -209,9 +209,9 @@ class StreamReaderTest(unittest.TestCase):
     def test_a_schedule_sets_when_each_frame_comes_never_out_of_order(self) -> None:
         schedule = FixedSchedule(time.perf_counter() + 0.5, [0.0, 0.02, 0.01, 0.04])     # frame 2 due before frame 1
         came: list[tuple[int, float]] = []
-        reader = StreamReader(0, 'video', lambda _c, _t, _f, _chunk, frame_id: came.append((frame_id, time.perf_counter())), True,
+        reader = StreamReader(0, lambda _f, frame_id: came.append((frame_id, time.perf_counter())), True,
                               fps=30.0, schedule=schedule)
-        reader.load(self.path, 0, 0, 4)
+        reader.load(self.path, 0, 4)
         self.assertTrue(wait_for(reader.is_loaded))
         reader.play()
         self.assertTrue(wait_for(lambda: not reader.is_playing()))
@@ -223,8 +223,8 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_a_reader_behind_its_schedule_delays_it(self) -> None:
         schedule = FixedSchedule(time.perf_counter() - 1.0, [0.0, 0.01])      # both a second overdue
-        reader = StreamReader(0, 'video', lambda _c, _t, _f, _chunk, frame_id: None, True, fps=1000.0, schedule=schedule)
-        reader.load(self.path, 0, 0, 2)
+        reader = StreamReader(0, lambda _f, frame_id: None, True, fps=1000.0, schedule=schedule)
+        reader.load(self.path, 0, 2)
         self.assertTrue(wait_for(reader.is_loaded))
         reader.play()
         self.assertTrue(wait_for(lambda: not reader.is_playing()))
@@ -233,8 +233,8 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_a_stop_ends_a_reader_waiting_on_its_decoder(self) -> None:
         schedule = FixedSchedule(time.perf_counter() + 60.0, [0.0] * 30)     # its first frame a minute away
-        reader = StreamReader(0, 'video', lambda *_: None, True, fps=30.0, schedule=schedule)
-        reader.load(self.path, 0)
+        reader = StreamReader(0, lambda *_: None, True, fps=30.0, schedule=schedule)
+        reader.load(self.path)
         self.assertTrue(wait_for(reader.is_loaded))
         reader.play()
         time.sleep(0.1)
@@ -247,9 +247,9 @@ class StreamReaderTest(unittest.TestCase):
     def test_a_stop_ends_a_reader_waiting_near_its_frames_moment_at_once(self) -> None:
         schedule = FixedSchedule(0.0, [0.0] * 30)
         handed: list[int] = []
-        reader = StreamReader(0, 'video', lambda _c, _t, _f, _chunk, frame_id: handed.append(frame_id), True, fps=30.0,
+        reader = StreamReader(0, lambda _f, frame_id: handed.append(frame_id), True, fps=30.0,
                               schedule=schedule)
-        reader.load(self.path, 0)
+        reader.load(self.path)
         self.assertTrue(wait_for(reader.is_loaded))
         schedule.origin = time.perf_counter() + 0.05        # its first frame 50 ms away
         reader.play()
@@ -268,8 +268,8 @@ class StreamReaderTest(unittest.TestCase):
     def test_a_frame_goes_out_at_the_moment_the_schedule_moved_to_while_it_waited(self) -> None:
         schedule = FixedSchedule(0.0, [0.0, 0.0])
         came: list[float] = []
-        reader = StreamReader(0, 'video', lambda *_: came.append(time.perf_counter()), True, fps=30.0, schedule=schedule)
-        reader.load(self.path, 0, 0, 2)
+        reader = StreamReader(0, lambda *_: came.append(time.perf_counter()), True, fps=30.0, schedule=schedule)
+        reader.load(self.path, 0, 2)
         self.assertTrue(wait_for(reader.is_loaded))
         due: float = time.perf_counter() + 0.6
         schedule.origin = due
@@ -286,8 +286,8 @@ class StreamReaderTest(unittest.TestCase):
     def test_a_stop_ends_the_wait_for_a_moved_moment(self) -> None:
         schedule = FixedSchedule(0.0, [0.0] * 30)
         came: list[int] = []
-        reader = StreamReader(0, 'video', lambda _c, _t, _f, _chunk, frame_id: came.append(frame_id), True, fps=30.0, schedule=schedule)
-        reader.load(self.path, 0)
+        reader = StreamReader(0, lambda _f, frame_id: came.append(frame_id), True, fps=30.0, schedule=schedule)
+        reader.load(self.path)
         self.assertTrue(wait_for(reader.is_loaded))
         due: float = time.perf_counter() + 0.4
         schedule.origin = due
@@ -306,8 +306,8 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_nv12_comes_packed_at_half_the_bytes(self) -> None:
         shapes: list[tuple[int, ...]] = []
-        reader = StreamReader(0, 'video', lambda _c, _t, frame, _chunk, _i: shapes.append(frame.shape), True, fps=1000.0, nv12=True)
-        reader.load(self.path, 0, 0, 2)
+        reader = StreamReader(0, lambda frame, _i: shapes.append(frame.shape), True, fps=1000.0, nv12=True)
+        reader.load(self.path, 0, 2)
         self.assertTrue(wait_for(reader.is_loaded))
         reader.play()
         self.assertTrue(wait_for(lambda: not reader.is_playing()))
@@ -318,7 +318,7 @@ class StreamReaderTest(unittest.TestCase):
         reader = self.reader()
         with mock.patch.object(stream_reader, 'STALL_SECONDS', 0.2), mock.patch.object(stream_reader, 'popen', silent), \
                 self.assertLogs('modules.video.stream.stream_reader', 'ERROR') as logs:
-            reader.load(self.path, 0)
+            reader.load(self.path)
             logged: bool = wait_for(lambda: len(logs.output) > 0)
             reader.stop()
             reader.join()
@@ -329,11 +329,11 @@ class StreamReaderTest(unittest.TestCase):
         self.assertEqual(self.frames, [])
 
     def test_a_frame_callback_that_raises_is_logged_and_the_reader_plays_on(self) -> None:
-        def fail(_c, _t, _f, _chunk, frame_id: int) -> None:
+        def fail(_f, frame_id: int) -> None:
             self.frames.append(frame_id)
             raise ValueError('callback broke')
-        reader = StreamReader(0, 'video', fail, True, fps=1000.0)
-        reader.load(self.path, 0, 0, 5)
+        reader = StreamReader(0, fail, True, fps=1000.0)
+        reader.load(self.path, 0, 5)
         self.assertTrue(wait_for(reader.is_loaded))
         process = reader.ffmpeg_process
         assert process is not None
@@ -352,7 +352,7 @@ class StreamReaderTest(unittest.TestCase):
         path: str = os.path.join(self.folder.name, 'long.mp4')
         make_clip(path, 120, (480, 640, 3))
         reader = self.reader()
-        reader.load(path, 0, 0, 5)
+        reader.load(path, 0, 5)
         self.assertTrue(wait_for(reader.is_loaded))
         with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
             reader.play()
@@ -363,7 +363,7 @@ class StreamReaderTest(unittest.TestCase):
 
     def test_a_range_counts_from_its_first_frame(self) -> None:
         reader = self.reader()
-        reader.load(self.path, 0, 12, 15)
+        reader.load(self.path, 12, 15)
         self.assertTrue(wait_for(reader.is_loaded))
         reader.play()
         self.assertTrue(wait_for(lambda: not reader.is_playing()))
@@ -396,9 +396,9 @@ class SeekTest(unittest.TestCase):
         """Each frame from `first` on comes once, and is the one its number says."""
         read: list[tuple[int, int]] = []
         middle: int = 2000 if pixel_format == video.PixelFormat.GRAY12 else 128
-        reader = StreamReader(0, 'stream', lambda _c, _t, frame, _chunk, number: read.append((number, self.number(frame, middle))),
+        reader = StreamReader(0, lambda frame, number: read.append((number, self.number(frame, middle))),
                               pixel_format == video.PixelFormat.COLOR, decoder, 1000.0, pixel_format)
-        reader.load(path, 0, first)
+        reader.load(path, first)
         self.assertTrue(wait_for(reader.is_loaded))
         with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
             reader.play()
@@ -461,9 +461,9 @@ class SeekTest(unittest.TestCase):
     def read(self, path: str, pixel_format: video.PixelFormat, nv12: bool, decoder: video.Hardware) -> list[np.ndarray]:
         """The frames from `FIRST` on, as the reader hands them out."""
         read: list[np.ndarray] = []
-        reader = StreamReader(0, 'stream', lambda _c, _t, frame, _chunk, _number: read.append(frame.copy()),
+        reader = StreamReader(0, lambda frame, _number: read.append(frame.copy()),
                               pixel_format == video.PixelFormat.COLOR, decoder, 1000.0, pixel_format, nv12=nv12)
-        reader.load(path, 0, self.FIRST)
+        reader.load(path, self.FIRST)
         self.assertTrue(wait_for(reader.is_loaded))
         with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
             reader.play()

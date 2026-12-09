@@ -98,9 +98,9 @@ def stream_packets(path: Path) -> list[tuple[int, bool]]:
 def stream_images(path: Path, pixel_format: video.PixelFormat = video.PixelFormat.GRAY) -> list[np.ndarray]:
     """A picture track's file decoded by ffmpeg, as its frames."""
     images: list[np.ndarray] = []
-    reader = video.StreamReader(0, path.stem, lambda _c, _t, image, _chunk, _i: images.append(image.copy()), False, fps=1000.0,
+    reader = video.StreamReader(0, lambda image, _i: images.append(image.copy()), False, fps=1000.0,
                                 pixel_format=pixel_format)
-    reader.load(str(path), 0)
+    reader.load(str(path))
     while not reader.is_loaded():
         time.sleep(0.01)
     reader.play()

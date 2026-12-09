@@ -53,10 +53,10 @@ def stamps(path: Path) -> tuple[str, str, int, list[int]]:
 def read(path: Path, fmt: PixelFormat, decoder: Hardware, start: int, end: int) -> list[bytes]:
     """The hashes of frames `start` to `end` as `StreamReader` hands them over."""
     hashes: list[bytes] = []
-    reader = StreamReader(0, 'track', lambda _c, _t, frame, _chunk, _n: hashes.append(
+    reader = StreamReader(0, lambda frame, _n: hashes.append(
         hashlib.blake2b(np.ascontiguousarray(frame).data, digest_size=12).digest()),
         fmt == PixelFormat.COLOR, decoder, 10000.0, fmt)
-    reader.load(str(path), 0, start, end)
+    reader.load(str(path), start, end)
     try:
         deadline: float = time.perf_counter() + LOAD_SECONDS
         while not reader.is_loaded() and not reader.has_failed() and time.perf_counter() < deadline:

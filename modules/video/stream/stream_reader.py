@@ -22,9 +22,8 @@ from ..process import ErrorReader, big_pipe, popen, read_exactly
 
 logger = logging.getLogger(__name__)
 
-# (cam_id, frame_type, frame, chunk_id, frame_id): a stream knows which camera and kind it is
-# reading for and says so with every frame, the kind being whatever the caller passed in.
-StreamFrameCallback = Callable[[int, object, np.ndarray, int, int], None]
+# (frame, frame_id): a decoded frame and its index in the file
+StreamFrameCallback = Callable[[np.ndarray, int], None]
 
 STALL_SECONDS: float = 3.0      # how long a read may wait for its frame before the reader logs a stalled decoder
 CLOSE_TIMEOUT: float = 5.0      # s a terminated decoder may take to end before it is killed
@@ -57,7 +56,7 @@ class FrameSchedule(Protocol):
 
 
 class StreamReader:
-    def __init__(self, cam_id: int, frame_type: object, frame_callback: StreamFrameCallback, color: bool,
+    def __init__(self, cam_id: int, frame_callback: StreamFrameCallback, color: bool,
                  decoder: Hardware = Hardware.CPU, fps: float = 0.0,
                  pixel_format: PixelFormat = PixelFormat.COLOR, schedule: FrameSchedule | None = None,
                  nv12: bool = False) -> None:
@@ -65,7 +64,7 @@ class StreamReader:
         pictures, handed over as the writer took them; a color one decodes to BGR with ``color``, or with ``nv12`` to
         packed NV12 (H * 3 / 2, W), otherwise to gray.
         ``schedule``: when each frame is due, in place of every 1 / ``fps`` from the reader's start, for the frames it
-        knows."""
+        knows; ``cam_id`` is the camera whose frames they are on it."""
         self.frame_callback: StreamFrameCallback = frame_callback
         self.schedule: FrameSchedule | None = schedule
         self.pixel_format: PixelFormat = pixel_format
@@ -73,7 +72,6 @@ class StreamReader:
         self.color: bool = color and pixel_format == PixelFormat.COLOR
 
         self.cam_id: int = cam_id
-        self.frame_type: object = frame_type
         self.channels: int = 1
         self.decoder: Hardware = decoder
         # A chip's 8-bit picture is copied off it by a filter
@@ -105,7 +103,6 @@ class StreamReader:
         self._closed: Event = Event()
 
         self.video_file: str = ''
-        self.chunk_id: int
         self.start_frame: int = 0
         self.end_frame: int | None = None
 
@@ -128,8 +125,8 @@ class StreamReader:
     def is_stopped(self) -> bool:
         return not self.is_loading() and not self.is_playing() and (self._close_thread is None or not self._close_thread.is_alive())
 
-    def load(self, video_file: str, chunk_id: int, start_frame: int = 0, end_frame: int | None = None) -> None:
-        self.video_file, self.chunk_id, self.start_frame, self.end_frame = video_file, chunk_id, start_frame, end_frame
+    def load(self, video_file: str, start_frame: int = 0, end_frame: int | None = None) -> None:
+        self.video_file, self.start_frame, self.end_frame = video_file, start_frame, end_frame
         self._loading = True
         self._load_thread = Thread(target=self._load, name='StreamReader load')
         self._watch_thread = Thread(target=self._watch, name='StreamReader watch')
@@ -367,7 +364,7 @@ class StreamReader:
                 next_time = due
 
             try:
-                self.frame_callback(self.cam_id, self.frame_type, frame, self.chunk_id, frame_count)
+                self.frame_callback(frame, frame_count)
             except Exception as e:
                 logger.error('Frame callback failed on frame %d of %s: %s', frame_count, self.video_file, e)
             frame_count += 1
