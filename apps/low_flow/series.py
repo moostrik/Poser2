@@ -18,6 +18,7 @@ class Series(IntEnum):
 
 # PerformanceTimer names, as each timer is called, to the series their samples feed
 TIMER_SERIES: dict[str, Series] = {
+    'video interval':           Series.CAMERA_INTERVAL,
     'Render interval':          Series.RENDER_INTERVAL,
     'Segmentation':             Series.SEGMENTATION,
     'GPU bridge':               Series.GPU_BRIDGE,

@@ -11,7 +11,7 @@ from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import OcSortTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict
-from modules.perception import CameraPoseProducer, GpuImage, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, PerceptionHealth, Masks, \
+from modules.perception import CameraPoseProducer, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, PerceptionHealth, Masks, \
     PersonDetectorModel, PersonSegmenterModel, PlayerSelector, PoseDetectorModel, Poses, PoseTrackCodec, player_gates
 from modules.utils import PerformanceTimer
 
@@ -133,7 +133,6 @@ class HdTrioMain:
         # thread: each uploaded image to the perception frame join, then (in `_make_perception`) the set's snapshot
         self.frame_sync.add_set_callback(self.uploader.submit_set)
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
-        self.uploader.add_finished_gpu_image_callback(self._on_image)
         if self.perception is not None:
             self.uploader.add_snapshot_callback(self.perception.submit)
         # The join's frames, each camera's image with its crops, masks and poses of one capture, to the render's board
@@ -214,7 +213,6 @@ class HdTrioMain:
             self.artnet_controllers.append(ArtNetBars(self.settings.setup.inout.artnets[i]))
 
         # TIME SERIES — the timings the time series layer plots
-        self._last_camera_frame: dict[int, float] = {}
         PerformanceTimer.add_sample_callback(self._on_timer_sample)
 
     def start(self) -> None:
@@ -300,13 +298,6 @@ class HdTrioMain:
         self.player_selector.submit_cam_tracklets(cam_tracklets)
         self.player_selector.update(cam_tracklets.timestamp)
         self.board.set_camera_tracklets(cam_tracklets)
-
-    def _on_image(self, image: GpuImage) -> None:
-        """An uploaded image, on the uploader's thread: the camera's interval."""
-        last: float | None = self._last_camera_frame.get(image.cam_id)
-        self._last_camera_frame[image.cam_id] = image.timestamp
-        if last is not None:
-            self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
         series: Series | None = TIMER_SERIES.get(name)

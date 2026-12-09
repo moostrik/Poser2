@@ -63,6 +63,21 @@ recording join, the recorded poses). The parts of one capture carry one stamp ([
 value is found by its stamp alone, with no tolerance. It is in utils, not in perception, as recording's join uses it
 and perception imports recording.
 
+## Latency and the timing session
+
+A `PerformanceTimer` keeps a stretch of samples of one name. `launcher.py -timing <s>` runs a timing session
+(`time/timing.py`): after the warm-up it keeps every sample of every timer for the given seconds, timers of one name
+pooled, and writes their count, mean, p50, p95, p99 and max to a report beside the log, which
+`scripts/timing_compare.py` compares. An app's time series hears the same samples (`add_sample_callback`).
+
+A `Latency` is the time from an item's capture to a hand-on. Each latency is also a sample of a timer of the
+`Latency`'s name, which prints no line of its own, so the session reports it; the `Latency` keeps its own average of
+the last 10 s for the panel. The names: `Render latency` (an image's capture to the swap that first shows it),
+`motion latency` (a camera frame's capture to its motion), and each camera's and model's stream
+(`camera.StreamMeter`) its `<name> latency`. A `StreamMeter` also times the interval between its items' stamps,
+`<name> interval`; a stream stamped at its arrival (vimba's and the webcam's video) by its arrivals. The apps plot
+`video interval` as the camera's interval.
+
 ## Box prediction
 
 A `BoxKalmanFilter` (`smoothing/`) is a Kalman filter for one box: its center, width and height, each with a

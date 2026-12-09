@@ -3,7 +3,7 @@ into its group; and the readout of one stream of several cameras, the worst came
 
 from collections.abc import Sequence
 
-from modules.utils import FPS, Latency, Verdict
+from modules.utils import FPS, Latency, PerformanceTimer, Verdict
 
 from .settings import StreamSettings
 
@@ -15,13 +15,16 @@ class StreamMeter:
     """The rate and latency records of one stream, its part's writer. What makes the stream adds each item where it
     is made, on the thread it comes on; `update`, on the app's tick, writes the rate, the latency and the verdict into
     the stream's group, so a stream that stopped falls to 0 there and its latency is NaN. `name` is the part's, as the
-    camera's status names it."""
+    camera's status names it. Its latencies and the intervals between its items' stamps are also samples of the
+    timers `<name> latency` and `<name> interval`, so a timing session reports them."""
 
     def __init__(self, settings: StreamSettings, name: str) -> None:
         self.settings: StreamSettings = settings
         self.name: str = name
         self._rate: FPS = FPS()
-        self._latency: Latency = Latency()
+        self._latency: Latency = Latency(f'{name} latency')
+        self._interval: PerformanceTimer = PerformanceTimer(f'{name} interval')
+        self._stamp: float | None = None    # the last item's stamp (perf_counter), its arrival without one
         self.fps: float = 0.0               # the rate at the last update (/s)
         self.health: Verdict = Verdict.GREY
         self.reason: str = ''               # why it is off, as the log names it; '' when it is not
@@ -30,6 +33,10 @@ class StreamMeter:
         """An item that arrived at `arrival` (perf_counter), captured at `timestamp`; None for a stream stamped at its
         arrival, which has no latency. Its latency (ms), None without a capture time."""
         self._rate.processed(arrival)
+        stamp: float = arrival if timestamp is None else timestamp
+        if self._stamp is not None:
+            self._interval.add_time((stamp - self._stamp) * 1000.0, report=False)
+        self._stamp = stamp
         return None if timestamp is None else self._latency.add(arrival, timestamp)
 
     def update(self, now: float, requested_fps: float | None = None) -> None:
@@ -52,6 +59,7 @@ class StreamMeter:
         """The camera closed: the records start again, the rate is 0 and the latency NaN."""
         self._rate.reset()
         self._latency.reset()
+        self._stamp = None
         self.update(0.0)
 
 

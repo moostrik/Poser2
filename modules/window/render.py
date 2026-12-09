@@ -15,7 +15,7 @@ class Render(ABC):
         self.window_manager: WindowManager = WindowManager(self, window)
         self._drawn: float = float('-inf')          # the capture time of the newest image drawn
         self._swapped: float = float('-inf')        # that of the newest one swapped
-        self._latency: Latency = Latency()          # from an image's capture to its swap
+        self._latency: Latency = Latency('Render latency')     # from an image's capture to its swap
 
     @property
     def input(self) -> WindowInput:

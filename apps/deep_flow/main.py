@@ -14,7 +14,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound
 from modules.pose import pipeline, FrameDict, configure_features
-from modules.perception import GpuImage, PerceptionFrameJoin, PerceptionHealth, PoseTrackCodec, SerialUploader
+from modules.perception import PerceptionFrameJoin, PerceptionHealth, PoseTrackCodec, SerialUploader
 from modules.utils import PerformanceTimer
 
 from .board import RenderBoard
@@ -126,10 +126,9 @@ class DeepFlowMain:
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.osc_sound.submit_frames, stage))
 
-        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join and
-        # the camera's interval; each uploaded depth to perception, which the route wired
+        # THE UPLOADER'S HAND-OFFS, in order on its thread: each uploaded image to the perception frame join; each
+        # uploaded depth to perception, which the route wired
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
-        self.uploader.add_finished_gpu_image_callback(self._on_image)
         # The join's frames to the board
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
@@ -158,7 +157,6 @@ class DeepFlowMain:
             self.player.add_loop_callback(self.render.reset_fluid)
 
         # TIME SERIES — the timings the time series layer plots
-        self._last_camera_frame: dict[int, float] = {}
         PerformanceTimer.add_sample_callback(self._on_timer_sample)
 
     def start(self) -> None:
@@ -181,13 +179,6 @@ class DeepFlowMain:
         self.recorder.start()
 
         self.is_running = True
-
-    def _on_image(self, image: GpuImage) -> None:
-        """An uploaded image, on the uploader's thread: the camera's interval."""
-        last: float | None = self._last_camera_frame.get(image.cam_id)
-        self._last_camera_frame[image.cam_id] = image.timestamp
-        if last is not None:
-            self.board.set_time_sample(Series.CAMERA_INTERVAL, (image.timestamp - last) * 1000.0, image.timestamp)
 
     def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """A frame's poses with its capture times, on the producer's thread, to the recorder as they are; it packs them

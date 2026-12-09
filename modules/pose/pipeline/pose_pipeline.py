@@ -59,9 +59,9 @@ class _Stage:
     track_ids:     list[int]
     outputs:       Broadcast[[FrameDict]]                             # the app's frames callbacks
     group_outputs: Broadcast[[GroupRecord]]                           # the app's group callbacks
+    latency:       Latency                                            # a frame stage's, from the poses' capture
     readers:       list[StageCallback] = field(default_factory=list)  # the stages that read this one
     window:        WindowTracker | None = None
-    latency:       Latency = field(default_factory=Latency)           # a frame stage's, from the poses' capture
     latency_outputs: Broadcast[[float, float]] = field(default_factory=lambda: Broadcast(name='pose stage latency'))
     entry:         StageCallback | None = None                        # the stage's steps, then its emit
     interpolators: InterpolatorTracker | None = None                  # the crossing, when the tick enters here
@@ -224,7 +224,7 @@ class PosePipeline:
             raise ValueError(f"pose stage {name} has no ids reaching it")
 
         stage = _Stage(spec, track_ids, Broadcast(name=f'pose stage {name} frames'),
-                       Broadcast(name=f'pose stage {name} group'), sources=sources)
+                       Broadcast(name=f'pose stage {name} group'), Latency(f'Pose {name} latency'), sources=sources)
         if spec.window is not None:
             stage.window = WindowTracker(track_ids, spec.window, features=spec.window_features)
 

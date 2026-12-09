@@ -90,7 +90,7 @@ class MotionLayer(StageLayer[MotionInput, MotionOutput]):
         self._ticks: float = 0.0                    # time counted in ticks since the last measurement (s)
         self._flow_size: tuple[int, int] = (0, 0)   # the size the flow runs at; follows settings.width/height
         self._rate: FPS = FPS()                     # the frames measured
-        self._latency: Latency = Latency()          # from their capture
+        self._latency: Latency = Latency('motion latency')     # from their capture
 
     # ========== Lifecycle ==========
 

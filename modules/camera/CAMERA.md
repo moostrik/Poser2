@@ -103,7 +103,9 @@ One job: hand an app a camera. That is three things.
   [OAK4.md](oak4/OAK4.md#camera-load). `link_used` is the OAK4's USB or Ethernet, the OAK-D's USB speed
   (`getUsbSpeed`), and all four go back to 0 and empty when the camera closes. One stream of several cameras that
   share a group shows the worst camera's, by verdict then rate (`update_readout`), so a camera that falls behind is
-  not averaged away. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A replay writes a
+  not averaged away. Vimba and the webcam stamp a frame with its arrival, so their latency is NaN. A meter's
+  latencies and the intervals of its stamps are also timers of the timing session
+  ([UTILS.md](../utils/UTILS.md#latency-and-the-timing-session)). A replay writes a
   played recording's values through the same writers into the app's camera's groups, smile's into its own
   `ReplayCameraSettings`. An angle is NaN until it is measured. The camera asks its streams for `requested_fps`, so
   each stream's measured rate is `fps` in its own group.
