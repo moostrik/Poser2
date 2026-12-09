@@ -11,6 +11,10 @@ mirror of the tree ([SETTINGS.md, The mirror](../settings/SETTINGS.md#the-mirror
 building a page or answering a client never holds the app's GIL. The messages are listed in `server.py`'s
 docstring. A panel process that ends while the app runs is started again.
 
+A tab talks to the panel process over the websocket only, without socket.io's polling. A tab left open from an
+earlier run reconnects with a client id the new process does not know; NiceGUI refuses it and the tab reloads. On
+polling, the refusal closes the session while the tab's next poll still names it, and engine.io logs that as an ERROR.
+
 ## How a value reaches the screen
 
 The link thread reads the app's tree at its own tick, every `LINK_INTERVAL` (100 ms): `mirror.ValueDiff.changes()`

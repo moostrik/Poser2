@@ -335,6 +335,7 @@ def main() -> None:
         logger.info("Panel: http://%s:%s", ip, port)
     logger.info("Panel: http://localhost:%s", port)
 
+    nicegui_app.config.socket_io_js_transports = ["websocket"]   # PANEL.md, Two processes
     ui.run(
         port=port,
         title=name,
