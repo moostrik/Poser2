@@ -44,11 +44,12 @@ logger = logging.getLogger(__name__)
 
 
 class PlayerSettings(BaseSettings):
+    reason:             Field[str]              = Field("", access=Field.DISPLAY, visible=False, description="The tracks the recording lacks")
+    health:             Field[Verdict]          = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, block=True, reason=reason,
+                                                        description="Green when the recording holds every track the app plays, amber when not")
     start:              Field[bool]             = Field(False, widget=Widget.button, block=True, description="Start playback")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
     pause:              Field[bool]             = Field(False, widget=Widget.switch, saved=False, description="Hold playback on its frame")
-    step_back:          Field[bool]             = Field(False, widget=Widget.button, description="Show the frame before, paused")
-    step:               Field[bool]             = Field(False, widget=Widget.button, description="Show the next frame, paused")
     fps:               Field[float]            = Field(30.0, min=1.0, max=120.0, access=Field.INIT, description="Frame rate of the playhead and of untimed clips (fps)")
     back_buffer:        Field[bool]             = Field(False, access=Field.INIT, visible=False, description="Keep the frames played last, to step back to")
     back_buffer_length: Field[float]            = Field(10.0, min=0.1, max=60.0, access=Field.INIT, visible=False, description="Length of the back buffer (s)")
@@ -61,13 +62,12 @@ class PlayerSettings(BaseSettings):
     seek_frame:         Field[int]              = Field(-1, visible=False, saved=False, description="Camera 0's frame to go to, on the timeline; -1 otherwise")
     in_out:             Field[list[float]]      = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False, label="In / Out", block=True,
                                                         description="In and out markers, fractions of the length (0-1); kept per recording")
+    step_back:          Field[bool]             = Field(False, widget=Widget.button, block=True, description="Show the frame before, paused")
+    step:               Field[bool]             = Field(False, widget=Widget.button, description="Show the next frame, paused")
     current_chunk:      Field[int]              = Field(0, access=Field.DISPLAY, block=True, description="Current chunk")
     max_chunks:         Field[int]              = Field(0, access=Field.DISPLAY, description="Total chunks")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, block=True, description="Video recordings directory")
     video_decoder:      Field[Hardware]         = Field(Hardware.iGPU, access=Field.INIT, description="The chip the video is decoded on")
-    reason:             Field[str]              = Field("", access=Field.DISPLAY, visible=False, description="The tracks the recording lacks")
-    health:             Field[Verdict]          = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, block=True, reason=reason,
-                                                        description="Green when the recording holds every track the app plays, amber when not")
 
 
 PASS: float = 0.01      # s the player's thread waits at most between passes: it looks whether its readers loaded or ended

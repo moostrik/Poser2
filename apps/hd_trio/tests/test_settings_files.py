@@ -27,14 +27,19 @@ class SettingsFilesTest(unittest.TestCase):
                 with self.subTest(path=path, name=name), self.assertNoLogs('modules.settings', level='WARNING'):
                     self.assertTrue(STORE.load_preset(settings, path, name))
 
-    def test_the_viewports_end_the_render(self) -> None:
+    def test_the_viewports_begin_the_render(self) -> None:
         setup = Settings().setup
         self.assertNotIn('viewports', setup.children)
-        self.assertEqual(list(setup.render.children)[-1], 'viewports')
+        self.assertEqual(list(setup.render.children)[0], 'viewports')
+
+    def test_the_healths_begin_their_tabs(self) -> None:
+        setup = Settings().setup
+        self.assertEqual(list(setup.camera.children)[0], 'camera_health')
+        self.assertEqual(list(setup.perception.children)[0], 'perception_health')
 
     def test_the_tabs_in_the_data_s_order(self) -> None:
         self.assertEqual(list(Settings().setup.children),
-                         ['camera', 'perception', 'pose', 'flow', 'sequencer', 'render', 'panel', 'inout'])
+                         ['camera', 'perception', 'pose', 'flow', 'render', 'sequencer', 'panel', 'inout'])
 
     def test_every_kind_of_monitor_has_its_settings(self) -> None:
         self.assertEqual(list(MONITORS), list(Monitor))

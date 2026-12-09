@@ -102,8 +102,8 @@ The sequencer is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.
 for its duration (`hd_trio_sequencer.py`); a state's value is its audio cue, sent on `/global/state`, so the Max patch
 plays `state<value>.wav`. OUTRO is the sequencer's last cue: it ends on the playlist's last entry, at the end of its
 time or on stop, so OUTRO stays last. Its start, end and the panel's skip are requests the playlist carries out at the
-render's next tick, so the sequencer changes on the render's thread only. It has its tab after the viewports and before
-the render it steers (`sequencer`: the states card, `states`, the intro figure's, `intro`, and the session's,
+render's next tick, so the sequencer changes on the render's thread only. It has its tab after the render it steers
+(`sequencer`: the states card, `states`, the intro figure's, `intro`, and the session's,
 `session`).
 
 The session (`Session`, `session.py`) is one run of the sequencer, recorded or not. Its start, on its card or by OSC's

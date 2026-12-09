@@ -107,10 +107,10 @@ class OakGroup(BaseSettings):
 
     _cam_share: list = [requested_fps, resolution.as_('sensor.resolution')]
 
+    camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_1        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
     cam_2        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share)
-    camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings)
     simulator    : Group[PlayerSettings]         = Group(PlayerSettings, share=[requested_fps.as_('fps')])
     frame_sync   : Group[CameraSyncSettings]      = Group(CameraSyncSettings, share=[requested_fps.as_('fps')])
 
@@ -191,13 +191,13 @@ class PerceptionGroup(BaseSettings):
     _model_share: list = [runtime.as_('runner.runtime'), onnx_path.as_('runner.onnx_path'), engine_path.as_('runner.engine_path'),
                           verbose.as_('runner.verbose')]
 
+    perception_health      : Group[PerceptionHealthSettings] = Group(PerceptionHealthSettings, description="Whether perception keeps up with the cameras")
     person_detector        : Group[PersonDetectorSettings]  = Group(PersonDetectorSettings, share=_model_share, description="The PC's person detector")
     player_selector        : Group[PlayerSelectorSettings]  = Group(PlayerSelectorSettings, description="The PC's player selector")
     box_predictor          : Group[BoxPredictorSettings]    = Group(BoxPredictorSettings, description="The players' boxes: their age and prediction")
     pose_detector          : Group[PoseDetectorSettings]    = Group(PoseDetectorSettings, share=_model_share, defaults={"runner.interval": 2}, description="The PC's pose model")
     person_segmenter       : Group[PersonSegmenterSettings] = Group(PersonSegmenterSettings, share=_model_share, description="The mask")
     perception_frame_join  : Group[PerceptionFrameJoinSettings] = Group(PerceptionFrameJoinSettings, description="The perception frames' rate and latency")
-    perception_health      : Group[PerceptionHealthSettings] = Group(PerceptionHealthSettings, description="Whether perception keeps up with the cameras")
 
 
 # ---------------------------------------------------------------------------
@@ -411,10 +411,10 @@ class RenderSettings(BaseSettings):
     """The render: the stage, the freeze, the center pose and the silhouette, the windows and the viewports."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
+    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
     view_pose: Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
     silhouette: Group[_SimilaritySilhouetteLayerSettings] = Group(_SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
-    viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
 
 
 class _DensitySettings(DensitySettings):
@@ -460,8 +460,8 @@ class SetupSettings(BaseSettings):
     pose   : Group[PoseGroup]    = Group(PoseGroup, share=[input_fps.as_('lerp.interpolator.input_frequency'),
                                                      input_fps.as_('smooth.window_correlation.input_frequency')])
     flow   : Group[FlowSettings]    = Group(FlowSettings, share=[input_fps.as_('motion.fps')], presets=True)      # the chain, with presets of its own
-    sequencer: Group[SequencerGroup] = Group(SequencerGroup, share=[input_fps])
     render: Group[RenderSettings]  = Group(RenderSettings)
+    sequencer: Group[SequencerGroup] = Group(SequencerGroup, share=[input_fps])
     panel : Group[PanelSettings] = Group(PanelSettings)
     inout  : Group[InOutGroup]   = Group(InOutGroup)
 

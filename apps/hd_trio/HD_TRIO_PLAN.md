@@ -10,23 +10,7 @@ each, one fluid per screen, the sequencer's states, the intro figure, the Art-Ne
 are; old `.h5` pose recordings are read only by the research converter (h5py), and hd_trio writes none
 (his card 2026-12-09). The OAK-D keeps its reprojection (rotation, mirror, warp, not cylindrical). It need not look
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
-(camera, perception, pose, flow, sequencer, render, inout), and updates the documents it makes stale.
-
-## A. Panel order
-
-1. **The order of the render, camera, perception and simulator cards.** Problem: hd_trio's tabs come in `SetupSettings`' field order,
-   camera, perception, pose, flow, sequencer, render, panel, inout, and the render tab's cards in `RenderSettings`'
-   order, the viewports last (`viewports` after `stage`, `freeze_frame`, `view_pose`, `silhouette`, `window`)
-   **(seen)**; he wants the viewports first in the render tab and the sequencer after the render (2026-12-09). Fix:
-   `SetupSettings.sequencer` moves below `render`; `RenderSettings.viewports` moves to the top. Each app has its own
-   `RenderSettings` (deep_flow and low_flow keep their viewports last, white_space has none), so no other app
-   changes **(seen)**. `OakGroup.camera_health` moves to the top of hd_trio's camera tab, above `requested_fps`, and
-   `PerceptionGroup.perception_health` to the top of its perception tab, above `runtime`.
-   In `PlayerSettings` (`modules/recording`, every app's simulator card) `health` moves first, and `step_back` and
-   `step` after the timeline (`in_out`); every app's simulator card changes with it; Video and Camera told. The
-   settings files load by name, so only a new save's order changes **(deduction)**; HD_TRIO.md's sentence placing
-   the sequencer's tab "after the viewports and before the render" follows. Check: hd_trio tests, the recording
-   tests and pyright; the settings files load without warnings.
+(camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
 ## On location (later)
 
