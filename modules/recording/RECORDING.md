@@ -74,7 +74,7 @@ disk holds both copies until it is done.
 
 A track is a timed sequence of one kind of data, named by its producer (`TrackHeader`): a picture track is an `.mp4`
 of its own, a line track a `.csv` of its own, its columns named in its header. Each header says how a capture takes
-its track: it completes the capture (color, camera, source, depth, confidence) or follows
+its track: it completes the capture (color, camera, depth, confidence) or follows
 it, a later one ending the wait (tracklets, players, poses, masks, the segmentation's masks). One item may fill several tracks (a depth frame its
 depth and its confidence). The apps' producers make these:
 
@@ -84,7 +84,6 @@ depth and its confidence). The apps' producers make these:
 | `depth`              | picture | the camera          | 12-bit codes, lossy at `-q:v` 10 ([Depth](../camera/CAMERA.md#depth-in-a-recording))     |
 | `confidence`         | picture | the camera          | the depth's confidence, 8-bit gray, lossy                                                |
 | `camera`             | line    | the camera          | `tilt` and `roll` (°), the IMU's zero offset off; `exposure` (µs) and `iso`              |
-| `source`             | line    | the camera, fed     | the recorded frame a fed frame was: `chunk`, `number`                                    |
 | `tracklets`          | line    | the camera pipeline | a row per tracklet: `id`, `status`, its box, `age`, `track_id` (the slot)                |
 | `players`            | line    | the camera pipeline | a row per slot of the players a camera that picks its players held                       |
 | `poses`              | line    | the pose stage      | a row per `track_id`: the crop's box and its 17 points' x, y and score                   |
@@ -149,8 +148,6 @@ frame,timestamp,color,color_latency,camera,camera_latency,depth,depth_latency,�
   segmentation did not run records no line, so the line is recorded as not come. The picture's header info holds
   `tiles`, `tile_width`, `tile_height` and `alpha_scale` (255), the line's `box` (the space) and `image_width`,
   `image_height`.
-- The recorded frame in `source` matches the frames of two recordings made of one, each fed to the camera; a
-  camera records the track only when it is fed.
 - Not recorded: the reprojection, the rotation and `view_tilt` (a playback makes its own, from the recorded tilt, the
   app's rotation and its `view_tilt`), the camera pipeline, the camera's settings.
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
@@ -215,8 +212,8 @@ Each frame is then width × height × 1.5 uint16, its first width × height the 
 - A chunk of another version, or whose headers do not read, is refused, and the log says why.
 - A folder of the layout before (`.mkv` chunks, `.jsonl` lines) is left out of the recordings, with a warning; nothing
   reads it.
-- `scripts/convert_recording.py` converts version 1 and a version 2 recording from before its `readings` track was
-  split into today's tracks, each into a folder of its name in `--output`, the source only read. The pictures go by
+- `scripts/convert_recording.py` converts version 1 and a version 2 recording from before its `readings` track
+  became the `camera` track, each into a folder of its name in `--output`, the source only read. The pictures go by
   stream copy and every packet is checked against its source (`modules/recording/converter.py`); the readers are
   the script's and hd_trio's (`apps/hd_trio/scripts/version_1.py`).
 - `test_mp4` plays version 1.

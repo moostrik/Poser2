@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from modules.recording import Capture, CaptureRole, LineSample, Picture, Row, Sample, SourceFrame, TrackHeader, line_header, \
+from modules.recording import Capture, CaptureRole, LineSample, Picture, Row, Sample, TrackHeader, line_header, \
     picture_header, read_float, read_int, read_optional_int
 from modules.utils import Rect
 from modules.video import Fidelity, PixelFormat
@@ -23,7 +23,6 @@ from .tracklet import NO_SLOT, CameraMasks, CameraTracklet, CameraTracklets, Tra
 
 COLOR_TRACK: str = 'color'
 CAMERA_TRACK: str = 'camera'
-SOURCE_TRACK: str = 'source'
 DEPTH_TRACK: str = 'depth'
 CONFIDENCE_TRACK: str = 'confidence'
 TRACKLETS_TRACK: str = 'tracklets'
@@ -36,7 +35,6 @@ NO_DEPTH_MM: int = 100          # the codec leaves up to 12 mm where there was n
 MAX_DEPTH_CODE: int = 4095      # 12 bits
 
 CAMERA_COLUMNS: tuple[str, ...] = ('tilt', 'roll', 'exposure', 'iso')
-SOURCE_COLUMNS: tuple[str, ...] = ('chunk', 'number')
 BOX_COLUMNS: tuple[str, ...] = ('box_x', 'box_y', 'box_width', 'box_height')
 TRACKLET_COLUMNS: tuple[str, ...] = ('id', 'status', *BOX_COLUMNS, 'age', 'track_id')
 PLAYER_COLUMNS: tuple[str, ...] = ('slot', 'track_id', 'status', *BOX_COLUMNS, 'player_timestamp', 'created_at', 'last_active',
@@ -111,11 +109,6 @@ def camera_row(imu: ImuReading | None, sensor: SensorReading | None) -> Row:
     return row
 
 
-def source_row(source: SourceFrame) -> Row:
-    """A fed color frame's row of the `source` track: the recorded frame it was, its chunk and its number."""
-    return {'chunk': source.chunk, 'number': source.number}
-
-
 def line_imu(sample: LineSample | None) -> ImuReading | None:
     """The IMU's reading in a sample of the `camera` track; None where none came or its cells are empty."""
     row: Row | None = sample.rows[0] if sample is not None and sample.rows else None
@@ -144,22 +137,18 @@ def recorded_sensor(capture: Capture) -> SensorReading | None:
 
 class CameraTrackCodec:
     """A camera's frames as tracks: the color, a picture the recorder's codec keeps, and the camera's state, a line
-    of its IMU's and its sensor's readings, both from one color frame, with `source` (a fed run) the recorded frame it was, a line
-    without a row for a frame not fed; with `depth` the depth, 12-bit codes kept lossy, and its confidence, gray, both
-    from one depth frame. Each completes the capture. A depth frame without a confidence fails its encode, which drops
-    the capture."""
+    of its IMU's and its sensor's readings, both from one color frame; with `depth` the depth, 12-bit codes kept
+    lossy, and its confidence, gray, both from one depth frame. Each completes the capture. A depth frame without a
+    confidence fails its encode, which drops the capture."""
 
-    def __init__(self, depth: bool, source: bool = False) -> None:
-        self._color_tracks: tuple[str, ...] = (COLOR_TRACK, CAMERA_TRACK) + ((SOURCE_TRACK,) if source else ())
+    def __init__(self, depth: bool) -> None:
+        self._color_tracks: tuple[str, ...] = (COLOR_TRACK, CAMERA_TRACK)
         self._headers: list[TrackHeader] = [picture_header(COLOR_TRACK, CaptureRole.COMPLETES, PixelFormat.COLOR, Fidelity.RECORDER),
                                             line_header(CAMERA_TRACK, CaptureRole.COMPLETES, CAMERA_COLUMNS)]
-        if source:
-            self._headers.append(line_header(SOURCE_TRACK, CaptureRole.COMPLETES, SOURCE_COLUMNS))
         if depth:
             self._headers += [picture_header(DEPTH_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY12, Fidelity.LOSSY),
                               picture_header(CONFIDENCE_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY, Fidelity.LOSSY)]
         self.depth: bool = depth
-        self.source: bool = source
 
     @property
     def headers(self) -> list[TrackHeader]:
@@ -180,11 +169,7 @@ class CameraTrackCodec:
     def encode(self, sample: Sample) -> dict[str, Picture | list[Row]]:
         frame: CameraFrame = sample.item
         if frame.kind == FrameType.VIDEO:
-            values: dict[str, Picture | list[Row]] = {COLOR_TRACK: Picture(frame.image, frame.nv12),
-                                                      CAMERA_TRACK: [camera_row(frame.imu, frame.sensor)]}
-            if self.source:
-                values[SOURCE_TRACK] = [source_row(frame.source_frame)] if frame.source_frame is not None else []
-            return values
+            return {COLOR_TRACK: Picture(frame.image, frame.nv12), CAMERA_TRACK: [camera_row(frame.imu, frame.sensor)]}
         if frame.confidence is None:
             raise ValueError(f"camera {frame.cam_id}'s depth came without a confidence")
         return {DEPTH_TRACK: Picture(depth_codes(frame.image)), CONFIDENCE_TRACK: Picture(frame.confidence)}

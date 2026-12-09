@@ -1,13 +1,13 @@
 """The converter (`scripts/convert_recording.py`) on a version 2 recording from before its tracks were split, written
 here as that recorder wrote it: a color clip, a `readings` track and the tracklets and players with their boxes as
-`x, y, width, height`. The readings come back as the `camera` and `source` tracks, the boxes renamed, the
+`x, y, width, height`. The readings come back as the `camera` track, their source frames dropped, the boxes renamed, the
 captures and the pictures as they were; the source stays as it was, and a second run skips it."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
-from modules.camera import (CAMERA_TRACK, COLOR_TRACK, PLAYERS_TRACK, SOURCE_TRACK, TRACKLETS_TRACK, ImuReading,
+from modules.camera import (CAMERA_TRACK, COLOR_TRACK, PLAYERS_TRACK, TRACKLETS_TRACK, ImuReading,
                             SensorReading, line_imu, line_sensor)
 from modules.recording import CaptureRole, ChunkFiles, ChunkWriter, Row, line_header, picture_header, read_captures, \
     read_info, read_line_samples, read_stream
@@ -79,7 +79,6 @@ class ConvertBeforeSplitTest(unittest.TestCase):
         self.assertEqual([line_imu(s) for s in samples], [ImuReading(-30.0 + i, 1.0) if i != 4 else None for i in range(COUNT)])
         self.assertEqual([line_sensor(s) for s in samples], [SensorReading(1000 + i, 100) if i != 4 else None for i in range(COUNT)])
         self.assertAlmostEqual(samples[0].latency or 0.0, 0.01)
-        self.assertFalse(files.line(SOURCE_TRACK).exists())
         self.assertEqual(read_stream(files.picture(COLOR_TRACK)), read_stream(ChunkFiles(source, 0, 0).picture(COLOR_TRACK)))
         before, after = read_captures(ChunkFiles(source, 0, 0)), read_captures(files)
         self.assertEqual([line.timestamp for line in after.lines], [line.timestamp for line in before.lines])
@@ -94,12 +93,12 @@ class ConvertBeforeSplitTest(unittest.TestCase):
             self.assertEqual((row['box_x'], row['box_y'], row['box_width'], row['box_height']), ('0.1', '0.2', '0.3', '0.4'))
             self.assertNotIn('x', row)
 
-    def test_a_fed_recording_keeps_its_source_frames(self) -> None:
+    def test_a_fed_recording_drops_its_source_frames(self) -> None:
         _, files = self.converted(fed=True)
-        sources = read_line_samples(files, SOURCE_TRACK)
-        assert sources is not None
-        self.assertEqual([[(r['chunk'], r['number']) for r in s.rows] for s in sources],
-                         [[('3', str(40 + i))] if i != 4 else [] for i in range(COUNT)])
+        samples = read_line_samples(files, CAMERA_TRACK)
+        assert samples is not None
+        self.assertEqual({column for s in samples for row in s.rows for column in row}, {'frame', 'timestamp', 'tilt', 'roll', 'exposure', 'iso'})
+        self.assertEqual([p.name for p in files.folder.iterdir() if 'source' in p.name], [])
 
     def test_a_folder_of_recordings_lists_those_it_reads(self) -> None:
         write_before_split(self.root / 'recordings' / 'take', fed=False)

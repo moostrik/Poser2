@@ -4,9 +4,8 @@
 - hd_trio's version 1, per camera `<cam>_C_<chunk>.mp4` clips: its reader is hd_trio's (`apps/hd_trio/scripts/version_1.py`),
   its video stamped at `--fps`, a research recording's 23 with estimated capture times without it.
 - Version 2 from before its tracks were split, known by its `readings` track: read here. The `readings` track becomes
-  the `camera` track (tilt, roll, exposure, ISO), and a `source` track (the recorded frame's chunk
-  and number) where a frame recorded one; the tracklets' and players' boxes become `box_x, box_y, box_width,
-  box_height`. Every other track, the captures' times and latencies and the pictures stay as they are, the pictures
+  the `camera` track (tilt, roll, exposure, ISO), its recorded frame's chunk and number dropped; the tracklets' and
+  players' boxes become `box_x, box_y, box_width, box_height`. Every other track, the captures' times and latencies and the pictures stay as they are, the pictures
   copied packet for packet with their timestamps.
 
 Each picture's packets are checked against its source (`modules/recording/converter.py`), and each chunk's captures
@@ -24,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from apps.hd_trio.scripts import version_1  # noqa: E402
-from modules.camera import (CAMERA_COLUMNS, CAMERA_TRACK, PLAYERS_TRACK, SOURCE_TRACK, TRACKLETS_TRACK,  # noqa: E402
+from modules.camera import (CAMERA_COLUMNS, CAMERA_TRACK, PLAYERS_TRACK, TRACKLETS_TRACK,  # noqa: E402
                             CameraTrackCodec, TrackletTrackCodec)
 from modules.recording import (ChunkFiles, ChunkInfo, ChunkWriter, ConvertError, LineTrack, Row, TrackHeader,  # noqa: E402
                                copy_picture, read_captures, read_info, read_line_samples, read_line_track, write_folder)
@@ -33,10 +32,9 @@ from modules.recording.chunk import HEADERS, HEADERS_SUFFIX, parse_name  # noqa:
 logger = logging.getLogger(__name__)
 
 READINGS: str = 'readings'          # the track a recording from before the split holds
-READINGS_SOURCE: tuple[str, str] = ('source_chunk', 'source_frame')
 OLD_BOX: tuple[str, ...] = ('x', 'y', 'width', 'height')
 NEW_BOX: tuple[str, ...] = ('box_x', 'box_y', 'box_width', 'box_height')
-TODAY: dict[str, TrackHeader] = {header.name: header for codec in (CameraTrackCodec(depth=False, source=True), TrackletTrackCodec(True))
+TODAY: dict[str, TrackHeader] = {header.name: header for codec in (CameraTrackCodec(depth=False), TrackletTrackCodec(True))
                                  for header in codec.headers}
 
 
@@ -66,13 +64,13 @@ def chunks(folder: Path) -> list[ChunkFiles]:
     return found
 
 
-def split_headers(info: ChunkInfo, source: bool) -> list[TrackHeader]:
-    """The chunk's tracks as today's producers name them, in their order: `readings` split, with `source` where a frame
-    recorded one, and the tracklets' and players' columns renamed."""
+def split_headers(info: ChunkInfo) -> list[TrackHeader]:
+    """The chunk's tracks as today's producers name them, in their order: `readings` as `camera`, and the tracklets'
+    and players' columns renamed."""
     split: list[TrackHeader] = []
     for header in info.headers:
         if header.name == READINGS:
-            split += [TODAY[CAMERA_TRACK]] + ([TODAY[SOURCE_TRACK]] if source else [])
+            split.append(TODAY[CAMERA_TRACK])
         elif header.name in (TRACKLETS_TRACK, PLAYERS_TRACK):
             split.append(TODAY[header.name].with_info(header.info))
         else:
@@ -97,8 +95,7 @@ def convert_chunk(files: ChunkFiles, output: Path) -> None:
             lines[header.name] = track
     captures = read_captures(files).lines
     readings: LineTrack | None = lines.get(READINGS)
-    source: bool = readings is not None and any(row.get(READINGS_SOURCE[0]) for line in captures for row in readings.rows(line.frame))
-    headers: list[TrackHeader] = split_headers(info, source)
+    headers: list[TrackHeader] = split_headers(info)
     target: ChunkFiles = ChunkFiles(output, files.cam_id, files.chunk)
     writer: ChunkWriter = ChunkWriter(target, info.fps, headers, info.info)
     try:
@@ -116,10 +113,6 @@ def convert_chunk(files: ChunkFiles, output: Path) -> None:
                 read: list[Row] = readings.rows(line.frame)
                 rows[CAMERA_TRACK] = [{column: row.get(column) for column in CAMERA_COLUMNS} for row in read]
                 latencies[CAMERA_TRACK] = latency
-                if source:
-                    rows[SOURCE_TRACK] = [{'chunk': row[READINGS_SOURCE[0]], 'number': row[READINGS_SOURCE[1]]}
-                                          for row in read if row.get(READINGS_SOURCE[0])]
-                    latencies[SOURCE_TRACK] = latency
             writer.write(line.timestamp, rows, latencies, {header.name: header.info for header in info.pictures})
     finally:
         writer.close()
@@ -128,10 +121,10 @@ def convert_chunk(files: ChunkFiles, output: Path) -> None:
     for header in info.pictures:
         if files.picture(header.name).is_file():
             copy_picture([files.picture(header.name)], target.picture(header.name))
-    check_chunk(files, target, source)
+    check_chunk(files, target)
 
 
-def check_chunk(files: ChunkFiles, target: ChunkFiles, source: bool) -> None:
+def check_chunk(files: ChunkFiles, target: ChunkFiles) -> None:
     """The converted chunk's captures and each line track's samples counted against the source's. Raises
     ConvertError where they differ."""
     if len(read_captures(target).lines) != len(read_captures(files).lines):
@@ -140,11 +133,10 @@ def check_chunk(files: ChunkFiles, target: ChunkFiles, source: bool) -> None:
     assert info is not None
     for header in info.lines:
         before: int = len(read_line_samples(files, header.name) or [])
-        tracks: list[str] = [CAMERA_TRACK] + ([SOURCE_TRACK] if source else []) if header.name == READINGS else [header.name]
-        for track in tracks:
-            after: int = len(read_line_samples(target, track) or [])
-            if after != before:
-                raise ConvertError(f'camera {files.cam_id} chunk {files.chunk}: {track} has {after} samples, {header.name} {before}')
+        track: str = CAMERA_TRACK if header.name == READINGS else header.name
+        after: int = len(read_line_samples(target, track) or [])
+        if after != before:
+            raise ConvertError(f'camera {files.cam_id} chunk {files.chunk}: {track} has {after} samples, {header.name} {before}')
 
 
 def convert_split(folder: Path, part: Path) -> None:

@@ -7,7 +7,7 @@ OAK4.
 
 from functools import partial
 
-from modules.camera import CameraHealth, CameraTrackCodec, MasksTrackCodec, SOURCE_TRACK, TiltCorrection, TrackletTrackCodec, replay
+from modules.camera import CameraHealth, CameraTrackCodec, MasksTrackCodec, TiltCorrection, TrackletTrackCodec, replay
 from modules.camera.oak4 import Camera, direct_size
 from modules.recording import Player, Recorder, TrackCodec, TrackHeader, TrackReplay
 from modules.settings import SettingsStore
@@ -81,16 +81,14 @@ class LowFlowMain:
         # What the app records and plays: the camera's color, its tracklets, with the players it holds where the
         # camera picks them, the poses, and on the camera its pipeline's masks, which only it sends. Live and in -sim:
         # a recording played can be recorded again, with what the app found in it
-        fed: bool = camera.sim_enabled and not camera.replay        # a recording fed to the OAK4
-        self.camera_codec = CameraTrackCodec(depth=False, source=fed)
+        self.camera_codec = CameraTrackCodec(depth=False)
         self.tracklet_codec = TrackletTrackCodec(players=camera_perception is not None)
         self.pose_codec = PoseTrackCodec()
         self.masks_codec: MasksTrackCodec | None = MasksTrackCodec(max_players) if camera_perception is not None else None
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
         if self.masks_codec is not None:
             codecs.append(self.masks_codec)
-        # the player plays what a recording holds; the recorded frame a fed frame was is only written
-        tracks: list[TrackHeader] = [header for codec in codecs for header in codec.headers if header.name != SOURCE_TRACK]
+        tracks: list[TrackHeader] = [header for codec in codecs for header in codec.headers]
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, codecs, data_path=DATA_PATH)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, num_cams, tracks, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames
