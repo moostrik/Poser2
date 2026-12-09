@@ -4,7 +4,7 @@ What is left to do in `modules/render`.
 
 These stay as they are, on the user's word:
 
-- The similarity silhouette's thresholds stay in `SimilaritySilhouetteLayer`.
+- The similarity's thresholds stay in `SimilarityLayer` (hd_trio's `render/layers/similarity/`).
 - The 2D and 3D flow layers stay separate until the flow is finished: their code is not shared and their files are not regrouped.
 - `CropLayer` stays in `modules/render/modules/perception`, because it cuts the image to the pose model's crop.
 
