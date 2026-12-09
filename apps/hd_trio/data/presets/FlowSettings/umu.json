@@ -58,7 +58,6 @@
     "draw_anchors": false
   },
   "similarity": {
-    "stage": "LERP",
     "blend_mode": "ALPHA",
     "similarity_threshold": 0.1,
     "motion_exponent": 1.0,

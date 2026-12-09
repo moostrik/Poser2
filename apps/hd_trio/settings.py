@@ -346,7 +346,6 @@ class FigureLayerSettings(BaseSettings):
 class SimilarityLayerSettings(BaseSettings):
     """The similarity: each camera's mask in its player's color by how alike the players move, over the own mask
     mixed with the foreground."""
-    stage:                  Field[Stage] = Field(Stage.LERP, description="Pipeline stage for pose data")
     blend_mode:             Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ALPHA, description="How the mask is drawn over the layers before it")
     similarity_threshold:   Field[float] = Field(0.1, min=0.0, max=1.0, description="Similarity below this contributes nothing")
     motion_exponent:        Field[float] = Field(1.0, min=0.0, max=5.0, description="Similarity response curve")
@@ -435,7 +434,7 @@ class ViewportsSettings(render.ViewportsSettings):
 
 class RenderSettings(BaseSettings):
     """The render: the stage, the freeze, the viewports and the windows."""
-    stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
+    stage:       Field[Stage] = Field(Stage.LERP, description="The pose stage the fluid, the similarity and the states read")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)

@@ -25,7 +25,7 @@ from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage
     HdTrioWindowManagerSettings
 from ..intro import INTRO_STATES, Intro
 from .render_states import STATES, RenderState
-from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, SimilarityLayer, MotionFadeFluid2DInput, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, SimilarityInput, SimilarityLayer, MotionFadeFluid2DInput, MotionFadeFluid2DLayer
 from .chain import ChainLayers, ChainStage, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -74,9 +74,8 @@ class HdTrioRender(Render):
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
         self._states: dict[HdTrioState, list[RenderState]] = {state: [] for state in STATES}
-        self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the sequencer's
+        self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's similarity scale, the sequencer's
 
-        frozen: render.FrozenBoard = self.frozen_board
         masks: dict[int, Texture] = {}       # every camera's mask in its player's color, the color stages'
         images: dict[int, render.PerceptionImageLayer] = {i: render.PerceptionImageLayer() for i in range(self.num_cams)}
         # The intro figure's window, worked out once on its camera's image; its figure is drawn on every screen
@@ -101,7 +100,7 @@ class HdTrioRender(Render):
             self.L[ChainLayers.intro_figure][i] =                   FigureLayer(self._intro_window, intro.settings.pose, lambda: intro.settings.color)
 
             # The similarity: every camera's mask by how alike the players move, the own one mixed with its foreground
-            similarity =    self.L[ChainLayers.similarity][i] =     SimilarityLayer(i, frozen, color.output.foreground, masks, flow.similarity, self.max_players)
+            similarity =    self.L[ChainLayers.similarity][i] =     SimilarityLayer(i, color.output.foreground, masks, flow.similarity)
 
             # The flow's stages after the view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
@@ -366,28 +365,47 @@ class HdTrioRender(Render):
         """The pose monitor's lines' color on camera `cam_id`: its player's with `player_color`, else their own."""
         return self._player_color(cam_id) if lines.player_color else lines.color
 
-    def _motion_time(self, cam_id: int) -> float:
-        """`cam_id`'s player's `MotionTime` at the render's pose stage; 0 without a player."""
-        pose: Frame | None = self.frozen_board.get_frame(self.settings.stage, cam_id)
+    # ========== The pose at the render's stage ==========
+
+    @staticmethod
+    def _motion_time(pose: Frame | None) -> float:
+        """The player's `MotionTime`; 0 without a player."""
         value: float = pose[MotionTime].value if pose is not None else float('nan')
         return 0.0 if math.isnan(value) else value
 
-    def _set_similarity_scale(self, cam_id: int, value: float) -> None:
-        """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its similarity."""
-        self._similarity_scales[cam_id] = value
-        cast(SimilarityLayer, self.L[ChainLayers.similarity][cam_id]).set_similarity_scale(value)
+    @staticmethod
+    def _motion(pose: Frame | None) -> float:
+        """The player's `AngleMotion`, 0 to 1; 0 without a player."""
+        return float(pose[AngleMotion].value) if pose is not None and AngleMotion in pose else 0.0
 
-    def _run_fluids(self) -> None:
+    def _similarities(self, pose: Frame | None) -> np.ndarray:
+        """The players' similarities to the player, one per player; 0 where there is none."""
+        return (np.nan_to_num(pose[Similarity].values) if pose is not None and Similarity in pose
+                else np.zeros(self.max_players))
+
+    def _set_similarity_scale(self, cam_id: int, value: float) -> None:
+        """The sequencer's similarity scale for `cam_id`'s screen: its fluid's injections and its similarity."""
+        self._similarity_scales[cam_id] = value
+
+    def _run_similarities(self, poses: list[Frame | None]) -> None:
+        """Each screen's similarity, a tick after every camera's color: its player's motion and similarities, the
+        number of active players and the sequencer's similarity scale."""
+        active_players: int = len(self.frozen_board.get_frames(self.settings.stage))
+        for i, _similarity in self.L[ChainLayers.similarity].items():
+            similarity = cast(SimilarityLayer, _similarity)
+            similarity.set_input(SimilarityInput(self._motion(poses[i]), self._similarities(poses[i]), active_players,
+                                                 self._similarity_scales[i]))
+            similarity.update()
+
+    def _run_fluids(self, poses: list[Frame | None]) -> None:
         """Each screen's fluid, a step a tick: one injection per camera's bridge, the own camera's at the player's
-        motion, another's at the cross-camera similarity times the sequencer's response; the density fades faster the more
-        the own player moves."""
+        motion, another's at the cross-camera similarity times the sequencer's similarity scale; the density fades
+        faster the more the own player moves."""
         bridges: dict[int, render.Bridge2DLayer] = {i: cast(render.Bridge2DLayer, layer) for i, layer in self.L[ChainLayers.bridge].items()}
         for i, _fluid in self.L[ChainLayers.fluid].items():
             fluid = cast(MotionFadeFluid2DLayer, _fluid)
-            pose: Frame | None = self.frozen_board.get_frame(self.settings.stage, i)
-            motion_value: float = float(pose[AngleMotion].value) if pose is not None and AngleMotion in pose else 0.0
-            similarities: np.ndarray = (np.nan_to_num(pose[Similarity].values) if pose is not None and Similarity in pose
-                                        else np.zeros(self.max_players)) * self._similarity_scales[i]
+            motion_value: float = self._motion(poses[i])
+            similarities: np.ndarray = self._similarities(poses[i]) * self._similarity_scales[i]
             injections: list[render.Injection] = []
             for j, bridge in bridges.items():
                 output: render.BridgeOutput = bridge.output
@@ -427,7 +445,8 @@ class HdTrioRender(Render):
         sequencer_state = self.board.get_sequencer_state()
         state = HdTrioState(sequencer_state.state)
         progress = sequencer_state.state_progress
-        motion_times: list[float] = [self._motion_time(i) for i in range(self.num_cams)]
+        poses: list[Frame | None] = [self.frozen_board.get_frame(self.settings.stage, i) for i in range(self.num_cams)]
+        motion_times: list[float] = [self._motion_time(pose) for pose in poses]
         prev_state = self._prev_state
         if state != prev_state:
             for s in self._active_states:
@@ -437,13 +456,14 @@ class HdTrioRender(Render):
                 s.enter(motion_times[s.cam_id])
             self._prev_state = state
 
-        # The chain: each perception frame through the view and the flow, the layers on the view, the fluids
+        # The chain: each perception frame through the view and the flow, the layers on the view, the similarities, the fluids
         BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
         self._run_perception_frames()
         for layer_type in TICK_LAYERS:
             for layer in self.L[layer_type].values():
                 layer.update()
-        self._run_fluids()
+        self._run_similarities(poses)
+        self._run_fluids(poses)
 
         # The intro figure, while the intro states show it: its window once, from its LERP pose, its lines on every screen
         if state in INTRO_STATES:

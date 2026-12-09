@@ -204,7 +204,7 @@ class EnjoyInState(RenderState):
 
 
 class EnjoyState(RenderState):
-    """The cross-camera response reveals itself — moving in sync starts to show."""
+    """The similarity scale rises — moving in sync starts to show."""
 
     def enter(self, motion_time: float) -> None:
         # enter() runs before the layer updates and update() after, so the held
@@ -221,7 +221,7 @@ class EnjoyState(RenderState):
 
 
 class PlayState(RenderState):
-    """Free play — fluid and mask at full cross-camera response."""
+    """Free play — fluid and mask at the full similarity scale."""
 
     def enter(self, motion_time: float) -> None:
         self.set_similarity_scale(1.0)

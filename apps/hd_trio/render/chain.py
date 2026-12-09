@@ -87,8 +87,8 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.figure,              tick=True),
     ChainLayer(ChainLayers.intro_figure),       # ticked by the intro figure, while it plays
     ChainLayer(ChainLayers.figure_monitor),
-    # the similarity, every tick, after every camera's color
-    ChainLayer(ChainLayers.similarity,          tick=True),
+    # the similarity, run by the render every tick with its input, after every camera's color (`_run_similarities`)
+    ChainLayer(ChainLayers.similarity),
     ChainLayer(ChainLayers.similarity_monitor),
     # the flow's stages, the motion and the bridge run per perception frame, the fluid a step a tick
     ChainLayer(ChainLayers.motion,              Size.LARGE),
