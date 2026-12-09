@@ -74,7 +74,7 @@ class HdTrioSequencerSettings(BaseSettings):
     """The sequencer's playlist: which states, how long each, and its skip; the session starts and ends it."""
     states:         Field[list[HdTrioState]] = Field(_HD_TRIO_STATES, widget=Widget.checklist, description="States to play")
     # Indexed by HdTrioState value, not by playlist position — must cover every member.
-    durations:      Field[list]        = Field([_STATE_DURATIONS[s] for s in HdTrioState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
+    durations:      Field[list[float]] = Field([_STATE_DURATIONS[s] for s in HdTrioState], min=0.0, max=600.0, step=0.1, description="State durations (s)")
     state:          Field[HdTrioState]   = Field(HdTrioState.OUTRO, access=Field.DISPLAY, description="Current state", block=True)
     state_progress: Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="State progress")
     progress:       Field[float]       = Field(0.0, min=0.0, max=1.0, widget=Widget.slider, access=Field.DISPLAY, description="Overall progress")
@@ -105,7 +105,7 @@ class OakGroup(BaseSettings):
 
     straighten        : Field[bool]            = Field(False, widget=Widget.button, description="Straighten every camera: each warp rebuilt from its IMU reading (reopens them)")
 
-    _cam_share: list = [requested_fps, resolution.as_('sensor.resolution')]
+    _cam_share = [requested_fps, resolution.as_('sensor.resolution')]
 
     camera_health: Group[CameraHealthSettings]      = Group(CameraHealthSettings, description="Whether the cameras run as set")
     cam_0        : Group[HdTrioCameraSettings]         = Group(HdTrioCameraSettings, share=_cam_share, description="Camera 0")
@@ -193,7 +193,7 @@ class PerceptionGroup(BaseSettings):
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose         : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
 
-    _model_share: list = [runtime.as_('runner.runtime'), onnx_path.as_('runner.onnx_path'), engine_path.as_('runner.engine_path'),
+    _model_share = [runtime.as_('runner.runtime'), onnx_path.as_('runner.onnx_path'), engine_path.as_('runner.engine_path'),
                           verbose.as_('runner.verbose')]
 
     perception_health      : Group[PerceptionHealthSettings] = Group(PerceptionHealthSettings, description="Whether perception keeps up with the cameras")

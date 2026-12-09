@@ -343,7 +343,7 @@ class HdTrioMain:
         """The render tick drives the pipeline's output domain (LERP) at the frame's time."""
         self.pipeline.update(pipeline.Domain.OUTPUT, now)
 
-    def _on_straighten(self, value=None) -> None:
+    def _on_straighten(self, value: bool | None = None) -> None:
         """The camera group's Straighten: each camera's pressed in turn."""
         for camera in self.settings.setup.camera.cameras:
             WarpSettings.straighten.fire(camera.warp)
