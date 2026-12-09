@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from modules.camera import COLOR_TRACK, IMU_TRACK, imu_row, CameraResolution, CameraSettings, CameraTrackCodec, ImuReading, ImuSettings, Projection, Rotation
+from modules.camera import CAMERA_TRACK, COLOR_TRACK, camera_row, CameraResolution, CameraSettings, CameraTrackCodec, ImuReading, ImuSettings, Projection, Rotation
 from modules.recording import Capture, LineSample, SourceFrame
 from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.geometry import unroll_imu_frame
@@ -24,7 +24,7 @@ def recording(cam_id: int, straightened: bool | None, imu: ImuReading | None = N
     its tilt and roll."""
     held = {h.name: h.with_info({'straightened': straightened, 'mirror': False} if h.name == COLOR_TRACK else {})
             for h in CameraTrackCodec(depth=False).headers}
-    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {IMU_TRACK: LineSample(1.0, None, [imu_row(imu)])}, held)
+    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {CAMERA_TRACK: LineSample(1.0, None, [camera_row(imu, None)])}, held)
 
 
 DEVICE_IDS: list[str] = ['A', 'B']

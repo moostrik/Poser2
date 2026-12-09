@@ -14,7 +14,7 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, PLAYERS_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, CameraFrame,
+from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, CAMERA_TRACK, PLAYERS_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTrackInfo, CameraTracklets, FrameType, ImuReading, SensorReading, TiltCorrection, Tracklet, TrackingStatus,
                             TrackletTrackCodec, line_imu, line_sensor, recorded_imu, recorded_sensor, replay)
 from modules.camera import track_codec
@@ -97,8 +97,8 @@ class RoundTripTest(unittest.TestCase):
             line = captures.lines[3]
             self.assertAlmostEqual(line.latencies[COLOR_TRACK] or 0.0, 0.01)
             self.assertAlmostEqual(line.latencies[DEPTH_TRACK] or 0.0, 0.02)
-            imus = read_line_samples(chunk, IMU_TRACK)
-            sensors = read_line_samples(chunk, SENSOR_TRACK)
+            imus = read_line_samples(chunk, CAMERA_TRACK)
+            sensors = read_line_samples(chunk, CAMERA_TRACK)
             assert imus is not None and sensors is not None
             self.assertEqual((line_imu(imus[3]), line_sensor(sensors[3])), (ImuReading(-27.0, 1.0), SensorReading(1000, 100)))
             self.assertAlmostEqual(imus[3].latency or 0.0, 0.01)
@@ -151,7 +151,7 @@ class RoundTripTest(unittest.TestCase):
             assert captures.info is not None
             self.assertEqual([h.name for h in captures.info.pictures], [COLOR_TRACK])
             self.assertEqual(len(captures.lines), count)
-            self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK, IMU_TRACK, SENSOR_TRACK})
+            self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK, CAMERA_TRACK})
 
 
 @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
@@ -348,15 +348,15 @@ class TrackTest(unittest.TestCase):
             probed = {name: folders[name].probe() for name in (held.name, none.name)}
 
         assert held_captures.info is not None and tracklets is not None and poses is not None
-        self.assertEqual([h.name for h in held_captures.info.headers], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, POSES_TRACK])
+        self.assertEqual([h.name for h in held_captures.info.headers], [COLOR_TRACK, CAMERA_TRACK, TRACKLETS_TRACK, POSES_TRACK])
         self.assertIsNone(none_tracklets)
         times = [line.timestamp for line in held_captures.lines]
         self.assertEqual([s.timestamp for s in tracklets], times)
         self.assertTrue(poses and all(s.timestamp in times for s in poses))
-        self.assertEqual(held_files, ['0_captures_000.csv', '0_color_000.mp4', '0_headers_000.json', '0_imu_000.csv',
-                                      '0_poses_000.csv', '0_sensor_000.csv', '0_tracklets_000.csv'])
-        self.assertEqual(set(probed[held.name].headers), {COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, POSES_TRACK})
-        self.assertEqual(set(probed[none.name].headers), {COLOR_TRACK, IMU_TRACK, SENSOR_TRACK})
+        self.assertEqual(held_files, ['0_camera_000.csv', '0_captures_000.csv', '0_color_000.mp4', '0_headers_000.json',
+                                      '0_poses_000.csv', '0_tracklets_000.csv'])
+        self.assertEqual(set(probed[held.name].headers), {COLOR_TRACK, CAMERA_TRACK, TRACKLETS_TRACK, POSES_TRACK})
+        self.assertEqual(set(probed[none.name].headers), {COLOR_TRACK, CAMERA_TRACK})
         self.assertEqual(probed[held.name].chunk_frames, [20])
 
 
@@ -420,8 +420,8 @@ class StraightImageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             recording = record(root, [CAMERA], 1, oak_d)
-            imus = read_line_samples(files(recording), IMU_TRACK)
-            sensors = read_line_samples(files(recording), SENSOR_TRACK)
+            imus = read_line_samples(files(recording), CAMERA_TRACK)
+            sensors = read_line_samples(files(recording), CAMERA_TRACK)
             play = player(root, 1, CAMERA.headers)
             play.settings.folder = recording.name
             events: list[tuple[str, Capture]] = []

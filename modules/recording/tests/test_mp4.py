@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from modules import video
-from modules.camera import (COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, CameraFrame,
+from modules.camera import (COLOR_TRACK, CAMERA_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTracklets, CameraTrackInfo, FrameType, TiltCorrection, replay, straight_image)
 from modules.recording import Capture, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
@@ -81,14 +81,14 @@ class Mp4Test(unittest.TestCase):
             codec, rate, average, frames = (probe(clip, entry) for entry in ('codec_name', 'r_frame_rate', 'avg_frame_rate', 'nb_frames'))
             captures = read_captures(chunk)
             tracklets = read_line_samples(chunk, TRACKLETS_TRACK)
-        self.assertEqual(names, ['0_captures_000.csv', '0_color_000.mp4', '0_confidence_000.mp4', '0_depth_000.mp4',
-                                 '0_headers_000.json', '0_imu_000.csv', '0_sensor_000.csv', '0_tracklets_000.csv'])
+        self.assertEqual(names, ['0_camera_000.csv', '0_captures_000.csv', '0_color_000.mp4', '0_confidence_000.mp4', '0_depth_000.mp4',
+                                 '0_headers_000.json', '0_tracklets_000.csv'])
         self.assertEqual((codec, rate, average, frames), ('h264', '60/1', '60/1', str(COUNT)))   # constant: any player plays it at fps
         assert captures.info is not None and tracklets is not None
         self.assertEqual([h.name for h in captures.info.pictures], [COLOR_TRACK, 'depth', 'confidence'])
         self.assertEqual(len(captures.lines), COUNT)
         self.assertAlmostEqual(captures.lines[5].timestamp, 100.0 + 5 / FPS)
-        self.assertEqual(set(captures.lines[5].latencies), {COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, 'depth', 'confidence', TRACKLETS_TRACK})
+        self.assertEqual(set(captures.lines[5].latencies), {COLOR_TRACK, CAMERA_TRACK, 'depth', 'confidence', TRACKLETS_TRACK})
         self.assertEqual(tracklets[5].timestamp, captures.lines[5].timestamp)
         self.assertEqual(len(tracklets[5].rows), 1)
 

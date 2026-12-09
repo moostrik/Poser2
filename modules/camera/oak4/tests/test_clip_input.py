@@ -13,9 +13,9 @@ from unittest.mock import MagicMock, patch
 import depthai as dai
 import numpy as np
 
-from modules.camera import COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, IMU_TRACK, SENSOR_TRACK, CameraFrame, CameraSettings, \
-    CameraTrackCodec, CameraTracklets, DepthAlignment, FrameType, ImuReading, ImuSettings, SensorReading, depth_codes, imu_row, \
-    sensor_row
+from modules.camera import CAMERA_TRACK, COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, CameraFrame, CameraSettings, \
+    CameraTrackCodec, CameraTracklets, DepthAlignment, FrameType, ImuReading, ImuSettings, SensorReading, camera_row, \
+    depth_codes
 from modules.camera.oak4 import DepthSettings, Oak4DeviceSettings, Oak4ReprojectionSettings, Oak4SensorSettings
 from modules.camera.oak4.camera import Camera
 from modules.camera.oak4.clip_input import CLIP_WINDOW, ClipInput, FRAME_STREAM, WARP_STREAM
@@ -83,8 +83,7 @@ def capture(number: int = 0, image: np.ndarray | None = None, cam_id: int = 0, r
     if color:
         picture: np.ndarray = nv12() if image is None else image
         pictures[COLOR_TRACK] = Picture(picture, picture.ndim == 2)
-        lines[IMU_TRACK] = LineSample(12.5, 0.03, [imu_row(read)])
-        lines[SENSOR_TRACK] = LineSample(12.5, 0.03, [sensor_row(sensor(read))])
+        lines[CAMERA_TRACK] = LineSample(12.5, 0.03, [camera_row(read, sensor(read))])
     if depth:
         pictures[DEPTH_TRACK] = Picture(depth_codes(np.full((4, 6), depth_mm(number), np.uint16)))
         pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))

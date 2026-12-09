@@ -1,13 +1,13 @@
 """The converter (`scripts/convert_recording.py`) on a version 2 recording from before its tracks were split, written
 here as that recorder wrote it: a color clip, a `readings` track and the tracklets and players with their boxes as
-`x, y, width, height`. The readings come back as the `imu`, `sensor` and `source` tracks, the boxes renamed, the
+`x, y, width, height`. The readings come back as the `camera` and `source` tracks, the boxes renamed, the
 captures and the pictures as they were; the source stays as it was, and a second run skips it."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
-from modules.camera import (COLOR_TRACK, IMU_TRACK, PLAYERS_TRACK, SENSOR_TRACK, SOURCE_TRACK, TRACKLETS_TRACK, ImuReading,
+from modules.camera import (CAMERA_TRACK, COLOR_TRACK, PLAYERS_TRACK, SOURCE_TRACK, TRACKLETS_TRACK, ImuReading,
                             SensorReading, line_imu, line_sensor)
 from modules.recording import CaptureRole, ChunkFiles, ChunkWriter, Row, line_header, picture_header, read_captures, \
     read_info, read_line_samples, read_stream
@@ -68,18 +68,17 @@ class ConvertBeforeSplitTest(unittest.TestCase):
         self.assertEqual((target / 'in_out.json').read_bytes(), before['in_out.json'])
         return source, ChunkFiles(target, 0, 0)
 
-    def test_the_readings_become_the_imu_and_sensor_tracks(self) -> None:
+    def test_the_readings_become_the_camera_track(self) -> None:
         source, files = self.converted(fed=False)
         info = read_info(files)
         assert info is not None
-        self.assertEqual([h.name for h in info.headers], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, PLAYERS_TRACK])
+        self.assertEqual([h.name for h in info.headers], [COLOR_TRACK, CAMERA_TRACK, TRACKLETS_TRACK, PLAYERS_TRACK])
         self.assertEqual(info.info['app'], 'test')
-        imus = read_line_samples(files, IMU_TRACK)
-        sensors = read_line_samples(files, SENSOR_TRACK)
-        assert imus is not None and sensors is not None
-        self.assertEqual([line_imu(s) for s in imus], [ImuReading(-30.0 + i, 1.0) if i != 4 else None for i in range(COUNT)])
-        self.assertEqual([line_sensor(s) for s in sensors], [SensorReading(1000 + i, 100) if i != 4 else None for i in range(COUNT)])
-        self.assertAlmostEqual(imus[0].latency or 0.0, 0.01)
+        samples = read_line_samples(files, CAMERA_TRACK)
+        assert samples is not None
+        self.assertEqual([line_imu(s) for s in samples], [ImuReading(-30.0 + i, 1.0) if i != 4 else None for i in range(COUNT)])
+        self.assertEqual([line_sensor(s) for s in samples], [SensorReading(1000 + i, 100) if i != 4 else None for i in range(COUNT)])
+        self.assertAlmostEqual(samples[0].latency or 0.0, 0.01)
         self.assertFalse(files.line(SOURCE_TRACK).exists())
         self.assertEqual(read_stream(files.picture(COLOR_TRACK)), read_stream(ChunkFiles(source, 0, 0).picture(COLOR_TRACK)))
         before, after = read_captures(ChunkFiles(source, 0, 0)), read_captures(files)

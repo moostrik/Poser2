@@ -22,7 +22,7 @@ from typing import Any
 
 import h5py
 
-from modules.camera import COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, CameraTrackCodec
+from modules.camera import CAMERA_TRACK, COLOR_TRACK, CameraTrackCodec
 from modules.recording import ChunkFiles, ChunkWriter, ConvertError, TrackHeader, copy_picture, read_stream
 from modules.video import FFPROBE, run
 
@@ -194,8 +194,8 @@ def convert(folder: Path, part: Path, fps: float | None = None) -> None:
         times: list[float] = clip_times(clips, last_chunk, last_rate) if estimated else [i / video_fps for i in range(frames)]
         try:
             for timestamp in times:
-                writer.write(timestamp, {IMU_TRACK: [{}], SENSOR_TRACK: [{}]},
-                             {COLOR_TRACK: None, IMU_TRACK: None, SENSOR_TRACK: None}, {COLOR_TRACK: tracks[0].info})
+                writer.write(timestamp, {CAMERA_TRACK: [{}]},
+                             {COLOR_TRACK: None, CAMERA_TRACK: None}, {COLOR_TRACK: tracks[0].info})
         finally:
             writer.close()
         logger.info('%s camera %d: %d frames from %d clips', folder.name, cam_id, writer.count, len(clips))

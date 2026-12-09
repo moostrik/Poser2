@@ -4,7 +4,7 @@
 - hd_trio's version 1, per camera `<cam>_C_<chunk>.mp4` clips: its reader is hd_trio's (`apps/hd_trio/scripts/version_1.py`),
   its video stamped at `--fps`, a research recording's 23 with estimated capture times without it.
 - Version 2 from before its tracks were split, known by its `readings` track: read here. The `readings` track becomes
-  an `imu` track (tilt, roll) and a `sensor` track (exposure, ISO), and a `source` track (the recorded frame's chunk
+  the `camera` track (tilt, roll, exposure, ISO), and a `source` track (the recorded frame's chunk
   and number) where a frame recorded one; the tracklets' and players' boxes become `box_x, box_y, box_width,
   box_height`. Every other track, the captures' times and latencies and the pictures stay as they are, the pictures
   copied packet for packet with their timestamps.
@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from apps.hd_trio.scripts import version_1  # noqa: E402
-from modules.camera import (IMU_TRACK, PLAYERS_TRACK, SENSOR_TRACK, SOURCE_TRACK, TRACKLETS_TRACK,  # noqa: E402
+from modules.camera import (CAMERA_COLUMNS, CAMERA_TRACK, PLAYERS_TRACK, SOURCE_TRACK, TRACKLETS_TRACK,  # noqa: E402
                             CameraTrackCodec, TrackletTrackCodec)
 from modules.recording import (ChunkFiles, ChunkInfo, ChunkWriter, ConvertError, LineTrack, Row, TrackHeader,  # noqa: E402
                                copy_picture, read_captures, read_info, read_line_samples, read_line_track, write_folder)
@@ -72,7 +72,7 @@ def split_headers(info: ChunkInfo, source: bool) -> list[TrackHeader]:
     split: list[TrackHeader] = []
     for header in info.headers:
         if header.name == READINGS:
-            split += [TODAY[IMU_TRACK], TODAY[SENSOR_TRACK]] + ([TODAY[SOURCE_TRACK]] if source else [])
+            split += [TODAY[CAMERA_TRACK]] + ([TODAY[SOURCE_TRACK]] if source else [])
         elif header.name in (TRACKLETS_TRACK, PLAYERS_TRACK):
             split.append(TODAY[header.name].with_info(header.info))
         else:
@@ -114,9 +114,8 @@ def convert_chunk(files: ChunkFiles, output: Path) -> None:
                     continue
                 assert readings is not None
                 read: list[Row] = readings.rows(line.frame)
-                rows[IMU_TRACK] = [{'tilt': row.get('tilt'), 'roll': row.get('roll')} for row in read]
-                rows[SENSOR_TRACK] = [{'exposure': row.get('exposure'), 'iso': row.get('iso')} for row in read]
-                latencies[IMU_TRACK] = latencies[SENSOR_TRACK] = latency
+                rows[CAMERA_TRACK] = [{column: row.get(column) for column in CAMERA_COLUMNS} for row in read]
+                latencies[CAMERA_TRACK] = latency
                 if source:
                     rows[SOURCE_TRACK] = [{'chunk': row[READINGS_SOURCE[0]], 'number': row[READINGS_SOURCE[1]]}
                                           for row in read if row.get(READINGS_SOURCE[0])]
@@ -141,7 +140,7 @@ def check_chunk(files: ChunkFiles, target: ChunkFiles, source: bool) -> None:
     assert info is not None
     for header in info.lines:
         before: int = len(read_line_samples(files, header.name) or [])
-        tracks: list[str] = [IMU_TRACK, SENSOR_TRACK] + ([SOURCE_TRACK] if source else []) if header.name == READINGS else [header.name]
+        tracks: list[str] = [CAMERA_TRACK] + ([SOURCE_TRACK] if source else []) if header.name == READINGS else [header.name]
         for track in tracks:
             after: int = len(read_line_samples(target, track) or [])
             if after != before:

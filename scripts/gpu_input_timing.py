@@ -17,7 +17,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
-from modules.camera import COLOR_TRACK, IMU_TRACK, CameraFrame, CameraTrackInfo, FrameType, TiltCorrection, line_imu  # noqa: E402
+from modules.camera import COLOR_TRACK, CAMERA_TRACK, CameraFrame, CameraTrackInfo, FrameType, TiltCorrection, line_imu  # noqa: E402
 from modules.recording import Captures, ChunkFiles, LineSample, read_captures, read_line_samples  # noqa: E402
 from modules.perception import ImageUpload  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
@@ -76,7 +76,7 @@ def main() -> int:
     captures: Captures = read_captures(chunk)
     assert captures.info is not None, 'the recording has no captures'
     info = CameraTrackInfo.of({header.name: header for header in captures.info.pictures})
-    recorded: list[LineSample] = read_line_samples(chunk, IMU_TRACK) or []
+    recorded: list[LineSample] = read_line_samples(chunk, CAMERA_TRACK) or []
     bgr = color_frame(chunk)
     height, width = bgr.shape[:2]
     correction = TiltCorrection(True)

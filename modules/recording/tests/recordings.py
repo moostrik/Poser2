@@ -10,7 +10,7 @@ from typing import Any, Callable
 import numpy as np
 
 from modules import video
-from modules.camera import (IMU_TRACK, CameraFrame, CameraTracklet, CameraTracklets, CameraTrackCodec, ImuReading, SensorReading,
+from modules.camera import (CAMERA_TRACK, CameraFrame, CameraTracklet, CameraTracklets, CameraTrackCodec, ImuReading, SensorReading,
                             FrameType, TrackingStatus, TrackletTrackCodec)
 from modules.perception import PoseItem, PoseTrackCodec
 from modules.pose import BBox, Frame, FrameDict, Points2D
@@ -202,7 +202,7 @@ Played = tuple[int, FrameType, int, float | None, float, Capture]
 
 def recorded_time(capture: Capture) -> float | None:
     """A capture's recorded capture time, from its tilt and roll; None for a clip without them."""
-    sample = capture.lines.get(IMU_TRACK)
+    sample = capture.lines.get(CAMERA_TRACK)
     return sample.timestamp if sample is not None else None
 
 

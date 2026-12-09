@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera import COLOR_TRACK, IMU_TRACK, imu_row, CameraSettings, CameraTrackCodec, ImuReading, FrameType, ImuSettings, Projection
+from modules.camera import CAMERA_TRACK, COLOR_TRACK, camera_row, CameraSettings, CameraTrackCodec, ImuReading, FrameType, ImuSettings, Projection
 from modules.recording import Capture, LineSample, SourceFrame
 from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.oakd import Camera, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
@@ -17,7 +17,7 @@ def recording(cam_id: int, straightened: bool | None, imu: ImuReading | None = N
     its tilt and roll."""
     held = {h.name: h.with_info({'straightened': straightened, 'mirror': False} if h.name == COLOR_TRACK else {})
             for h in CameraTrackCodec(depth=False).headers}
-    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {IMU_TRACK: LineSample(1.0, None, [imu_row(imu)])}, held)
+    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {CAMERA_TRACK: LineSample(1.0, None, [camera_row(imu, None)])}, held)
 
 
 def marks(placement: ReprojectionPlacement, recording_capture: Capture | None = None) -> list[bool]:

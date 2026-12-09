@@ -92,8 +92,7 @@ class RecordingJoinThreadTest(unittest.TestCase):
         submit(self.join, CAMERA, cam_frame(0, 0, 0.0))
         self.join.flush()
         capture = self.captures[0]
-        self.assertIs(capture.samples['color'], capture.samples['imu'])
-        self.assertIs(capture.samples['color'], capture.samples['sensor'])
+        self.assertIs(capture.samples['color'], capture.samples['camera'])
         self.assertEqual(len(capture.unique), 1)
         self.assertEqual(capture.nbytes, cam_frame(0, 0, 0.0).image.nbytes)
 
@@ -161,7 +160,7 @@ class PairingTest(RecorderTest):
         self.recorder.submit(DEPTH_CAMERA, depth_frame(1000, 2.0))     # frame 1's depth was dropped upstream
         captures = self.take(3)
         self.assertEqual([c.timestamp for c in captures], [0.0, 1.0, 2.0])
-        self.assertEqual(sorted(captures[1].samples), ['color', 'imu', 'sensor'])
+        self.assertEqual(sorted(captures[1].samples), ['camera', 'color'])
 
     def test_a_color_frame_past_kept_goes_without_its_depth(self) -> None:
         self.submit_capture(0)                                          # the first capture
@@ -251,7 +250,7 @@ class FollowingTest(RecorderTest):
         self.assertTrue(self.recorder.frames[0].empty())                # its poses are on their way
         self.submit_poses(0.0)
         [capture] = self.take(1)
-        self.assertEqual(sorted(capture.samples), ['color', 'confidence', 'depth', 'imu', 'poses', 'sensor', 'tracklets'])
+        self.assertEqual(sorted(capture.samples), ['camera', 'color', 'confidence', 'depth', 'poses', 'tracklets'])
 
     def test_a_newer_capture_does_not_end_the_wait_and_the_order_holds(self) -> None:
         self.submit_capture(0)

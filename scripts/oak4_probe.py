@@ -59,8 +59,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, CameraPose, CameraPoses, CameraPosesCallback, \
-    CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, CameraTrackInfo, COLOR_TRACK, IMU_TRACK, \
-    ImuReading, FrameType, ImuSettings, Rotation, TiltCorrection, TrackingStatus, line_imu, imu_row, straight_image  # noqa: E402
+    CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, CameraTrackInfo, COLOR_TRACK, CAMERA_TRACK, \
+    ImuReading, FrameType, ImuSettings, Rotation, TiltCorrection, TrackingStatus, line_imu, camera_row, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
     DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4DeviceSettings, Oak4ExposureControl, Oak4ReprojectionSettings, Oak4SensorSettings, PlayerMasksReceiver, \
     PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
@@ -105,7 +105,7 @@ class RecordingClips:
         assert captures.info is not None, f'{chunk} holds no info'
         self.headers: dict[str, TrackHeader] = {header.name: header for header in captures.info.pictures}
         self.info: CameraTrackInfo = CameraTrackInfo.of(self.headers)
-        samples: list[LineSample] = read_line_samples(chunk, IMU_TRACK) or []
+        samples: list[LineSample] = read_line_samples(chunk, CAMERA_TRACK) or []
         first: int = round(read_in_out(folder)[0] * len(captures.lines)) if start is None else start
         self.imu: list[ImuReading | None] = []
         for n, sample in enumerate(samples[first:]):
@@ -148,7 +148,7 @@ class RecordingClips:
         """Frame `n` as a capture at `timestamp`: its picture, its IMU reading and the recording's headers."""
         imu: ImuReading | None = self.imu[n] if n < len(self.imu) else None
         return Capture(0, timestamp, SourceFrame(0, n), {COLOR_TRACK: Picture(self.images[n], True)}, {COLOR_TRACK: None},
-                       {IMU_TRACK: LineSample(timestamp, None, [imu_row(imu)])}, self.headers)
+                       {CAMERA_TRACK: LineSample(timestamp, None, [camera_row(imu, None)])}, self.headers)
 
     def start(self) -> None:
         self._thread.start()

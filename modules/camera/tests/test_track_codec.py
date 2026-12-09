@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 
 from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, MASK_SLOTS_TRACK, MASKS_TRACK, NO_SLOT, PLAYERS_TRACK,
-                            IMU_TRACK, SENSOR_TRACK, SOURCE_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec,
+                            CAMERA_TRACK, SOURCE_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec,
                             CameraTracklet, CameraTracklets, CameraTrackInfo, DepthAlignment, FrameType, ImuReading,
                             MasksTrackCodec, SensorReading,
                             TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, level_slots, slot_levels)
@@ -82,10 +82,10 @@ class DepthCodesTest(unittest.TestCase):
 
 class CameraTrackCodecTest(unittest.TestCase):
     def test_the_headers_with_and_without_depth(self) -> None:
-        self.assertEqual([h.name for h in CameraTrackCodec(False).headers], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK])
-        self.assertEqual([h.name for h in CameraTrackCodec(False, source=True).headers], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, SOURCE_TRACK])
+        self.assertEqual([h.name for h in CameraTrackCodec(False).headers], [COLOR_TRACK, CAMERA_TRACK])
+        self.assertEqual([h.name for h in CameraTrackCodec(False, source=True).headers], [COLOR_TRACK, CAMERA_TRACK, SOURCE_TRACK])
         names = [(h.name, h.kind) for h in CameraTrackCodec(True).headers]
-        self.assertEqual(names, [(COLOR_TRACK, TrackKind.PICTURE), (IMU_TRACK, TrackKind.LINE), (SENSOR_TRACK, TrackKind.LINE),
+        self.assertEqual(names, [(COLOR_TRACK, TrackKind.PICTURE), (CAMERA_TRACK, TrackKind.LINE),
                                  (DEPTH_TRACK, TrackKind.PICTURE), (CONFIDENCE_TRACK, TrackKind.PICTURE)])
 
     def test_a_color_frame_comes_back_stamped_with_the_capture(self) -> None:
@@ -94,7 +94,7 @@ class CameraTrackCodecTest(unittest.TestCase):
         self.assertEqual((frame.kind, frame.timestamp, frame.mirror, frame.straightened, frame.nv12), (FrameType.VIDEO, 50.0, True, False, False))
         self.assertEqual(frame.intrinsics, LENS)
         self.assertEqual((frame.imu, frame.sensor), (ImuReading(-30.5, 1.25), SensorReading(1000, 100)))
-        self.assertAlmostEqual(capture.lines[IMU_TRACK].latency or 0.0, 0.02)
+        self.assertAlmostEqual(capture.lines[CAMERA_TRACK].latency or 0.0, 0.02)
         np.testing.assert_array_equal(frame.image, np.full((72, 96, 3), 90, np.uint8))
 
     def test_missing_readings_come_back_missing(self) -> None:

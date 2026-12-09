@@ -33,7 +33,7 @@ mirrored in any player, as shown. The color track's header says which (`straight
 was straightened when delivered, by its camera or at an earlier recording, false for one still to be straightened. The
 camera's codec takes it from the chunk's first frame (`CameraFrame.straightened`), which every camera backend and the
 replay camera set, so a recording of a recording played says what the first one did; the header keeps the `mirror`
-too, and the `imu` track each frame's tilt and roll, from which replay builds the reprojection again through the app's
+too, and the `camera` track each frame's tilt and roll, from which replay builds the reprojection again through the app's
 rotation, the recording keeping none. Straight means straightened and mirrored, so a chunk that says straight and
 holds a mirror is refused when it opens, by name, for a replay and a fed camera alike. A recording's depth is on its
 own view, never straight.
@@ -74,7 +74,7 @@ disk holds both copies until it is done.
 
 A track is a timed sequence of one kind of data, named by its producer (`TrackHeader`): a picture track is an `.mp4`
 of its own, a line track a `.csv` of its own, its columns named in its header. Each header says how a capture takes
-its track: it completes the capture (color, imu, sensor, source, depth, confidence) or follows
+its track: it completes the capture (color, camera, source, depth, confidence) or follows
 it, a later one ending the wait (tracklets, players, poses, masks, the segmentation's masks). One item may fill several tracks (a depth frame its
 depth and its confidence). The apps' producers make these:
 
@@ -83,8 +83,7 @@ depth and its confidence). The apps' producers make these:
 | `color`              | picture | the camera          | the camera's video, at the recorder's codec and quality                                  |
 | `depth`              | picture | the camera          | 12-bit codes, lossy at `-q:v` 10 ([Depth](../camera/CAMERA.md#depth-in-a-recording))     |
 | `confidence`         | picture | the camera          | the depth's confidence, 8-bit gray, lossy                                                |
-| `imu`                | line    | the camera          | `tilt` and `roll` (°), the IMU's zero offset off                                         |
-| `sensor`             | line    | the camera          | `exposure` (µs) and `iso`                                                                |
+| `camera`             | line    | the camera          | `tilt` and `roll` (°), the IMU's zero offset off; `exposure` (µs) and `iso`              |
 | `source`             | line    | the camera, fed     | the recorded frame a fed frame was: `chunk`, `number`                                    |
 | `tracklets`          | line    | the camera pipeline | a row per tracklet: `id`, `status`, its box, `age`, `track_id` (the slot)                |
 | `players`            | line    | the camera pipeline | a row per slot of the players a camera that picks its players held                       |
@@ -113,8 +112,8 @@ them: one row per capture, its frame number in the pictures and its capture time
 frame,timestamp,track_id,box_x,box_y,box_width,box_height,nose_x,nose_y,nose_score,…
 212,192940.6518372,1,0.41172,0.11328,0.30898,0.85352,0.52101,0.10466,0.93125,…
 
-frame,timestamp,color,color_latency,imu,imu_latency,sensor,sensor_latency,depth,depth_latency,…,poses,poses_latency
-0,234081.8201616,1,0.0126,1,0.0126,1,0.0126,1,0.0219,…,1,0.0275
+frame,timestamp,color,color_latency,camera,camera_latency,depth,depth_latency,…,poses,poses_latency
+0,234081.8201616,1,0.0126,1,0.0126,1,0.0219,…,1,0.0275
 ```
 
 - One captures row per capture, always, so a row's place is its frame's number in the pictures.
@@ -134,7 +133,7 @@ frame,timestamp,color,color_latency,imu,imu_latency,sensor,sensor_latency,depth,
 - A box is named alike in every track, `box_x`, `box_y`, `box_width`, `box_height`. A value in pixels ends in `_px`;
   one without a suffix is a fraction, 0 to 1 from the top left. The tracklets', players' and poses' boxes are
   fractions of the straight image and a pose's points fractions of its box; the segmentation's boxes are pixels of
-  the straight image; the `imu` track's tilt and roll are the camera's, in degrees.
+  the straight image; the `camera` track's tilt and roll are the camera's, in degrees.
 - The poses are the producer's, as it hands them on: each pose's crop as its box and the pose model's points in it.
   The box goes with the points, so a replay does not depend on the box smoother and predictor reproducing live's
   box: the predictor reads time, and a replay's stamps are not live's arrivals.

@@ -13,7 +13,7 @@ from pathlib import Path
 import h5py
 
 from apps.hd_trio.scripts.version_1 import CHUNK_SECONDS, FPS, StartSource, convert, find_clips, recording_start
-from modules.camera import COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, line_imu, line_sensor
+from modules.camera import CAMERA_TRACK, COLOR_TRACK, line_imu, line_sensor
 from modules.recording import ChunkFiles, read_captures, read_line_samples, read_stream, write_folder
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.tests.test_converter import make_clip
@@ -64,15 +64,13 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual([line.frame for line in captures.lines], list(range(28)))
         for got, want in zip(times, expected, strict=True):
             self.assertAlmostEqual(got, want, places=9)
-        self.assertTrue(all(line.latencies == {COLOR_TRACK: None, IMU_TRACK: None, SENSOR_TRACK: None} for line in captures.lines))
+        self.assertTrue(all(line.latencies == {COLOR_TRACK: None, CAMERA_TRACK: None} for line in captures.lines))
 
-    def test_each_frame_has_an_empty_imu_and_sensor_row(self) -> None:
-        files = ChunkFiles(self.target, 2, 0)
-        for track, read in ((IMU_TRACK, line_imu), (SENSOR_TRACK, line_sensor)):
-            samples = read_line_samples(files, track)
-            assert samples is not None
-            self.assertEqual(len(samples), sum(FRAMES[2]))
-            self.assertTrue(all(len(s.rows) == 1 and read(s) is None for s in samples))
+    def test_each_frame_has_an_empty_camera_row(self) -> None:
+        samples = read_line_samples(ChunkFiles(self.target, 2, 0), CAMERA_TRACK)
+        assert samples is not None
+        self.assertEqual(len(samples), sum(FRAMES[2]))
+        self.assertTrue(all(len(s.rows) == 1 and line_imu(s) is None and line_sensor(s) is None for s in samples))
 
     def test_the_headers_say_how_the_times_were_made(self) -> None:
         captures = read_captures(ChunkFiles(self.target, 1, 0))
@@ -99,7 +97,7 @@ class ConvertTest(unittest.TestCase):
     def test_the_player_finds_the_converted_recording(self) -> None:
         folder = RecordingFolder.find(self.output)[self.target.name]
         found = folder.probe()
-        self.assertEqual((found.chunk_frames, list(found.headers)), ([sum(FRAMES[0])], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK]))
+        self.assertEqual((found.chunk_frames, list(found.headers)), ([sum(FRAMES[0])], [COLOR_TRACK, CAMERA_TRACK]))
 
     def test_its_clips_are_found_by_camera_and_chunk(self) -> None:
         self.assertEqual({cam_id: sorted(chunks) for cam_id, chunks in find_clips(self.source).items()}, {0: [0, 1, 2], 1: [0, 1, 2], 2: [0, 1, 2]})

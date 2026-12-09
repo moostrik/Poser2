@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, IMU_TRACK, TRACKLETS_TRACK, CameraFrame,
+from modules.camera import (CAMERA_TRACK, COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTrackCodec, CameraTracklet, CameraTracklets, FrameType, ImuReading, TrackingStatus,
-                            TrackletTrackCodec, imu_row, replay, tracklet_row)
+                            TrackletTrackCodec, camera_row, replay, tracklet_row)
 from modules.recording import Capture, CaptureCallback, LineSample, Picture, PlayerSettings, SourceFrame, TrackHeader
 from modules.utils import Rect, Verdict
 
@@ -56,7 +56,7 @@ def capture(timestamp: float, cam_id: int = 1, color: float | None | bool = None
     if color is not False:
         pictures[COLOR_TRACK] = Picture(np.zeros((4, 6, 3), np.uint8))
         latencies[COLOR_TRACK] = color if not isinstance(color, bool) else None
-        lines[IMU_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], [imu_row(ImuReading(*imu) if imu else None)])
+        lines[CAMERA_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], [camera_row(ImuReading(*imu) if imu else None, None)])
     if depth is not False:
         pictures[DEPTH_TRACK] = Picture(np.full((4, 6), 500, np.uint16))
         pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))

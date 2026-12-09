@@ -50,7 +50,7 @@ One job: hand an app a camera. That is three things.
   `reprojection` object stands for one correction, so a consumer keeps what it derives from it until the object
   changes. A frame's `imu` and `intrinsics` are what a recording needs to redo the correction. Both OAKs' frames
   carry the IMU's latest tilt and roll, its zero offset off (`imu`, an `ImuReading`), and their own exposure and ISO
-  (`sensor`, a `SensorReading`); a fed frame carries the recorded frame it was made from (`source_frame`).
+  (`sensor`, a `SensorReading`), recorded together as the `camera` track; a fed frame carries the recorded frame it was made from (`source_frame`).
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
   frames it has no time for. The tracker's rate is the perception's, not the camera's.
@@ -504,7 +504,7 @@ OAK-D warps one whose `straightened` is False and logs it, and takes None as str
 device. A raw clip (equidistant, before the warp reprojected) is the sensor through the rotation and the mirror it was
 shot with, so its mesh is the live one read through those
 (`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at the tilt and roll its first frame
-recorded (the first capture's `imu` row, the roll less the rotation), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter turn is not built, as the
+recorded (the first capture's `camera` row, the roll less the rotation), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter turn is not built, as the
 clip has the sensor's size. The geometry a clip was shot with is not stored with it.
 
 **The lens's reach.** `fov` is a cylindrical frame's span, and the lens must reach half of it on each side of its own center,
