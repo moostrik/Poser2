@@ -13,8 +13,8 @@ import numpy as np
 from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, READINGS_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTrackCodec, CameraTracklet, CameraTracklets, FrameReadings, FrameType, TrackingStatus,
                             TrackletTrackCodec, readings_row, replay, tracklet_row)
-from modules.recording import Capture, CaptureCallback, LineSample, Picture, SourceFrame, TrackHeader
-from modules.utils import Rect
+from modules.recording import Capture, CaptureCallback, LineSample, Picture, PlayerSettings, SourceFrame, TrackHeader
+from modules.utils import Rect, Verdict
 
 LENS: list[list[float]] = [[538.0, 0.0, 3.0], [0.0, 538.0, 2.0], [0.0, 0.0, 1.0]]
 CODEC: CameraTrackCodec = CameraTrackCodec(depth=True)
@@ -23,8 +23,9 @@ COLOR_INFO: dict[str, Any] = {'width': 6, 'height': 4, 'intrinsics': LENS, 'mirr
 
 
 class FakePlayer:
-    """A player as a replay sees it: the tests hand its captures and its jumps."""
+    """A player as a replay sees it: the tests hand its captures and its jumps, and set its verdict."""
     def __init__(self) -> None:
+        self.settings: PlayerSettings = PlayerSettings()
         self.callbacks: list[CaptureCallback] = []
         self.jump_callbacks: list[Callable[[], None]] = []
 
@@ -179,6 +180,15 @@ class ReplayCameraTest(unittest.TestCase):
             self.come(6)
         self.assertEqual([c.args[1] for c in video.call_args_list], [now, now + 0.02, now + 0.04])
         self.assertEqual(depth.call_count, 3)
+
+    def test_a_recording_that_lacks_a_track_turns_the_camera_amber_with_the_player_s_reason(self) -> None:
+        self.player.settings.health = Verdict.AMBER
+        self.player.settings.reason = 'intro_1 holds no segmentation_masks track'
+        self.camera.update(time.perf_counter())
+        status = self.camera.status()
+        self.assertEqual(status.health, Verdict.AMBER)
+        self.assertEqual(status.parts['recording'], Verdict.AMBER)
+        self.assertIn('intro_1 holds no segmentation_masks track', status.reason)
 
     def test_a_jump_drops_the_frames_that_wait(self) -> None:
         now: float = time.perf_counter()

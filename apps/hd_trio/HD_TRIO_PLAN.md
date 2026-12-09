@@ -12,22 +12,7 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, sequencer, render, inout), and updates the documents it makes stale.
 
-## A. The simulator's health
-
-1. **The simulator's health in the camera health.** Problem: in -sim a recording that lacks a track the app plays
-   (`intro_1` without `segmentation_masks`, with `replay_masks` on) turns the simulator's health amber with the
-   reason (`Player._compare` writes `PlayerSettings.health` and `reason`), but the camera health, the pinned light,
-   does not show it: `CameraHealth` combines the cameras' statuses, and a replay camera's parts (`CameraParts`:
-   video, depth, IMU) do not include the player; so the only sign was a late picture **(seen)**. The gap is in shared
-   code, so every app with a simulator has it: deep_flow, low_flow, white_space and hd_trio build their replay
-   cameras and `CameraHealth` the same way **(seen)**. Fix: `replay.Camera` hands `CameraParts` the recording as its
-   part (`CameraParts`' `device` slot, a `CameraPart`: name `recording`, the player's health and reason), so each
-   replay camera's status, and the camera health with it, shows a recording that lacks a track; `ReplayFeed` gains
-   what the part reads. Video and Camera (owner of `modules/camera` and `modules/recording`) told. CAMERA.md and
-   RECORDING.md follow. Check: camera and recording tests, a replay camera's status amber with the player's reason;
-   pyright; every app's tests.
-
-## B. Panel order
+## A. Panel order
 
 1. **The order of the render, camera, perception and simulator cards.** Problem: hd_trio's tabs come in `SetupSettings`' field order,
    camera, perception, pose, flow, sequencer, render, panel, inout, and the render tab's cards in `RenderSettings`'
@@ -64,4 +49,4 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 ## The rules it touches
 
 - Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
-- Rely on running the real-time system for integration: A, the on-location camera test
+- Rely on running the real-time system for integration: the on-location camera test
