@@ -51,6 +51,12 @@
       "use_mask": true
     }
   },
+  "figure": {
+    "line_width": 3.0,
+    "line_smooth": 0.0,
+    "use_scores": false,
+    "draw_anchors": false
+  },
   "motion": {
     "guard": true,
     "width": 448,

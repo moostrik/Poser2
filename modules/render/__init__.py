@@ -9,7 +9,6 @@ from .modules.pose import       DataLayerSettings, ScalarFeatureSelect, LayerMod
                                 FeatureFrameLayer, FeatureWindowLayer, MotionTimeDraw, MotionTimeDrawSettings, \
                                 PointPlacement, PoseLineLayer, PoseLineLayerSettings, PoseBoxDraw, \
                                 PoseDraw, PoseDrawSettings, PoseCompositor, PoseCompositorSettings, \
-                                ViewPoseLayer, ViewPoseLayerSettings, PosePlacement, landmark_midpoint, \
                                 SimilaritySilhouetteLayer, SimilaritySilhouetteLayerSettings, PosePointLines
 from .modules.camera import     camera_image_layer, CameraReadingsDraw
 from .modules.tracker import    TrackerCompositor, TrackerCompositorSettings, TrackletDraw, PlayerAreasDraw, \

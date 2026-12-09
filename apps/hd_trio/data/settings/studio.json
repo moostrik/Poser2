@@ -359,6 +359,12 @@
           "use_mask": true
         }
       },
+      "figure": {
+        "line_width": 3.0,
+        "line_smooth": 0.0,
+        "use_scores": false,
+        "draw_anchors": false
+      },
       "motion": {
         "guard": true,
         "width": 448,
@@ -616,12 +622,6 @@
     "render": {
       "stage": "LERP",
       "freeze_frame": false,
-      "view_pose": {
-        "line_width": 3.0,
-        "line_smooth": 0.0,
-        "use_scores": false,
-        "draw_anchors": false
-      },
       "silhouette": {
         "stage": "LERP",
         "blend_mode": "ALPHA",

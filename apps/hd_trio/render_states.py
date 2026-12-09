@@ -108,7 +108,7 @@ class StateLayer:
 # ---------------------------------------------------------------------------
 
 class WelcomeInState(StateLayer):
-    """Attract state fades away, the center pose appears."""
+    """Attract state fades away, the figure appears."""
 
     def enter(self) -> None:
         self.set_similarity_scale(0.0)
@@ -116,7 +116,7 @@ class WelcomeInState(StateLayer):
     def update(self, progress: float) -> None:
         out_alpha = _fade_out(progress)
         self.compose([
-            (ChainLayers.view_pose, easeInOutSine(_fade_in(progress))),
+            (ChainLayers.figure, easeInOutSine(_fade_in(progress))),
             (ChainLayers.fluid, out_alpha),
             (ChainLayers.silhouette, out_alpha),
         ])
@@ -129,7 +129,7 @@ class WelcomeState(StateLayer):
         self.set_similarity_scale(0.0)
 
     def update(self, progress: float) -> None:
-        self.compose([(ChainLayers.view_pose, 1.0)])
+        self.compose([(ChainLayers.figure, 1.0)])
 
 
 class MovementState(StateLayer):
@@ -152,7 +152,7 @@ class MovementState(StateLayer):
         progress_alpha: float = _fade_in(progress, 0.0, 1.0)
         mask_alpha: float = easeInOutSine(max(progress_alpha, self._motion_alpha(motion_time_duration)))
         self.compose([
-            (ChainLayers.view_pose,1.0),
+            (ChainLayers.figure,1.0),
             (ChainLayers.silhouette, mask_alpha),
         ])
 
@@ -165,9 +165,9 @@ class WhitePoseState(StateLayer):
 
     def update(self, progress: float) -> None:
         self.compose([
-            (ChainLayers.view_pose,1.0),
+            (ChainLayers.figure,1.0),
             (ChainLayers.silhouette, 1.0),
-            (ChainLayers.intro_pose, _fade_in(progress)),
+            (ChainLayers.intro_figure, _fade_in(progress)),
         ])
 
 
@@ -180,10 +180,10 @@ class FluidState(StateLayer):
 
     def update(self, progress: float) -> None:
         self.compose([
-            (ChainLayers.view_pose,1.0),
+            (ChainLayers.figure,1.0),
             (ChainLayers.silhouette, 1.0),
             (ChainLayers.fluid, easeOutSine(_fade_in(progress))),
-            (ChainLayers.intro_pose, 1.0),
+            (ChainLayers.intro_figure, 1.0),
         ])
 
 
@@ -195,15 +195,15 @@ class PracticeState(StateLayer):
 
     def update(self, progress: float) -> None:
         self.compose([
-            (ChainLayers.view_pose,1.0),
+            (ChainLayers.figure,1.0),
             (ChainLayers.silhouette, 1.0),
             (ChainLayers.fluid, 1.0),
-            (ChainLayers.intro_pose, 1.0),
+            (ChainLayers.intro_figure, 1.0),
         ])
 
 
 class EnjoyInState(StateLayer):
-    """Guidance withdraws — center pose and white example fade out."""
+    """Guidance withdraws — the figure and the intro figure fade out."""
 
     def enter(self) -> None:
         self.set_similarity_scale(0.0)
@@ -212,10 +212,10 @@ class EnjoyInState(StateLayer):
         progress_alpha: float = _fade_in(progress, 0.0, 1.0)
         out_alpha = easeOutQuad(1.0 - progress_alpha)
         self.compose([
-            (ChainLayers.view_pose,out_alpha),
+            (ChainLayers.figure,out_alpha),
             (ChainLayers.silhouette, 1.0),
             (ChainLayers.fluid, 1.0),
-            (ChainLayers.intro_pose, out_alpha),
+            (ChainLayers.intro_figure, out_alpha),
         ])
 
 

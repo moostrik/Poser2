@@ -24,6 +24,7 @@ class FlowStage(IntEnum):
     """A stage of a flow system, as a monitor names it."""
     VIEW = 0
     COLOR = auto()
+    FIGURE = auto()
     MOTION = auto()
     BRIDGE = auto()
     FLUID = auto()

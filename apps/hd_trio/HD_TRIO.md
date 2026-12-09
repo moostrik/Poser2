@@ -47,7 +47,7 @@ the perception frame, placed at it, 0 around its box, as low_flow's. Every perce
 through the chain, each camera's oldest first (`_run_perception_frames`): its image into GL, the view, the color, the
 motion and the bridge, a later frame of one tick with `same_tick`; the fluid steps once a tick. The view's window is
 placed from the player's pose at the frame's capture time, the LERP crossing read there (`PosePipeline.pose_at`), so
-the window, the image, the mask and the center pose's lines are of one moment; the motion and the bridge take the mask
+the window, the image, the mask and the figure's lines are of one moment; the motion and the bridge take the mask
 beside the image. With `freeze_frame` only the view and the color run, on the last frame. The color stage (`PlayerColorLayer`,
 `render/layers/color/`) holds the players' colors and what is made from them, per camera. Its outputs: `color`, the
 camera's player's color in one texel it fills again when the color changes, which the bridge takes as the density's
@@ -56,21 +56,24 @@ color, so each player's fluid has the player's flat color; `mask`, the view's ma
 cuts it in bands and colorizes it toward the player's color, the view's mask as its alpha (straight), so its color and
 its edge come from one picture. It runs on every frame, after the view, and makes its mask and foreground once per
 view. Its settings are `flow.color`, in two groups: `players`, the three players' colors, one per camera
-(`player_0`..`player_2`), which the silhouette, the center pose and the pose monitor's per-player plots take too, and
+(`player_0`..`player_2`), which the silhouette, the figure and the pose monitor's per-player plots take too, and
 the pose monitor's lines with their `player_color` on, else their own `color`; and `foreground`, its grade. The flow's
 settings, one for all three screens, are the `flow` tab, with presets of their own (`data/presets/FlowSettings/`), in the chain's
-order: the view, the color, the motion, the bridge, the fluid, and the LUT the final picture is drawn through.
+order: the view, the color, the figure, the motion, the bridge, the fluid, and the LUT the final picture is drawn
+through. The figure (`FigureLayer`, `render/layers/figure_layer.py`) is the player's pose as lines on the view, drawn
+at the points the view's window placed the pose at, so the lines lie on the view's image, in the player's color, with
+the shoulders', hips' and ankles' midpoints as circles when `draw_anchors` is on; the intro figure is one more on its
+own window, in the intro's color and look (`sequencer.intro.pose`). Its ports are `player` and `intro`, and it runs
+every tick, since the final picture composes it whether a viewport shows it or not.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
-monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's two, the final
-picture's layers on the view, the final picture, the time series and the pose monitor, drawn on the centered view, with the motion time.
-The final picture's layers on the view
-are the center pose and the silhouette, which takes the color stage's foreground and the other cameras' view masks;
-they are render layers with their settings in the render tab (`render.view_pose`, `render.silhouette`), and their
-monitors have none. They run every tick in the chain, the silhouette after every camera's color, since the final
-picture composes them whether a viewport shows them or not. Windows 1–3 each
-draw their camera's final picture, a compositor of the fluid, the silhouette, the center pose and the intro pose that the
+monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's, the figure's
+among them, the silhouette, the final picture, the time series and the pose monitor, drawn on the centered view, with
+the motion time. The silhouette takes the color stage's foreground and the other cameras' view masks; it is a render
+layer with its settings in the render tab (`render.silhouette`), and its monitor has none. It runs every tick in the
+chain, after every camera's color, since the final picture composes it whether a viewport shows it or not. Windows 1–3 each
+draw their camera's final picture, a compositor of the fluid, the silhouette, the figure and the intro figure that the
 sequencer's states compose, drawn over each other by alpha, the fluid and the silhouette as premultiplied (their color
 times their alpha), and through the flow tab's LUT. `freeze_frame` holds
 the board; every loop of a `-sim` recording starts the flow from rest.

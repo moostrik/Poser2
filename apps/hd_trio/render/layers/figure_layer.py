@@ -1,23 +1,14 @@
-"""Renders pose lines using the points a view placed the pose at (hd_trio's `CenterGeometry`)."""
+"""The figure: a pose's lines on the view, drawn at the points the view's window placed the pose at."""
 
 # Standard library imports
 from typing import Callable, Protocol
 
 # Local application imports
-from modules.settings import Field, BaseSettings
 from modules.gl import Fbo, Texture, clear_color, shaders
 from modules.pose import PointLandmark, Points2D
+from modules.render import LayerBase, PosePointLines
 from modules.utils import Color, Point2f
-from ....layer_base import LayerBase
-from ..shaders import PosePointLines
-
-
-class ViewPoseLayerSettings(BaseSettings):
-    """Configuration for ViewPoseLayer pose line rendering."""
-    line_width:     Field[float] = Field(3.0, min=0.5, max=10.0, description="Pose line thickness")
-    line_smooth:    Field[float] = Field(0.0, min=0.0, max=5.0, description="Line anti-aliasing radius")
-    use_scores:     Field[bool]  = Field(False, description="Color lines by confidence scores")
-    draw_anchors:   Field[bool]  = Field(False, description="Show anchor points as circles")
+from ...settings import FigureLayerSettings
 
 
 class PosePlacement(Protocol):
@@ -36,22 +27,22 @@ def landmark_midpoint(points: Points2D, left: PointLandmark, right: PointLandmar
     return None
 
 
-class ViewPoseLayer(LayerBase):
-    """Renders pose keypoint lines in the view `geometry` places them in, in the color `color` gives at each update."""
+class FigureLayer(LayerBase):
+    """A pose's lines in the view `geometry` places them in, in the color `color` gives at each update; with
+    `draw_anchors` the shoulders', hips' and ankles' midpoints as circles."""
 
-    def __init__(self, geometry: PosePlacement, settings: ViewPoseLayerSettings, color: Callable[[], Color]) -> None:
+    def __init__(self, geometry: PosePlacement, settings: FigureLayerSettings, color: Callable[[], Color]) -> None:
         self._geometry: PosePlacement = geometry
         self._fbo: Fbo = Fbo()
         self._shader: PosePointLines = PosePointLines()
         self._circle_shader: shaders.FillCircles = shaders.FillCircles()
 
-        # Configuration
-        self.settings: ViewPoseLayerSettings = settings
+        self.settings: FigureLayerSettings = settings
         self._color: Callable[[], Color] = color
 
     @property
     def texture(self) -> Texture:
-        """Output texture for external use."""
+        """The lines, straight alpha."""
         return self._fbo
 
     def allocate(self, width: int, height: int, internal_format: int) -> None:
@@ -79,8 +70,7 @@ class ViewPoseLayer(LayerBase):
         anchor_smooth: float = line_smooth
         anchor_color: Color = Color(1.0, 1.0, 1.0)
 
-        # Candidate snap-point dots: shoulder / hip / feet midpoints, computed from
-        # the transformed pose points (same space as the skeleton).
+        # The anchors: the shoulders', hips' and ankles' midpoints, in the lines' space
         mids = [
             landmark_midpoint(transformed_points, PointLandmark.left_shoulder, PointLandmark.right_shoulder),
             landmark_midpoint(transformed_points, PointLandmark.left_hip, PointLandmark.right_hip),

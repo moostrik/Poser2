@@ -338,12 +338,20 @@ class PlayerColorLayerSettings(render.StageLayerSettings):
     foreground: Group[ForegroundSettings]   = Group(ForegroundSettings, description="The player's image graded and colorized toward the player's color")
 
 
+class FigureLayerSettings(BaseSettings):
+    """A figure: a pose's lines on the view."""
+    line_width:     Field[float] = Field(3.0, min=0.5, max=10.0, description="Line thickness (pixels)")
+    line_smooth:    Field[float] = Field(0.0, min=0.0, max=5.0, description="Line anti-aliasing radius (pixels)")
+    use_scores:     Field[bool]  = Field(False, description="Fade the lines by the points' scores")
+    draw_anchors:   Field[bool]  = Field(False, description="Show the shoulders', hips' and ankles' midpoints as circles")
+
+
 class IntroSettings(BaseSettings):
     """The intro figure: one camera's player in a recording, played as a figure on every screen in the intro states."""
     player: Group[PlayerSettings]                   = Group(PlayerSettings, defaults={"video_path": "intro"}, description="The intro recording, its in and out markers")
     cam_id: Field[int]                              = Field(0, min=0, max=7, access=Field.INIT, description="The camera whose player is the figure")
     color:  Field[Color]                            = Field(Color(1.0, 1.0, 1.0), description="The figure's color")
-    pose:   Group[render.ViewPoseLayerSettings]     = Group(render.ViewPoseLayerSettings, description="The figure's lines")
+    pose:   Group[FigureLayerSettings]              = Group(FigureLayerSettings, description="The figure's lines")
 
 
 class SequencerGroup(BaseSettings):
@@ -366,13 +374,13 @@ class HdTrioWindowManagerSettings(WindowManagerSettings):
 
 class Monitor(IntEnum):
     """The kinds of monitor a viewport can hold, in the chain's order: the perception's with the cameras' readings,
-    each flow stage's, the final picture's layers on the view (the center pose, the silhouette), the final picture,
-    the timings, and the pose's with the motion time."""
+    each flow stage's with the silhouette among them, the final picture, the timings, and the pose's with the motion
+    time."""
     PERCEPTION =        0
     CAMERA_READINGS =   auto()
     VIEW =              auto()
     COLOR =             auto()
-    VIEW_POSE =         auto()
+    FIGURE =            auto()
     SILHOUETTE =        auto()
     MOTION =            auto()
     BRIDGE =            auto()
@@ -383,14 +391,14 @@ class Monitor(IntEnum):
     MOTION_TIME =       auto()
 
 
-# Each kind's settings and its starting values: a flow monitor shows its stage's main output; the readings and the
-# final picture with its layers on the view are the chain's own layers and have none
+# Each kind's settings and its starting values: a flow monitor shows its stage's main output; the readings, the
+# silhouette and the final picture are the chain's own layers and have none
 MONITORS: dict[Monitor, Kind] = {
     Monitor.PERCEPTION:      Kind(_PerceptionMonitorSettings),
     Monitor.CAMERA_READINGS: Kind(render.EmptyLayerSettings),
     Monitor.VIEW:            Kind(render.Monitor2DLayerSettings, {'texture': 'output.image'}),
     Monitor.COLOR:           Kind(render.Monitor2DLayerSettings, {'texture': 'output.color'}),
-    Monitor.VIEW_POSE:       Kind(render.EmptyLayerSettings),
+    Monitor.FIGURE:          Kind(render.Monitor2DLayerSettings, {'texture': 'player'}),
     Monitor.SILHOUETTE:      Kind(render.EmptyLayerSettings),
     Monitor.MOTION:          Kind(render.Monitor2DLayerSettings, {'texture': 'output.velocity'}),
     Monitor.BRIDGE:          Kind(render.Monitor2DLayerSettings, {'texture': 'output.density'}),
@@ -419,11 +427,10 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the stage, the freeze, the center pose and the silhouette, the windows and the viewports."""
+    """The render: the stage, the freeze, the viewports, the silhouette and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
-    view_pose: Group[render.ViewPoseLayerSettings] = Group(render.ViewPoseLayerSettings, description="The player's pose on the view, the center pose")
     silhouette: Group[_SimilaritySilhouetteLayerSettings] = Group(_SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
 
@@ -443,10 +450,11 @@ class MotionFadeFluid2DLayerSettings(render.Fluid2DLayerSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the final picture is
-    drawn through."""
+    """The flow chain, in its order: the view, the color, the figure, the motion, the bridge and the fluid; the LUT the
+    final picture is drawn through."""
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[PlayerColorLayerSettings]     = Group(PlayerColorLayerSettings, description="The players' colors and what is made from them: the density's color, the mask and the foreground")
+    figure : Group[FigureLayerSettings]          = Group(FigureLayerSettings, description="The player's pose on the view, as lines")
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[MotionFadeFluid2DLayerSettings] = Group(MotionFadeFluid2DLayerSettings)

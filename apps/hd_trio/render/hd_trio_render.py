@@ -12,7 +12,7 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 from modules.gl import Shader, BlendState, clear_color, Texture, shaders
 from modules.window import Render
 from modules.camera import HasCameraStatus
-from modules.flow import Domain, Port, hold_tick
+from modules.flow import Domain, Port, TextureKind, hold_tick
 from modules.perception import Masks, PerceptionFrame, PlayerGates, segmentation
 from modules.pose import Frame, Similarity, AngleMotion, SCALAR_FEATURES
 from modules import render
@@ -24,7 +24,7 @@ from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage
     HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
-from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -37,6 +37,7 @@ FADE_TIME_STEP: float = 0.1     # s: the change in a screen's fade that its disp
 FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, render.FlowStage]] = {
     Monitor.VIEW:   (ChainLayers.view_monitor, render.FlowStage.VIEW),
     Monitor.COLOR:  (ChainLayers.color_monitor, render.FlowStage.COLOR),
+    Monitor.FIGURE: (ChainLayers.figure_monitor, render.FlowStage.FIGURE),
     Monitor.MOTION: (ChainLayers.motion_monitor, render.FlowStage.MOTION),
     Monitor.BRIDGE: (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE),
     Monitor.FLUID:  (ChainLayers.fluid_monitor, render.FlowStage.FLUID),
@@ -44,7 +45,6 @@ FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, render.FlowStage]] = {
 # The monitors that show a layer of the chain: each kind's place
 CHAIN_PLACES: dict[Monitor, ChainLayers] = {
     Monitor.CAMERA_READINGS: ChainLayers.camera_readings,
-    Monitor.VIEW_POSE:       ChainLayers.view_pose,
     Monitor.SILHOUETTE:      ChainLayers.silhouette,
     Monitor.FINAL:           ChainLayers.composite,
 }
@@ -95,9 +95,9 @@ class HdTrioRender(Render):
             # The color: the view's image colorized and the density's color, the player's
             color =         self.L[ChainLayers.color][i] =          PlayerColorLayer(i, flow.color)
 
-            # The final picture's layers on the view
-            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(view.window, settings.view_pose, partial(self._player_color, i))
-            self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(self._intro_window, intro.settings.pose, lambda: intro.settings.color)
+            # The figure: the player's pose on the view, in the player's color, and the intro figure's in its own
+            self.L[ChainLayers.figure][i] =                         FigureLayer(view.window, flow.figure, partial(self._player_color, i))
+            self.L[ChainLayers.intro_figure][i] =                   FigureLayer(self._intro_window, intro.settings.pose, lambda: intro.settings.color)
 
             silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, color.output.foreground, view_masks, settings.silhouette, self._player_colors, self.max_players)
 
@@ -152,7 +152,7 @@ class HdTrioRender(Render):
                 return render.Monitor(place=ChainLayers.perception_monitor, layers={
                     i: render.PerceptionMonitorLayer(i, self.frozen_board, cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i]),
                                                      cast(render.PerceptionMonitorSettings, settings), self._gates) for i in cams})
-            case Monitor.CAMERA_READINGS | Monitor.VIEW_POSE | Monitor.SILHOUETTE | Monitor.FINAL as chain:
+            case Monitor.CAMERA_READINGS | Monitor.SILHOUETTE | Monitor.FINAL as chain:
                 place: ChainLayers = CHAIN_PLACES[chain]
                 return render.Monitor(place=place, layers=self.L[place], owned=False)
             case Monitor.TIME_SERIES:     # the board's series, one for all cameras
@@ -440,7 +440,7 @@ class HdTrioRender(Render):
         # The intro figure, while the intro states show it: its window once, from its LERP pose, its lines on every screen
         if state in INTRO_STATES:
             self._intro_window.update(self._intro.frames.get_frame(Stage.LERP, self._intro.settings.cam_id))
-            for layer in self.L[ChainLayers.intro_pose].values():
+            for layer in self.L[ChainLayers.intro_figure].values():
                 layer.update()
 
         for _view in self.L[ChainLayers.view].values():
@@ -473,6 +473,7 @@ class HdTrioRender(Render):
             ports: dict[render.FlowStage, dict[str, Port]] = {
                 render.FlowStage.VIEW: cast(ViewLayer, self.L[ChainLayers.view][i]).ports,
                 render.FlowStage.COLOR: cast(PlayerColorLayer, self.L[ChainLayers.color][i]).ports,
+                render.FlowStage.FIGURE: self._figure_ports(i),
                 render.FlowStage.MOTION: cast(render.Motion2DLayer, self.L[ChainLayers.motion][i]).ports,
                 render.FlowStage.BRIDGE: cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i]).ports,
                 render.FlowStage.FLUID: cast(render.Fluid2DLayer, self.L[ChainLayers.fluid][i]).ports,
@@ -480,6 +481,12 @@ class HdTrioRender(Render):
             for monitor in self.viewports.shown:
                 if monitor.place in MONITORS and i in monitor.layers:
                     cast(render.Monitor2DLayer, monitor.layers[i]).set_input(render.MonitorInput(ports))
+
+    def _figure_ports(self, i: int) -> dict[str, Port]:
+        """The figure's ports on camera `i`'s screen: the player's lines and the intro figure's."""
+        ports: dict[str, Port] = {'player': Port(self.L[ChainLayers.figure][i].texture, TextureKind.IMAGE),
+                                  'intro': Port(self.L[ChainLayers.intro_figure][i].texture, TextureKind.IMAGE)}
+        return {name: port for name, port in ports.items() if port.texture.allocated}
 
     def _wire_pose_monitors(self) -> None:
         """The shown pose monitors' window, the view's, which turns with the player."""

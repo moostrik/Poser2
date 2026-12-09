@@ -26,7 +26,7 @@ class ViewWindow:
     """The window of the camera image the view shows, placed from the player's pose points in the image
     (`ImagePoints2D`) by its anchor points (the shoulders' and the hips' midpoints), or a fixed window; and the pose's
     points in it. Its owner hands it the pose (`update`). It draws nothing; the view's
-    crop and mask, the foreground and the center pose read it. Image coordinates are normalized per axis, so
+    crop and mask, the foreground and the figure read it. Image coordinates are normalized per axis, so
     `cam_texture`'s aspect is what turns them into true proportions.
     """
 
