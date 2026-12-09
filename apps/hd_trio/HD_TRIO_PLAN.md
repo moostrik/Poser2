@@ -14,14 +14,14 @@ as it does today. Each topic moves its own settings into the tab of main's secti
 
 ## A. The screens' chain: one stage per job, each with ports to monitor
 
-The chain per screen, in the data's order: `view`, `color`, `skeleton`, `similarity_mask`, `motion`, `bridge`,
+The chain per screen, in the data's order: `view`, `color`, `pose`, `similarity_mask`, `motion`, `bridge`,
 `fluid`, `final`. Each is a stage with its ports, its group on the flow tab in that order, and a monitor that picks
 one of its ports (`Monitor2DLayerSettings`), as the flow stages have now; the look stays as it is. Today the screens' pose
 lines (`view_pose`), the silhouette and the final picture have no ports, their settings sit in the render tab (`view_pose`, `silhouette`)
 or the flow tab (`lut`), and their monitors show only the finished picture (`EmptyLayerSettings` kinds); `FlowStage`
 has `VIEW` to `FLUID` only; the render tab holds `stage`, `freeze_frame`, `viewports`, `view_pose`, `silhouette`,
 `window` and the flow tab `view`, `color`, `motion`, `bridge`, `fluid`, `lut` **(seen)**. After it the render tab is
-`stage`, `freeze_frame`, `viewports`, `window` and the flow tab `view`, `color`, `skeleton`, `similarity_mask`,
+`stage`, `freeze_frame`, `viewports`, `window` and the flow tab `view`, `color`, `pose`, `similarity_mask`,
 `motion`, `bridge`, `fluid`, `lut` (the final stage's). The perception, camera readings, time series, pose and motion
 time monitors stay monitors that draw data.
 
@@ -38,7 +38,7 @@ time monitors stay monitors that draw data.
    `foreground`, the view's image graded toward it, the mask its alpha; `Foreground` and `Colorize` become one class;
    "track color" becomes "player color" everywhere it names this. The saved values move and rename with it, none lost
    (the flow presets' `color`). Check: hd_trio tests and pyright; the color's monitor by him.
-2. **The skeleton: one class draws a pose's lines, a stage with ports.** Problem: two classes draw the player's pose
+2. **The pose: one class draws a pose's lines, a stage with ports.** Problem: two classes draw the player's pose
    as lines on the centered view, both with `PosePointLines` and both placed by the view's `ViewWindow` **(seen)**:
    `ViewPoseLayer`, the screens' `view_pose` and the intro figure's `intro_pose`, takes the points the window placed
    at the view's capture (`crop_pose_points`) and draws them every tick, with `line_width`, `line_smooth`,
@@ -47,20 +47,20 @@ time monitors stay monitors that draw data.
    draws again only when the pose, the window or the look changed, with `use_scores` and `color`, its width and
    smoothing set by its owner. The screens' lines lie on the view's image, which is at its capture time, so the view's
    window is placed from the pose at that time (`pose_at`, bc3ff0f2) and `ViewPoseLayer` draws that pose **(seen)**.
-   Fix: `PoseLineLayer` becomes `SkeletonLayer` (`SkeletonLayerSettings`, its file `skeleton_layer.py`; its other
-   users, `PoseCompositor`, `PoseMonitorCompositor` and white_space's render, follow) and is the one class, its pose from a source it is given instead of a board's stage: the pose
+   Fix: `PoseLineLayer` is the one class, its pose from a source it is given instead of a board's stage: the pose
    monitor's, its board at its stage (`board.get_frame(stage, track_id)`, as now); the screens', the pose its
    view's window was placed with, kept by the window (`ViewWindow.pose`, the frame of its `update`), so the lines stay
    at the image's capture time; the intro figure's the same, from the intro's window. Each is placed by its window
    and drawn in the color it is handed (`color`: the player's, the intro's); the pose monitor keeps its own `color`,
    or the player's with `player_color`, and draws only into a viewport. The screens' lines become a stage of the
-   chain, `skeleton` (`ChainLayers.skeleton`), its ports `player` and `intro` (the intro figure's),
-   `FlowStage.SKELETON`; its group, `RenderSettings.view_pose` now, becomes `FlowSettings.skeleton` after the color, the intro's look stays in the intro (`sequencer.intro.pose`);
-   `Monitor.VIEW_POSE` becomes `Monitor.SKELETON`, a `Monitor2DLayerSettings` kind; "view pose" goes from the
-   code and the documents. `draw_anchors` moves to `SkeletonLayerSettings`;
+   chain, `pose` (`ChainLayers.pose`), its ports `player` and `intro` (the intro figure's),
+   `FlowStage.POSE`; its group, `RenderSettings.view_pose` now, becomes `FlowSettings.pose` after the color, the intro's look stays in the intro (`sequencer.intro.pose`);
+   `Monitor.VIEW_POSE` becomes `Monitor.POSE`, a `Monitor2DLayerSettings` kind, and the pose monitor's kind, `Monitor.POSE`
+   now, takes another name; question: which (his); "view pose" goes from the
+   code and the documents. `draw_anchors` moves to `PoseLineLayerSettings`;
    `ViewPoseLayer`, `ViewPoseLayerSettings`, `PosePlacement` and `ViewWindow.crop_pose_points` go. Nothing on the
    screens changes **(deduction)**. The saved values keep their names (`line_width`, `line_smooth`, `use_scores`,
-   `draw_anchors`), moved from `render.view_pose` in `umu.json` and `studio.json` into the flow presets' `skeleton`,
+   `draw_anchors`), moved from `render.view_pose` in `umu.json` and `studio.json` into the flow presets' `pose`,
    and the viewports presets' monitor name. Check: hd_trio tests
    and pyright; the lines on the screens and in the pose monitor by him.
 3. **The silhouette: the similarity mask, a stage with ports.** Problem: it draws each camera's mask in its player's
@@ -68,14 +68,14 @@ time monitors stay monitors that draw data.
    **(seen)**; its name says neither, its settings sit in the render tab beside what serves the operator's window,
    and its steps sit in private Fbos. Fix: renamed `similarity_mask` (`SimilarityMaskLayer`,
    `SimilarityMaskLayerSettings`, `ChainLayers.similarity_mask`, `Monitor.SIMILARITY_MASK`, `render_states.py`, the
-   documents), its group moved from `RenderSettings` to `FlowSettings` after the skeleton, in the data's order: it
+   documents), its group moved from `RenderSettings` to `FlowSettings` after the pose, in the data's order: it
    reads the color stages' ports (step 1), not the fluid. It reads every camera's `mask` and its own `foreground` and
    keeps what depends on the similarity and the motion: its ports `own_mix` (the own `mask` and the `foreground`)
    and `output` (the weighted composite), `FlowStage.SIMILARITY_MASK`; `Monitor.SIMILARITY_MASK` becomes a
    `Monitor2DLayerSettings` kind showing its output first. The saved values move and rename with it, none lost: from
    `render` in `umu.json` and `studio.json` into the flow presets, and the viewports presets' monitor name. Check:
    hd_trio tests (the flow presets load with nothing left over) and pyright; the panel by him.
-4. **The final picture: a stage with ports.** Problem: the states compose the skeleton, the intro figure, the
+4. **The final picture: a stage with ports.** Problem: the states compose the pose, the intro figure, the
    silhouette and the fluid, each at the state's weight, into the composite, which draws them through the LUT
    (`StateLayer.compose`, `LayerCompositor`, `LutGrade`) **(seen)**; it has no ports, and `Monitor.FINAL` shows only
    the graded picture. Fix: the composite is the chain's last stage, `FlowStage.FINAL`, its ports `composite` (the
