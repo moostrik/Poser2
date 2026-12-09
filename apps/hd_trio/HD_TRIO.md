@@ -64,7 +64,8 @@ through. The figure (`FigureLayer`, `render/layers/figure_layer.py`) is the play
 at the points the view's window placed the pose at, so the lines lie on the view's image, in the player's color, with
 the shoulders', hips' and ankles' midpoints as circles when `draw_anchors` is on; the intro figure is one more on its
 own window, in the intro's color and look (`sequencer.intro.pose`). Its ports are `player` and `intro`, and it runs
-every tick, since the final picture composes it whether a viewport shows it or not.
+every tick, since the final picture composes it whether a viewport shows it or not. The flat monitors name hd_trio's
+stages by its own enum (`ChainStage`, `render/chain.py`), the figure among them.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the

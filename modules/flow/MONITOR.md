@@ -5,7 +5,8 @@ panel, drawn only while it is shown. `Monitor2DLayer` draws flat ports; `Monitor
 (the cube, the glyphs in 3D, the flat front for the strip) and the mouse, and with their settings. A stage takes
 the one its ports need: the view, the color, the motion and the bridge the flat one, the fluid the 3D one. Each of
 the flow's stages has its own (`FlowStage`:
-`VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`), a kind of monitor that a viewport's list can hold as often as wanted,
+`VIEW`, `COLOR`, `MOTION`, `BRIDGE`, `FLUID`; an app with stages of its own names them in an enum of its own, as
+hd_trio's `ChainStage`, which the monitor takes as well), a kind of monitor that a viewport's list can hold as often as wanted,
 each with its own settings, opened in its row of the list ([RENDER.md](../render/RENDER.md#viewports)); the
 perception has a simple one of its own (`render.PerceptionMonitorLayer`), and so has the pose
 ([RENDER.md](../render/RENDER.md#the-pose-monitor)). The stages and their ports are in

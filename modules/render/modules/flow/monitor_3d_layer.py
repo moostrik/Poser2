@@ -2,12 +2,14 @@
 camera, as the cube colored by the port's kind or as stored, with a slice in focus, or as glyphs; its front
 flat for the strip. The mouse turns and zooms the camera and steps the slice."""
 
+from enum import IntEnum
+
 from modules.gl import Texture, Texture3D
 from modules.window import MouseButton
 from modules.flow import LegendKind, Port, TextureKind, ColorSpace, VolumeCut, VolumeCube, CubeColor, VolumeGlyphs, Cut, Orbit, \
                          PITCH_LIMIT, ZOOM_LIMITS, box_size, axis_labels
 from modules.settings import Field, BaseSettings, Group, Widget
-from .monitor_2d_layer import Monitor2DLayer, Monitor2DLayerSettings, Monitor2DAdvancedSettings, MonitorView, FlowStage, Channel
+from .monitor_2d_layer import Monitor2DLayer, Monitor2DLayerSettings, Monitor2DAdvancedSettings, MonitorView, Channel
 
 
 class OrbitSettings(BaseSettings):
@@ -61,7 +63,7 @@ def _image_color(port: Port) -> CubeColor:
 class Monitor3DLayer(Monitor2DLayer):
     """Shows one port of its stage, a volume too; the mouse (`drag`, `scroll`, `reset_view`) moves its 3D view."""
 
-    def __init__(self, stage: FlowStage, settings: Monitor3DLayerSettings) -> None:
+    def __init__(self, stage: IntEnum, settings: Monitor3DLayerSettings) -> None:
         super().__init__(stage, settings)
         self.settings: Monitor3DLayerSettings = settings
         self._volume_cut: VolumeCut = VolumeCut()   # a volume's front, flat, for the strip

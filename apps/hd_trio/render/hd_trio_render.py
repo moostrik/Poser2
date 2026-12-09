@@ -25,7 +25,7 @@ from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
 from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, MotionFadeFluid2DLayer
-from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
+from .chain import ChainLayers, ChainStage, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
 OUTPUT_WIDTH: int = 1080
@@ -34,13 +34,13 @@ DOMAIN: Domain = Domain(OUTPUT_WIDTH / OUTPUT_HEIGHT)   # the area the flow simu
 
 FADE_TIME_STEP: float = 0.1     # s: the change in a screen's fade that its display shows
 # The flow stages' flat monitors: each kind's place in the chain and the stage it shows
-FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, render.FlowStage]] = {
-    Monitor.VIEW:   (ChainLayers.view_monitor, render.FlowStage.VIEW),
-    Monitor.COLOR:  (ChainLayers.color_monitor, render.FlowStage.COLOR),
-    Monitor.FIGURE: (ChainLayers.figure_monitor, render.FlowStage.FIGURE),
-    Monitor.MOTION: (ChainLayers.motion_monitor, render.FlowStage.MOTION),
-    Monitor.BRIDGE: (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE),
-    Monitor.FLUID:  (ChainLayers.fluid_monitor, render.FlowStage.FLUID),
+FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, ChainStage]] = {
+    Monitor.VIEW:   (ChainLayers.view_monitor, ChainStage.VIEW),
+    Monitor.COLOR:  (ChainLayers.color_monitor, ChainStage.COLOR),
+    Monitor.FIGURE: (ChainLayers.figure_monitor, ChainStage.FIGURE),
+    Monitor.MOTION: (ChainLayers.motion_monitor, ChainStage.MOTION),
+    Monitor.BRIDGE: (ChainLayers.bridge_monitor, ChainStage.BRIDGE),
+    Monitor.FLUID:  (ChainLayers.fluid_monitor, ChainStage.FLUID),
 }
 # The monitors that show a layer of the chain: each kind's place
 CHAIN_PLACES: dict[Monitor, ChainLayers] = {
@@ -470,13 +470,13 @@ class HdTrioRender(Render):
         if not monitors:
             return
         for i in range(self.num_cams):
-            ports: dict[render.FlowStage, dict[str, Port]] = {
-                render.FlowStage.VIEW: cast(ViewLayer, self.L[ChainLayers.view][i]).ports,
-                render.FlowStage.COLOR: cast(PlayerColorLayer, self.L[ChainLayers.color][i]).ports,
-                render.FlowStage.FIGURE: self._figure_ports(i),
-                render.FlowStage.MOTION: cast(render.Motion2DLayer, self.L[ChainLayers.motion][i]).ports,
-                render.FlowStage.BRIDGE: cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i]).ports,
-                render.FlowStage.FLUID: cast(render.Fluid2DLayer, self.L[ChainLayers.fluid][i]).ports,
+            ports: dict[ChainStage, dict[str, Port]] = {
+                ChainStage.VIEW: cast(ViewLayer, self.L[ChainLayers.view][i]).ports,
+                ChainStage.COLOR: cast(PlayerColorLayer, self.L[ChainLayers.color][i]).ports,
+                ChainStage.FIGURE: self._figure_ports(i),
+                ChainStage.MOTION: cast(render.Motion2DLayer, self.L[ChainLayers.motion][i]).ports,
+                ChainStage.BRIDGE: cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i]).ports,
+                ChainStage.FLUID: cast(render.Fluid2DLayer, self.L[ChainLayers.fluid][i]).ports,
             }
             for monitor in self.viewports.shown:
                 if monitor.place in MONITORS and i in monitor.layers:

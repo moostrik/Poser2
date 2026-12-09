@@ -1,5 +1,5 @@
 """hd_trio's chain: every layer the renderer runs, in the order it runs, with its size, its shape in a viewport and
-whether it runs every tick."""
+whether it runs every tick, and the stages its monitors show."""
 
 from dataclasses import dataclass
 from enum import IntEnum, auto
@@ -40,6 +40,16 @@ class ChainLayers(IntEnum):
     # the pose's monitors
     pose_monitor =      auto()
     motion_time =       auto()
+
+
+class ChainStage(IntEnum):
+    """The chain's stages, as a monitor names them, in the data's order."""
+    VIEW = 0
+    COLOR = auto()
+    FIGURE = auto()
+    MOTION = auto()
+    BRIDGE = auto()
+    FLUID = auto()
 
 
 class Size(IntEnum):

@@ -9,6 +9,7 @@ per tick however many panels show it, and nothing in `update`, at the size it is
 viewport the app fits it into, not the size the app allocates the layer at."""
 
 from dataclasses import dataclass, field
+from typing import Any
 from enum import IntEnum, auto
 
 from OpenGL.GL import GL_RGBA16F, GL_VIEWPORT, glGetIntegerv, glViewport
@@ -21,10 +22,10 @@ from .shaders import DepthColormap, DepthDrawMode
 
 
 class FlowStage(IntEnum):
-    """A stage of a flow system, as a monitor names it."""
+    """The stages of the modules' flow system, as a monitor names them; an app with stages of its own names them in an
+    enum of its own, which the monitor takes as well."""
     VIEW = 0
     COLOR = auto()
-    FIGURE = auto()
     MOTION = auto()
     BRIDGE = auto()
     FLUID = auto()
@@ -83,27 +84,27 @@ class Monitor2DLayerSettings(BaseSettings):
 
 
 @dataclass
-class MonitorInput:
-    """Every stage's ports, built by the app each tick; the monitor picks by its settings."""
-    ports: dict[FlowStage, dict[str, Port]] = field(default_factory=dict)
+class MonitorInput[S: IntEnum]:
+    """Every stage's ports, by the app's stages `S`, built by the app each tick; the monitor picks by its settings."""
+    ports: dict[S, dict[str, Port]] = field(default_factory=dict)
 
 
 class Monitor2DLayer(LayerBase):
     """Shows one flat port of its stage; a volume it leaves to `Monitor3DLayer`. `set_input` before the render
     loop; `update` keeps the panel's list of names; `draw` renders the port once per tick and draws it."""
 
-    def __init__(self, stage: FlowStage, settings: Monitor2DLayerSettings) -> None:
-        self.stage: FlowStage = stage
+    def __init__(self, stage: IntEnum, settings: Monitor2DLayerSettings) -> None:
+        self.stage: IntEnum = stage
         self.settings: Monitor2DLayerSettings = settings
         self._depth_picture: Fbo = Fbo()                # a depth in its colormap
         self._depth_colormap: DepthColormap = DepthColormap()
-        self._input: MonitorInput | None = None
+        self._input: MonitorInput[Any] | None = None
         self._visualizer: Visualizer = Visualizer()
         self._strip: Strip = Strip()
         self._legend: Legend = Legend()
         self._legend_kind: LegendKind | None = None     # the legend of the plot drawn last, if it has one
         self._rendered: bool = False            # this tick's port is drawn into the visualizer or the strip
-        self._strip_of: tuple[FlowStage, str, Channel] | None = None    # what the strip plots; anything else restarts it
+        self._strip_of: tuple[IntEnum, str, Channel] | None = None    # what the strip plots; anything else restarts it
         self._port: Port | None = None          # the port rendered last
         self._view: MonitorView = MonitorView.COLORMAP   # the view rendered last; draw shows what render drew
         self._drawn_size: DrawnSize = DrawnSize()   # the size it renders at, from the viewports it is drawn into
@@ -114,7 +115,7 @@ class Monitor2DLayer(LayerBase):
         self._allocated: bool = False
         self._names: list[str] | None = None        # the stage's texture names, as last written; None before the first
 
-    def set_input(self, input: MonitorInput) -> None:
+    def set_input(self, input: MonitorInput[Any]) -> None:
         """Every stage's ports, for the next draw."""
         self._input = input
 
@@ -210,7 +211,7 @@ class Monitor2DLayer(LayerBase):
             return
         self._visualizer.resize(*self._rendered_size)
         if view == MonitorView.STRIP:
-            shown: tuple[FlowStage, str, Channel] = (self.stage, self.settings.texture, channel)
+            shown: tuple[IntEnum, str, Channel] = (self.stage, self.settings.texture, channel)
             if shown != self._strip_of:
                 self._strip.reset()
                 self._strip_of = shown
