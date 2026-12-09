@@ -39,7 +39,7 @@ class FrameImmutabilityTest(unittest.TestCase):
     def test_setting_or_deleting_attributes_raises(self) -> None:
         f = Frame(0, 0, 0.0)
         with self.assertRaises(AttributeError):
-            f.track_id = 5                              # type: ignore[misc]
+            f.track_id = 5  # pyright: ignore[reportAttributeAccessIssue]
         with self.assertRaises(AttributeError):
             del f._features
 

@@ -161,7 +161,7 @@ class TestAction(unittest.TestCase):
     def test_actions_property_is_copy(self):
         s = SettingsWithActions()
         a = s.actions
-        a["fake"] = None # type: ignore
+        a["fake"] = None  # pyright: ignore[reportArgumentType]
         self.assertNotIn("fake", s.actions)
 
     def test_action_repr(self):

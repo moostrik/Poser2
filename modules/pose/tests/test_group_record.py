@@ -29,7 +29,7 @@ class GroupRecordTest(unittest.TestCase):
     def test_a_record_is_immutable(self) -> None:
         group = GroupRecord()
         with self.assertRaises(AttributeError):
-            group.timestamp = 1.0                              # type: ignore[misc]
+            group.timestamp = 1.0  # pyright: ignore[reportAttributeAccessIssue]
         with self.assertRaises(AttributeError):
             del group._features
 

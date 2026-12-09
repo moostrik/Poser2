@@ -281,27 +281,27 @@ class TestColorSettingIntegration(unittest.TestCase):
 
     def test_tuple_coercion_3(self):
         s = _ColorSettings()
-        s.color = (0.5, 0.5, 0.5)  # type: ignore
+        s.color = (0.5, 0.5, 0.5)  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.color, Color(0.5, 0.5, 0.5))
 
     def test_tuple_coercion_4(self):
         s = _ColorSettings()
-        s.color = (0.1, 0.2, 0.3, 0.4)  # type: ignore
+        s.color = (0.1, 0.2, 0.3, 0.4)  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.color, Color(0.1, 0.2, 0.3, 0.4))
 
     def test_list_coercion(self):
         s = _ColorSettings()
-        s.color = [0.2, 0.3, 0.4]  # type: ignore
+        s.color = [0.2, 0.3, 0.4]  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.color, Color(0.2, 0.3, 0.4))
 
     def test_dict_coercion(self):
         s = _ColorSettings()
-        s.color = {"r": 0.1, "g": 0.2, "b": 0.3, "a": 0.9}  # type: ignore
+        s.color = {"r": 0.1, "g": 0.2, "b": 0.3, "a": 0.9}  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.color, Color(0.1, 0.2, 0.3, 0.9))
 
     def test_dict_coercion_no_alpha(self):
         s = _ColorSettings()
-        s.color = {"r": 0.5, "g": 0.6, "b": 0.7}  # type: ignore
+        s.color = {"r": 0.5, "g": 0.6, "b": 0.7}  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.color, Color(0.5, 0.6, 0.7))
 
     def test_to_dict(self):
@@ -340,17 +340,17 @@ class TestPoint2fSettingIntegration(unittest.TestCase):
 
     def test_tuple_coercion(self):
         s = _PointSettings()
-        s.pos = (3.0, 4.0)  # type: ignore
+        s.pos = (3.0, 4.0)  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.pos, Point2f(3.0, 4.0))
 
     def test_list_coercion(self):
         s = _PointSettings()
-        s.pos = [1.0, 2.0]  # type: ignore
+        s.pos = [1.0, 2.0]  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.pos, Point2f(1.0, 2.0))
 
     def test_dict_coercion(self):
         s = _PointSettings()
-        s.pos = {"x": 7.0, "y": 8.0}  # type: ignore
+        s.pos = {"x": 7.0, "y": 8.0}  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.pos, Point2f(7.0, 8.0))
 
     def test_to_dict(self):
@@ -381,17 +381,17 @@ class TestRectSettingIntegration(unittest.TestCase):
 
     def test_tuple_coercion(self):
         s = _RectSettings()
-        s.region = (5, 10, 50, 100)  # type: ignore
+        s.region = (5, 10, 50, 100)  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.region, Rect(5, 10, 50, 100))
 
     def test_list_coercion(self):
         s = _RectSettings()
-        s.region = [1, 2, 3, 4]  # type: ignore
+        s.region = [1, 2, 3, 4]  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.region, Rect(1, 2, 3, 4))
 
     def test_dict_coercion(self):
         s = _RectSettings()
-        s.region = {"x": 0, "y": 0, "width": 640, "height": 480}  # type: ignore
+        s.region = {"x": 0, "y": 0, "width": 640, "height": 480}  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.region, Rect(0, 0, 640, 480))
 
     def test_to_dict(self):

@@ -19,7 +19,6 @@ A step is one message: what replaces what, and the check per line. A step that c
 A rule in prose is followed most of the time, a check every time. Measured in the research: one simple rule, about two times in three.
 
 - B1. "Never change the White Space fixture firmware" has no exceptions and is held by prose only. A deny entry for the edit tools on `apps/white_space/data/firmware/**` in `.claude/settings.json` stops an edit in every session; a script can still write there. Built only on Matthias's word that names the settings file.
-- B2. 33 `# type: ignore` comments (30 of them bare) stand in the tests of `pose`, `settings` and the panoramic strip, where the Types lines ask for the type to be fixed or for `# pyright: ignore[<rule>]`. The commit check does not see them, since pyright skips `tests/`; an editor reads them when the file is open (inferred). Bring each in line, in the order the Types lines give; checked by pyright run on those test files and by the three packages' tests.
 
 ## C. Textbook words
 
@@ -31,5 +30,4 @@ A rule in prose is followed most of the time, a check every time. Measured in th
 - `tracking.md`, `tracker-panoramic.md`: A2
 - `flow.md`: A3
 - `white-space.md`: B1, its text unchanged
-- CLAUDE.md "Types": B2, its text unchanged
 - The glossary: C

@@ -117,7 +117,7 @@ class TestFieldsProperty(unittest.TestCase):
     def test_fields_is_a_copy(self):
         s = CameraSettings()
         f = s.fields
-        f["fake"] = None # type: ignore
+        f["fake"] = None  # pyright: ignore[reportArgumentType]
         self.assertNotIn("fake", s.fields)
 
 

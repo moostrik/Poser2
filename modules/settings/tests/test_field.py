@@ -57,28 +57,28 @@ class TestTypeCoercion(unittest.TestCase):
 
     def test_tuple_coercion(self):
         s = CameraSettings()
-        s.overlay_color = (0.5, 0.5, 0.5) # type: ignore
+        s.overlay_color = (0.5, 0.5, 0.5)  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.overlay_color, Color(0.5, 0.5, 0.5))
 
     def test_list_coercion(self):
         s = CameraSettings()
-        s.overlay_color = [0.2, 0.3, 0.4] # type: ignore
+        s.overlay_color = [0.2, 0.3, 0.4]  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.overlay_color, Color(0.2, 0.3, 0.4))
 
     def test_dict_coercion_from_dict(self):
         s = CameraSettings()
-        s.overlay_color = {"r": 0.1, "g": 0.2, "b": 0.3} # type: ignore
+        s.overlay_color = {"r": 0.1, "g": 0.2, "b": 0.3}  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.overlay_color, Color(0.1, 0.2, 0.3))
 
     def test_wrong_type_raises(self):
         s = CameraSettings()
         with self.assertRaises(TypeError):
-            s.exposure = "not a number"     # type: ignore
+            s.exposure = "not a number"  # pyright: ignore[reportAttributeAccessIssue]
 
     def test_wrong_tuple_raises(self):
         s = MinimalSettings()
         with self.assertRaises(TypeError):
-            s.value = (1, 2, 3)  # type: ignore
+            s.value = (1, 2, 3)  # pyright: ignore[reportAttributeAccessIssue]
 
     def test_enum_direct(self):
         s = CameraSettings()
@@ -106,17 +106,17 @@ class TestNoneRejection(unittest.TestCase):
     def test_none_int(self):
         s = CameraSettings()
         with self.assertRaises(TypeError):
-            s.exposure = None # type: ignore
+            s.exposure = None  # pyright: ignore[reportAttributeAccessIssue]
 
     def test_none_float(self):
         s = CameraSettings()
         with self.assertRaises(TypeError):
-            s.gain = None # type: ignore
+            s.gain = None  # pyright: ignore[reportAttributeAccessIssue]
 
     def test_none_custom_type(self):
         s = CameraSettings()
         with self.assertRaises(TypeError):
-            s.overlay_color = None # type: ignore
+            s.overlay_color = None  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class TestLossyFloatToIntRejection(unittest.TestCase):
@@ -125,7 +125,7 @@ class TestLossyFloatToIntRejection(unittest.TestCase):
     def test_integer_floats_accepted(self):
         """1.0, 2.0, 3.0 are lossless → still accepted."""
         s = ListSettings()
-        s.ids = [1.0, 2.0, 3.0]  # type: ignore
+        s.ids = [1.0, 2.0, 3.0]  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.ids, [1, 2, 3])
 
     def test_non_integer_float_rejected(self):
@@ -137,7 +137,7 @@ class TestLossyFloatToIntRejection(unittest.TestCase):
     def test_negative_non_integer_rejected(self):
         s = ListSettings()
         with self.assertRaises(TypeError):
-            s.ids = [-0.7]  # type: ignore
+            s.ids = [-0.7]  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class TestEnumCoercion(unittest.TestCase):
@@ -145,7 +145,7 @@ class TestEnumCoercion(unittest.TestCase):
 
     def test_enum_from_name(self):
         s = CameraSettings()
-        s.mode = "WIREFRAME"  # type: ignore
+        s.mode = "WIREFRAME"  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.mode, RenderMode.WIREFRAME)
 
     def test_enum_from_value(self):
@@ -156,18 +156,18 @@ class TestEnumCoercion(unittest.TestCase):
         class PrioSettings(BaseSettings):
             level = Field(Priority.LOW)
         s = PrioSettings()
-        s.level = 2  # type: ignore
+        s.level = 2  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.level, Priority.HIGH)
 
     def test_bad_enum_name_raises(self):
         s = CameraSettings()
         with self.assertRaises(TypeError):
-            s.mode = "NONEXISTENT" # type: ignore
+            s.mode = "NONEXISTENT"  # pyright: ignore[reportAttributeAccessIssue]
 
     def test_bad_enum_value_raises(self):
         s = CameraSettings()
         with self.assertRaises(TypeError):
-            s.mode = 999  # type: ignore
+            s.mode = 999  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class TestListSetting(unittest.TestCase):
@@ -196,7 +196,7 @@ class TestListSetting(unittest.TestCase):
 
     def test_coercion_int_elements(self):
         s = ListSettings()
-        s.ids = [1.0, 2.0, 3.0]  # type: ignore
+        s.ids = [1.0, 2.0, 3.0]  # pyright: ignore[reportAttributeAccessIssue]
         self.assertEqual(s.ids, [1, 2, 3])
         self.assertIsInstance(s.ids[0], int)
 
@@ -208,7 +208,7 @@ class TestListSetting(unittest.TestCase):
     def test_reject_non_list(self):
         s = ListSettings()
         with self.assertRaises(TypeError):
-            s.ids = 42  # type: ignore
+            s.ids = 42  # pyright: ignore[reportAttributeAccessIssue]
 
     def test_callback_fires(self):
         s = ListSettings()
@@ -320,7 +320,7 @@ class TestEnumListRoundTrip(unittest.TestCase):
     def test_bad_enum_name_in_list_raises(self):
         s = EnumListSettings()
         with self.assertRaises(TypeError):
-            s.modes = ["NONEXISTENT"] # type: ignore
+            s.modes = ["NONEXISTENT"]  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class TestListCopyOnRead(unittest.TestCase):

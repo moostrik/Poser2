@@ -80,12 +80,12 @@ class TestCameraElevation(unittest.TestCase):
         expected: float = focus_radius / (focus_radius - CAMERA_RADIUS)
         small: float = 1e-4
         vertical: float = camera_elevation(small, 0.0, CAMERA_RADIUS, focus_radius) / small
-        horizontal: float = (
-            azimuth_to_camera_x(camera_azimuth(0, TARGET_FOV) + small, 0, CAM_FOV, TARGET_FOV,
-                                CAMERA_RADIUS, FOCUS_RADIUS)      # type: ignore[operator]
-            - azimuth_to_camera_x(camera_azimuth(0, TARGET_FOV), 0, CAM_FOV, TARGET_FOV,
-                                  CAMERA_RADIUS, FOCUS_RADIUS)
-        ) * CAM_FOV / small
+        beside: float | None = azimuth_to_camera_x(camera_azimuth(0, TARGET_FOV) + small, 0, CAM_FOV, TARGET_FOV,
+                                                   CAMERA_RADIUS, FOCUS_RADIUS)
+        on_axis: float | None = azimuth_to_camera_x(camera_azimuth(0, TARGET_FOV), 0, CAM_FOV, TARGET_FOV,
+                                                    CAMERA_RADIUS, FOCUS_RADIUS)
+        assert beside is not None and on_axis is not None
+        horizontal: float = (beside - on_axis) * CAM_FOV / small
         self.assertAlmostEqual(vertical, expected, places=6)
         self.assertAlmostEqual(horizontal, expected, places=4)
 
