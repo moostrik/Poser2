@@ -47,7 +47,8 @@ time monitors stay monitors that draw data.
    draws again only when the pose, the window or the look changed, with `use_scores` and `color`, its width and
    smoothing set by its owner. The screens' lines lie on the view's image, which is at its capture time, so the view's
    window is placed from the pose at that time (`pose_at`, bc3ff0f2) and `ViewPoseLayer` draws that pose **(seen)**.
-   Fix: `PoseLineLayer` is the one class, its pose from a source it is given instead of a board's stage: the pose
+   Fix: `PoseLineLayer` becomes `SkeletonLayer` (`SkeletonLayerSettings`, its file `skeleton_layer.py`; its other
+   users, `PoseCompositor`, `PoseMonitorCompositor` and white_space's render, follow) and is the one class, its pose from a source it is given instead of a board's stage: the pose
    monitor's, its board at its stage (`board.get_frame(stage, track_id)`, as now); the screens', the pose its
    view's window was placed with, kept by the window (`ViewWindow.pose`, the frame of its `update`), so the lines stay
    at the image's capture time; the intro figure's the same, from the intro's window. Each is placed by its window
@@ -56,7 +57,7 @@ time monitors stay monitors that draw data.
    chain, `skeleton` (`ChainLayers.skeleton`), its ports `player` and `intro` (the intro figure's),
    `FlowStage.SKELETON`; its group, `RenderSettings.view_pose` now, becomes `FlowSettings.skeleton` after the color, the intro's look stays in the intro (`sequencer.intro.pose`);
    `Monitor.VIEW_POSE` becomes `Monitor.SKELETON`, a `Monitor2DLayerSettings` kind; "view pose" goes from the
-   code and the documents. `draw_anchors` moves to `PoseLineLayerSettings`;
+   code and the documents. `draw_anchors` moves to `SkeletonLayerSettings`;
    `ViewPoseLayer`, `ViewPoseLayerSettings`, `PosePlacement` and `ViewWindow.crop_pose_points` go. Nothing on the
    screens changes **(deduction)**. The saved values keep their names (`line_width`, `line_smooth`, `use_scores`,
    `draw_anchors`), moved from `render.view_pose` in `umu.json` and `studio.json` into the flow presets' `skeleton`,
