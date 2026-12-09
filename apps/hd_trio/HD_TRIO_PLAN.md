@@ -12,19 +12,6 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
-## A. The -sim recordings
-
-1. **One folder of -sim recordings in today's layout.** Problem: `data/test_video`, which `studio.json`'s simulator
-   plays (`intro_1`), holds recordings of the old layout (v1: per camera `C_` clips of 10 s, a `pose_<chunk>.h5`
-   beside them) and old tests, and `data/recordings` keeps a `.jsonl` copy of the intro and a check recording of today
-   **(seen)**. To do: `intro` and `intro_1`–`intro_4` converted in place by `apps/hd_trio/research/convert_recording.py`
-   (pictures copied packet for packet; the video's timestamps at the 23 fps the old system asked, `FPS`;
-   each capture's time spread evenly over its clip's 10 s, so the captures follow the clips' true rate) and renamed `test_0`–`test_4`, their `in_out.json` with
-   them; their v1 originals to `test_video/old/v1`; the rest of `test_video` to `test_video/old`;
-   `data/recordings/20261208-005437_intro_2` and `20261209-102152_chunkless_check` to `recordings/old`. `data/intro`,
-   the intro figure's, stays. Nothing deleted. `studio.json`'s `camera.simulator.folder` becomes `test_1`. Check: the
-   converter's own packet check; -sim on `test_1` (his).
-
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).

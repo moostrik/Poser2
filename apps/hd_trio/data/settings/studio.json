@@ -5,7 +5,7 @@
     "input_fps": 30.0,
     "camera": {
       "resolution": "P720",
-      "sim_enabled": true,
+      "sim_enabled": false,
       "replay": true,
       "cam_0": {
         "device": {
@@ -54,8 +54,8 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 20.809098280452197,
-          "roll_calibrated": -1.9708793402459273
+          "tilt_calibrated": 20.69188311868867,
+          "roll_calibrated": -1.8738361366990364
         }
       },
       "cam_1": {
@@ -105,8 +105,8 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": -3.8527937552177733,
-          "roll_calibrated": 2.760063062440144
+          "tilt_calibrated": -3.514297607385059,
+          "roll_calibrated": 3.008712415686102
         }
       },
       "cam_2": {
@@ -156,13 +156,15 @@
           "reprojection_placement": "CAMERA"
         },
         "warp": {
-          "tilt_calibrated": 21.757567608260974,
-          "roll_calibrated": -7.240182967014392
+          "tilt_calibrated": 21.79210164535359,
+          "roll_calibrated": -6.854861538784184
         }
       },
       "camera_health": {},
       "simulator": {
-        "folder": "intro_1",
+        "back_buffer": false,
+        "back_buffer_length": 10.0,
+        "folder": "test_1",
         "video_path": "test_video",
         "video_decoder": "iGPU"
       },
@@ -173,7 +175,7 @@
       "onnx_path": "data/models",
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,
-      "replay_masks": true,
+      "replay_masks": false,
       "person_detector": {
         "confidence": 0.5,
         "overlap": 0.5,
@@ -284,6 +286,7 @@
       },
       "lerp": {
         "interpolator": {
+          "output_frequency": 60.0,
           "step": "MEASURED",
           "output_delay": 0.0,
           "blend_mode": "RAMP",
@@ -301,241 +304,6 @@
           "window_size": 360,
           "emit_partial": true
         }
-      }
-    },
-    "sequencer": {
-      "states": {
-        "states": [
-          "WHITE_POSE",
-          "FLUID",
-          "PRACTICE",
-          "ENJOY_IN",
-          "ENJOY",
-          "PLAY",
-          "CONCLUSION",
-          "BLACKOUT",
-          "OUTRO"
-        ],
-        "durations": [
-          3.0,
-          7.0,
-          17.0,
-          3.0,
-          5.0,
-          25.0,
-          3.0,
-          12.0,
-          150.0,
-          4.0,
-          8.0,
-          12.0
-        ],
-        "loop": false
-      },
-      "intro": {
-        "player": {
-          "folder": "20261208-005437_intro_2_v2",
-          "video_path": "intro",
-          "video_decoder": "iGPU"
-        },
-        "cam_id": 0,
-        "color": {
-          "r": 1.0,
-          "g": 1.0,
-          "b": 1.0,
-          "a": 1.0
-        },
-        "pose": {
-          "line_width": 6.61,
-          "line_smooth": 0.0,
-          "use_scores": false,
-          "draw_anchors": false
-        }
-      },
-      "session": {
-        "record": false,
-        "name": "test_01",
-        "osc": {
-          "port_in": 9001,
-          "return_messages": true,
-          "port_out": 9002,
-          "ip_out": "127.0.0.1",
-          "verbose": true
-        },
-        "video": {
-          "video_codec": "H264",
-          "video_quality": 0,
-          "keyframe_interval": 0,
-          "video_encoder": "iGPU",
-          "temp_path": "temp"
-        }
-      }
-    },
-    "render": {
-      "stage": "LERP",
-      "freeze_frame": false,
-      "view_pose": {
-        "line_width": 3.0,
-        "line_smooth": 0.0,
-        "use_scores": false,
-        "draw_anchors": false
-      },
-      "silhouette": {
-        "stage": "LERP",
-        "blend_mode": "ALPHA",
-        "similarity_threshold": 0.1,
-        "motion_exponent": 1.0,
-        "foreground_threshold": 0.2,
-        "layered": 0.8
-      },
-      "window": {
-        "title": "Poser",
-        "v_sync": false,
-        "v_sync_window": "window_0",
-        "fps_limit": 0,
-        "fullscreen_mouse": false,
-        "gl_debug": false,
-        "window_0": {
-          "enabled": true,
-          "monitor": "M2",
-          "fullscreen": false,
-          "x": 4,
-          "y": 53,
-          "width": 960,
-          "height": 1246
-        },
-        "window_1": {
-          "enabled": true,
-          "monitor": "M2",
-          "fullscreen": false,
-          "x": 3200,
-          "y": 45,
-          "width": 640,
-          "height": 655
-        },
-        "window_2": {
-          "enabled": true,
-          "monitor": "M2",
-          "fullscreen": false,
-          "x": 3200,
-          "y": 700,
-          "width": 640,
-          "height": 655
-        },
-        "window_3": {
-          "enabled": true,
-          "monitor": "M2",
-          "fullscreen": false,
-          "x": 3200,
-          "y": 1400,
-          "width": 640,
-          "height": 660
-        }
-      },
-      "viewports": {
-        "viewport_0": {
-          "enabled": true,
-          "layers": [
-            {
-              "id": "f6fd62fb",
-              "kind": "FINAL",
-              "enabled": true
-            }
-          ]
-        },
-        "viewport_1": {
-          "enabled": true,
-          "layers": [
-            {
-              "id": "18d3b4b4",
-              "kind": "PERCEPTION",
-              "enabled": true,
-              "tracklets": true,
-              "areas": true,
-              "pose": "RAW"
-            },
-            {
-              "id": "179db102",
-              "kind": "CAMERA_READINGS",
-              "enabled": true
-            }
-          ]
-        },
-        "viewport_2": {
-          "enabled": true,
-          "layers": []
-        },
-        "viewport_3": {
-          "enabled": true,
-          "layers": []
-        }
-      }
-    },
-    "panel": {
-      "port": 666,
-      "browser": false,
-      "browser_x": 0,
-      "browser_y": 0,
-      "browser_width": 900,
-      "browser_height": 1100
-    },
-    "inout": {
-      "osc_sound": {
-        "enabled": true,
-        "ip": "127.0.0.1",
-        "port": 8000,
-        "stage": "LERP"
-      },
-      "artnet_0": {
-        "enabled": true,
-        "ip": "10.0.0.4",
-        "universe": 0,
-        "fps": 40.0,
-        "channel_order": "GRBW",
-        "pixels": 94,
-        "color": {
-          "r": 1.0,
-          "g": 0.0,
-          "b": 0.0,
-          "a": 1.0
-        },
-        "white_strength": 0.66,
-        "color_strength": 1.0,
-        "bar": 1.0
-      },
-      "artnet_1": {
-        "enabled": true,
-        "ip": "10.0.0.5",
-        "universe": 0,
-        "fps": 40.0,
-        "channel_order": "GRBW",
-        "pixels": 94,
-        "color": {
-          "r": 0.0,
-          "g": 0.32,
-          "b": 1.0,
-          "a": 1.0
-        },
-        "white_strength": 0.66,
-        "color_strength": 1.0,
-        "bar": 1.0
-      },
-      "artnet_2": {
-        "enabled": true,
-        "ip": "10.0.0.6",
-        "universe": 0,
-        "fps": 40.0,
-        "channel_order": "GRBW",
-        "pixels": 94,
-        "color": {
-          "r": 0.68,
-          "g": 0.34,
-          "b": 0.0,
-          "a": 1.0
-        },
-        "white_strength": 0.66,
-        "color_strength": 1.0,
-        "bar": 1.0
       }
     },
     "flow": {
@@ -677,6 +445,8 @@
         "width": 1080,
         "height": 1920,
         "blend_mode": "ADD",
+        "fade_time_still": 18.0,
+        "fade_time_moving": 4.0,
         "time": {
           "time_step": "MEASURED",
           "fixed_fps": 60.0,
@@ -758,14 +528,258 @@
           "advection_scale": 2.0,
           "evaporation_time": 0.0,
           "evaporation_knee": 0.1
-        },
-        "fade_time_still": 18.0,
-        "fade_time_moving": 4.0
+        }
       },
       "lut": {
         "folder": "data/luts",
         "file": "",
         "strength": 1.0
+      }
+    },
+    "sequencer": {
+      "states": {
+        "states": [
+          "WHITE_POSE",
+          "FLUID",
+          "PRACTICE",
+          "ENJOY_IN",
+          "ENJOY",
+          "PLAY",
+          "CONCLUSION",
+          "BLACKOUT",
+          "OUTRO"
+        ],
+        "durations": [
+          3.0,
+          7.0,
+          17.0,
+          3.0,
+          5.0,
+          25.0,
+          3.0,
+          12.0,
+          150.0,
+          4.0,
+          8.0,
+          12.0
+        ],
+        "loop": false
+      },
+      "intro": {
+        "cam_id": 0,
+        "color": {
+          "r": 1.0,
+          "g": 1.0,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "player": {
+          "fps": 30.0,
+          "back_buffer": false,
+          "back_buffer_length": 10.0,
+          "folder": "20261208-005437_intro_2_v2",
+          "video_path": "intro",
+          "video_decoder": "iGPU"
+        },
+        "pose": {
+          "line_width": 6.61,
+          "line_smooth": 0.0,
+          "use_scores": false,
+          "draw_anchors": false
+        }
+      },
+      "session": {
+        "name": "test_01",
+        "record": false,
+        "osc": {
+          "port_in": 9001,
+          "return_messages": true,
+          "port_out": 9002,
+          "ip_out": "127.0.0.1",
+          "verbose": true
+        },
+        "video": {
+          "name": "",
+          "video_codec": "H264",
+          "video_quality": 0,
+          "keyframe_interval": 0,
+          "video_encoder": "iGPU",
+          "temp_path": "temp",
+          "output_path": "recordings"
+        }
+      }
+    },
+    "render": {
+      "stage": "LERP",
+      "freeze_frame": false,
+      "view_pose": {
+        "line_width": 3.0,
+        "line_smooth": 0.0,
+        "use_scores": false,
+        "draw_anchors": false
+      },
+      "silhouette": {
+        "stage": "LERP",
+        "blend_mode": "ALPHA",
+        "similarity_threshold": 0.1,
+        "motion_exponent": 1.0,
+        "foreground_threshold": 0.2,
+        "layered": 0.8
+      },
+      "window": {
+        "title": "Poser",
+        "v_sync": false,
+        "v_sync_window": "window_0",
+        "fps_limit": 0,
+        "fullscreen_mouse": false,
+        "gl_debug": false,
+        "operator_background": {
+          "r": 0.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 1.0
+        },
+        "window_0": {
+          "enabled": true,
+          "monitor": "M2",
+          "fullscreen": false,
+          "x": 4,
+          "y": 53,
+          "width": 960,
+          "height": 1246
+        },
+        "window_1": {
+          "enabled": true,
+          "monitor": "M2",
+          "fullscreen": false,
+          "x": 3200,
+          "y": 45,
+          "width": 640,
+          "height": 655
+        },
+        "window_2": {
+          "enabled": true,
+          "monitor": "M2",
+          "fullscreen": false,
+          "x": 3200,
+          "y": 700,
+          "width": 640,
+          "height": 655
+        },
+        "window_3": {
+          "enabled": true,
+          "monitor": "M2",
+          "fullscreen": false,
+          "x": 3200,
+          "y": 1400,
+          "width": 640,
+          "height": 660
+        }
+      },
+      "viewports": {
+        "viewport_0": {
+          "enabled": true,
+          "layers": [
+            {
+              "id": "f6fd62fb",
+              "kind": "FINAL",
+              "enabled": true
+            }
+          ]
+        },
+        "viewport_1": {
+          "enabled": true,
+          "layers": [
+            {
+              "id": "18d3b4b4",
+              "kind": "PERCEPTION",
+              "enabled": true,
+              "tracklets": true,
+              "areas": true,
+              "pose": "RAW"
+            },
+            {
+              "id": "179db102",
+              "kind": "CAMERA_READINGS",
+              "enabled": true
+            }
+          ]
+        },
+        "viewport_2": {
+          "enabled": true,
+          "layers": []
+        },
+        "viewport_3": {
+          "enabled": true,
+          "layers": []
+        }
+      }
+    },
+    "panel": {
+      "port": 666,
+      "browser": false,
+      "browser_x": 0,
+      "browser_y": 0,
+      "browser_width": 900,
+      "browser_height": 1100
+    },
+    "inout": {
+      "osc_sound": {
+        "enabled": true,
+        "ip": "127.0.0.1",
+        "port": 8000,
+        "stage": "LERP"
+      },
+      "artnet_0": {
+        "enabled": true,
+        "ip": "10.0.0.4",
+        "universe": 0,
+        "fps": 40.0,
+        "channel_order": "GRBW",
+        "pixels": 94,
+        "color": {
+          "r": 1.0,
+          "g": 0.0,
+          "b": 0.0,
+          "a": 1.0
+        },
+        "white_strength": 0.66,
+        "color_strength": 1.0,
+        "bar": 1.0
+      },
+      "artnet_1": {
+        "enabled": true,
+        "ip": "10.0.0.5",
+        "universe": 0,
+        "fps": 40.0,
+        "channel_order": "GRBW",
+        "pixels": 94,
+        "color": {
+          "r": 0.0,
+          "g": 0.32,
+          "b": 1.0,
+          "a": 1.0
+        },
+        "white_strength": 0.66,
+        "color_strength": 1.0,
+        "bar": 1.0
+      },
+      "artnet_2": {
+        "enabled": true,
+        "ip": "10.0.0.6",
+        "universe": 0,
+        "fps": 40.0,
+        "channel_order": "GRBW",
+        "pixels": 94,
+        "color": {
+          "r": 0.68,
+          "g": 0.34,
+          "b": 0.0,
+          "a": 1.0
+        },
+        "white_strength": 0.66,
+        "color_strength": 1.0,
+        "bar": 1.0
       }
     }
   }
