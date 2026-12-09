@@ -4,7 +4,8 @@ A rule file in `.claude/rules/` governs the files its `paths` match; one without
 govern every file. With `--hook` the list goes out as the JSON a Claude Code hook hands to Claude, with the
 request to check the commit against those rules and report; the hook runs after every shell command and
 answers only when the command it reads on stdin held a `git commit`. Below the rules stands pyright's result over
-the repository, from its two runs: the main venv with `pyproject.toml`, the depthai 2 venv with `pyright.oakd.json`.
+the repository, from its two runs: the main venv with `pyproject.toml`, the depthai 2 venv with `pyright.oakd.json`;
+below it the result of the guard tests in `tests/`, run with the main venv at the same time as pyright.
 
     python scripts/commit_rules.py [commit] [--hook]
 """
@@ -15,9 +16,11 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from argparse import ArgumentParser
 from pathlib import Path
+from typing import IO
 
 ROOT: Path = Path(__file__).resolve().parent.parent
 RULES: Path = ROOT / ".claude" / "rules"
@@ -25,11 +28,15 @@ SHOWN: int = 6      # the files named per rule file; the rest are counted
 COMMIT: re.Pattern[str] = re.compile(r"\bgit\s+(?:-\S+\s+(?:[^-\s]\S*\s+)?)*commit\b")   # git, its options, commit
 REQUEST: str = ("Check this commit against the rules below and report to the user, brief: "
                 "one line per rule that is not met, with its file; one line when all are met. "
-                "Report the pyright result in one line.")
+                "Report the pyright result in one line, and the guard tests' result in one line.")
 PYTHON: str = "Scripts/python.exe" if os.name == "nt" else "bin/python"
 PYRIGHT_RUNS: list[tuple[str, list[str]]] = [(".venv", []), (".venv-oakd", ["-p", "pyright.oakd.json"])]
 PYRIGHT_TIMEOUT: float = 120.0  # seconds, per run
 PYRIGHT_SHOWN: int = 30         # the errors listed; the rest are counted
+TESTS_VENV: str = ".venv"
+TESTS_TIMEOUT: float = 120.0    # seconds, from the start of the check
+TESTS_RAN: re.Pattern[str] = re.compile(r"^Ran (\d+) tests? in", re.MULTILINE)
+TESTS_FAILED: re.Pattern[str] = re.compile(r"^(?:FAIL|ERROR): (.+)$", re.MULTILINE)
 
 
 def git(*args: str) -> str:
@@ -159,6 +166,52 @@ def pyright() -> str:
     return "\n".join([f"pyright: {len(errors)} errors", *errors[:PYRIGHT_SHOWN], *more])
 
 
+def start_guard_tests() -> tuple[subprocess.Popen[str], IO[str]] | str:
+    """The running guard tests with the file their output goes to, or why they did not start."""
+    python: Path = ROOT / TESTS_VENV / PYTHON
+    if not python.is_file():
+        return f"no {TESTS_VENV}/{PYTHON}"
+    output: IO[str] = tempfile.TemporaryFile("w+", encoding="utf-8")
+    try:
+        process: subprocess.Popen[str] = subprocess.Popen(
+            [str(python), "-m", "unittest", "discover", "-s", "tests", "-t", "."], cwd=ROOT,
+            stdout=output, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    except OSError as error:
+        output.close()
+        return str(error)
+    return process, output
+
+
+def guard_tests(started: tuple[subprocess.Popen[str], IO[str]] | str, start: float) -> str:
+    """The guard tests' result: OK with their count and time, the failing tests, or why they did not run."""
+    if isinstance(started, str):
+        return f"guard tests: not run ({started})"
+    process, output = started
+    try:
+        try:
+            process.wait(timeout=max(0.0, start + TESTS_TIMEOUT - time.perf_counter()))
+        except subprocess.TimeoutExpired:
+            return f"guard tests: not run (timed out after {TESTS_TIMEOUT:.0f} s)"
+        output.seek(0)
+        text: str = output.read()
+    except (OSError, ValueError) as error:
+        return f"guard tests: not run ({error})"
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        output.close()
+    ran: re.Match[str] | None = TESTS_RAN.search(text)
+    failed: list[str] = [re.sub(r"^\S+ \((.+)\)$", r"\1", match.strip()) for match in TESTS_FAILED.findall(text)]
+    if ran is None or (process.returncode != 0 and not failed):
+        reason: str = (text.strip().splitlines() or ["unreadable output"])[-1]
+        return f"guard tests: not run ({reason})"
+    if not failed:
+        return f"guard tests: OK ({ran.group(1)} tests, {time.perf_counter() - start:.0f} s)"
+    more: list[str] = [f"... and {len(failed) - PYRIGHT_SHOWN} more"] if len(failed) > PYRIGHT_SHOWN else []
+    return "\n".join([f"guard tests: {len(failed)} failed", *failed[:PYRIGHT_SHOWN], *more])
+
+
 def held_commit() -> bool:
     """Whether the command a hook reads on stdin held a `git commit`; True without a command to read."""
     if sys.stdin.isatty():
@@ -178,7 +231,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.hook and not held_commit():
         return
-    text: str = f"{report(args.commit)}\n\n{pyright()}"
+    start: float = time.perf_counter()
+    tests: tuple[subprocess.Popen[str], IO[str]] | str = start_guard_tests()
+    checks: str = pyright()
+    text: str = f"{report(args.commit)}\n\n{checks}\n{guard_tests(tests, start)}"
     if args.hook:
         text = json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}})
     if isinstance(sys.stdout, io.TextIOWrapper):
