@@ -29,7 +29,7 @@ def round_trip(frames: list[np.ndarray], pixel_format: PixelFormat, fidelity: Fi
     """The frames written by a `StreamWriter` and read back by a `StreamReader` of the same pixel format; whether the
     stream is tagged full range into `ranges`."""
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / 'track.mkv'
+        path = Path(folder) / 'track.mp4'
         writer = StreamWriter(pixel_format, fidelity, hardware, keyframe_interval=10, quality=quality)
         writer.start(str(path), 50.0)
         time.sleep(0.05)
