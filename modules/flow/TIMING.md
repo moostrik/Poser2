@@ -28,6 +28,36 @@ GPU runs in between: the pose's TensorRT kernels share the GPU, and the fluid's 
 with them ([The pose's share](#the-poses-share)). The frame is `Render interval`, the time between
 two render ticks; its fps is 1000 over its mean.
 
+## The app at head
+
+The whole app's baseline, from capture to swap: on 9 December 2026, commit d15f7902a, the recording
+`20261203-114356_DeepMeasurement_v2` on the host (`replay`, the detection, tracking and poses the camera recorded),
+the settings file as saved (the velocity's grid 288 × 512 × 64, the density 448 × 800 × 64, the fine density
+2160 × 3840 × 24, the particles off, `v_sync` on at 60 Hz), `launcher.py -app deep_flow -sim -ni -timing 60
+-warmup 10`, three runs back to back. Each cell is the median of the three runs' values in ms; the last column the
+runs' lowest and highest mean. In -sim a latency counts from the recording's stamp as the replay hands it on
+([PANEL.md](../panel/PANEL.md)).
+
+| Timer                          | Mean  | p95   | p99   | Means of the runs |
+|--------------------------------|-------|-------|-------|-------------------|
+| `Render latency`, to the swap  | 28.24 | 36.61 | 39.09 | 27.82 to 28.43    |
+| `motion latency`               | 24.78 | 32.82 | 34.37 | 24.45 to 25.05    |
+| `video latency`                | 12.16 | 13.76 | 14.45 | 12.15 to 12.16    |
+| `depth latency`                | 12.22 | 13.82 | 14.56 | 12.21 to 12.22    |
+| `perception_frames latency`    | 14.61 | 16.67 | 17.77 | 14.58 to 14.66    |
+| `players latency`              | 24.24 | 28.38 | 29.05 | 24.23 to 24.24    |
+| `poses latency`                | 19.71 | 26.74 | 27.41 | 19.71 to 19.71    |
+| `Pose smooth latency`          | 22.48 | 28.07 | 28.76 | 22.44 to 22.48    |
+| `video interval`               | 20.00 | 20.00 | 20.00 | 20.00 to 20.00    |
+| `Render interval`, the tick    | 16.73 | 17.20 | 18.16 | 16.71 to 16.79    |
+| `Render update`                | 4.59  | 6.80  | 16.09 | 4.50 to 4.70      |
+| `Render draw`                  | 0.83  | 1.35  | 2.80  | 0.82 to 0.85      |
+| `GPU fluid`                    | 9.79  | 10.23 | 10.56 | 9.77 to 9.81      |
+| `GPU Image Upload`             | 0.51  | 1.24  | 1.99  | 0.50 to 0.52      |
+| `Wait upload`                  | 0.60  | 1.60  | 2.14  | 0.59 to 0.61      |
+
+The drops in the 60 s: none in two runs, one in the third (`PosePipeline raw`), a median of 0 at every stage.
+
 ## The stages
 
 On 19 November, a time, at the settings file as saved (commit c796999b, the hands recording, the pose model running,
