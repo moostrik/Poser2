@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from apps.hd_trio.scripts import version_1
-from apps.hd_trio.research.hd_player import HELP, OPEN, PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TEXT_LINE, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
+from apps.hd_trio.research.hd_player import HELP, OPEN, PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
     LastRecording, Recording, draw_mask, draw_players, draw_pose, draw_tracklets, line_text
 from modules.recording import write_folder
 from modules.recording.tests.test_converter import make_clip
@@ -52,8 +52,7 @@ class HdPlayerTest(unittest.TestCase):
         self.assertTrue(self.player.open(self.target))
         self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
         image = self.player.compose()
-        under = 2 * TEXT_LINE + 6                                   # the imu and sensor tracks, written out
-        self.assertEqual(image.shape, (TOP_HEIGHT + 96 + under + READOUT_HEIGHT + TIMELINE_HEIGHT, 2 * 128, 3))     # 64 x 48 clips
+        self.assertEqual(image.shape, (TOP_HEIGHT + 96 + READOUT_HEIGHT + TIMELINE_HEIGHT, 2 * 128, 3))     # 64 x 48 clips
         self.assertGreater(int(image[TOP_HEIGHT:TOP_HEIGHT + 96].max()), 0)
 
     def test_pause_and_step_land_on_a_frame_of_every_camera(self) -> None:
