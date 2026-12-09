@@ -76,43 +76,15 @@ time monitors stay monitors that draw data.
    `Monitor2DLayerSettings` kind showing `graded` first. `_wire_monitors` hands every stage's ports on. The docstrings
    of `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio tests and pyright; the final
    monitor by him.
-5. **The states' fluid fade in the fluid.** Problem: the states fade the fluid in and out by its layer's opacity in
-   the final picture: `WelcomeInState` out, `FluidState` in, `EnjoyInState` and the play states at 1,
-   `ConclusionState` out, `OutroState` in (`StateLayer.compose`, `render_states.py`), while the fluid simulates at
-   full and its picture (`Fluid2D`'s density as RGB, premultiplied, `DensityToRgb2D`) is made at full **(seen)**. So
-   the final stage carries a fluid look, and the fluid's monitor never shows it. It is the museum version's design
-   (main's `render_stages.py`, the show stages, by 66e013165) and came over with the states (7c576b43f) **(seen)**.
-   The motion fade reaches the fluid by a side method: `_run_fluids` calls `MotionFadeFluid2DLayer.set_motion`,
-   which writes `MotionFadeFluid2D.fade_time`, a plain attribute its `_advect_density` reads **(seen)**. Fix, in hd_trio
-   only, `modules/` untouched: hd_trio's fluid takes its own input, a `FluidInput` subclass with two more values, the
-   player's `AngleMotion` and the states' level, 0 to 1 (`FluidInput` is a dataclass with a default, so they take
-   defaults);
-   the states store the level per screen in the render, as they store the similarity scale
-   (`set_similarity_scale`), and `_run_fluids` puts both into the fluid's input with the injections
-   (`set_input`). `MotionFadeFluid2DLayer` reads both in its update: the fade from the motion, as now, and its
-   picture at the level, drawn from `Fluid2D.picture` into a picture of its own that its `texture` and `output` give,
-   one full-screen pass a screen a tick more **(deduction)**; the states
-   compose the fluid at 1. `set_motion` and the attribute write go. The picture is the density's premultiplied color,
-   so scaling it there gives the picture the compositor's opacity gives now, and the look stays **(deduction)**. Name
-   of the level: question (his). Check: hd_trio tests and pyright; the states' fades on the screens by him.
-
-## On location (later)
-
-The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
-
-- **The camera test.** Problem: hd_trio's cameras on location (OAK-1 W, IMX378 at `P1080`) have not run the
-  refactored camera code; its lens intrinsics are asked for the full sensor width while the mode reads the middle
-  3840 of 4056 columns, so the focal is about 5 % short **(deduction)**; the fix is the camera plan's (its Open,
-  [CAMERA_PLAN.md](../../modules/camera/CAMERA_PLAN.md)). To do at the first open: each unit's `lens:` line reads
-  about 92°, a straight edge stays straight from side to side, the frame rate and drops per camera on the pinned bar
-  hold over a sequencer run, and a live recording with `mirrored` on (a live frame comes with `flip_h` on, which a -sim clip
-  does not) plays back by hand with its poses on the figure.
-- **The security and system audit.** Problem: the site PC runs unattended for weeks and has not been checked
-  since the old app was installed **(site fact)**. To do, written down per item in HD_TRIO.md's install section:
-  Windows and driver updates held as smile's rig is (README, "New PC"); what starts at login; automatic login and
-  the account it uses; remote access in use, its accounts and passwords; the firewall's open ports, only what the
-  installation needs (OSC to Max, Art-Net) on its network; the antivirus's exclusions; power and sleep settings; the
-  clock's time source; disk space and where the logs and recordings grow; the installed Poser2 commit and venv.
+5. **The fluid's motion fade through its input.** Problem: the fluid's density fades by its player's motion, as in
+   main's hd_trio (`FluidLayer` wrote `density.fade_time = 18 - motion² · 14`), but the motion reaches the fluid by a
+   side method: `_run_fluids` calls `MotionFadeFluid2DLayer.set_motion`, which writes `MotionFadeFluid2D.fade_time`, a
+   plain attribute its `_advect_density` reads **(seen)**. The states' fades of the fluid are its opacity in the final
+   picture, as in main's show stages (`render_stages.py`), and stay in the final stage (step 4) **(seen)**. Fix:
+   hd_trio's fluid takes its own input, a `FluidInput` subclass with the player's `AngleMotion` beside the injections,
+   which `_run_fluids` hands it (`set_input`); `MotionFadeFluid2DLayer` works out the fade from it in its update, as
+   now; `set_motion` and the attribute write go; `modules/` untouched. Check: hd_trio tests and pyright; the fade on
+   the screens and `fade_time_used` by him.
 
 ## The rules it touches
 
