@@ -1,7 +1,6 @@
 """Several cameras recorded with the producers' codecs and played back through the real encoders: two with unlike
 following tracks, and a rig of three unsynced cameras with the same data, color only and with depth."""
 
-import gc
 import tempfile
 import time
 import unittest
@@ -46,6 +45,32 @@ def times(chunk: ChunkFiles) -> list[float]:
 def line_times(chunk: ChunkFiles, track: str) -> list[float]:
     """The recorded capture times of a chunk's samples of a line track; none for a track it does not hold."""
     return [sample.timestamp for sample in read_line_samples(chunk, track) or []]
+
+
+def assert_one_clock(test: unittest.TestCase, frames: dict[int, list[Played]]) -> None:
+    """The cameras play on one origin, across the chunks: each capture on the play's clock is its recorded one moved
+    by the same amount. A catch-up moves the origin of every camera at once, so a camera's offset changes only where
+    every camera's changes by as much, at about the same recorded time; the first frames, where the decoders start,
+    are left out."""
+    jumps: dict[int, list[tuple[float, float]]] = {}       # each camera's offset changes: (recorded time, by how much)
+    settled: list[float] = []                               # every offset with its camera's changes before it taken off
+    for cam, played in frames.items():
+        timed = [(p[3], p[4] - p[3]) for p in played if p[3] is not None and p[3] > 100.0 + 5.0 / FPS]
+        jumps[cam] = []
+        for (_, before), (recorded, offset) in zip(timed, timed[1:]):
+            test.assertGreater(offset - before, -0.002, (cam, recorded))        # a catch-up moves the clock on, never back
+            if offset - before > 0.002:
+                jumps[cam].append((recorded, offset - before))
+        for recorded, offset in timed:
+            moved: float = sum(by for at, by in jumps[cam] if at <= recorded)
+            settled.append(offset - moved)
+    first: list[tuple[float, float]] = next(iter(jumps.values()))
+    for cam, own in jumps.items():
+        test.assertEqual(len(own), len(first), (cam, jumps))
+        for (at, by), (first_at, first_by) in zip(own, first):
+            test.assertLess(abs(at - first_at), 1.5 / FPS + 0.013, (cam, jumps))
+            test.assertLess(abs(by - first_by), 0.002, (cam, jumps))
+    test.assertLess(max(settled) - min(settled), 0.002)
 
 
 def color_names(recording: Path, cam: str = '*') -> list[str]:
@@ -112,10 +137,7 @@ class SeveralCamerasTest(unittest.TestCase):
         for p in colors[1]:
             self.assertNotIn(TRACKLETS_TRACK, p[5].lines)
             self.assertNotIn(POSES_TRACK, p[5].lines)
-        # One origin for both cameras across the chunks: each capture on the play's clock is its recorded one moved
-        # by the same amount, a catch-up would move it; the first frames are left out, where the decoders start
-        offsets = np.array([p[4] - p[3] for cam in (0, 1) for p in colors[cam] if p[3] is not None and p[3] > 100.0 + 5.0 / FPS])
-        self.assertLess(float(offsets.max() - offsets.min()), 0.002)
+        assert_one_clock(self, colors)
         for cam in (0, 1):
             recorded = [p[3] for p in colors[cam]]
             self.assertEqual(recorded, sorted(recorded))
@@ -198,7 +220,6 @@ class RigTest(unittest.TestCase):
             drifts: list[float] = []
             collect(play, played, camera)
             play.add_capture_callback(lambda _capture: drifts.append(play.get_drift()))
-            gc.collect()        # the tests before left garbage: a full collection during the play would stall a reader
             play.start()
             try:
                 deadline = time.perf_counter() + 10.0
@@ -213,7 +234,7 @@ class RigTest(unittest.TestCase):
             own = [p for p in played if p[0] == cam and p[1] == kind and p[3] is not None]
             return own[:next((i for i in range(1, len(own)) if (own[i][3] or 0.0) < (own[i - 1][3] or 0.0)), len(own))]
 
-        offsets: list[float] = []
+        colors_by_cam: dict[int, list[Played]] = {}
         for cam in range(RIG):
             colors = first_loop(cam, FrameType.VIDEO)
             self.assertEqual(len(colors), kept(cam, 0, COUNT), cam)
@@ -224,9 +245,8 @@ class RigTest(unittest.TestCase):
                 capture: Capture = p[5]
                 self.assertIn(TRACKLETS_TRACK, capture.lines)
                 self.assertIn(POSES_TRACK, capture.lines)
-            offsets += [p[4] - p[3] for p in colors if p[3] is not None and p[3] > 100.0 + 5.0 / FPS]
-        # one clock for the rig across the chunks: every camera's frames at their recorded times on one origin
-        self.assertLess(max(offsets) - min(offsets), 0.002)
+            colors_by_cam[cam] = colors
+        assert_one_clock(self, colors_by_cam)
         # the cameras play side by side: never more than a frame and a camera's offset apart
         self.assertLess(float(np.median(drifts)), 1000.0 / FPS + 13.0 + 2.0)
 
