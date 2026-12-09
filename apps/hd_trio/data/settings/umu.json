@@ -589,7 +589,7 @@
       "similarity": {
         "blend_mode": "ALPHA",
         "similarity_threshold": 0.1,
-        "motion_exponent": 1.0,
+        "similarity_exponent": 1.0,
         "foreground_threshold": 0.2,
         "layered": 0.8
       },

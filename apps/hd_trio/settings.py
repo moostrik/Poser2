@@ -348,7 +348,7 @@ class SimilarityLayerSettings(BaseSettings):
     mixed with the foreground."""
     blend_mode:             Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ALPHA, description="How the mask is drawn over the layers before it")
     similarity_threshold:   Field[float] = Field(0.1, min=0.0, max=1.0, description="Similarity below this contributes nothing")
-    motion_exponent:        Field[float] = Field(1.0, min=0.0, max=5.0, description="Similarity response curve")
+    similarity_exponent:    Field[float] = Field(1.0, min=0.0, max=5.0, description="Exponent on the similarity over its threshold")
     foreground_threshold:   Field[float] = Field(0.2, min=0.0, max=0.95, description="The players' lowest similarity below which the foreground does not show")
     layered:                Field[float] = Field(0.8, min=0.0, max=1.0, description="0 = additive, 1 = own in front")
 

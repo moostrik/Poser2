@@ -98,7 +98,7 @@ class SimilarityLayer(LayerBase):
 
         # The similarity over its threshold, to its exponent, at the sequencer's similarity scale
         threshold = self.settings.similarity_threshold
-        exponent = self.settings.motion_exponent
+        exponent = self.settings.similarity_exponent
         similarities = np.clip((similarities - threshold) / (1.0 - threshold), 0.0, 1.0)
         similarities = np.power(similarities, exponent)
         motion_similarities = similarities * input.similarity_scale
