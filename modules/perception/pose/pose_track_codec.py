@@ -77,9 +77,9 @@ class PoseTrackCodec:
             return []
         found: list[CameraPose] = []
         for row in sample.rows:
-            box: np.ndarray = np.array([read_float(row[column]) for column in BOX_COLUMNS], dtype=np.float32)
-            points: np.ndarray = np.array([read_float(row[column]) for column in POINT_COLUMNS], dtype=np.float32).reshape(-1, 3)
+            box: np.ndarray = np.array([read_float(row.get(column)) for column in BOX_COLUMNS], dtype=np.float32)
+            points: np.ndarray = np.array([read_float(row.get(column)) for column in POINT_COLUMNS], dtype=np.float32).reshape(-1, 3)
             missing: bool = bool(np.isnan(box).any())
             points[:, :2] = points[:, :2] * box[2:] + box[:2]
-            found.append(CameraPose(read_int(row['track_id']), points, None if missing else Rect(*(float(v) for v in box))))
+            found.append(CameraPose(read_int(row.get('track_id')), points, None if missing else Rect(*(float(v) for v in box))))
         return [CameraPoses(capture.cam_id, capture.timestamp, found, straightened=True)]

@@ -102,12 +102,12 @@ class SegmentationMasksTrackCodec:
         width: int = int(masks.get('tile_width', self.tile_size[0]))
         found: ImageDict = {}
         for row in sample.rows:
-            track_id: int = read_int(row['track_id'])
+            track_id: int = read_int(row.get('track_id'))
             values: list[float] = [read_float(row.get(column)) for column in BOX_COLUMNS]
             if picture is None or any(np.isnan(values)):
                 found[track_id] = Image(mask=None, foreground=None, timestamp=capture.timestamp)
                 continue
-            tile: int = read_int(row['tile'])
+            tile: int = read_int(row.get('tile'))
             alpha: np.ndarray = picture.image[:, tile * width:(tile + 1) * width]
             box = Rect(values[0] / image_width, values[1] / image_height, values[2] / image_width, values[3] / image_height)
             found[track_id] = Image(mask=self._upload(alpha), foreground=None, timestamp=capture.timestamp, box=box)

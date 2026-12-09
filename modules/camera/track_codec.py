@@ -209,7 +209,7 @@ def _box(rect: Rect) -> Row:
 
 
 def _rect(row: Row) -> Rect:
-    return Rect(*(read_float(row[column]) for column in BOX_COLUMNS))
+    return Rect(*(read_float(row.get(column)) for column in BOX_COLUMNS))
 
 
 def tracklet_row(tracklet: CameraTracklet) -> Row:
@@ -273,19 +273,19 @@ class TrackletTrackCodec:
             return []
         cam_id, timestamp = capture.cam_id, capture.timestamp
         tracklets: list[CameraTracklet] = [
-            CameraTracklet(cam_id=cam_id, id=read_int(t['id']), status=TrackingStatus[t['status']], roi=_rect(t),
-                           age=read_int(t['age']), timestamp=timestamp, track_id=read_optional_int(t['track_id']))
+            CameraTracklet(cam_id=cam_id, id=read_int(t.get('id')), status=TrackingStatus[t.get('status', '')], roi=_rect(t),
+                           age=read_int(t.get('age')), timestamp=timestamp, track_id=read_optional_int(t.get('track_id')))
             for t in sample.rows]
         players: TrackletDict[None] | None = None
         recorded: LineSample | None = capture.lines.get(PLAYERS_TRACK) if PLAYERS_TRACK in self._tracks else None
         if recorded is not None:
             shift: float = timestamp - recorded.timestamp
-            players = {read_int(p['slot']): Tracklet(cam_id, read_optional_int(p['track_id']),
-                                                      timestamp=read_float(p['player_timestamp']) + shift,
-                                                      created_at=read_float(p['created_at']) + shift,
-                                                      last_active=read_float(p['last_active']) + shift,
-                                                      status=TrackingStatus[p['status']], roi=_rect(p),
-                                                      device_id=read_int(p['device_id']), device_age=read_int(p['device_age']))
+            players = {read_int(p.get('slot')): Tracklet(cam_id, read_optional_int(p.get('track_id')),
+                                                      timestamp=read_float(p.get('player_timestamp')) + shift,
+                                                      created_at=read_float(p.get('created_at')) + shift,
+                                                      last_active=read_float(p.get('last_active')) + shift,
+                                                      status=TrackingStatus[p.get('status', '')], roi=_rect(p),
+                                                      device_id=read_int(p.get('device_id')), device_age=read_int(p.get('device_age')))
                        for p in recorded.rows}
         return [CameraTracklets(cam_id, timestamp, tracklets, straightened=True, players=players)]
 
@@ -337,5 +337,5 @@ class MasksTrackCodec:
         header: TrackHeader | None = capture.headers.get(MASKS_TRACK)
         slots: int = int(header.info.get('slots', self.slots)) if header is not None else self.slots
         image: np.ndarray | None = level_slots(levels, slots) if levels is not None else None
-        return [CameraMasks(capture.cam_id, capture.timestamp, image, frozenset(read_int(row['slot']) for row in sample.rows),
+        return [CameraMasks(capture.cam_id, capture.timestamp, image, frozenset(read_int(row.get('slot')) for row in sample.rows),
                             straightened=True)]

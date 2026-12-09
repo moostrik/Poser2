@@ -208,7 +208,10 @@ Each frame is then width × height × 1.5 uint16, its first width × height the 
 | 1       | a color clip alone, `<cam>_C_<chunk>.mp4`   | no headers file              | color, its frames as stored, paced at `fps` |
 | 2       | a file per track, described here            | `version` 2 in the headers   | every track the app needs and it holds      |
 
-- A column added keeps the version; a column whose meaning changes raises it.
+- A track or column added keeps the version and needs no conversion: an older recording simply lacks it, a track
+  as not recorded and a column as an empty cell (the codecs' line readers read each cell with `get`).
+- A track or column renamed, or one whose meaning changes, raises the version or is converted once
+  (`scripts/convert_recording.py`).
 - A chunk of another version, or whose headers do not read, is refused, and the log says why.
 - A folder of the layout before (`.mkv` chunks, `.jsonl` lines) is left out of the recordings, with a warning; nothing
   reads it.

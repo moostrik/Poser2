@@ -13,7 +13,7 @@ from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, MASK_SLO
                             CAMERA_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec,
                             CameraTracklet, CameraTracklets, CameraTrackInfo, DepthAlignment, FrameType, ImuReading,
                             MasksTrackCodec, SensorReading,
-                            TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, level_slots, slot_levels)
+                            TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, level_slots, line_imu, line_sensor, slot_levels)
 from modules.recording import Capture, CaptureRole, ChunkFiles, ChunkWriter, LineSample, Picture, Row, SourceFrame, TrackHeader, \
     TrackKind, read_captures, read_line_track
 from modules.utils import Rect
@@ -102,6 +102,10 @@ class CameraTrackCodecTest(unittest.TestCase):
         [back] = CameraTrackCodec(False).decode(played(CameraTrackCodec(False), [frame], 2.0, 3.0))
         self.assertEqual((back.imu, back.sensor), (None, None))
 
+    def test_a_column_the_file_was_written_without_reads_as_an_empty_cell(self) -> None:
+        older = LineSample(1.0, None, [{'tilt': '-30.5', 'roll': '1.25'}])
+        self.assertEqual((line_imu(older), line_sensor(older)), (ImuReading(-30.5, 1.25), None))
+
     def test_an_imu_reading_without_a_sensor_reading_comes_back_alone(self) -> None:
         frame = CameraFrame(0, FrameType.VIDEO, color(2.0).image, 2.0, imu=ImuReading(-30.5, 1.25), intrinsics=LENS, straightened=False)
         [back] = CameraTrackCodec(False).decode(played(CameraTrackCodec(False), [frame], 2.0, 3.0))
@@ -186,6 +190,12 @@ class TrackletTrackCodecTest(unittest.TestCase):
         codec = TrackletTrackCodec(True)
         [back] = codec.decode(played(codec, [tracklets(2.0, players=False)], 2.0, 3.0))
         self.assertIsNone(back.players)
+
+    def test_a_tracklet_without_the_track_id_column_is_on_no_slot(self) -> None:
+        row: Row = {'id': '5', 'status': 'TRACKED', 'box_x': '0.1', 'box_y': '0.2', 'box_width': '0.3', 'box_height': '0.4', 'age': '3'}
+        capture = Capture(0, 1.0, SourceFrame(0, 0), {}, {}, {TRACKLETS_TRACK: LineSample(1.0, None, [row])}, {})
+        [back] = TrackletTrackCodec(False).decode(capture)
+        self.assertEqual([(t.id, t.track_id) for t in back.tracklets], [(5, None)])
 
     def test_a_capture_without_tracklets_plays_none(self) -> None:
         self.assertEqual(TrackletTrackCodec(True).decode(Capture(0, 1.0, SourceFrame(0, 0), {}, {}, {}, {})), [])
