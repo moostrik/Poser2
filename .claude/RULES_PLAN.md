@@ -6,10 +6,9 @@ The plan follows the rules it works on. The plan rules hold for this file. Every
 
 Counts are from the rule files and the code at 726525b66: 1084 Python files in `modules/`, 366 in `apps/`. "The research" is the report of 2026-12-09 on how Claude uses rules.
 
-## A. The rules about rules and plans
+## A. The plan rules
 
-- A1. Two Writing rules do not meet the Writing rules. "No incident history, no examples unless the rule is ambiguous without one" holds two rules, and its incident half is already said by the general line and the reason line: it becomes "Add an example only when the rule is ambiguous without one". "A rule describes the codebase as it should look" is worded without exceptions and has 36 (the Writing rules and the lines on running code, plans and threads, which stay): it becomes "Prefer a rule that describes the codebase as it should look".
-- A2. "Never delete or rewrite a plan without confirmation; propose the change first" asks a yes for plan text, where only a change in code needs a go (Matthias, 2026-12-07); sessions on the PC ask for that yes (inferred). `plans.md` already keeps an empty plan and a worked-out change. What only this line says is that a thread discusses its own new ideas before it writes them into a plan. To decide with Matthias: the line goes, or a line keeps that part.
+- A1. "Never delete or rewrite a plan without confirmation; propose the change first" asks a yes for plan text, where only a change in code needs a go (Matthias, 2026-12-07); sessions on the PC ask for that yes (inferred). `plans.md` already keeps an empty plan and a worked-out change. What only this line says is that a thread discusses its own new ideas before it writes them into a plan. To decide with Matthias: the line goes, or a line keeps that part.
 
 ## B. Each rule file against the Writing rules
 
@@ -42,8 +41,7 @@ A rule in prose is followed most of the time, a check every time. Measured in th
 
 ## Rules it touches
 
-- CLAUDE.md "Writing rules": A1
-- CLAUDE.md "Plans and commits": A2
+- CLAUDE.md "Plans and commits": A1
 - `app-lifecycle.md`: B1
 - `pose-data.md`, `pose-processing.md`: B2
 - `tracking.md`, `tracker-panoramic.md`: B3
