@@ -376,11 +376,6 @@ tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (lo
 - The poses are by the recorded `track_id`, as are the recorded players. A host tracker's players, on the recorded
   tracklets, have the same ones, as it is the same tracker on the same messages as live **(deduction)**.
 
-The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
-a stage's features, for the installation to play or as data. In hd_trio it records with the video: the recorder hands it the
-folder, each cut's capture time once the cut is made, and the stop (`add_start_callback`, `add_cut_callback`,
-`add_stop_callback`), so `pose_003.h5` is of chunk 3's captures.
-
 ## The package's layout
 
 `modules/recording` moves named pictures and lines and imports only `modules/video`, `utils` and `settings`; the

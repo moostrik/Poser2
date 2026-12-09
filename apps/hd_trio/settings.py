@@ -11,7 +11,7 @@ from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
-from modules.pose import nodes, pipeline, trackers, analytics, PoseRecorderSettings
+from modules.pose import nodes, pipeline, trackers, analytics
 from modules.pose.window import WindowNodeSettings
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionHealthSettings, Runtime, \
     PersonDetectorSettings, PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
@@ -213,13 +213,8 @@ class PoseGroup(BaseSettings):
     lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings)
 
 
-class _StagePoseRecorderSettings(PoseRecorderSettings):
-    """The pose recorder's settings with the stage as this app's ``Stage``."""
-    stage: Field[Stage] = Field(Stage.RAW)
-
-
 # ---------------------------------------------------------------------------
-#  Session group (recording lifecycle: OSC, video & pose recorders)
+#  Session group (recording lifecycle: OSC and the recorder)
 # ---------------------------------------------------------------------------
 
 class SessionGroup(BaseSettings):
@@ -232,7 +227,6 @@ class SessionGroup(BaseSettings):
 
     osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
     video:      Group[RecorderSettings] = Group(RecorderSettings, share=[recording])
-    pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings)
 
 
 # ---------------------------------------------------------------------------

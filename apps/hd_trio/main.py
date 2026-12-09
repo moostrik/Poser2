@@ -10,7 +10,7 @@ from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
 from modules.tracker import OcSortTracker
-from modules.pose import nodes, features, analytics, pipeline, FrameDict, PoseRecorder
+from modules.pose import nodes, features, analytics, pipeline, FrameDict
 from modules.perception import GpuImage, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, PerceptionHealth, Masks, \
     PersonDetectorModel, PersonSegmenterModel, PlayerSelector, PoseDetectorModel, Poses, PoseTrackCodec, player_gates
 from modules.utils import PerformanceTimer
@@ -70,7 +70,6 @@ class HDTrioMain:
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec, self.masks_codec]
         played: list[TrackHeader] = [*self.camera_codec.headers] + (self.masks_codec.headers if replaying_masks else [])
         self.video_recorder = Recorder(self.settings.setup.sequencer.session.video, num_cams, codecs, data_path=DATA_PATH)
-        self.pose_recorder = PoseRecorder(self.settings.setup.sequencer.session.pose, data_path=DATA_PATH)
 
         # CAMERA
         self.cameras: list[Camera | replay.Camera] = []
@@ -173,7 +172,6 @@ class HDTrioMain:
                                                                                    self.similarity_hold))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
-            self.pipeline.add_frames_callback(stage, partial(self.pose_recorder.submit_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
@@ -194,7 +192,7 @@ class HDTrioMain:
         self.sequencer.add_state_callback(self.intro.set_sequencer_state)
 
         # SESSION — one run of the sequencer, recorded or not: its card, OSC's commands and the sequencer's end start and end it
-        self.session = Session(self.settings.setup.sequencer.session, self.sequencer, self.video_recorder, self.pose_recorder)
+        self.session = Session(self.settings.setup.sequencer.session, self.sequencer, self.video_recorder)
         self.session_osc = OscReceiver(self.settings.setup.sequencer.session.osc)
         self.session_osc.bind('/start/recording', self._on_osc_start_recording)
         self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
@@ -360,7 +358,6 @@ class HDTrioMain:
         self.pipeline.stop()
         self.perception_frame_join.stop()
         self.video_recorder.stop()
-        self.pose_recorder.close()        # each writes the chunk it is on and lets go of its settings
 
         self.player_selector.stop()
         self.osc_sound.stop()

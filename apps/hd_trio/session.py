@@ -1,9 +1,8 @@
-"""Session: one run of the sequencer, recorded or not, and the link between the session's two recorders."""
+"""Session: one run of the sequencer, recorded or not."""
 
 import logging
 from threading import Lock
 
-from modules.pose import PoseRecorder
 from modules.recording import Recorder
 
 from .settings import SessionGroup
@@ -12,27 +11,18 @@ from .hd_trio_sequencer import HdTrioSequencer
 logger = logging.getLogger(__name__)
 
 
-def connect_recorders(video_recorder: Recorder, pose_recorder: PoseRecorder) -> None:
-    """The poses recorded with the video: into its folder, cut at its cuts, stopped at its stop."""
-    video_recorder.add_start_callback(pose_recorder.start)
-    video_recorder.add_cut_callback(pose_recorder.cut)
-    video_recorder.add_stop_callback(pose_recorder.stop)
-
-
 class Session:
-    """Starts the sequencer and, with `record` on, the video recording, which the poses' follows; ends both. The sequencer's
+    """Starts the sequencer and, with `record` on, the recording; ends both. The sequencer's
     end ends it too. Its buttons, `start` and `stop`, are its card's; `recording` is the video recorder's
     own lamp."""
 
-    def __init__(self, settings: SessionGroup, sequencer: HdTrioSequencer, video_recorder: Recorder,
-                 pose_recorder: PoseRecorder) -> None:
+    def __init__(self, settings: SessionGroup, sequencer: HdTrioSequencer, video_recorder: Recorder) -> None:
         self.settings = settings
         self._sequencer = sequencer
         self._video_recorder = video_recorder
         self._lock = Lock()
         self._running: bool = False
 
-        connect_recorders(video_recorder, pose_recorder)
         sequencer.add_end_callback(self.end)
         settings.bind(SessionGroup.start, self._on_start)
         settings.bind(SessionGroup.stop, self._on_stop)
