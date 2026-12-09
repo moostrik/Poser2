@@ -64,8 +64,8 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    the window (`ViewWindow.pose`, the frame of its `update`), so the lines stay at the image's capture time; the intro
    figure's `intro_pose` the same, from the intro's window. Each is placed by its window and drawn in the color it is
    handed (`color`: the player's, the intro's); `view_pose` and `intro_pose` stay layers the states compose into the
-   final picture through the LUT (`StateLayer.compose`, with the fluid and the silhouette), the pose monitor a
-   viewport's. `draw_anchors` moves to `PoseLineLayerSettings`; `ViewPoseLayer`, `ViewPoseLayerSettings`,
+   final picture through the LUT (`StateLayer.compose`, with the fluid and the silhouette, which carries the foreground) **(seen)**; the pose
+   monitor keeps its own `color`, or the player's with `player_color`, and draws only into a viewport. `draw_anchors` moves to `PoseLineLayerSettings`; `ViewPoseLayer`, `ViewPoseLayerSettings`,
    `PosePlacement` and `ViewWindow.crop_pose_points` go. The pose monitor and the `VIEW_POSE` monitor stay two
    monitors of one class: the first a stage's pose with its features, for the operator, the second the screens'
    layer. Nothing on the screens changes **(deduction)**. The saved values keep their names (`line_width`,
