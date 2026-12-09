@@ -50,6 +50,21 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    `studio.json` into the flow presets (`data/presets/FlowSettings/studio.json`, `umu.json`), and the viewports
    presets' monitor name. The docstrings of `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio
    tests (the flow presets load with nothing left over) and pyright; the panel by him.
+3. **One class draws a pose's lines.** Problem: two classes draw the player's pose as lines on the centered view,
+   both with `PosePointLines` and both placed by the view's `ViewWindow` **(seen)**: `ViewPoseLayer`, the screens'
+   `view_pose` and the intro figure's `intro_pose`, takes the points the window placed at the view's capture
+   (`crop_pose_points`) and draws them every tick, with `line_width`, `line_smooth`, `use_scores` and `draw_anchors`
+   (the shoulders', hips' and ankles' midpoints); `PoseLineLayer`, the pose monitor's lines since 0b8fb792, reads a
+   stage's pose from a board, has the window place its points (`PointPlacement`) and draws again only when the pose,
+   the window or the look changed, with `use_scores` and `color`, its width and smoothing set by its owner. Fix:
+   `PoseLineLayer` is the one class: `view_pose` is one on the board at `Stage.LERP` in the player's color,
+   `intro_pose` one on the intro's frames (`Intro.frames`) in the intro's color, each placed by its window;
+   `draw_anchors` moves to `PoseLineLayerSettings`; `ViewPoseLayer`, `ViewPoseLayerSettings`, `PosePlacement` and
+   `ViewWindow.crop_pose_points` go. The pose monitor and the `VIEW_POSE` monitor stay two monitors of one class: the
+   first a stage's pose with its features, for the operator, the second the screens' layer. The lines then follow the
+   LERP pose at the tick, not the pose at the view's capture **(deduction: the one change one may see)**. The saved
+   values keep their names (`line_width`, `line_smooth`, `use_scores`, `draw_anchors`) in `view_pose` and the intro's
+   `pose`. Check: hd_trio tests and pyright; the lines on the screens and in the pose monitor by him.
 
 ## On location (later)
 
