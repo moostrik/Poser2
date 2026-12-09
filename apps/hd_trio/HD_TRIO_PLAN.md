@@ -37,36 +37,29 @@ time monitors stay monitors that draw data.
    (`BridgeInput`), `mask`, new, the view's mask filled with the player's color, made once per camera, and
    `foreground`, the view's image graded toward it, the mask its alpha; `Foreground` and `Colorize` become one class;
    "track color" becomes "player color" everywhere it names this. The saved values move and rename with it, none lost
-   (the flow presets' `color`). Check: hd_trio tests and pyright; the color's monitor by him.
-2. **The figure: one class draws a pose's lines, a stage with ports.** Problem: two classes draw the player's pose
-   as lines on the centered view, both with `PosePointLines` and both placed by the view's `ViewWindow` **(seen)**:
-   `ViewPoseLayer`, the screens' `view_pose` and the intro figure's `intro_pose`, takes the points the window placed
-   at the view's capture (`crop_pose_points`) and draws them every tick, with `line_width`, `line_smooth`,
-   `use_scores` and `draw_anchors` (the shoulders', hips' and ankles' midpoints); `PoseLineLayer`, the pose monitor's
-   lines since 0b8fb792, reads a stage's pose from a board, has the window place its points (`PointPlacement`) and
-   draws again only when the pose, the window or the look changed, with `use_scores` and `color`, its width and
-   smoothing set by its owner. The screens' lines lie on the view's image, which is at its capture time, so the view's
-   window is placed from the pose at that time (`pose_at`, bc3ff0f2) and `ViewPoseLayer` draws that pose **(seen)**.
-   Fix: `PoseLineLayer` is the one class, its pose from a source it is given instead of a board's stage: the pose
-   monitor's, its board at its stage (`board.get_frame(stage, track_id)`, as now); the screens', the pose its
-   view's window was placed with, kept by the window (`ViewWindow.pose`, the frame of its `update`), so the lines stay
-   at the image's capture time; the intro figure's the same, from the intro's window. Each is placed by its window
-   and drawn in the color it is handed (`color`: the player's, the intro's); the pose monitor keeps its own `color`,
-   or the player's with `player_color`, and draws only into a viewport. The screens' lines become a stage of the
-   chain, `figure` (`ChainLayers.figure`), its ports `player` and `intro` (the intro figure's),
-   `FlowStage.FIGURE`; its group, `RenderSettings.view_pose` now, becomes `FlowSettings.figure` after the color, the intro's look stays in the intro (`sequencer.intro.pose`);
-   `Monitor.VIEW_POSE` becomes `Monitor.FIGURE`, a `Monitor2DLayerSettings` kind; "view pose" goes from the
-   code and the documents. `draw_anchors` moves to `PoseLineLayerSettings`;
-   `ViewPoseLayer`, `ViewPoseLayerSettings`, `PosePlacement` and `ViewWindow.crop_pose_points` go. Nothing on the
-   screens changes **(deduction)**. The saved values keep their names (`line_width`, `line_smooth`, `use_scores`,
-   `draw_anchors`), moved from `render.view_pose` in `umu.json` and `studio.json` into the flow presets' `figure`,
-   and the viewports presets' monitor name. Check: hd_trio tests
-   and pyright; the lines on the screens and in the pose monitor by him.
+   (the flow presets' `color`). Check: hd_trio tests and pyright; the color's monitor, its `mask` port included, by
+   him.
+2. **The figure: the screens' pose lines, hd_trio's own stage with ports.** Problem: the screens' lines
+   (`view_pose`) and the intro figure's (`intro_pose`) are `ViewPoseLayer`s, which sit in
+   `modules/render/modules/pose/lines/view_pose_layer.py` with `ViewPoseLayerSettings`, `PosePlacement` and
+   `landmark_midpoint`, though only hd_trio uses them **(seen)**; their group is the render tab's `view_pose`, they
+   have no ports, and "view pose" names them. Each draws the points its `ViewWindow` placed at the view's capture
+   (`crop_pose_points`), so the lines lie on the view's image **(seen)**. Fix: the four move to
+   `apps/hd_trio/render/layers/` as the stage `figure`: its layer and settings class (names: question, his), its
+   ports `player` and `intro` (the intro figure's), `ChainLayers.figure`, `FlowStage.FIGURE`; its group,
+   `RenderSettings.view_pose` now, becomes `FlowSettings.figure` after the color; the intro's look stays in the
+   intro (`sequencer.intro.pose`); `Monitor.VIEW_POSE` becomes `Monitor.FIGURE`, a `Monitor2DLayerSettings` kind;
+   "view pose" goes from the code and the documents. It draws as now, from `crop_pose_points`, with `draw_anchors`.
+   The general `PoseLineLayer` and the pose monitor stay as they are. The saved values keep their names
+   (`line_width`, `line_smooth`, `use_scores`, `draw_anchors`), moved from `render.view_pose` in `umu.json` and
+   `studio.json` into the flow presets' `figure`, and the viewports presets' monitor name. Check: hd_trio tests and
+   pyright; the lines on the screens by him.
 3. **The silhouette: the similarity mask, a stage with ports.** Problem: it draws each camera's mask in its player's
    color, weighted by the players' similarity, and its own mask mixed with the foreground as the players move alike
    **(seen)**; its name says neither, its settings sit in the render tab beside what serves the operator's window,
-   and its steps sit in private Fbos. Fix: renamed `similarity_mask` (`SimilarityMaskLayer`,
-   `SimilarityMaskLayerSettings`, `ChainLayers.similarity_mask`, `Monitor.SIMILARITY_MASK`, `render_states.py`, the
+   and its steps sit in private Fbos. Fix: renamed `similarity_mask` and moved from
+   `modules/render/modules/pose/similarity_silhouette_layer.py`, which only hd_trio uses **(seen)**, to
+   `apps/hd_trio/render/layers/` (`SimilarityMaskLayer`, `SimilarityMaskLayerSettings`, `ChainLayers.similarity_mask`, `Monitor.SIMILARITY_MASK`, `render_states.py`, the
    documents), its group moved from `RenderSettings` to `FlowSettings` after the figure, in the data's order: it
    reads the color stages' ports (step 1), not the fluid. It reads every camera's `mask` and its own `foreground` and
    keeps what depends on the similarity and the motion: its ports `own_mix` (the own `mask` and the `foreground`)
@@ -123,5 +116,8 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
+- Keep settings files in sync with code changes: every step (`umu.json`, `studio.json`, the flow and viewports presets)
+- A panel holds the settings of its classes, a group each, in the order of its pipeline or execution: the flow tab, steps 1–4
+- Use no synonyms for one concept across modules; when a term changes, rename it everywhere in the same change: "player color", "figure", "similarity mask"
+- A layer that is not general and that one app uses sits in `apps/<app>/render/layers/`: steps 2 and 3
 - Rely on running the real-time system for integration: the on-location camera test
