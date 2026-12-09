@@ -56,15 +56,19 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    (`crop_pose_points`) and draws them every tick, with `line_width`, `line_smooth`, `use_scores` and `draw_anchors`
    (the shoulders', hips' and ankles' midpoints); `PoseLineLayer`, the pose monitor's lines since 0b8fb792, reads a
    stage's pose from a board, has the window place its points (`PointPlacement`) and draws again only when the pose,
-   the window or the look changed, with `use_scores` and `color`, its width and smoothing set by its owner. Fix:
-   `PoseLineLayer` is the one class: `view_pose` is one on the board at `Stage.LERP` in the player's color,
-   `intro_pose` one on the intro's frames (`Intro.frames`) in the intro's color, each placed by its window;
-   `draw_anchors` moves to `PoseLineLayerSettings`; `ViewPoseLayer`, `ViewPoseLayerSettings`, `PosePlacement` and
-   `ViewWindow.crop_pose_points` go. The pose monitor and the `VIEW_POSE` monitor stay two monitors of one class: the
-   first a stage's pose with its features, for the operator, the second the screens' layer. The lines then follow the
-   LERP pose at the tick, not the pose at the view's capture **(deduction: the one change one may see)**. The saved
-   values keep their names (`line_width`, `line_smooth`, `use_scores`, `draw_anchors`) in `view_pose` and the intro's
-   `pose`. Check: hd_trio tests and pyright; the lines on the screens and in the pose monitor by him.
+   the window or the look changed, with `use_scores` and `color`, its width and smoothing set by its owner. The
+   screens' lines lie on the view's image, which is at its capture time, so the view's window is placed from the pose
+   at that time (`pose_at`, bc3ff0f2) and `ViewPoseLayer` draws that pose **(seen)**. Fix: `PoseLineLayer` is the one
+   class, its pose from a source it is given instead of a board's stage: the pose monitor's, its board at its stage
+   (`board.get_frame(stage, track_id)`, as now); `view_pose`'s, the pose its view's window was placed with, kept by
+   the window (`ViewWindow.pose`, the frame of its `update`), so the lines stay at the image's capture time; the intro
+   figure's `intro_pose` the same, from the intro's window. Each is placed by its window and drawn in its color (the
+   player's, the intro's). `draw_anchors` moves to `PoseLineLayerSettings`; `ViewPoseLayer`, `ViewPoseLayerSettings`,
+   `PosePlacement` and `ViewWindow.crop_pose_points` go. The pose monitor and the `VIEW_POSE` monitor stay two
+   monitors of one class: the first a stage's pose with its features, for the operator, the second the screens'
+   layer. Nothing on the screens changes **(deduction)**. The saved values keep their names (`line_width`,
+   `line_smooth`, `use_scores`, `draw_anchors`) in `view_pose` and the intro's `pose`. Check: hd_trio tests and
+   pyright; the lines on the screens and in the pose monitor by him.
 
 ## On location (later)
 
