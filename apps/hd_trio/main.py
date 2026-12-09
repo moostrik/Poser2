@@ -35,7 +35,7 @@ CAM_PLAYERS: int = 1                                # the players one camera hol
 POSE_MODEL: PoseDetectorModel = PoseDetectorModel.RTMPOSE_L
 
 
-class HDTrioMain:
+class HdTrioMain:
     def __init__(self, simulation: bool = False, interface: bool = True) -> None:
         self.is_running: bool = False
         self.is_finished: bool = False
