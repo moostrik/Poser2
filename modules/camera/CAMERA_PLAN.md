@@ -43,7 +43,8 @@ conversion of the recordings on disk (hd_trio's -sim and HDgamma's research ones
   recording, replay, the converter, the documents and the glossary.
 - `apps/hd_trio/research/convert_recording.py` writes the `readings` track too: the old layout has none, so each
   frame gets an empty row (`readings_row(None, ...)`), as a camera without readings records. Without it a converted
-  recording lacks a track hd_trio's -sim asks for, and its health is amber **(seen)**.
+  recording lacks a track hd_trio's -sim would ask for **(seen)**. Until then hd_trio's player plays the color only
+  (`main.py` `played`); with the batch it asks for the `metadata` track again.
 
 ## Rules it touches
 

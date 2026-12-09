@@ -3,7 +3,7 @@
 import logging
 from functools import partial
 
-from modules.camera import CameraFrame, CameraHealth, CameraTrackCodec, CameraTracklets, Projection, TrackletTrackCodec, frame_size, replay
+from modules.camera import COLOR_TRACK, CameraFrame, CameraHealth, CameraTrackCodec, CameraTracklets, Projection, TrackletTrackCodec, frame_size, replay
 from modules.camera.oakd import Camera, ModelPipeline, WarpSettings
 from modules.recording import Player, Recorder, TrackCodec, TrackHeader
 from modules.settings import SettingsStore
@@ -57,7 +57,8 @@ class HDTrioMain:
         self.board = RenderBoard()
 
         # RECORDERS — what the app records: the camera's color, the PC's tracklets, the poses and the masks; it plays the
-        # camera's tracks only, which the PC's perception runs on as live
+        # camera's color only, which the PC's perception runs on as live; its readings not yet, as the converted -sim
+        # recordings hold none (CAMERA_PLAN.md, the recording format changes)
         pc = self.settings.setup.perception
         image_sizes: list[tuple[int, int]] = [frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)
                                               for cam in self.settings.setup.camera.cameras[:num_cams]]
@@ -67,7 +68,7 @@ class HDTrioMain:
         self.pose_codec = PoseTrackCodec()
         self.masks_codec = segmentation.SegmentationMasksTrackCodec(CAM_PLAYERS, mask_size, image_sizes)
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec, self.masks_codec]
-        played: list[TrackHeader] = [*self.camera_codec.headers]
+        played: list[TrackHeader] = [h for h in self.camera_codec.headers if h.name == COLOR_TRACK]
         self.video_recorder = Recorder(self.settings.setup.sequencer.session.video, num_cams, codecs, data_path=DATA_PATH)
 
         # CAMERA
