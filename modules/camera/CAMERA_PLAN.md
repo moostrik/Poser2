@@ -38,16 +38,19 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
 Changes that rename or reshape what a recording holds, gathered here so they are made at once, with one
 conversion of the recordings on disk (hd_trio's -sim and HDgamma's research ones) (Matthias, 2026-12-09).
 
-- The `readings` track and `FrameReadings` become `metadata` and `FrameMetadata`: what a camera reports with each
-  frame (tilt, roll, exposure, ISO), named as libcamera, picamera2 and Android Camera2 name it. Everywhere: camera,
-  recording, replay, the converter, the documents and the glossary.
-- `apps/hd_trio/research/convert_recording.py` writes the `readings` track too: the old layout has none, so each
-  frame gets an empty row (`readings_row(None, ...)`), as a camera without readings records. Without it a converted
+- The `readings` track goes: it is one bag of three things a frame carries, the IMU's tilt and roll, the sensor's
+  exposure and ISO, and in a fed run its source frame **(seen, `track_codec.py`, `frame.py`)**, while the camera's
+  settings keep these as parts. A recording follows the parts: an `imu` track (tilt, roll) and a `sensor` track
+  (exposure, ISO), each named after its part and written by a camera that has that part, and a `source` track (chunk,
+  frame) only in a fed run. `FrameReadings` goes the same way: the frame carries each part's values. Everywhere:
+  camera, recording, replay (the IMU part holds the recorded tilt and roll), the converters, the documents and the
+  glossary.
+- `apps/hd_trio/research/convert_recording.py` writes the `imu` and `sensor` tracks too: the old layout has none,
+  so each frame gets an empty row, as a camera that reported nothing records. Without it a converted
   recording lacks a track hd_trio's -sim would ask for **(seen)**. Until then hd_trio's player plays the color only
-  (`main.py` `played`); with the batch it asks for the `metadata` track again.
-- The converter keeps each packet's display order on ffmpeg 9.1 (hd_trio's plan,
-  [HD_TRIO_PLAN.md](../../apps/hd_trio/HD_TRIO_PLAN.md)): built before the batch; the research recordings, converted
-  on the older ffmpeg, need no conversion for it.
+  (`main.py` `played`); with the batch it asks for the `imu` and `sensor` tracks again.
+- The converter keeps each packet's display order (hd_trio's plan, [HD_TRIO_PLAN.md](../../apps/hd_trio/HD_TRIO_PLAN.md)):
+  built before the batch, so the one conversion is right.
 
 ## Rules it touches
 

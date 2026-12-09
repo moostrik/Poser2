@@ -12,25 +12,6 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
-## A. The converter keeps the display order
-
-1. **Each packet's pts kept apart from its dts on ffmpeg 9.1.** Problem: the v1 clips hold B-frames, each packet's
-   pts apart from its dts (the first clip of `intro`: pts 0, 2048, 1024, … against dts −1024, −512, 0, …); the
-   recordings converted on iAAi's ffmpeg 9.1 have pts = dts on every packet (`test_0`: 0, 1, 2, … 396) with the
-   B-frames still in them (295 of 397, `has_b_frames` 2), so their frames play out of order and the reader logs
-   "non monotonically increasing dts" at each end **(seen)**. `join_clips` in
-   `apps/hd_trio/research/convert_recording.py` writes its `setts` expressions in frame units with `time_base=1/23`;
-   9.1 evaluates them in the input time base and rescales the result to `time_base` (with `pts=PTS+1000` it gives
-   (PTS+1000)·23/12288), so the 1–5 frame offset rounds to 0 **(seen)**. The older ffmpeg on HDgamma took them as in
-   `time_base`, and its research conversions keep the order **(site fact, HD Gamma)**. The check compares the packets'
-   data, not their timestamps, so it passed **(seen)**. Fix: the expressions in the input time base through `TB`:
-   `dts=N/(23*TB)`, `pts=(N+(PTS-DTS)/DURATION)/(23*TB)`, `duration=1/(23*TB)`, the `STARTPTS`/`STARTDTS` terms
-   likewise (on that clip the pts−dts offsets in frames come out 2, 5, 2, 0, 1, 5, 2, 0, the source's, and it
-   decodes clean **(seen)**); the check also compares each packet's pts−dts offset, in frames, with the source's.
-   Then `test_0`–`test_4` are converted again, the present ones to `test_video/old`. Until this is built HDgamma
-   converts on its old ffmpeg only. HD Gamma, whose converter it is, told. Check: the research tests with a clip with
-   B-frames; the converted `test_0`'s pts−dts offsets equal the source's (ffprobe).
-
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
