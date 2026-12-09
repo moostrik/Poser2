@@ -12,21 +12,6 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
-## A. The screens' chain: one stage per job, each with ports to monitor
-
-The screens' chain, its stages each with ports to monitor, is in [HD_TRIO.md](HD_TRIO.md); the final picture stays
-the composition's output, which viewport 0 shows on the screens (his word, 2026-12-09). What is left:
-
-1. **The fluid's motion fade through its input.** Problem: the fluid's density fades by its player's motion, as in
-   main's hd_trio (`FluidLayer` wrote `density.fade_time = 18 - motion² · 14`), but the motion reaches the fluid by a
-   side method: `_run_fluids` calls `MotionFadeFluid2DLayer.set_motion`, which writes `MotionFadeFluid2D.fade_time`, a
-   plain attribute its `_advect_density` reads **(seen)**. The states' fades of the fluid are its opacity in the final
-   picture, as in main's show stages (`render_stages.py`), and stay in the final picture **(seen)**. Fix:
-   hd_trio's fluid takes its own input, a `FluidInput` subclass with the player's `AngleMotion` beside the injections,
-   which `_run_fluids` hands it (`set_input`); `MotionFadeFluid2DLayer` narrows its input to that subclass (`isinstance`; `FluidLayer`'s
-   input is typed `FluidInput`) and works out the fade from the motion in its update, as now; `set_motion` and the attribute write go; `modules/` untouched. Check: hd_trio tests and pyright; the fade on
-   the screens and `fade_time_used` by him.
-
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
@@ -47,5 +32,4 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Keep settings files in sync with code changes: every step (`umu.json`, `studio.json`, the flow and viewports presets)
 - Rely on running the real-time system for integration: the on-location camera test

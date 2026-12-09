@@ -24,7 +24,7 @@ from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage
     HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
-from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, SimilarityLayer, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, SimilarityLayer, MotionFadeFluid2DInput, MotionFadeFluid2DLayer
 from .chain import ChainLayers, ChainStage, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -381,14 +381,13 @@ class HdTrioRender(Render):
             motion_value: float = float(pose[AngleMotion].value) if pose is not None and AngleMotion in pose else 0.0
             similarities: np.ndarray = (np.nan_to_num(pose[Similarity].values) if pose is not None and Similarity in pose
                                         else np.zeros(self.max_players)) * self._similarity_scales[i]
-            fluid.set_motion(motion_value)
             injections: list[render.Injection] = []
             for j, bridge in bridges.items():
                 output: render.BridgeOutput = bridge.output
                 weight: float = motion_value if j == i else (float(similarities[j]) if j < len(similarities) else 0.0)
                 injections.append(render.Injection(output.velocity, output.density, output.color, output.temperature,
                                                    output.acceleration, weight=weight, expansion=output.expansion))
-            fluid.set_input(render.FluidInput(self._dt, injections))
+            fluid.set_input(MotionFadeFluid2DInput(self._dt, injections, motion=motion_value))
             fluid.update()
         self._show_fade_times()
 

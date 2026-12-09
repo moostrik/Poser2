@@ -4,4 +4,4 @@ from .view import ViewWindow, ViewInput, ViewOutput, ViewLayer
 from .color import PlayerColorInput, PlayerColorOutput, PlayerColorLayer
 from .figure_layer import FigureLayer
 from .similarity import SimilarityLayer
-from .motion_fade_fluid_2d_layer import MotionFadeFluid2DLayer
+from .motion_fade_fluid_2d_layer import MotionFadeFluid2DInput, MotionFadeFluid2DLayer

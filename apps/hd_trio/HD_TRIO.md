@@ -127,7 +127,8 @@ player's motion, and gives it to the similarity. Each screen's density fades fas
 from `fade_time_still` at rest to `fade_time_moving` at full motion, along the motion squared, on the fluid card
 (`MotionFadeFluid2DLayerSettings`), which shows each screen's fade now in `fade_time_used`; the card's
 `density.fade_time` is hidden. The fluid is hd_trio's `MotionFadeFluid2D`, which fades its density by the time its
-layer (`MotionFadeFluid2DLayer`) works out from the motion it is handed each tick, so the modules' fluid stays as it is.
+layer (`MotionFadeFluid2DLayer`) works out from the motion in its input (`MotionFadeFluid2DInput`, a `FluidInput`
+with the player's `AngleMotion`), so the modules' fluid stays as it is.
 
 ## The intro figure
 
