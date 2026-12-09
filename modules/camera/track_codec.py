@@ -177,8 +177,8 @@ class CameraTrackCodec:
     def info(self, sample: Sample) -> dict[str, dict[str, Any]]:
         frame: CameraFrame = sample.item
         if frame.kind == FrameType.VIDEO:
-            height: int = frame.image.shape[0] * 2 // 3 if frame.nv12 else frame.image.shape[0]
-            return {COLOR_TRACK: {'width': frame.image.shape[1], 'height': height, 'intrinsics': frame.intrinsics,
+            width, height = frame.size
+            return {COLOR_TRACK: {'width': width, 'height': height, 'intrinsics': frame.intrinsics,
                             'mirror': frame.mirror, 'straightened': frame.straightened}}
         return {DEPTH_TRACK: {'alignment': asdict(frame.alignment) if frame.alignment is not None else None, 'step': DEPTH_STEP_MM}}
 

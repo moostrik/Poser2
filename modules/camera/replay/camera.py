@@ -127,7 +127,7 @@ class Camera:
         reprojection: Reprojection | None = None
         if frame.kind == FrameType.VIDEO:
             self.video.add(arrival, frame.timestamp)
-            size: tuple[int, int] = (frame.image.shape[1], frame.image.shape[0] * 2 // 3 if frame.nv12 else frame.image.shape[0])
+            size: tuple[int, int] = frame.size
             self._update_tilt(frame, size)
             if not frame.straightened:
                 reprojection = (self.tilt_correction.reprojection if self.tilt_correction is not None

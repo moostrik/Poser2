@@ -138,15 +138,9 @@ def nv12_to_rgb(y: torch.Tensor, uv: torch.Tensor) -> torch.Tensor:
     return rgb.clamp_(0.0, 255.0).div_(255.0)
 
 
-def frame_size(frame: CameraFrame) -> tuple[int, int]:
-    """A color frame's own size, NV12's luma rows."""
-    image: np.ndarray = frame.image
-    return (image.shape[1], image.shape[0] * 2 // 3 if frame.nv12 else image.shape[0])
-
-
 def straight_size(frame: CameraFrame) -> tuple[int, int]:
     """The size the uploader makes of a color frame: its reprojection's, else its own."""
-    return frame.reprojection.size if frame.reprojection is not None else frame_size(frame)
+    return frame.reprojection.size if frame.reprojection is not None else frame.size
 
 
 def mirrored(image: torch.Tensor, frame: CameraFrame) -> torch.Tensor:
@@ -216,7 +210,7 @@ class ImageUpload:
     def _mesh(self, frame: CameraFrame, device: torch.device) -> torch.Tensor:
         """The frame's camera's map at its mesh's nodes, on `device`, made once per reprojection."""
         assert frame.reprojection is not None
-        return self._meshes.get(frame.cam_id, frame.reprojection, frame_size(frame), device)
+        return self._meshes.get(frame.cam_id, frame.reprojection, frame.size, device)
 
     def _upload_torch(self, gpu: torch.Tensor, frames: list[CameraFrame]) -> list[torch.Tensor]:
         """The stack converted, straightened and mirrored by torch ops; a stack's frames share their straight size, so

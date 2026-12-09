@@ -68,6 +68,11 @@ class CameraFrame:
         if self.straightened and (self.reprojection is not None or self.mirror):
             raise ValueError(f'camera {self.cam_id}: a straight frame carries no reprojection and no mirror')
 
+    @property
+    def size(self) -> tuple[int, int]:
+        """The picture's (width, height), px: NV12's luma rows."""
+        return (self.image.shape[1], self.image.shape[0] * 2 // 3 if self.nv12 else self.image.shape[0])
+
 
 def bgr_frame(frame: CameraFrame) -> CameraFrame:
     """The frame with its NV12 image converted to BGR, for a consumer that keeps the image on the host; any other
@@ -85,8 +90,7 @@ def straight_image(frame: CameraFrame) -> np.ndarray:
         return frame.image
     if not frame.nv12:
         return np.ascontiguousarray(_straight(frame.image, frame))
-    rows: int = frame.image.shape[0] * 2 // 3
-    width: int = frame.image.shape[1]
+    width, rows = frame.size
     y: np.ndarray = _straight(frame.image[:rows], frame)
     uv: np.ndarray = _straight(frame.image[rows:].reshape(rows // 2, width // 2, 2), frame)    # a pair is one pixel
     return np.concatenate((y, uv.reshape(uv.shape[0], uv.shape[1] * 2)))
