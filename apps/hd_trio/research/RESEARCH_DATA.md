@@ -9,15 +9,17 @@ version computed the movement similarity is in `C:\Developer\DATA\MOVEMENT_SIMIL
 Start `C:\Developer\DATA\work\matthias\hd_player\hd_player.exe` and choose a recording's folder. The three cameras play
 side by side, each with its player's pose (yellow) and mask (green).
 
-| Key                 | Does                         |
-|---------------------|------------------------------|
-| space               | play, pause                  |
-| left, right arrow   | one frame back, forward      |
-| down, up arrow      | 10 s back, forward           |
-| the slider          | go to a frame                |
-| `p`, `m`            | show or hide poses, masks    |
-| `o`                 | open another recording       |
-| `q`, Esc            | quit                         |
+The top row holds the `open` button (another recording; it starts in the last recording's folder) and a checkbox per
+track the recording holds: unchecking one hides it. The bottom row holds the play/pause button, the timeline (click or
+drag it to go to a moment) and the previous and next frame buttons. Playback loops at the end.
+
+| Key                         | Does                         |
+|-----------------------------|------------------------------|
+| space                       | play, pause                  |
+| left, right arrow (`,` `.`) | one frame back, forward      |
+| down, up arrow (`[` `]`)    | 10 s back, forward           |
+| `o`                         | open another recording       |
+| `q`, Esc                    | quit                         |
 
 The top line shows the frame of camera 0, its time in seconds from the start and "(estimated)" for a converted
 recording; each camera shows its frame captured nearest to it.

@@ -86,7 +86,10 @@ and clicked. An unchecked track is only hidden: it keeps being decoded, so a cli
 has its drawing (boxes with their `track_id`, players marked on their box, poses, the mask tinted on the CPU at the
 drawn size, the mask boxes); a line track it does not know gets its checkbox and its values as text under its camera.
 The keys are in [RESEARCH_DATA.md](RESEARCH_DATA.md#watching-a-recording). The `open` dialog is Tk's, as OpenCV has
-none; it starts in the open recording's parent folder.
+none. It starts in the last opened recording's parent folder, its version folder, kept in
+`%LOCALAPPDATA%\HD player\last_recording.txt` (`LastRecording`): HD player has no settings, and its build folder is
+replaced at each build. A recording given on the command line counts as opened. Without the file, or when its folder
+is gone, the dialog starts in its own folder, logged once. Tk's folder dialog cannot select a folder in it.
 
 ### The build
 

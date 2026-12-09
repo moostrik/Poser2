@@ -1,7 +1,8 @@
 """HD player: an hd_trio recording's cameras side by side in one OpenCV window, every track they hold drawn on them,
 played by the recording player (`modules.recording`'s `Player`): each camera's frames at their recorded capture
 times, decoded by ffmpeg on the CPU, or on the chip `--decoder` names when its trial decode passes there. A
-recording is opened with the `open` button, from the command line, or through a folder dialog when none is given.
+recording is opened with the `open` button, from the command line, or through a folder dialog when none is given; the
+dialog starts in the last opened recording's version folder (`LastRecording`).
 
     python -m apps.hd_trio.research.hd_player [RECORDING] [--height PIXELS] [--decoder CPU|iGPU|GPU]
 
@@ -16,6 +17,7 @@ puts each tile, those boxes, `tracklets` (each box with its id), `players` (thei
 track it does not know is written under its camera, its rows of the frame shown."""
 
 import logging
+import os
 import time
 from argparse import ArgumentParser
 from dataclasses import dataclass
@@ -82,6 +84,7 @@ PLAY_PAUSE: str = 'play/pause'
 STEP_BACK: str = 'previous frame'
 STEP: str = 'next frame'
 BUTTON_WIDTH: int = 40                  # px of a transport button
+LAST_RECORDING: Path = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'HD player' / 'last_recording.txt'
 
 
 class Recording:
@@ -274,12 +277,50 @@ class Control:
 
 # ── The player ────────────────────────────────────────────────────────
 
+class LastRecording:
+    """The last recording HD player opened, kept in a small file in the user's own app data, so the open dialog starts
+    beside it in the next run too. A file it cannot read or write, or a recording that is gone, is logged once."""
+
+    def __init__(self, file: Path = LAST_RECORDING) -> None:
+        self.file: Path = file
+        self._told: bool = False
+
+    def _tell(self, text: str, *args: Any) -> None:
+        if not self._told:
+            self._told = True
+            logger.info(text, *args)
+
+    def start(self) -> Path | None:
+        """The folder the open dialog starts in: the last recording's parent, its version folder; None where there is
+        none, for the dialog's own start."""
+        try:
+            folder = Path(self.file.read_text(encoding='utf-8').strip())
+        except FileNotFoundError:
+            self._tell('No last recording in %s: the open dialog starts in its own folder', self.file)
+            return None
+        except (OSError, UnicodeDecodeError) as e:
+            self._tell('The last recording in %s is not read (%s): the open dialog starts in its own folder', self.file, e)
+            return None
+        if not folder.parent.is_dir():
+            self._tell("The last recording's folder %s is gone: the open dialog starts in its own folder", folder.parent)
+            return None
+        return folder.parent
+
+    def remember(self, folder: Path) -> None:
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            self.file.write_text(str(folder.resolve()), encoding='utf-8')
+        except OSError as e:
+            self._tell('The last recording is not kept in %s: %s', self.file, e)
+
+
 class HdPlayer:
     """The window and its loop around the recording player; see the module docstring. The player hands each camera's
     captures over on its readers' threads; the window shows the latest of each camera as they come."""
 
-    def __init__(self, height: int, decoder: Hardware = DECODER) -> None:
+    def __init__(self, height: int, decoder: Hardware = DECODER, last: LastRecording | None = None) -> None:
         self.height: int = height
+        self.last: LastRecording = last if last is not None else LastRecording()
         self.asked_decoder: Hardware = decoder
         self.decoder: Hardware = Hardware.CPU
         self.recording: Recording | None = None
@@ -327,6 +368,7 @@ class HdPlayer:
         player = Player(settings, recording.num_cams, recording.needs, str(folder.parent))
         player.add_capture_callback(self._on_capture)
         self.recording, self.settings, self.player = recording, settings, player
+        self.last.remember(folder)
         self.shown = {track: self.shown.get(track, True) for track in recording.tracks}
         self.place = 0
         player.start()
@@ -463,7 +505,7 @@ class HdPlayer:
                 self.key(key)
             if self._open_asked:
                 self._open_asked = False
-                folder: Path | None = ask_folder(self.recording.folder.parent)
+                folder: Path | None = ask_folder(self.last.start() or self.recording.folder.parent)
                 if folder is not None:
                     self.open(folder)
         self.close()
@@ -636,10 +678,11 @@ def main() -> None:
                         default=DECODER.name, help='the chip the pictures are decoded on; the CPU where it cannot')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
-    folder: Path | None = args.recording or ask_folder()
+    last = LastRecording()
+    folder: Path | None = args.recording or ask_folder(last.start())
     if folder is None:
         return
-    player = HdPlayer(args.height, Hardware[args.decoder])
+    player = HdPlayer(args.height, Hardware[args.decoder], last)
     started: float = time.perf_counter()
     try:
         if player.open(folder):

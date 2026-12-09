@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 
 from apps.hd_trio.research.convert_recording import convert
-from apps.hd_trio.research.hd_player import PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, Recording, \
-    draw_mask, draw_players, draw_pose, draw_tracklets, line_text
+from apps.hd_trio.research.hd_player import PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
+    LastRecording, Recording, draw_mask, draw_players, draw_pose, draw_tracklets, line_text
 from apps.hd_trio.research.tests.test_convert_recording import make_clip
 from modules.video import Hardware, available
 
@@ -37,7 +37,8 @@ class HdPlayerTest(unittest.TestCase):
         target = convert(source, Path(self.root.name) / 'work')
         assert target is not None
         self.target: Path = target
-        self.player = HdPlayer(96, Hardware.CPU)
+        self.last = LastRecording(Path(self.root.name) / 'app data' / 'last_recording.txt')
+        self.player = HdPlayer(96, Hardware.CPU, self.last)
         self.addCleanup(self.player.close)
 
     def test_a_converted_recording_plays_its_cameras_side_by_side(self) -> None:
@@ -96,6 +97,32 @@ class HdPlayerTest(unittest.TestCase):
         self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
         image = self.player.compose()
         self.assertEqual(int(image[TOP_HEIGHT + 30:TOP_HEIGHT + 96].max()), 0)     # below the camera's label
+
+
+    def test_an_opened_recording_is_where_the_next_dialog_starts(self) -> None:
+        self.assertIsNone(self.last.start())
+        self.assertTrue(self.player.open(self.target))
+        self.assertEqual(LastRecording(self.last.file).start(), self.target.resolve().parent)
+
+
+class LastRecordingTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.last = LastRecording(Path(self.root.name) / 'HD player' / 'last_recording.txt')
+
+    def test_a_missing_file_starts_the_dialog_as_before(self) -> None:
+        self.assertIsNone(self.last.start())
+
+    def test_a_remembered_recording_starts_the_dialog_in_its_version_folder(self) -> None:
+        recording = Path(self.root.name) / 'v4' / 'UMU261206-1420'
+        recording.mkdir(parents=True)
+        self.last.remember(recording)
+        self.assertEqual(LastRecording(self.last.file).start(), recording.resolve().parent)
+
+    def test_a_folder_that_is_gone_starts_the_dialog_as_before(self) -> None:
+        self.last.remember(Path(self.root.name) / 'gone' / 'UMU261206-1420')
+        self.assertIsNone(self.last.start())
 
 
 class DrawTest(unittest.TestCase):
