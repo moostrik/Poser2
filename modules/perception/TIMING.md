@@ -1,6 +1,6 @@
 # The perception's timing
 
-What the models cost and how their outputs held through the package's refactor (plans A to I, November 2026). The
+What the models cost. The
 design is in [PERCEPTION.md](PERCEPTION.md); this document holds the numbers. **(deduction)** marks what is inferred
 from them.
 
@@ -13,97 +13,7 @@ from them.
 | Recording | `20261112-125832_measure_v2` (still, then an arm sideways, slow then fast)    |
 | App       | deep_flow `-sim`, its settings file: the pose every other frame, the fluid on |
 
-## How the outputs are checked
-
-On the recording in the app, a probe (`inference_probe.py`, not committed) adds the segmentation and its crop
-(`reset_interval` 1, so no run's drops carry into its masks), the previous crop and the optical flow, and the pose on
-every frame (`pose_crop.interval` 1: at 2, which half of the frames is posed differs per run **(seen)**). It keys every
-output by the recording's frame, crops every frame with one baseline run's boxes (the tracker gives each run slightly
-other boxes **(seen)**), and compares two runs on the frames whose inputs were byte-equal (each crop's fingerprint as
-handed to the model). The same engine on the same input gives the same numbers, so a difference is a fault
-**(deduction)**. A frame whose crops differ while its box is the same has two players: the probe keys a frame's crop by
-its time **(deduction)**. An old commit runs from a copy outside the repository, the models linked in.
-
-`scripts/model_benchmark.py` times each model alone on the GPU: 300 runs after 50, the crop models on seeded crops (or
-`--image`), the detectors on one uploaded photo, its outputs against an earlier run (`--reference`), on TensorRT or
-ONNX Runtime.
-
-## The refactor's steps, in the app
-
-Mean / p99 ms of the pose as deep_flow runs (its settings file), and the outputs against the run before **(seen, one run a
-step unless said)**:
-
-| Step                     | Model        | Pose mean / p99 (ms) | Frames compared | Frames that differ | Max difference   |
-|--------------------------|--------------|----------------------|-----------------|--------------------|------------------|
-| A1 e754ddee x2           | pose         | 25.07 / 39.23        | 163             | 0                  | 0                |
-| A1 e754ddee x2           | segmentation |                      | 39              | 0                  | 0                |
-| A1 e754ddee x2           | optical flow |                      | 45              | 1                  | 2.05 px          |
-| A1 refactor              | pose         | 25.17 / 39.73        | 168             | 0                  | 0                |
-| A1 refactor              | segmentation |                      | 43              | 2                  | 1.0              |
-| A1 refactor              | optical flow |                      | 51              | 5                  | 7.34 px          |
-| B1 crops' event          | pose         | 25.17 / 39.27        | 144             | 0                  | 0                |
-| B1 crops' event          | segmentation |                      | 44              | 2                  | 1.0              |
-| B1 crops' event          | optical flow |                      | 56              | 0                  | 0                |
-| C1 no locks              | pose         | 25.00 / 39.34        | 245 (B1's)      | 0                  | 0                |
-| C1 no locks              | segmentation |                      | 122 (B1's)      | 0                  | 0                |
-| C1 no locks              | optical flow |                      | 142 (B1's)      | 0                  | 0                |
-| D1 the color in a kernel | pose         | 25.19 / 38.46        | 472             | 70                 | 0.003, one 0.648 |
-| D1 the color in a kernel | segmentation |                      | 445             | (2 masks NaN)      | foreground 0.038 |
-| D1 the color in a kernel | optical flow |                      | 414             |                    | 0.028 px         |
-| E1 the crop step         | pose         | 20.75 / 34.48        | 521 (B2's)      | 0                  | 0                |
-| E1 the crop step         | segmentation |                      | 982 equal crops | 1, B2's run's      | 1.0              |
-| E1 the crop step         | optical flow |                      | 952 equal pairs | 0                  | 0                |
-| E2 two engines           | pose         | 20.84 / 34.66        | 547 (E1's)      | 0                  | 0                |
-| E2 two engines           | segmentation |                      | 1000 equal      | 0                  | 0                |
-| E2 two engines           | optical flow |                      | 951 equal pairs | 0                  | 0                |
-| E3 the worker base       | pose         | 12.32 / 30.93 (1)    | 512             | 0                  | 0                |
-| E3 the worker base       | segmentation |                      | 914             | 0                  | 0                |
-| E3 the worker base       | optical flow |                      | 875             | 0                  | 0                |
-| G2 the perception frame  | pose         | 12.73 / 27.75 (1)    | 529             | 0                  | 0                |
-| G2 the perception frame  | segmentation |                      | 916             | 0                  | 0                |
-| G2 the perception frame  | optical flow |                      | 876             | 0                  | 0                |
-
-(1) The probe's run, all four models together, not deep_flow as it is.
-
-- Before B1 the segmentation and the optical flow read their crops without waiting for them; the pose, which waited,
-  never differed: the frames that differ in A1 are crops read before they were written **(deduction)**
-- D1: the color's conversion in one CUDA kernel differs from torch ops' by at most one float16 step; a pose point that
-  differs moves one SimCC bin (0.003), one point moved 0.648, a keypoint whose two peaks were nearly equal
-  **(deduction)**. Its two NaN masks were the segmentation handing on its foreground while its stream still wrote it,
-  the reason for `segmentation.Image.ready` (B2) **(seen)**
-- C1, the TensorRT models without a lock between them, all four models in the probe: in 30 s the pose ran 1441
-  batches against 675, the drops fell from 1604 to 472 (pose), 1604 to 106 (segmentation), 1612 to 584 (flow), the
-  pose's mean / p99 from 20.9 / 51.2 to 15.7 / 38.4 ms, the segmentation's from 16.4 / 35.2 to 9.8 / 19.7 **(seen)**
-- E1's faster pose in deep_flow as it is (20.75 against D1's 25.19) has no cause in E1, so it is not claimed
-  **(deduction)**
-- G2: the view ran 2973 frames in 60 s **(seen)**
-
-The upload, `scripts/gpu_input_timing.py` on a 992x800 recording against torch ops: NV12 from 23 GPU ops to 2, 0.922
-to 0.571 ms; BGR from 8 to 2, 0.353 to 0.240 ms; the image's largest difference 0.000488, an eighth of 1/255. In
-deep_flow as it is the upload (`GPU Image Upload`) went from 5.00 / 23.71 to 2.95 / 17.84 ms **(seen)**.
-
-## Each model alone, ONNX Runtime and TensorRT
-
-`scripts/model_benchmark.py`, 2026-11-18, E1 (916ff89a) against G4 (5650faf1), mean / p99 ms **(seen)**:
-
-| Model                          | TensorRT E1 | TensorRT G4 | ONNX E1       | ONNX G4       | Outputs G4 against E1 |
-|--------------------------------|-------------|-------------|---------------|---------------|-----------------------|
-| pose (hd_trio, batch 3)        | 3.23 / 4.31 | 3.34 / 4.69 | 3.55 / 5.27   | 3.69 / 5.11   | exact                 |
-| segmentation (EXTREME, b. 3)   | 5.60 / 6.75 | 5.61 / 6.88 | 22.56 / 24.33 | 22.69 / 24.28 | exact (1)             |
-| optical flow (deep_flow, b. 1) | 5.39 / 6.25 | 5.61 / 6.70 | (2)           | 13.30 / 14.79 | exact                 |
-| person (deep_flow, 640x512)    | 1.34 / 2.57 | 1.42 / 2.97 | (2)           | 2.89 / 4.15   | exact                 |
-| face (smile, SCRFD + 106)      | 4.16 / 6.22 | 4.77 / 6.18 | 5.08 / 6.49   | 5.24 / 6.67   | exact                 |
-
-(1) ONNX's foreground is the crops times the mask, as TensorRT's; the mask is exact. (2) At E1 the person detector's
-ONNX runner refused the model's symbolic output size and loaded nothing, so that run stopped there.
-
-- A run's spread is about a millisecond: a second face run gave 3.66 / 5.17 against 3.68 / 5.07 **(seen)**
-- The pose on ONNX ran 3.3 or 5.1 ms from one run to the next on the same code **(seen)**; cuDNN's exhaustive search
-  choosing another algorithm at each load is the likely cause **(deduction)**
-- ONNX Runtime against TensorRT: the pose is as fast; the segmentation and the flow take two to four times as long
-  **(seen)**, as TensorRT fuses their many small steps **(deduction)**
-
-### The PC person detector at P1080
+## The PC person detector at P1080
 
 `PersonDetector` alone, as low_flow runs it on `device` `PC` ([PERCEPTION.md](PERCEPTION.md#the-perception-stage)). Time per frame on an empty `P1080` frame, 500 runs each, batch 1, FP32, GPU otherwise idle, with the frame resized and converted on the CPU:
 
@@ -310,33 +220,6 @@ numpy decode on the CPU, the real model's outputs, 330 batches a size: the same 
 
 The GPU decode is slower up to 7 players and as fast at 8, its p99 worse at every size: copying both outputs costs
 less than its kernel launches and its own copy **(deduction)**. The decode stays on the CPU.
-
-## The results handed on finished
-
-Each app `-sim` on `20261112-125832_measure_v2`, 60 s after 3 s of play, its settings file, before (0d842a69) and after
-(4af51883) the producers hand on finished items to the readers outside the package, 2026-11-19, mean / p95 ms
-(`c_probe.py`, not committed) **(seen)**. One run each.
-
-| What                          | low_flow before | low_flow after | deep_flow before | deep_flow after |
-|-------------------------------|-----------------|----------------|------------------|-----------------|
-| GPU view                      | 2.81 / 5.86     | 2.87 / 5.92    | 0.19 / 0.19      | 0.19 / 0.19     |
-| Capture latency               | 48.05 / 57.64   | 47.93 / 57.02  | 45.36 / 59.52    | 46.06 / 59.76   |
-| Pose latency RAW              | 47.15 / 55.29   | 47.30 / 55.31  | 71.70 / 91.93    | 69.07 / 80.79   |
-| Pose latency SMOOTH           | 49.95 / 58.43   | 50.05 / 58.36  | 74.99 / 96.42    | 72.22 / 84.55   |
-| Render update                 | 4.67 / 8.36     | 4.66 / 8.36    | 9.76 / 28.25     | 8.96 / 23.32    |
-| Wait pose step                | 0.24 / 0.43     | 0.04 / 0.18    | 0.55 / 1.37      | 0.04 / 0.11     |
-| Wait upload (a frame queued)  | 0.50 / 0.91     | 0.48 / 0.88    | 2.33 / 11.95     | 2.86 / 13.12    |
-| Wait upload finished          |                 | 0.48 / 0.90    |                  | 0.56 / 1.37     |
-| Masks unsynced (share)        | 0.09            | 0.05           |                  |                 |
-
-- low_flow's GPU view stays at 2.9 ms with the masks finished: the mask's wait is not what it costs **(seen)**
-- The capture latency grows by at most the uploader's new wait, as expected **(seen)**; a frame waits about 0.5 ms
-  longer in the uploader's queue, behind that wait **(seen)**
-- The frame source's queue wait falls to 0.04 ms now the bang carries only capture times **(seen)**; why it was
-  0.24 to 0.55 ms before is not known
-- deep_flow's pose latency and render update fall at p95 by 11 and 5 ms; whether that is the change or a run's
-  spread is not known from one run **(deduction)**
-
 
 ## RVM on the OAK4
 

@@ -99,8 +99,8 @@ cooling toward the room's ([FLUID_3D.md](FLUID_3D.md#the-buoyancy)).
 What is built: [FLUID_3D.md](FLUID_3D.md#the-density).
 
 - **E1.** The blobs' and the surface's p95: a sprite that grows to twice `radius` on a strong drop fills four
-  times the pixels; the cut at 2 sigma and the lower cap ([TIMING.md](TIMING.md#the-particles-1)), judged on the
-  look.
+  times the pixels; the blobs' draw took a p95 of 9 ms at 100 k (its mean 1.3) and 30 at 500 k, at 256 × 448 × 128
+  with the pose on the PC's GPU. The cut at 2 sigma and the lower cap, judged on the look.
 - **E2.** White by choice, in the shown image only, the stored density untouched. First, FLUID_3D.md states how the
   march mixes the density's colors now: as light, adding, or as ink, absorbing. Then one setting in the march,
   `highlight_white`: how far the brightest, densest parts go toward white, 0 = the pure color. After the march has

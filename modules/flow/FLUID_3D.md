@@ -749,7 +749,7 @@ for the blobby looks):
 
 The cost is the draw's fill at 4K: the count for points and streaks, the radius for blobs and the
 surface. `count`, `radius`, `slices` and the additive overlap are the knobs; the count each look
-fits in 60 fps, measured in the app, is in [TIMING.md](TIMING.md#the-budget): 2 M points, the
+fits in 60 fps, measured in the app with the pose on the same GPU: 2 M points, the
 default, 1 M streaks, 100 k blobs or spheres.
 
 The grid density stays beside the particles, which are switched on over it;
@@ -810,8 +810,8 @@ second), `ring_fade` (the ring's last share the oldest fade over), `draw` (`Part
 `spread` (a blob's widening with age), `smooth` (the surface's filter passes), `size` (a point's pixels),
 `streak` (a streak's length as a share of its step), `overlap` (`Overlap.OCCLUDED` or `ADDITIVE`),
 `slices` (`Field.INIT`, 16). The cost grows with the count by the advection's reads and the draw's fill,
-not by the memory: the advection 0.2 ms a million, the draw faster than the count once many share a pixel
-([TIMING.md](TIMING.md#the-particles)). Judge on: a drop reads as a drop next to the grid's; a thread
+not by the memory: the advection 0.2 ms a million, the draw faster than the count once many share a
+pixel. Judge on: a drop reads as a drop next to the grid's; a thread
 stays one particle wide at 2160 × 3840; near dye covers far dye; the step's GPU time.
 
 ### The density's detail

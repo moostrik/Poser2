@@ -57,22 +57,6 @@ counted, warned of and handed on in its place through the usual callbacks (NaN, 
 `PerceptionFrameJoin` ([PERCEPTION.md](../perception/PERCEPTION.md#the-perception-frame-join)) joins an image and its depth
 of one moment; the render reads the newest poses from the board at its tick.
 
-### The hand-overs' waits
-
-How long an item waits in a queue for its receiver, the `Wait …` timers in the time series (`measure` 9–19 s,
--sim, the recorded tracklets, the pose model in the app, on the PC, `scripts/cadence_probe.py` (gone)):
-
-| Queue                            | Mean     | p95      | Max      |
-|----------------------------------|----------|----------|----------|
-| the uploader's frames            | 4.2 ms   | 17.8 ms  | 23.7 ms  |
-| the uploader's tracklets         | 3.2 ms   | 15.6 ms  | 23.3 ms  |
-| the pose step's bangs            | 0.16 ms  | 0.47 ms  | 1.4 ms   |
-| the frame join's items           | 0.30 ms  | 0.80 ms  | 2.6 ms   |
-| the pipeline's poses             | 0.09 ms  | 0.17 ms  | 1.0 ms   |
-
-The uploader's wait is its own work on the frame before it, not the hand-over **(deduction)**: a color frame takes
-it 6.4 ms on average to upload.
-
 ### The render: every capture
 
 The board keeps each camera's perception frames until the render takes them (`PerceptionFrameStoreMixin.take_perception_frames`, at most
@@ -99,18 +83,8 @@ drops about ten frames of each kind in the first 0.3 s, while the panel is built
 
 ## The cadence
 
-Measured in -sim on the P800 recording (20261111-123241 ([gone](FLOW.md#recordings-gone)), 992 × 800 at 50 fps, the player in view), per loop of the
-recording, by `scripts/cadence_probe.py` (gone), the PC detector and the pose model running; two loops each, the two runs back to back:
-
-| Depth alignment            | Motion measures | Ticks   | Tick p95 | Worst tick | Capture latency p95 | Camera thread p95 |
-|----------------------------|-----------------|---------|----------|------------|---------------------|-------------------|
-| CUDA kernels (the default) | 731 of 731      | 77–80/s | 25–26 ms | 53 ms      | 18–19 ms            | 0.02 ms           |
-| torch ops as a CUDA graph  | 731 of 731      | 66–72/s | 31–35 ms | 60–61 ms   | 19.6 ms             | 0.02 ms           |
-
-The tick's p95 swings from run to run, 26 to 40 ms on the same code, and whole batches of runs drift together:
-a change is judged by runs back to back.
-
-The GPU's time per step, the GPU otherwise idle, on that recording's frame (`scripts/gpu_input_timing.py`):
+The GPU's time per step, the GPU otherwise idle, on a frame of the P800 recording (20261111-123241
+([gone](FLOW.md#recordings-gone)), 992 × 800) (`scripts/gpu_input_timing.py`):
 
 | Step                                                              | GPU     | GPU ops |
 |-------------------------------------------------------------------|---------|---------|
@@ -130,17 +104,6 @@ NEURAL_480, USB, 45 s each, the camera's thread converting on the GPU itself:
 | captures the motion measures       | 1816 of 2202 (82%)      | 2235 of 2249 (99.4%)      |
 | the dye still for over 50 ms       | 197 times, up to 104 ms | 0, at most 45.6 ms        |
 | render ticks                       | 80/s                    | 118/s                     |
-
-With a player in view the pose model's GPU work costs frames where any thread waits behind it. In -sim (`blocky` (gone),
-50 fps, the host detector on the uploaded image), the pose step on the camera's thread and the render measuring
-only the newest capture per tick:
-
-| Run                                | Captures the motion measures | Render ticks | Upload p95 |
-|------------------------------------|------------------------------|--------------|------------|
-| all on, `pose_wait` 10 ms          | 1699 of 1982 (86%)           | 82/s         | 13.5 ms    |
-| the detector, no poses             | 97%                          | 107/s        | 11 ms      |
-| without the poses' crops and model | 1989 of 1989 (100%)          | 114/s        | 0.17 ms    |
-| all on, `pose_wait` 0              | 1769 of 1987 (89%)           | 82/s         | 13 ms      |
 
 Checked without the app: the uploader's queue and its depth (`test_uploader`), the perception frame join (`test_perception_frame_join`),
 the crops cut without `synchronize` (`test_crop_step`), the alignment's two paths on known geometry
