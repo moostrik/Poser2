@@ -79,22 +79,15 @@ class HdTrioMain:
         self.player: Player | None = None
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, num_cams, played, data_path=DATA_PATH)
-            if self.settings.setup.camera.replay:
+        for i in range(num_cams):
+            cam = self.settings.setup.camera.cameras[i]
+            if self.player is not None and self.settings.setup.camera.replay:
                 # the recordings on the host, without a device
-                for i in range(num_cams):
-                    cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(replay.Camera(self.player, self.camera_codec, self.tracklet_codec if self.recorded else None, cam,
-                                                      cam.sensor, cam.imu, cam_id=i, requested_fps=cam.requested_fps))
+                self.cameras.append(replay.Camera(self.player, self.camera_codec, self.tracklet_codec if self.recorded else None, cam,
+                                                  cam.sensor, cam.imu, cam_id=i, requested_fps=cam.requested_fps))
             else:
-                for i in range(num_cams):
-                    cam = self.settings.setup.camera.cameras[i]
-                    self.cameras.append(Camera(cam, i, clips=self.player, device=cam.device, imu=cam.imu, sensor=cam.sensor, ir_lights=cam.ir_lights,
-                                               reprojection=cam.reprojection, projection=PROJECTION, square=SQUARE, warp=cam.warp,
-                                               model_pipeline=ModelPipeline.OFF))
-        else:
-            for i in range(num_cams):
-                cam = self.settings.setup.camera.cameras[i]
-                self.cameras.append(Camera(cam, i, device=cam.device, imu=cam.imu, sensor=cam.sensor, ir_lights=cam.ir_lights,
+                # the OAK-D, live or playing the recording on the device
+                self.cameras.append(Camera(cam, i, clips=self.player, device=cam.device, imu=cam.imu, sensor=cam.sensor, ir_lights=cam.ir_lights,
                                            reprojection=cam.reprojection, projection=PROJECTION, square=SQUARE, warp=cam.warp,
                                            model_pipeline=ModelPipeline.OFF))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
