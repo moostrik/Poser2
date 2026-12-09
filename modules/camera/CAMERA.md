@@ -596,14 +596,14 @@ keep them equal ([PERCEPTION.md](../perception/PERCEPTION.md#its-models-and-sett
 |                      | and lens lines)                                                                                     |
 | `oak_device/`        | the code both OAKs share that reads the same on depthai 2 and 3: `capture_clock` (a                 |
 |                      | message's capture time), `sensor_reading` (a frame's exposure and ISO), `calibration`               |
-|                      | (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`, `camera_tracklet`),              |
+|                      | (IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`, `camera_tracklet`),                    |
 |                      | `sequence_gaps` (the numbers a stream skipped), `system_logger` (the device's load),                |
-|                      | `accelerometer`, `straighten`,                                                                      |
-|                      | `detector` (its thresholds), `warp_settings` (`WarpSettings`),                                      |
+|                      | `accelerometer`, `detector` (its thresholds),                                                       |
 |                      | `sensor_settings`, `sensor_control` (the color's and the IR lights' settings and controls, and     |
 |                      | what both exposure controls take)                                                                   |
 | `oakd/`              | the OAK-D: `camera`, `clip_input`, `exposure_control`, `pipeline`, `warp_mesh`, `settings`,         |
-|                      | `sensor`, `device`, `imu`, `models`                                                                 |
+|                      | `sensor`, `device`, `imu`, `models`, `calibration` (its lens), `straighten`,                        |
+|                      | `warp_settings` (`WarpSettings`)                                                                    |
 | `oak4/`              | the OAK4's parts: `camera`, `clip_input`, `exposure_control`, `pipeline`, `settings`, `sensor`,     |
 |                      | `device`, `device_readout`, `imu`, `camera_pipeline` (what an app's pipeline is), `messages`,       |
 |                      | `depth_frames` (with `depth_match`), `calibration` (the color frame's lens), `color_warp`; and      |

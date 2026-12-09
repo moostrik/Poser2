@@ -10,4 +10,5 @@ from .models import     ModelPipeline
 from .exposure_control import OakExposureControl
 from .settings import   OakColorSensorSettings, OakDeviceSettings, OakExposureSettings, OakReprojectionSettings, \
                         OakSensorSettings
-from ..oak_device import CameraPersonDetectorSettings, ColorSettings, IrLightSettings, WarpSettings
+from .warp_settings import WarpSettings
+from ..oak_device import CameraPersonDetectorSettings, ColorSettings, IrLightSettings

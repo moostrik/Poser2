@@ -302,7 +302,7 @@ class StraightenTest(unittest.TestCase):
 
     def test_without_an_imu_reading_nothing_is_written(self) -> None:
         self.camera.imu.raw = (float('nan'), 91.0)
-        with self.assertLogs('modules.camera.oak_device.straighten', 'WARNING'):
+        with self.assertLogs('modules.camera.oakd.straighten', 'WARNING'):
             self.assertFalse(self.camera._calibrate())
         self.assertEqual(self.warp.tilt_calibrated, 0.0)
 

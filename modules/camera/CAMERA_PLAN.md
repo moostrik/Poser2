@@ -41,20 +41,16 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    Do: each control keeps its last read-back value, set on the device's thread as one tuple in one assignment (so
    the settings thread's takeover needs no lock), and copies that; the two OAK exposure controls stay separate
    classes.
-2. **`oak_device/` holds only shared code.** Problem: `straighten.py`, `warp_settings.py` and `calibration.py`
-   `read_lens_calibration`/`lens_report` are used only by `oakd`, while CAMERA.md calls `oak_device` "the code both
-   OAKs share" **(seen)**. Do: move them into `oakd/`; correct CAMERA.md's `oak_device` table and the
-   `oak_device/__init__` docstring; apps import `WarpSettings` from `modules.camera.oakd` already.
-3. **One frame size.** Problem: the NV12-aware picture size (`shape[0]*2//3`) is worked out in `replay/camera.py`
+2. **One frame size.** Problem: the NV12-aware picture size (`shape[0]*2//3`) is worked out in `replay/camera.py`
    `_emit_frame`, `frame.py` `straight_image`, `track_codec.py` `CameraTrackCodec.info` and perception's
    `image_upload.py` `frame_size` **(seen)**. Do: one `CameraFrame.size`, used by all four; `image_upload.frame_size`
    goes.
-4. **Tilt and roll as one pair.** Problem: `TiltCorrection.tilt` and `.roll` are set one by one on the IMU's or the
+3. **Tilt and roll as one pair.** Problem: `TiltCorrection.tilt` and `.roll` are set one by one on the IMU's or the
    replay's thread and read as a pair on the app's tick, so a tick can judge a mixed pair **(deduction)**. Do: one
    tuple `TiltCorrection.reading` (tilt, roll), set in one assignment, as `ImuReadout.measured` is: in `update`, the
    NaN pair and the new pair, and `moved_a_step` reads its roll; its readers follow: `oak4/camera.py`
    `_check_mount`, `replay/camera.py` `update` and `test_tilt_correction`.
-5. **Form.** Problem: `tracklet.py` holds the tracklets, `CameraCrop`, `CameraPose(s)` and `CameraMasks`; `FrameType`
+4. **Form.** Problem: `tracklet.py` holds the tracklets, `CameraCrop`, `CameraPose(s)` and `CameraMasks`; `FrameType`
    and `TrackingStatus` are `Enum`; `__init__` exports `player_row`, `mask_slot_row`, `tracklet_row`, `slot_levels`
    and `level_slots`, which no other package uses, and `tracklet.py` defines `TrackletCallback`, which nothing uses
    **(seen)**. Do: crops and poses to `pose.py`, masks to `masks.py`, with `camera_players.py`, `source.py` and
@@ -63,13 +59,12 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    five exports go and `test_track_codec` and `replay/tests/test_camera` import them from
    `modules.camera.track_codec`; `camera_row` stays, `scripts/oak4_probe.py` uses it.
 
-Check, each step: `modules/camera` unit tests (`oakd` in `.venv-oakd`), perception's for 3, and pyright; 1 also a
+Check, each step: `modules/camera` unit tests (`oakd` in `.venv-oakd`), perception's for 2, and pyright; 1 also a
 camera start of one OAK4 app and one OAK-D app, on the user's go.
 
-Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it";
-"`oak_device/` holds only code that reads the same on depthai 2 and depthai 3"; "Inside a package, prefer writing
-code that does the same once"; "Its files each hold one class or one subject, named after it"; "Prefer `IntEnum` for
-an enum".
+Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it"; "Inside
+a package, prefer writing code that does the same once"; "Its files each hold one class or one subject, named after
+it"; "Prefer `IntEnum` for an enum".
 
 ## B. Every track the apps record is recorded and played back in a test
 

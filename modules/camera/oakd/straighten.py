@@ -1,4 +1,4 @@
-"""Straighten and the device warp's orientation, alike on both OAKs: the IMU's raw reading into the warp's calibration
+"""Straighten and the device warp's orientation on the OAK-D: the IMU's raw reading into the warp's calibration
 (`WarpSettings`), and the tilt and roll a device warp undoes from it at each open."""
 
 import logging
