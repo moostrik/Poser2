@@ -2,7 +2,7 @@
 
 How to read the converted hd_trio recordings in `C:\Developer\DATA\work\matthias\Movement\<version>\<recording>`, in
 HD player or in your own tools (Python, R, Excel). The recordings show people: they never leave HDgamma. How each
-version computed the movement similarity is in `C:\Developer\DATA\MOVEMENT_SIMILARITY.md`.
+version computed the movement similarity is in `C:\Developer\DATA\work\matthias\docs\MOVEMENT_SIMILARITY.md`.
 
 ## Watching a recording
 
