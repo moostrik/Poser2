@@ -2,48 +2,60 @@
 
 Goal: the hd_trio research recordings on HDgamma become recordings in today's layout, which the scientists watch in HD
 player and read in their own tools. What is built is in [RESEARCH.md](RESEARCH.md). EEG and audio are not part of this
-plan; a converted recording carries what they need to be added later.
-
-**(seen)** marks what was read on HDgamma or in the code, **(deduction)** what is inferred.
+plan.
 
 ## Decided (Matthias, 2026-12-08)
 
 - The originals are replaced only when Matthias is completely happy.
 - The set: Movement v2, v3 and v4, into `C:\Developer\DATA\work\matthias\Movement\<version>\<recording>`.
 - Keyframes stay at the encoder's default for every track.
+- HD player does not save the in and out markers, for now (2026-12-09).
 
-## A. Run
+## A. The set
 
-1. **The scientists' feedback.** Problem: what the scientists need from the files and HD player is not known yet. Fix:
-   they watch the three converted recordings (v2 UMU251227-1415, v3 UMU260428-1230, v4 UMU261206-1420) in HD player and
-   read the files with RESEARCH_DATA.md; their feedback comes into this plan, including whether they look frame by
-   frame or only over time, and whether they only look at the masks or measure with them (the masks' quality sets most
-   of the set's size).
-2. **Convert the set.** Problem: the rest are still in the old layout. Fix: the conversion and the offline pass run over
-   all of v2, v3 and v4 on HDgamma (Matthias was happy with the three; the scientists' feedback is not waited for);
-   running now, ends about 16:35 on 2026-12-09 **(site fact)**; then the totals per version are checked against the
-   originals, and the originals checked unchanged.
-3. **The new v4 recordings.** Problem: new v4 recordings arrive until about 14 December. Fix: after that date the run
-   goes once more; it skips the recordings already converted.
+1. **The scientists' feedback.** Problem: what the scientists need from the files and HD player is not known. Fix:
+   they watch v2 UMU251227-1415, v3 UMU260428-1230 and v4 UMU261206-1420 in HD player with RESEARCH_DATA.md; their
+   answers come into this plan: frame by frame or over time, and whether they measure with the masks.
+2. **Check the conversion.** Problem: the converted set is not checked against the originals. Fix: when the run on
+   HDgamma ends, the totals per version are compared with the originals, and the originals checked unchanged.
+3. **The new v4 recordings.** Problem: v4 recordings keep arriving until about 14 December. Fix: after that the run
+   goes once more; it skips what is converted.
 
 ## B. A recent ffmpeg
 
-1. **The rest of the install.** Problem: gyan.dev's ffmpeg of 2025-08-25 hangs in d3d12va on H.264 whose width or
-   height is not a multiple of 16 (no frame, no error), which hd_trio's masks (804×1072) are; 18 recording tests fail on
-   iAAi with it **(seen)**. The repository brings its own ffmpeg, the 9.1 release or later (VIDEO.md). Fix: on HDgamma,
-   after the conversion, a pull and a run of `scripts\install.bat` put the latest release in `tools\ffmpeg`, and HD
-   player's build ([RESEARCH.md](RESEARCH.md#the-build)) is made again with it, which also brings its open dialog's
-   last recording;
-   iAAi's graphics drivers are updated to the current ones (Intel UHD 770, today 32.0.101.7088 of 2026-06-17; NVIDIA
-   RTX 4090, today 621.24), his word; then the recording tests run again. Check: recording tests pass on iAAi and
-   HDgamma; both converters' tests pass on old and new ffmpeg; the masks play on iAAi's iGPU; HD player's build starts
-   its open dialog in the last recording's version folder.
+1. **Tests on the new ffmpeg.** Problem: the recording tests have not run on ffmpeg 9.1 on either machine. Fix: on
+   HDgamma, after the conversion, `tools\ffmpeg_hold` goes back to `tools\ffmpeg` and the recording tests run; on iAAi
+   the graphics drivers are updated (Intel UHD 770, NVIDIA RTX 4090) and the recording tests run again.
+
+## C. HD player
+
+1. **In and out markers.** Problem: a scientist cannot mark and loop a part of a recording. Fix: HD player sets the
+   recording player's in and out markers (`PlayerSettings.in_out`, which playback already loops between): `i` / `o`
+   set one at the current frame, Shift+`I` / Shift+`O` jump to one; the timeline draws two bracket handles with the
+   range between lit, and dragging a handle moves it with the picture following frame by frame (the player's
+   `scrub`); dragging it to the start or end undoes it (no clear key). The markers are not saved: the recording player
+   gets an init setting that turns its reading and writing of `in_out.json` off (on by default, as today), and HD
+   player turns it off.
+2. **Help and keys.** Problem: a scientist cannot see HD player's commands, toggles a track only with the mouse, and
+   the keys have grown doubles. Fix: one command table that the keys read, one key per command: space play/pause,
+   ←/→ one frame, ↓/↑ one second, `i`/`o`, Shift+`I`/`O`, `1`-`9` the tracks in checkbox order (the number shown on
+   the checkbox), `?` help (also a `?` button) over the picture, drawn from the table. The other keys go (`o` open,
+   `,` `.` `[` `]`, `h`, `q`, Esc); the open button opens, the window's close button quits. RESEARCH_DATA.md's key
+   table follows.
 
 ## Checks
 
-| Step | Check                                                                                                    |
-|------|----------------------------------------------------------------------------------------------------------|
-| A1   | the scientists' feedback, written into this plan                                                         |
-| A2   | totals per version against the originals; originals unchanged                                            |
-| A3   | the new v4 recordings converted; totals again                                                            |
-| B1   | recording tests on iAAi and HDgamma; converter tests on old and new ffmpeg; masks on iAAi's iGPU         |
+| Step | Check                                                                                            |
+|------|--------------------------------------------------------------------------------------------------|
+| A1   | the scientists' answers, written into this plan                                                  |
+| A2   | totals per version against the originals; originals unchanged                                    |
+| A3   | the new v4 recordings converted; totals again                                                    |
+| B1   | recording tests pass on HDgamma and iAAi with ffmpeg 9.1                                         |
+| C1   | on one recording: set, jump to, drag, undo and loop between the markers; no `in_out.json` written                         |
+| C2   | the help shows and hides by key and button and lists every command; each track toggles by its number; no other key acts |
+
+## Rules it touches
+
+- Naming: "marker" for in and out, everywhere
+- Settings: HD player writes `in_out` only on the user's own key or drag; the new setting is `Field.INIT`
+- Docs: keys in RESEARCH_DATA.md; built work into RESEARCH.md and out of the plan

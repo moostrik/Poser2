@@ -62,6 +62,7 @@ class PlayerSettings(BaseSettings):
     seek_frame:         Field[int]              = Field(-1, visible=False, saved=False, description="Camera 0's frame to go to, on the timeline; -1 otherwise")
     in_out:             Field[list[float]]      = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False, label="In / Out", block=True,
                                                         description="In and out markers, fractions of the length (0-1); kept per recording")
+    keep_markers:       Field[bool]             = Field(True, access=Field.INIT, visible=False, description="Keep the in and out markers per recording, in its in_out.json")
     step_back:          Field[bool]             = Field(False, widget=Widget.button, block=True, description="Show the frame before, paused")
     step:               Field[bool]             = Field(False, widget=Widget.button, description="Show the next frame, paused")
     current_chunk:      Field[int]              = Field(0, access=Field.DISPLAY, block=True, description="Current chunk")
@@ -99,6 +100,7 @@ class MessageType(Enum):
     PAUSE = auto()
     PLAY = auto()
     STEP = auto()
+    MARKERS = auto()
 
 @dataclass(frozen=True)
 class Message:
@@ -280,6 +282,16 @@ class Player(Thread):
                     self.paused = False
                     if state in (State.PAUSED, State.SHOWING):
                         state = self._play_on(state)
+                if message and message.kind == MessageType.MARKERS and state == State.PLAYING:
+                    place = self._place_shown(state)
+                    timeline: Timeline = self._timeline()
+                    outside: bool = not timeline.within_markers(place)
+                    if outside or message.frames == 1:              # the readers run to the old out marker
+                        if outside:                                 # the loop starts at in, as at the out marker
+                            place = timeline.global_frame(timeline.start_chunk, timeline.start_offset)
+                        self._stop()
+                        self._load_from(place)
+                        state = State.SEEKING
                 if message and message.kind == MessageType.STEP and state in TRANSPORT:
                     place = self._place_shown(state) + message.frames
                     if not self.paused:
@@ -773,9 +785,17 @@ class Player(Thread):
         self.settings.available_folders = list(self.folders.keys())
 
     def _on_in_out(self, _=None) -> None:
+        """The markers moved: playing, they take effect at once (`MessageType.MARKERS`); the file keeps them."""
         with self.playback_lock:
+            before: Timeline = self.timeline
             self.timeline = Timeline.of(self.timeline.chunk_frames, self.settings.in_out)
+            after: Timeline = self.timeline
         if self._loading_markers:
+            return
+        if self.active_folder:
+            out_moved: bool = (before.end_chunk, before.end_offset) != (after.end_chunk, after.end_offset)
+            self._send(Message(MessageType.MARKERS, frames=1 if out_moved else 0))
+        if not self.settings.keep_markers:
             return
         folder: RecordingFolder | None = self.folders.get(self.settings.folder)
         if folder is not None:
@@ -848,7 +868,7 @@ class Player(Thread):
             return
         self._loading_markers = True
         try:
-            self.settings.in_out = folder.read_markers()
+            self.settings.in_out = folder.read_markers() if self.settings.keep_markers else [0.0, 1.0]
         finally:
             self._loading_markers = False
         with self.playback_lock:

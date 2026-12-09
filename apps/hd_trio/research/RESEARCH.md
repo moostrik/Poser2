@@ -85,17 +85,26 @@ and next frame buttons. OpenCV's Win32 window has no button, checkbox or full-wi
 and clicked. An unchecked track is only hidden: it keeps being decoded, so a click shows it at once. Each known track
 has its drawing (boxes with their `track_id`, players marked on their box, poses, the mask tinted on the CPU at the
 drawn size, the mask boxes); a line track it does not know gets its checkbox and its values as text under its camera.
-The keys are in [RESEARCH_DATA.md](RESEARCH_DATA.md#watching-a-recording). The `open` dialog is Tk's, as OpenCV has
-none. It starts in the last opened recording's parent folder, its version folder, kept in
+The keys are in [RESEARCH_DATA.md](RESEARCH_DATA.md#watching-a-recording), one per command, from one table in
+`hd_player.py` (`COMMANDS`) that the key handling reads and the help draws; a key not in it does nothing, and the
+window's close button quits. The in and out markers are the recording player's (`PlayerSettings.in_out`), with its
+`keep_markers` off: HD player neither reads nor writes `in_out.json`. `o` puts the out marker after the frame shown,
+as the out marker is exclusive. A bracket dragged shows its frame through the player's `scrub` and sets the marker
+when let go, so a drag writes the marker once; let go while playing, playback goes on from the in marker. The last opened recording is kept in
 `%LOCALAPPDATA%\HD player\last_recording.txt` (`LastRecording`): HD player has no settings, and its build folder is
-replaced at each build. A recording given on the command line counts as opened. Without the file, or when its folder
-is gone, the dialog starts in its own folder, logged once. Tk's folder dialog cannot select a folder in it.
+replaced at each build. A recording given on the command line counts as opened. At start HD player opens the one on
+the command line, else the last opened one; with neither, or when it is gone, the window holds only the `open` button,
+and no dialog opens by itself. The `open` dialog is Tk's, as OpenCV has none. It starts in the last opened recording's
+parent folder, its version folder; without the file, or when its folder is gone, in its own folder, logged once. Tk's
+folder dialog cannot select a folder in it.
 
 ### The build
 
 `build_hd_player.bat` makes a one-folder PyInstaller build of HD player, with Python, the packages it imports, ffmpeg
 and RESEARCH_DATA.md inside, started with `hd_player.exe` with no repository or venv. It leaves out torch, TensorRT,
-depthai and GL (about 150 MB). A new build replaces the folder; the build's commit shows in the app. The ffmpeg it
+depthai and GL (about 150 MB). It is windowed: no console opens, and HD player logs to
+`%LOCALAPPDATA%\HD player\hd_player.log`, beside `last_recording.txt`, written anew at each start; ffmpeg starts without
+a window (`modules/video/process.py`). A new build replaces the folder; the build's commit shows in the app. The ffmpeg it
 carries is the repository's, in `tools\ffmpeg`, copied beside `hd_player.exe`, where Windows finds a program it starts
 first; the release and its minimum are in [VIDEO.md](../../../modules/video/VIDEO.md).
 

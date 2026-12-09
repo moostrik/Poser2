@@ -132,6 +132,22 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(self.player.settings.in_out, [0.5, 1.0])
         self.assertEqual(self.depths[0], self.COUNT // 2)
 
+    def test_without_keep_markers_the_file_is_neither_read_nor_written(self) -> None:
+        write_in_out(self.recording, [0.5, 1.0])
+        self.player.settings.keep_markers = False
+        self.player.start()
+        self.assertTrue(wait_for(lambda: self.depths))
+        self.assertEqual(self.player.settings.in_out, [0.0, 1.0])
+        self.assertEqual(self.depths[0], 0)
+        self.player.settings.in_out = [0.25, 0.75]
+        self.assertEqual(read_in_out(self.recording), [0.5, 1.0])
+
+    def test_an_out_marker_set_behind_the_playhead_loops_to_in_at_once(self) -> None:
+        self.player.start()
+        self.assertTrue(wait_for(lambda: self.depths and self.depths[-1] >= 45))
+        self.player.settings.in_out = [10 / self.COUNT, 40 / self.COUNT]
+        self.assertTrue(wait_for(lambda: 10 <= self.depths[-1] < 15, 2.0), f'last {self.depths[-1:]}')
+
     def test_a_drag_pauses_on_the_marker_with_both_streams_of_that_frame(self) -> None:
         self.player.start()
         self.assertTrue(wait_for(lambda: len(self.depths) > 5))

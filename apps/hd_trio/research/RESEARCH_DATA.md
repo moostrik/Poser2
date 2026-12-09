@@ -2,24 +2,31 @@
 
 How to read the converted hd_trio recordings in `C:\Developer\DATA\work\matthias\Movement\<version>\<recording>`, in
 HD player or in your own tools (Python, R, Excel). The recordings show people: they never leave HDgamma. How each
-version computed the movement similarity is in `C:\Developer\DATA\MOVEMENT_SIMILARITY.md`.
+version computed the movement similarity is in `C:\Developer\DATA\work\matthias\docs\MOVEMENT_SIMILARITY.md`.
 
 ## Watching a recording
 
-Start `C:\Developer\DATA\work\matthias\hd_player\hd_player.exe` and choose a recording's folder. The three cameras play
-side by side, each with its player's pose (yellow) and mask (green).
+Start `C:\Developer\DATA\work\matthias\hd_player\hd_player.exe`: it starts with the last recording it opened; the first
+time, press `open` and choose a recording's folder. The three cameras play side by side, each with its player's pose
+(yellow) and mask (green). Its log is `%LOCALAPPDATA%\HD player\hd_player.log`.
 
-The top row holds the `open` button (another recording; it starts in the last recording's folder) and a checkbox per
-track the recording holds: unchecking one hides it. The bottom row holds the play/pause button, the timeline (click or
-drag it to go to a moment) and the previous and next frame buttons. Playback loops at the end.
+The top row holds the `open` button (another recording; it starts in the last recording's folder), the `?` button
+(the help) and a checkbox per track the recording holds, numbered: unchecking one hides it. The bottom row holds the
+play/pause button, the timeline (click or drag it to go to a moment) and the previous and next frame buttons. The in
+and out markers show on the timeline as brackets: drag one to move it, the picture following; drag it to the start or
+end to undo it. Playback loops between the markers, or over the whole recording without them; they are not kept
+when HD player closes. Close the window to quit.
 
-| Key                         | Does                         |
-|-----------------------------|------------------------------|
-| space                       | play, pause                  |
-| left, right arrow (`,` `.`) | one frame back, forward      |
-| down, up arrow (`[` `]`)    | 10 s back, forward           |
-| `o`                         | open another recording       |
-| `q`, Esc                    | quit                         |
+| Key                 | Does                                      |
+|---------------------|-------------------------------------------|
+| space               | play, pause                               |
+| left, right arrow   | one frame back, forward                   |
+| down, up arrow      | one second back, forward                  |
+| `i`                 | in marker at the frame shown              |
+| `o`                 | out marker after the frame shown          |
+| Shift+`I`, Shift+`O`| go to the in marker, the out marker       |
+| `1` to `9`          | show or hide the track of that number     |
+| `?`                 | show or hide the help                     |
 
 The top line shows the frame of camera 0, its time in seconds from the start and "(estimated)" for a converted
 recording; each camera shows its frame captured nearest to it.
