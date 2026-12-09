@@ -24,7 +24,7 @@ from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage
     HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
-from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, SimilarityLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, ChainStage, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -38,6 +38,7 @@ FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, ChainStage]] = {
     Monitor.VIEW:   (ChainLayers.view_monitor, ChainStage.VIEW),
     Monitor.COLOR:  (ChainLayers.color_monitor, ChainStage.COLOR),
     Monitor.FIGURE: (ChainLayers.figure_monitor, ChainStage.FIGURE),
+    Monitor.SIMILARITY: (ChainLayers.similarity_monitor, ChainStage.SIMILARITY),
     Monitor.MOTION: (ChainLayers.motion_monitor, ChainStage.MOTION),
     Monitor.BRIDGE: (ChainLayers.bridge_monitor, ChainStage.BRIDGE),
     Monitor.FLUID:  (ChainLayers.fluid_monitor, ChainStage.FLUID),
@@ -45,7 +46,6 @@ FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, ChainStage]] = {
 # The monitors that show a layer of the chain: each kind's place
 CHAIN_PLACES: dict[Monitor, ChainLayers] = {
     Monitor.CAMERA_READINGS: ChainLayers.camera_readings,
-    Monitor.SILHOUETTE:      ChainLayers.silhouette,
     Monitor.FINAL:           ChainLayers.composite,
 }
 
@@ -76,7 +76,7 @@ class HdTrioRender(Render):
         self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the sequencer's
 
         frozen: render.FrozenBoard = self.frozen_board
-        view_masks: dict[int, Texture] = {}
+        masks: dict[int, Texture] = {}       # every camera's mask in its player's color, the color stages'
         images: dict[int, render.PerceptionImageLayer] = {i: render.PerceptionImageLayer() for i in range(self.num_cams)}
         # The intro figure's window, worked out once on its camera's image; its figure is drawn on every screen
         self._intro: Intro = intro
@@ -90,16 +90,17 @@ class HdTrioRender(Render):
 
             # The view: the camera image and the mask, centered on the player's pose
             view =          self.L[ChainLayers.view][i] =           ViewLayer(cam_image.texture, flow.view)
-            view_masks[i] = view.output.mask
 
-            # The color: the view's image colorized and the density's color, the player's
+            # The color: the player's color, and the view's mask and image in it
             color =         self.L[ChainLayers.color][i] =          PlayerColorLayer(i, flow.color)
+            masks[i] = color.output.mask
 
             # The figure: the player's pose on the view, in the player's color, and the intro figure's in its own
             self.L[ChainLayers.figure][i] =                         FigureLayer(view.window, flow.figure, partial(self._player_color, i))
             self.L[ChainLayers.intro_figure][i] =                   FigureLayer(self._intro_window, intro.settings.pose, lambda: intro.settings.color)
 
-            silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, color.output.foreground, view_masks, settings.silhouette, self._player_colors, self.max_players)
+            # The similarity: every camera's mask by how alike the players move, the own one mixed with its foreground
+            similarity =    self.L[ChainLayers.similarity][i] =     SimilarityLayer(i, frozen, color.output.foreground, masks, flow.similarity, self.max_players)
 
             # The flow's stages after the view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
@@ -107,7 +108,7 @@ class HdTrioRender(Render):
             fluid =         self.L[ChainLayers.fluid][i] =          MotionFadeFluid2DLayer(flow.fluid, DOMAIN)
 
             # The final picture, which the sequencer's states compose
-            self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, silhouette], flow.lut)
+            self.L[ChainLayers.composite][i] =                      render.LayerCompositor([fluid, similarity], flow.lut)
 
             cam_layers = {layer: cam_dict[i] for layer, cam_dict in self.L.items() if i in cam_dict}
             for state, cls in STATES.items():
@@ -152,7 +153,7 @@ class HdTrioRender(Render):
                 return render.Monitor(place=ChainLayers.perception_monitor, layers={
                     i: render.PerceptionMonitorLayer(i, self.frozen_board, cast(render.PerceptionImageLayer, self.L[ChainLayers.perception_image][i]),
                                                      cast(render.PerceptionMonitorSettings, settings), self._gates) for i in cams})
-            case Monitor.CAMERA_READINGS | Monitor.SILHOUETTE | Monitor.FINAL as chain:
+            case Monitor.CAMERA_READINGS | Monitor.FINAL as chain:
                 place: ChainLayers = CHAIN_PLACES[chain]
                 return render.Monitor(place=place, layers=self.L[place], owned=False)
             case Monitor.TIME_SERIES:     # the board's series, one for all cameras
@@ -365,9 +366,9 @@ class HdTrioRender(Render):
         return self._player_color(cam_id) if lines.player_color else lines.color
 
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
-        """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""
+        """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its similarity."""
         self._similarity_scales[cam_id] = value
-        cast(render.SimilaritySilhouetteLayer, self.L[ChainLayers.silhouette][cam_id]).set_similarity_scale(value)
+        cast(SimilarityLayer, self.L[ChainLayers.similarity][cam_id]).set_similarity_scale(value)
 
     def _run_fluids(self) -> None:
         """Each screen's fluid, a step a tick: one injection per camera's bridge, the own camera's at the player's
@@ -474,6 +475,7 @@ class HdTrioRender(Render):
                 ChainStage.VIEW: cast(ViewLayer, self.L[ChainLayers.view][i]).ports,
                 ChainStage.COLOR: cast(PlayerColorLayer, self.L[ChainLayers.color][i]).ports,
                 ChainStage.FIGURE: self._figure_ports(i),
+                ChainStage.SIMILARITY: cast(SimilarityLayer, self.L[ChainLayers.similarity][i]).ports,
                 ChainStage.MOTION: cast(render.Motion2DLayer, self.L[ChainLayers.motion][i]).ports,
                 ChainStage.BRIDGE: cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i]).ports,
                 ChainStage.FLUID: cast(render.Fluid2DLayer, self.L[ChainLayers.fluid][i]).ports,

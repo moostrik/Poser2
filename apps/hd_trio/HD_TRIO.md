@@ -56,26 +56,29 @@ color, so each player's fluid has the player's flat color; `mask`, the view's ma
 cuts it in bands and colorizes it toward the player's color, the view's mask as its alpha (straight), so its color and
 its edge come from one picture. It runs on every frame, after the view, and makes its mask and foreground once per
 view. Its settings are `flow.color`, in two groups: `players`, the three players' colors, one per camera
-(`player_0`..`player_2`), which the silhouette, the figure and the pose monitor's per-player plots take too, and
+(`player_0`..`player_2`), which the figure and the pose monitor's per-player plots take too, and
 the pose monitor's lines with their `player_color` on, else their own `color`; and `foreground`, its grade. The flow's
 settings, one for all three screens, are the `flow` tab, with presets of their own (`data/presets/FlowSettings/`), in the chain's
-order: the view, the color, the figure, the motion, the bridge, the fluid, and the LUT the final picture is drawn
-through. The figure (`FigureLayer`, `render/layers/figure_layer.py`) is the player's pose as lines on the view, drawn
+order: the view, the color, the figure, the similarity, the motion, the bridge, the fluid, and the LUT the final
+picture is drawn through. The figure (`FigureLayer`, `render/layers/figure_layer.py`) is the player's pose as lines on the view, drawn
 at the points the view's window placed the pose at, so the lines lie on the view's image, in the player's color, with
 the shoulders', hips' and ankles' midpoints as circles when `draw_anchors` is on; the intro figure is one more on its
 own window, in the intro's color and look (`sequencer.intro.pose`). Its ports are `player` and `intro`, and it runs
-every tick, since the final picture composes it whether a viewport shows it or not. The flat monitors name hd_trio's
-stages by its own enum (`ChainStage`, `render/chain.py`), the figure among them.
+every tick, since the final picture composes it whether a viewport shows it or not. The similarity
+(`SimilarityLayer`, `render/layers/similarity/`) is the players' masks by how alike they move: it takes every
+camera's `mask` from its color stage and its own `foreground`, mixes the own mask with the foreground by the players'
+lowest similarity over `foreground_threshold` (`own_mix`), and composes the own mix at the own player's motion over
+the others' masks, each at its similarity over `similarity_threshold`, to `motion_exponent`, times the sequencer's
+response (`output`). It runs every tick, after every camera's color. The flat monitors name hd_trio's stages by its
+own enum (`ChainStage`, `render/chain.py`), the figure and the similarity among them.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
 viewports ([RENDER.md](../../modules/render/RENDER.md#viewports)) are its rows, each camera a column, and show the
 monitors named by `Monitor`: the perception monitor with the cameras' readings, each flow stage's, the figure's
-among them, the silhouette, the final picture, the time series and the pose monitor, drawn on the centered view, with
-the motion time. The silhouette takes the color stage's foreground and the other cameras' view masks; it is a render
-layer with its settings in the render tab (`render.silhouette`), and its monitor has none. It runs every tick in the
-chain, after every camera's color, since the final picture composes it whether a viewport shows it or not. Windows 1–3 each
-draw their camera's final picture, a compositor of the fluid, the silhouette, the figure and the intro figure that the
-sequencer's states compose, drawn over each other by alpha, the fluid and the silhouette as premultiplied (their color
+and the similarity's among them, the final picture, the time series and the pose monitor, drawn on the centered view,
+with the motion time. Windows 1–3 each
+draw their camera's final picture, a compositor of the fluid, the similarity, the figure and the intro figure that the
+sequencer's states compose, drawn over each other by alpha, the fluid and the similarity as premultiplied (their color
 times their alpha), and through the flow tab's LUT. `freeze_frame` holds
 the board; every loop of a `-sim` recording starts the flow from rest.
 
@@ -120,7 +123,7 @@ playlist, is hd_trio's own message (`sound_extras.py`).
 
 Each state composes the layers and hands the render the cross-camera response: none while the player learns the movement, rising in
 ENJOY, full in PLAY (`render_states.py`). The render weights each fluid's injections by it, the own camera's by the
-player's motion, and gives it to the silhouette. Each screen's density fades faster the more its own player moves,
+player's motion, and gives it to the similarity. Each screen's density fades faster the more its own player moves,
 from `fade_time_still` at rest to `fade_time_moving` at full motion, along the motion squared, on the fluid card
 (`MotionFadeFluid2DLayerSettings`), which shows each screen's fade now in `fade_time_used`; the card's
 `density.fade_time` is hidden. The fluid is hd_trio's `MotionFadeFluid2D`, which fades its density by the time its

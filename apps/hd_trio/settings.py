@@ -15,7 +15,7 @@ from modules.pose import nodes, pipeline, trackers, analytics
 from modules.pose.window import WindowNodeSettings
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionHealthSettings, Runtime, \
     PersonDetectorSettings, PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
-from modules.gl import Colormap
+from modules.gl import BlendState, Colormap
 from modules.flow.fluid_2d import DensitySettings
 from modules.window import WindowManagerSettings, WindowSettings
 from .artnet_bars import ArtNetBarsSettings
@@ -242,9 +242,6 @@ class SessionGroup(BaseSettings):
 class _DataLayerSettings(render.DataLayerSettings):
     stage: Field[Stage] = Field(Stage.SMOOTH)
 
-class _SimilaritySilhouetteLayerSettings(render.SimilaritySilhouetteLayerSettings):
-    stage: Field[Stage] = Field(Stage.LERP, description="Pipeline stage for pose data")
-
 class _MotionTimeDrawSettings(render.MotionTimeDrawSettings):
     stage: Field[Stage] = Field(Stage.RAW, description="Pipeline stage for pose data")
 
@@ -346,6 +343,17 @@ class FigureLayerSettings(BaseSettings):
     draw_anchors:   Field[bool]  = Field(False, description="Show the shoulders', hips' and ankles' midpoints as circles")
 
 
+class SimilarityLayerSettings(BaseSettings):
+    """The similarity: each camera's mask in its player's color by how alike the players move, over the own mask
+    mixed with the foreground."""
+    stage:                  Field[Stage] = Field(Stage.LERP, description="Pipeline stage for pose data")
+    blend_mode:             Field[BlendState.BlendMode] = Field(BlendState.BlendMode.ALPHA, description="How the mask is drawn over the layers before it")
+    similarity_threshold:   Field[float] = Field(0.1, min=0.0, max=1.0, description="Similarity below this contributes nothing")
+    motion_exponent:        Field[float] = Field(1.0, min=0.0, max=5.0, description="Similarity response curve")
+    foreground_threshold:   Field[float] = Field(0.2, min=0.0, max=0.95, description="The players' lowest similarity below which the foreground does not show")
+    layered:                Field[float] = Field(0.8, min=0.0, max=1.0, description="0 = additive, 1 = own in front")
+
+
 class IntroSettings(BaseSettings):
     """The intro figure: one camera's player in a recording, played as a figure on every screen in the intro states."""
     player: Group[PlayerSettings]                   = Group(PlayerSettings, defaults={"video_path": "intro"}, description="The intro recording, its in and out markers")
@@ -374,14 +382,13 @@ class HdTrioWindowManagerSettings(WindowManagerSettings):
 
 class Monitor(IntEnum):
     """The kinds of monitor a viewport can hold, in the chain's order: the perception's with the cameras' readings,
-    each flow stage's with the silhouette among them, the final picture, the timings, and the pose's with the motion
-    time."""
+    each flow stage's, the final picture, the timings, and the pose's with the motion time."""
     PERCEPTION =        0
     CAMERA_READINGS =   auto()
     VIEW =              auto()
     COLOR =             auto()
     FIGURE =            auto()
-    SILHOUETTE =        auto()
+    SIMILARITY =   auto()
     MOTION =            auto()
     BRIDGE =            auto()
     FLUID =             auto()
@@ -391,15 +398,15 @@ class Monitor(IntEnum):
     MOTION_TIME =       auto()
 
 
-# Each kind's settings and its starting values: a flow monitor shows its stage's main output; the readings, the
-# silhouette and the final picture are the chain's own layers and have none
+# Each kind's settings and its starting values: a flow monitor shows its stage's main output; the readings and the
+# final picture are the chain's own layers and have none
 MONITORS: dict[Monitor, Kind] = {
     Monitor.PERCEPTION:      Kind(_PerceptionMonitorSettings),
     Monitor.CAMERA_READINGS: Kind(render.EmptyLayerSettings),
     Monitor.VIEW:            Kind(render.Monitor2DLayerSettings, {'texture': 'output.image'}),
     Monitor.COLOR:           Kind(render.Monitor2DLayerSettings, {'texture': 'output.color'}),
     Monitor.FIGURE:          Kind(render.Monitor2DLayerSettings, {'texture': 'player'}),
-    Monitor.SILHOUETTE:      Kind(render.EmptyLayerSettings),
+    Monitor.SIMILARITY: Kind(render.Monitor2DLayerSettings, {'texture': 'output'}),
     Monitor.MOTION:          Kind(render.Monitor2DLayerSettings, {'texture': 'output.velocity'}),
     Monitor.BRIDGE:          Kind(render.Monitor2DLayerSettings, {'texture': 'output.density'}),
     Monitor.FLUID:           Kind(render.Monitor2DLayerSettings, {'texture': 'output.density'}),
@@ -427,11 +434,10 @@ class ViewportsSettings(render.ViewportsSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the stage, the freeze, the viewports, the silhouette and the windows."""
+    """The render: the stage, the freeze, the viewports and the windows."""
     stage:       Field[Stage] = Field(Stage.LERP, description="Pipeline stage for flow/fluid/color layers")
     freeze_frame: Field[bool] = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
     viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the operator's window, each a list of its monitors, the bottom layer first")
-    silhouette: Group[_SimilaritySilhouetteLayerSettings] = Group(_SimilaritySilhouetteLayerSettings, description="The players' silhouettes, the own one's colorized foreground and the others' masks by their similarity")
     window : Group[HdTrioWindowManagerSettings] = Group(HdTrioWindowManagerSettings)
 
 
@@ -450,15 +456,16 @@ class MotionFadeFluid2DLayerSettings(render.Fluid2DLayerSettings):
 
 
 class FlowSettings(BaseSettings):
-    """The flow chain, in its order: the view, the color, the figure, the motion, the bridge and the fluid; the LUT the
-    final picture is drawn through."""
+    """The flow chain, in its order: the view, the color, the figure, the similarity, the motion, the bridge and the
+    fluid; the LUT the final picture is drawn through."""
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
     color  : Group[PlayerColorLayerSettings]     = Group(PlayerColorLayerSettings, description="The players' colors and what is made from them: the density's color, the mask and the foreground")
     figure : Group[FigureLayerSettings]          = Group(FigureLayerSettings, description="The player's pose on the view, as lines")
+    similarity: Group[SimilarityLayerSettings] = Group(SimilarityLayerSettings, description="The players' masks by how alike they move, the own one mixed with its foreground")
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[MotionFadeFluid2DLayerSettings] = Group(MotionFadeFluid2DLayerSettings)
-    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the final picture, the fluid and the silhouette, is drawn through")
+    lut    : Group[render.LutSettings]           = Group(render.LutSettings, description="The LUT the final picture, the fluid and the similarity, is drawn through")
 
 
 # ---------------------------------------------------------------------------

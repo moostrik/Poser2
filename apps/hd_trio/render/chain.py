@@ -7,7 +7,7 @@ from enum import IntEnum, auto
 
 class ChainLayers(IntEnum):
     """Every layer the renderer runs, in the chain's order: the perception frame's image, the flow's stages with their
-    monitors, the silhouette after the figure, the final picture, then the monitors beside the chain."""
+    monitors, the final picture, then the monitors beside the chain."""
     # the perception: its frame's image
     perception_image =  0
     perception_monitor = auto()
@@ -22,8 +22,9 @@ class ChainLayers(IntEnum):
     figure =            auto()
     intro_figure =      auto()
     figure_monitor =    auto()
-    # the silhouette
-    silhouette =        auto()
+    # the similarity: the players' masks by how alike they move
+    similarity =        auto()
+    similarity_monitor = auto()
     # the motion
     motion =            auto()
     motion_monitor =    auto()
@@ -47,6 +48,7 @@ class ChainStage(IntEnum):
     VIEW = 0
     COLOR = auto()
     FIGURE = auto()
+    SIMILARITY = auto()
     MOTION = auto()
     BRIDGE = auto()
     FLUID = auto()
@@ -78,15 +80,16 @@ CHAIN: tuple[ChainLayer, ...] = (
     # the view: its window from the pose at the capture's time
     ChainLayer(ChainLayers.view,                Size.VIEW, ChainLayers.view),
     ChainLayer(ChainLayers.view_monitor,        Size.VIEW, ChainLayers.view),
-    # the color, as the view: the silhouette takes its foreground
+    # the color, as the view: the similarity takes its mask and its foreground
     ChainLayer(ChainLayers.color,               Size.VIEW, ChainLayers.view),
     ChainLayer(ChainLayers.color_monitor,       Size.VIEW, ChainLayers.view),
     # the figure, every tick, since the final picture composes it whether a viewport shows it or not
     ChainLayer(ChainLayers.figure,              tick=True),
     ChainLayer(ChainLayers.intro_figure),       # ticked by the intro figure, while it plays
     ChainLayer(ChainLayers.figure_monitor),
-    # the silhouette, every tick, after every camera's color
-    ChainLayer(ChainLayers.silhouette,          tick=True),
+    # the similarity, every tick, after every camera's color
+    ChainLayer(ChainLayers.similarity,          tick=True),
+    ChainLayer(ChainLayers.similarity_monitor),
     # the flow's stages, the motion and the bridge run per perception frame, the fluid a step a tick
     ChainLayer(ChainLayers.motion,              Size.LARGE),
     ChainLayer(ChainLayers.motion_monitor,      Size.LARGE),
@@ -102,8 +105,8 @@ CHAIN: tuple[ChainLayer, ...] = (
     ChainLayer(ChainLayers.motion_time,         Size.PANEL, ChainLayers.perception_image),
 )
 LAYERS: dict[ChainLayers, ChainLayer] = {chain_layer.layer: chain_layer for chain_layer in CHAIN}
-MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.color_monitor, ChainLayers.figure_monitor, ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)  # the flow's
-CHAIN_MONITORS: frozenset[ChainLayers] = frozenset({ChainLayers.silhouette, ChainLayers.composite})     # the monitors that show a layer of the chain, which runs every tick
+MONITORS: tuple[ChainLayers, ...] = (ChainLayers.view_monitor, ChainLayers.color_monitor, ChainLayers.figure_monitor, ChainLayers.similarity_monitor, ChainLayers.motion_monitor, ChainLayers.bridge_monitor, ChainLayers.fluid_monitor)  # the flow's
+CHAIN_MONITORS: frozenset[ChainLayers] = frozenset({ChainLayers.composite})     # the monitors that show a layer of the chain, which runs every tick
 TICK_LAYERS: list[ChainLayers] = [chain_layer.layer for chain_layer in CHAIN if chain_layer.tick]
 
 

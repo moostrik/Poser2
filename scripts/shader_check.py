@@ -37,7 +37,8 @@ from modules.pose import PointLandmark, Points2D  # noqa: E402
 from modules.perception.upload.shaders import DepthAlign  # noqa: E402
 from modules.render import PosePointLines  # noqa: E402
 from modules.render.modules.board.shaders import TimeSeries  # noqa: E402
-from modules.render.modules.pose.shaders import AddMix, Feature, LayerComposite, Window  # noqa: E402
+from modules.render.modules.pose.shaders import Feature, Window  # noqa: E402
+from apps.hd_trio.render.layers.similarity.shaders import AddMix, LayerComposite  # noqa: E402
 from modules.render.modules.flow.shaders import DepthColormap, DepthDrawMode  # noqa: E402
 from modules.render.general.screen_recording.shaders import RgbToYuv, YuvPlane  # noqa: E402
 from modules.utils import Color, Point2f, Quad, Rect  # noqa: E402

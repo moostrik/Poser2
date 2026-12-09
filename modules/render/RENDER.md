@@ -83,7 +83,7 @@ tree. The render takes it in its constructor beside its own settings.
   on the main thread, and deallocates a gone one's. A child moved into another viewport keeps its monitor.
 - The final picture, the fluid's picture through the flow tab's LUT (`flow.lut`), is a kind whose monitor hands out
   a layer of the chain (`Monitor.owned` false) and has no settings (`EmptyLayerSettings`); the render keeps that
-  layer when the monitor goes. In hd_trio the cameras' readings and the silhouette are such kinds
+  layer when the monitor goes. In hd_trio the cameras' readings are such a kind
   too.
 
 - Being in a list and on is being drawn; the list's order is the draw order, its first at the bottom.

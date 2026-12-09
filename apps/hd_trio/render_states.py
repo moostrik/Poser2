@@ -40,7 +40,7 @@ def _fade_out(progress: float, start: float = 0.0, end: float = 1.0,
     return 1.0 - _fade_in(progress, start, end, ease)
 
 
-PREMULTIPLIED: frozenset[ChainLayers] = frozenset({ChainLayers.fluid, ChainLayers.silhouette})     # the layers whose picture is its color times its alpha
+PREMULTIPLIED: frozenset[ChainLayers] = frozenset({ChainLayers.fluid, ChainLayers.similarity})     # the layers whose picture is its color times its alpha
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +72,7 @@ class StateLayer:
     # -- convenience ----------------------------------------------------------
 
     def compose(self, entries: list[tuple[ChainLayers, float]]) -> None:
-        """Compose (layer, opacity) entries into this camera's LayerCompositor, the fluid's and the silhouette's pictures as premultiplied."""
+        """Compose (layer, opacity) entries into this camera's LayerCompositor, the fluid's and the similarity's pictures as premultiplied."""
         composite = cast(render.LayerCompositor, self.layers[ChainLayers.composite])
         composite.compose([
             (self.layers[layer].texture, alpha, layer in PREMULTIPLIED)
@@ -81,7 +81,7 @@ class StateLayer:
         ])
 
     def set_similarity_scale(self, value: float) -> None:
-        """Set how strongly other cameras contribute to the fluid and the color mask; it holds until a state sets
+        """Set how strongly other cameras contribute to the fluid and the similarity; it holds until a state sets
         another."""
         self._similarity_scale(value)
 
@@ -118,7 +118,7 @@ class WelcomeInState(StateLayer):
         self.compose([
             (ChainLayers.figure, easeInOutSine(_fade_in(progress))),
             (ChainLayers.fluid, out_alpha),
-            (ChainLayers.silhouette, out_alpha),
+            (ChainLayers.similarity, out_alpha),
         ])
 
 
@@ -133,7 +133,7 @@ class WelcomeState(StateLayer):
 
 
 class MovementState(StateLayer):
-    """"Move and a silhouette appears" — the mask opens up as the visitor moves."""
+    """"Move and a silhouette appears" — the similarity opens up as the visitor moves."""
 
     def enter(self) -> None:
         self.mark_motion_time()
@@ -145,7 +145,7 @@ class MovementState(StateLayer):
         # "visitor has moved enough" threshold, so the fade completes on whichever
         # comes first: the state running out or the visitor moving.
         #
-        # Opening on progress alone reveals nothing: SimilaritySilhouetteLayer already weights
+        # Opening on progress alone reveals nothing: SimilarityLayer already weights
         # the own-camera slot by AngleMotion, so a motionless visitor stays dark at
         # any alpha. The max() only guarantees no pop into WHITE_POSE.
         motion_time_duration = 6.0
@@ -153,7 +153,7 @@ class MovementState(StateLayer):
         mask_alpha: float = easeInOutSine(max(progress_alpha, self._motion_alpha(motion_time_duration)))
         self.compose([
             (ChainLayers.figure,1.0),
-            (ChainLayers.silhouette, mask_alpha),
+            (ChainLayers.similarity, mask_alpha),
         ])
 
 
@@ -166,7 +166,7 @@ class WhitePoseState(StateLayer):
     def update(self, progress: float) -> None:
         self.compose([
             (ChainLayers.figure,1.0),
-            (ChainLayers.silhouette, 1.0),
+            (ChainLayers.similarity, 1.0),
             (ChainLayers.intro_figure, _fade_in(progress)),
         ])
 
@@ -181,7 +181,7 @@ class FluidState(StateLayer):
     def update(self, progress: float) -> None:
         self.compose([
             (ChainLayers.figure,1.0),
-            (ChainLayers.silhouette, 1.0),
+            (ChainLayers.similarity, 1.0),
             (ChainLayers.fluid, easeOutSine(_fade_in(progress))),
             (ChainLayers.intro_figure, 1.0),
         ])
@@ -196,7 +196,7 @@ class PracticeState(StateLayer):
     def update(self, progress: float) -> None:
         self.compose([
             (ChainLayers.figure,1.0),
-            (ChainLayers.silhouette, 1.0),
+            (ChainLayers.similarity, 1.0),
             (ChainLayers.fluid, 1.0),
             (ChainLayers.intro_figure, 1.0),
         ])
@@ -213,7 +213,7 @@ class EnjoyInState(StateLayer):
         out_alpha = easeOutQuad(1.0 - progress_alpha)
         self.compose([
             (ChainLayers.figure,out_alpha),
-            (ChainLayers.silhouette, 1.0),
+            (ChainLayers.similarity, 1.0),
             (ChainLayers.fluid, 1.0),
             (ChainLayers.intro_figure, out_alpha),
         ])
@@ -232,7 +232,7 @@ class EnjoyState(StateLayer):
         self.set_similarity_scale(easeInOutSine(_fade_in(progress, 0.0, 1.0)))
         self.compose([
             (ChainLayers.fluid, 1.0),
-            (ChainLayers.silhouette, 1.0),
+            (ChainLayers.similarity, 1.0),
         ])
 
 
@@ -245,7 +245,7 @@ class PlayState(StateLayer):
     def update(self, progress: float) -> None:
         self.compose([
             (ChainLayers.fluid, 1.0),
-            (ChainLayers.silhouette, 1.0),
+            (ChainLayers.similarity, 1.0),
         ])
 
 
@@ -261,7 +261,7 @@ class ConclusionState(StateLayer):
 
         self.compose([
             (ChainLayers.fluid, fluid_alpha),
-            (ChainLayers.silhouette, mask_alpha),
+            (ChainLayers.similarity, mask_alpha),
         ])
 
 
@@ -281,7 +281,7 @@ class OutroState(StateLayer):
 
         self.compose([
             (ChainLayers.fluid, alpha),
-            (ChainLayers.silhouette, alpha),
+            (ChainLayers.similarity, alpha),
         ])
 
 

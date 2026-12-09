@@ -365,6 +365,14 @@
         "use_scores": false,
         "draw_anchors": false
       },
+      "similarity": {
+        "stage": "LERP",
+        "blend_mode": "ALPHA",
+        "similarity_threshold": 0.1,
+        "motion_exponent": 1.0,
+        "foreground_threshold": 0.2,
+        "layered": 0.8
+      },
       "motion": {
         "guard": true,
         "width": 448,
@@ -622,14 +630,6 @@
     "render": {
       "stage": "LERP",
       "freeze_frame": false,
-      "silhouette": {
-        "stage": "LERP",
-        "blend_mode": "ALPHA",
-        "similarity_threshold": 0.1,
-        "motion_exponent": 1.0,
-        "foreground_threshold": 0.2,
-        "layered": 0.8
-      },
       "window": {
         "title": "Poser",
         "v_sync": false,
