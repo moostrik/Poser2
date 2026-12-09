@@ -63,9 +63,6 @@ def make_share(clip: str, overlays: list[tuple[str, str]], pcm: np.ndarray, rate
     """Write `out`: the clip re-encoded with the `overlays` (PNGs with alpha, each with its place as ffmpeg's
     overlay takes it, e.g. 'W-w-24:H-h-24') and `pcm` ((n, 2) float32 at `rate`) as its sound, cut to the
     shorter of the two; the clip's comment tag is kept. Raises when ffmpeg fails."""
-    codec = video.encoder_name(video.ClipCodec.H264, hardware)
-    _, pix_fmt = video.H264_OPTIONS[hardware]
-    quality: list[str] = _SHARE_QUALITY[hardware]
     comment: str | None = video.probe(clip).comment
     metadata: list[str] = ['-metadata', f'comment={comment}'] if comment else []
     inputs: list[str] = ['-i', clip]
@@ -80,7 +77,7 @@ def make_share(clip: str, overlays: list[tuple[str, str]], pcm: np.ndarray, rate
     audio_index: int = len(overlays) + 1
     args = ['-y', *inputs, '-f', 'f32le', '-ar', str(rate), '-ac', '2', '-i', 'pipe:0', *filters,
             '-map', f'{audio_index}:a:0', *([] if overlays else ['-map', '0:v:0']),
-            '-c:v', codec, *quality, '-pix_fmt', pix_fmt, '-c:a', 'aac', '-b:a', '128k',
+            *video.h264_encode(hardware, _SHARE_QUALITY[hardware]), '-c:a', 'aac', '-b:a', '128k',
             '-shortest', '-movflags', '+faststart', *metadata, out]
     try:
         video.run(args, np.ascontiguousarray(pcm, dtype=np.float32).tobytes(), timeout=120)

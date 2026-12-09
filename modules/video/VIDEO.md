@@ -54,9 +54,10 @@ the quality is libx264's and libx265's `-crf`, as they ignore `-q:v`. Audio is t
 (`transcode_aac`) because every phone decodes it, where Safari refuses some MP3s, at about a third of the MP3's size.
 
 Every video file is written by `ClipWriter`: raw frames of one pixel format (`ClipInput`) through the 8 MB pipe into one
-ffmpeg process, its error lines read while it writes, with the output options of one encode: `h264_encode` (smile's
-clips), `master_encode` (the screen recorder's HEVC master, below) or `picture_encode` (a recording's picture track,
-live: [Streams](#streams)).
+ffmpeg process, its error lines read while it writes, with the output options of one encode: in `encoder.py`,
+`h264_encode` (smile's clips and, with its own quality, its share clip) and `master_encode` (the screen recorder's HEVC
+master, below); in `stream/picture_format.py`, `picture_encode` (a recording's picture track, live:
+[Streams](#streams)).
 `StreamWriter` feeds one from a queue on its own thread, in its track's pixel format.
 It writes every frame it is given, in order: a stream of a recording must hold every frame its other streams and its
 metadata hold, so whatever is dropped is dropped whole, by the recorder, before any part of it is written; the bytes

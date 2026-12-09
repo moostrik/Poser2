@@ -24,7 +24,8 @@ import psutil
 from modules.settings import BaseSettings, Field, Group, Widget
 from modules.utils import DropWarning
 
-from ..clip_writer import ClipInput, ClipWriter, master_encode
+from ..clip_writer import ClipInput, ClipWriter
+from ..encoder import master_encode
 from .screen_format import BitDepth, Chroma, ScreenFormat
 from .screen_frame import ScreenFrame
 from .screen_frame_store import ScreenFrameStore

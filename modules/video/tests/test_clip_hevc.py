@@ -10,7 +10,8 @@ import unittest
 import numpy as np
 
 from modules import video
-from modules.video.clip_writer import ClipInput, master_encode
+from modules.video.clip_writer import ClipInput
+from modules.video.encoder import master_encode
 
 SIZE, FRAMES, FPS = 256, 10, 30.0     # NVENC refuses frames of 128 wide and less
 QUALITY = 18                          # the take's quality setting's default

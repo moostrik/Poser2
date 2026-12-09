@@ -35,23 +35,13 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
 
 ## A. Video
 
-1. **One H.264 encode.** Problem: the H.264 arguments are built three times: `encoder.py` `encoder_works`,
-   `clip_writer.py` `h264_encode` and `apps/smile/save/share.py` `make_share` (from `H264_OPTIONS`); a change in one
-   misses smile's share clip **(seen)**. Do: `h264_encode` and `master_encode` move into `encoder.py`, `encoder_works`
-   and `share.py` call `h264_encode` (its quality options as an argument), `H264_OPTIONS` leaves `__init__`;
-   `master_encode`'s `_MASTER_PIX_FMT` moves with it and `encoder.py` imports `ClipInput` from `clip_writer.py`,
-   which then imports nothing of `encoder.py`; `encoder.py`'s docstring says it holds the clip encodes (H.264 on
-   each chip, the HEVC master) and their trial; VIDEO.md's encodes paragraph names `encoder.py` as their place;
-   `screen_recorder.py` and `test_clip_hevc` import `master_encode` from its new place; `pick_encoder`'s "ffmpeg or
-   ffprobe not on the PATH" log says what failed now that `tools\ffmpeg` is tried first. Check also: a test that
-   `make_share`'s ffmpeg arguments are unchanged (it has none).
-2. **StreamReader hands over the frame only.** Problem: `StreamReader` carries `frame_type: object` (the track's name)
+1. **StreamReader hands over the frame only.** Problem: `StreamReader` carries `frame_type: object` (the track's name)
    and `chunk_id` only to give them back; its one caller, `chunk_readers.py` `_load`, wraps the callback in a lambda and
    casts the name back to `str` **(seen)**. Do: the callback is `(frame, frame_id)` and `load` loses `chunk_id`;
    `cam_id` stays for the `FrameSchedule`; `chunk_readers.py`, `apps/deep_flow/scripts/view_check.py`, the scripts
    `depth_align_check`, `gpu_input_timing`, `oak4_probe` and `seek_check`, `recording/tests/recordings.py`,
    `video/tests/test_stream_reader.py` and `video/tests/test_stream_writer.py` follow.
-3. **VIDEO.md matches the code.** Problem: the readouts table lists a `dropped` field that does not exist (drops go
+2. **VIDEO.md matches the code.** Problem: the readouts table lists a `dropped` field that does not exist (drops go
    to the 'Screen recorder frames' `DropWarning`); "Every video file is written by `ClipWriter`" is false (smile's
    share clip, the converter's `copy_picture`); the audio sentence sits in the encoder-trial paragraph; four
    docstrings say "stream" for a recording's track (`stream_reader.py`, `stream/__init__.py`, `stream_writer.py`
@@ -60,7 +50,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    table and the sentence, give audio its own place; video's docstrings and VIDEO.md say "video stream" where they
    mean the file's stream and "track" only where a recording's track is meant; recording's code and RECORDING.md say
    "a picture track's `StreamReader`". No renames.
-4. **The screen recorder's settings.** Problem: `ScreenRecorderFrameSettings.main_window`, `fill` and `snap` are read
+3. **The screen recorder's settings.** Problem: `ScreenRecorderFrameSettings.main_window`, `fill` and `snap` are read
    only by render's `ScreenRecordingCompositor`; the group `quality` is a bag: `chroma` and `bit_depth` are the
    frame's format (`ScreenFormat` is width, height, chroma, bit depth), `frame_step` is copied at `_begin` when
    recording into RAM starts, `max_duration` is the RAM estimate beside `record.duration` and `ram_reserve`; and
@@ -76,7 +66,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    key and the groups), VIDEO.md's settings table and its "Length" text, SCREEN_RECORDING.md, `test_screen_recorder`
    and `test_screen_recording_compositor` follow.
 
-Check, each step: `modules/video` and `modules/recording` unit tests and pyright; 4 also `modules/render`'s unit
+Check, each step: `modules/video` and `modules/recording` unit tests and pyright; 3 also `modules/render`'s unit
 tests and a short -sim start of deep_flow and low_flow.
 
 Rules it touches: "Inside a package, prefer writing code that does the same once"; "Prefer one settings class for a

@@ -1,7 +1,7 @@
 from .process import FFPROBE, available, popen, run
 from .hardware import Hardware, ClipCodec, encoder_name, decoder_works
-from .encoder import H264_OPTIONS, encoder_works, pick_encoder
-from .clip_writer import ClipWriter, h264_encode
+from .clip_writer import ClipWriter
+from .encoder import encoder_works, h264_encode, pick_encoder
 from .audio import transcode_aac, read_audio
 from .probe import StreamInfo, probe
 from .clip_decode import decode_clip

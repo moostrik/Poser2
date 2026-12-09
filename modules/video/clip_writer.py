@@ -1,5 +1,5 @@
-"""ClipWriter: raw frames piped into one ffmpeg encoder process, written to a file, and the encodes it is given: h264
-for a clip, an HEVC master."""
+"""ClipWriter: raw frames piped into one ffmpeg encoder process, written to a file with the output options of one
+encode (`encoder.py`)."""
 
 import logging
 import os
@@ -9,8 +9,6 @@ from typing import BinaryIO
 
 import numpy as np
 
-from .encoder import H264_OPTIONS
-from .hardware import ClipCodec, Hardware, encoder_name
 from .process import ErrorReader, pipe, popen
 
 logger = logging.getLogger(__name__)
@@ -36,27 +34,6 @@ _YUV_ROWS: dict[ClipInput, float] = {ClipInput.NV12: 1.5, ClipInput.YUV444P: 3.0
 _YUV_DTYPE: dict[ClipInput, type[np.unsignedinteger]] = {ClipInput.NV12: np.uint8, ClipInput.YUV444P: np.uint8,
                                                         ClipInput.P010: np.uint16, ClipInput.P012: np.uint16,
                                                         ClipInput.XV30: np.uint32}
-# what hevc_nvenc is given for an input: xv30le is unpacked by ffmpeg to 16-bit planes on the CPU, which costs only
-# the encode's time
-_MASTER_PIX_FMT: dict[ClipInput, str] = {ClipInput.NV12: 'nv12', ClipInput.YUV444P: 'yuv444p',
-                                         ClipInput.P010: 'p010le', ClipInput.XV30: 'yuv444p16le'}
-
-
-# THE ENCODES: ffmpeg's output options, from the codec to the pixel format it is given
-
-def h264_encode(hardware: Hardware) -> list[str]:
-    """h264 on `hardware` (not AUTO) at its own constant quality."""
-    quality, pix_fmt = H264_OPTIONS[hardware]
-    return ['-c:v', encoder_name(ClipCodec.H264, hardware), *quality, '-pix_fmt', pix_fmt]
-
-
-def master_encode(clip_input: ClipInput, quality: int) -> list[str]:
-    """HEVC on the GPU at constant quality `quality`, from YUV planes in BT.709 video range: the slowest preset with a
-    full-resolution second pass and spatial and temporal adaptive quantization, tagged hvc1 and BT.709 video range."""
-    return ['-c:v', encoder_name(ClipCodec.HEVC, Hardware.GPU), '-preset', 'p7', '-tune', 'hq', '-multipass',
-            'fullres', '-rc', 'vbr', '-cq', str(quality), '-b:v', '0', '-spatial-aq', '1', '-temporal-aq', '1',
-            '-tag:v', 'hvc1', '-pix_fmt', _MASTER_PIX_FMT[clip_input],
-            '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
 
 
 class ClipWriter:
