@@ -6,7 +6,6 @@ paths:
 # SMILE
 
 - The running app says things with `logging`, never `print`; it has no console
-- A worker thread's loop catches what its work raises, logs it and goes on
 - Keep `README.md` current: setup, scripts, on-site checks, known limits
 - Keep ComfyUI core and the node packs unmodified; our own nodes sit in `data/comfy/aiia_grin/`
 - The panel is the source of truth; the workflow only provides the structure

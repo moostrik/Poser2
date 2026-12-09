@@ -17,8 +17,9 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 
 ## Project shape
 
-- Use Python 3.12 and follow PEP 8
+- Use Python 3.12
 - `apps/` may import `modules/`; `modules/` must never import app code
+- A module is agnostic of the apps that use it
 - `modules/settings/` is shared infrastructure; any module may depend on it
 - `modules/camera/` is the camera contract; the tracker, perception, board and render import it, never a backend package such as `modules/camera/oakd/`
 
@@ -89,7 +90,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 
 ## Concurrency
 
-- Use threads with explicit synchronization, not async/await
+- Prefer threads over async/await
 - Use `Lock` and `Event` for shared mutable state and lifecycle signals
 - A producer calls its callbacks itself, from the thread that made the item. It has no thread for dispatching
 - An item handed to a callback is not changed afterwards
@@ -123,8 +124,6 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 
 ## Types
 
-- Use modern typing (`list[T]`, `dict[K, V]`, `X | Y`)
-- Give public methods return type hints
 - Use a `Protocol` for what a consumer needs from a collaborator, an `ABC` for a family of classes that share code
 - A choice among fixed names is an enum, never a string
 - Prefer `IntEnum` for an enum
@@ -144,7 +143,6 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 
 ## Error handling
 
-- Define module loggers as `logger = logging.getLogger(__name__)`
 - Prefer `logging` over `print`
 - Log exceptions with context; never fail silently
 - Prefer a thread's loop that catches an exception per item, logs it and goes on with the next

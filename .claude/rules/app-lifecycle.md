@@ -5,29 +5,7 @@ paths:
 ---
 # App Lifecycle Guidelines
 
-## App responsibilities
-
 - `main.py` composes the app from reusable modules
-- App code wires inter-module callbacks and lifecycle orchestration
-- App code should not leak app-specific policy into shared modules
-
-## Startup pattern
-
-- Load and initialize settings early
-- Construct core components from settings
 - Start workers/services only after wiring is complete
-
-## Shutdown pattern
-
-- Stop external inputs and background workers cleanly
-- Release resources in deterministic order
-
-## Settings boundaries
-
-- `apps/*/settings.py` defines data only (Fields/Groups)
-
-## Data flow
-
-- Wire producers to board setters via callbacks; consumers read via protocol-typed references
+- Wire producers to board setters via callbacks
 - `Render` owns the per-frame tick
-- Avoid bypass paths that make stage ownership ambiguous
