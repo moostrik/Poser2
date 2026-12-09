@@ -1,5 +1,6 @@
 """HD Trio render — the chain for the 3-camera fluid installation: the 2D flow from the view on, the final picture and its monitors."""
 
+import math
 from collections.abc import Callable, Sequence
 from enum import Enum
 from functools import partial
@@ -14,7 +15,7 @@ from modules.window import Render
 from modules.camera import HasCameraStatus
 from modules.flow import Domain, Port, TextureKind, hold_tick
 from modules.perception import Masks, PerceptionFrame, PlayerGates, segmentation
-from modules.pose import Frame, Similarity, AngleMotion, SCALAR_FEATURES
+from modules.pose import Frame, Similarity, AngleMotion, MotionTime, SCALAR_FEATURES
 from modules import render
 from modules.settings import BaseSettings
 from modules.utils import Rect, Point2f, Color, fit
@@ -22,8 +23,8 @@ from modules.utils import Rect, Point2f, Color, fit
 from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage, ViewportsSettings, HdTrioPoseMonitorLineSettings, \
     HdTrioWindowManagerSettings
-from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
+from .render_states import STATES, RenderState
 from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, FigureLayer, SimilarityLayer, MotionFadeFluid2DInput, MotionFadeFluid2DLayer
 from .chain import ChainLayers, ChainStage, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
@@ -72,7 +73,7 @@ class HdTrioRender(Render):
         self.frozen_board: render.FrozenBoard = render.FrozenBoard(board, Stage, SCALAR_FEATURES, self.num_cams)     # what the layers read the board through
 
         self.L: dict[ChainLayers, dict[int, render.LayerBase]] = {layer: {} for layer in ChainLayers}
-        self._states: dict[HdTrioState, list[StateLayer]] = {state: [] for state in STATES}
+        self._states: dict[HdTrioState, list[RenderState]] = {state: [] for state in STATES}
         self._similarity_scales: dict[int, float] = {i: 1.0 for i in range(self.num_cams)}    # each camera's cross-camera response, the sequencer's
 
         frozen: render.FrozenBoard = self.frozen_board
@@ -112,7 +113,7 @@ class HdTrioRender(Render):
 
             cam_layers = {layer: cam_dict[i] for layer, cam_dict in self.L.items() if i in cam_dict}
             for state, cls in STATES.items():
-                self._states[state].append(cls(i, board, settings, cam_layers, partial(self._set_similarity_scale, i)))
+                self._states[state].append(cls(i, cam_layers, partial(self._set_similarity_scale, i)))
 
         # What the viewports show: the monitors placed in them, beside the chain's layers
         self._gates: Callable[[], PlayerGates] = gates
@@ -142,7 +143,7 @@ class HdTrioRender(Render):
         self._border: shaders.StrokeRect = shaders.StrokeRect()
 
         self._prev_state: HdTrioState | None = None
-        self._active_states: list[StateLayer] = []
+        self._active_states: list[RenderState] = []
 
     def _make_monitor(self, kind: Enum, settings: BaseSettings) -> render.Monitor:
         """A monitor of `kind` on `settings`, a layer per camera; the cameras' readings, the final picture and its
@@ -365,6 +366,12 @@ class HdTrioRender(Render):
         """The pose monitor's lines' color on camera `cam_id`: its player's with `player_color`, else their own."""
         return self._player_color(cam_id) if lines.player_color else lines.color
 
+    def _motion_time(self, cam_id: int) -> float:
+        """`cam_id`'s player's `MotionTime` at the render's pose stage; 0 without a player."""
+        pose: Frame | None = self.frozen_board.get_frame(self.settings.stage, cam_id)
+        value: float = pose[MotionTime].value if pose is not None else float('nan')
+        return 0.0 if math.isnan(value) else value
+
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
         """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its similarity."""
         self._similarity_scales[cam_id] = value
@@ -416,17 +423,18 @@ class HdTrioRender(Render):
         self._update_layout()
         self._follow_view_size()
 
-        # State transitions — enter/exit before layer updates so settings writes take effect
+        # State transitions — enter/exit before layer updates, so the similarity scale a state sets holds this tick
         sequencer_state = self.board.get_sequencer_state()
         state = HdTrioState(sequencer_state.state)
         progress = sequencer_state.state_progress
+        motion_times: list[float] = [self._motion_time(i) for i in range(self.num_cams)]
         prev_state = self._prev_state
         if state != prev_state:
             for s in self._active_states:
                 s.exit()
             self._active_states = self._states.get(state, [])
             for s in self._active_states:
-                s.enter()
+                s.enter(motion_times[s.cam_id])
             self._prev_state = state
 
         # The chain: each perception frame through the view and the flow, the layers on the view, the fluids
@@ -450,7 +458,7 @@ class HdTrioRender(Render):
 
         # State composition — after layer updates so textures are fresh
         for s in self._active_states:
-            s.update(progress)
+            s.update(progress, motion_times[s.cam_id])
 
         # The monitors shown, beside the chain, each layer once
         self._wire_monitors()
