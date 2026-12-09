@@ -99,6 +99,9 @@ the recorded masks take RVM's place, which is then not made, so the screens show
 recording without masks, any before them, plays with `replay_masks` off, RVM making its masks again; with it on, its
 frames wait for masks that never come, then show none **(deduction)**. The replay hands the frames on as stored.
 
+The old research recordings are converted to today's layout and played in HD player by the tools in `research/`
+([RESEARCH.md](research/RESEARCH.md)).
+
 ## The sequencer
 
 The sequencer is a `Playlist` ([SEQUENCER.md](../../modules/sequencer/SEQUENCER.md)) of the states of `HdTrioState`, each
