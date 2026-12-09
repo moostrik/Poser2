@@ -69,8 +69,7 @@ class HDTrioMain:
         self.masks_codec = segmentation.SegmentationMasksTrackCodec(CAM_PLAYERS, mask_size, image_sizes)
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec, self.masks_codec]
         played: list[TrackHeader] = [*self.camera_codec.headers] + (self.masks_codec.headers if replaying_masks else [])
-        self.video_recorder = Recorder(self.settings.setup.sequencer.session.video, num_cams, codecs, data_path=DATA_PATH,
-                                      chunks=None)     # one file per track from start to stop
+        self.video_recorder = Recorder(self.settings.setup.sequencer.session.video, num_cams, codecs, data_path=DATA_PATH)
         self.pose_recorder = PoseRecorder(self.settings.setup.sequencer.session.pose, data_path=DATA_PATH)
 
         # CAMERA

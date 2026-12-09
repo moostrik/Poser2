@@ -367,10 +367,7 @@
           "video_quality": 0,
           "keyframe_interval": 0,
           "video_encoder": "iGPU",
-          "temp_path": "temp",
-          "chunks": {
-            "split_seconds": 10
-          }
+          "temp_path": "temp"
         },
         "pose": {
           "stage": "RAW",

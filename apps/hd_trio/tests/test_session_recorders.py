@@ -1,5 +1,5 @@
 """The session: the sequencer and, with `record` on, one recording of its two recorders, the video's and the poses', in one
-folder, cut at one time."""
+folder."""
 
 import tempfile
 import time
@@ -37,7 +37,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.session.video.temp_path = str(self.root / 'temp')
         self.session.pose.stage = Stage.RAW
         self.camera_codec = CameraTrackCodec(depth=False)
-        self.video_recorder = Recorder(self.session.video, CAMS, [self.camera_codec], data_path=str(self.root), chunks=self.session.video.chunks)
+        self.video_recorder = Recorder(self.session.video, CAMS, [self.camera_codec], data_path=str(self.root))
         self.pose_recorder = PoseRecorder(self.session.pose, data_path=str(self.root))
         self.states = self.settings.setup.sequencer.states
         self.states.states = [HdTrioState.WELCOME, HdTrioState.OUTRO]
@@ -75,12 +75,11 @@ class SessionRecordersTest(unittest.TestCase):
         self.pose_recorder.submit_frames(Stage.RAW, {c: Frame(c, c, t, features={BBox: BBox.from_rect(Rect(0.1, 0.2, 0.3, 0.4))})
                                                      for c in range(CAMS)})
 
-    def pose_captures(self, folder: Path, chunk: int) -> list[float]:
-        return [float(t) for t in read_chunk(folder / f'pose_{chunk:03d}.h5')['tracks'][0]['capture_timestamps']]
+    def pose_captures(self, folder: Path) -> list[float]:
+        return [float(t) for t in read_chunk(folder / 'pose_000.h5')['tracks'][0]['capture_timestamps']]
 
-    def test_one_folder_and_one_cut(self) -> None:
-        """Poses come two frames after their capture, so at the split the last two captures' have still to come: they
-        are in the chunk before the cut, as their frames are."""
+    def test_one_folder_of_one_file_per_track(self) -> None:
+        """Poses come two frames after their capture; the recording's stop waits for them."""
         times: list[float] = [100.0 + i / FPS for i in range(30)]
         self.session.name = 'group'
         SessionGroup.start.fire(self.session)
@@ -89,8 +88,6 @@ class SessionRecordersTest(unittest.TestCase):
             self.video_set(t)
             if i >= 2:
                 self.pose_set(times[i - 2])
-            if i == 14:
-                SessionGroup.split.fire(self.session)       # after the capture of frame 14
         for t in times[-2:]:
             self.pose_set(t)
         SessionGroup.stop.fire(self.session)
@@ -101,13 +98,12 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertEqual(len(folders), 1, folders)
         self.assertTrue(folders[0].name.endswith('_group'))
         names = sorted(p.name for p in folders[0].iterdir())
-        self.assertEqual(names, sorted([f'{c}_{label}_{chunk:03d}.{suffix}' for c in range(CAMS) for chunk in (0, 1)
+        self.assertEqual(names, sorted([f'{c}_{label}_000.{suffix}' for c in range(CAMS)
                                         for label, suffix in (('color', 'mp4'), ('captures', 'csv'), ('readings', 'csv'),
                                                               ('headers', 'json'))]
-                                       + ['pose_000.h5', 'pose_001.h5']))
-        for chunk, expected in ((0, times[:15]), (1, times[15:])):
-            np.testing.assert_allclose([line.timestamp for line in read_captures(ChunkFiles(folders[0], 0, chunk)).lines], expected)
-            np.testing.assert_allclose(self.pose_captures(folders[0], chunk), expected)
+                                       + ['pose_000.h5']))
+        np.testing.assert_allclose([line.timestamp for line in read_captures(ChunkFiles(folders[0], 0, 0)).lines], times)
+        np.testing.assert_allclose(self.pose_captures(folders[0]), times)
 
     def test_a_video_recorder_that_does_not_start_records_no_poses(self) -> None:
         with patch.object(self.video_recorder, '_open_recording', side_effect=OSError('no disk')), \

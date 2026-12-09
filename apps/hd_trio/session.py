@@ -21,7 +21,7 @@ def connect_recorders(video_recorder: Recorder, pose_recorder: PoseRecorder) -> 
 
 class Session:
     """Starts the sequencer and, with `record` on, the video recording, which the poses' follows; ends both. The sequencer's
-    end ends it too. Its buttons, `start`, `stop` and `split`, are its card's; `recording` is the video recorder's
+    end ends it too. Its buttons, `start` and `stop`, are its card's; `recording` is the video recorder's
     own lamp."""
 
     def __init__(self, settings: SessionGroup, sequencer: HdTrioSequencer, video_recorder: Recorder,
@@ -36,13 +36,11 @@ class Session:
         sequencer.add_end_callback(self.end)
         settings.bind(SessionGroup.start, self._on_start)
         settings.bind(SessionGroup.stop, self._on_stop)
-        settings.bind(SessionGroup.split, self._on_split)
 
     def close(self) -> None:
         """Teardown: the settings bindings go."""
         self.settings.unbind(SessionGroup.start, self._on_start)
         self.settings.unbind(SessionGroup.stop, self._on_stop)
-        self.settings.unbind(SessionGroup.split, self._on_split)
 
     def start(self) -> None:
         """Start the sequencer and, with `record` on, the recording named after `name`; a running session goes on."""
@@ -68,6 +66,3 @@ class Session:
 
     def _on_stop(self, _=None) -> None:
         self.end()
-
-    def _on_split(self, _=None) -> None:
-        self._video_recorder.split_chunk()

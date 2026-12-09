@@ -193,10 +193,7 @@
         "keyframe_interval": 0,
         "temp_path": "temp",
         "video_encoder": "iGPU",
-        "video_codec": "H264",
-        "chunks": {
-          "split_seconds": 10
-        }
+        "video_codec": "H264"
       },
       "journal": {
         "enabled": false,

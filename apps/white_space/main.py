@@ -72,8 +72,7 @@ class WhiteSpaceMain:
         self.pose_codec = PoseTrackCodec()
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
         played: list[TrackHeader] = [*self.camera_codec.headers, *self.tracklet_codec.headers]
-        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, codecs, data_path=DATA_PATH,
-                                      chunks=self.settings.setup.session.video.chunks)
+        self.video_recorder = Recorder(self.settings.setup.session.video, num_cams, codecs, data_path=DATA_PATH)
 
         # CAMERA
         self.cameras: list[Camera | replay.Camera] = []
