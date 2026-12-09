@@ -193,7 +193,7 @@ python -m unittest discover -s modules/<pkg>/tests -t .    # camera/oakd in .ven
 - Experiments and half steps are not committed
 - A finished plan is reported with the rules it touched, one line each
 - Push only on the user's word
-- Never delete or rewrite a plan without confirmation; propose the change first
+- A thread's own new finding is put to the user before it goes into a plan
 
 ## Threads
 
