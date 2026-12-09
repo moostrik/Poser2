@@ -162,10 +162,10 @@ class TestPictureEncode(unittest.TestCase):
         color = video.picture_encode(video.PixelFormat.COLOR, video.Fidelity.LOSSY, video.Hardware.iGPU)
         self.assertNotIn('-bsf:v', color)
 
-    def test_the_recorder_s_picture_keeps_its_codec_and_b_frames(self) -> None:
+    def test_the_recorder_s_picture_keeps_its_codec_and_has_no_b_frames(self) -> None:
         color = video.picture_encode(video.PixelFormat.COLOR, video.Fidelity.RECORDER, video.Hardware.iGPU,
                                      codec=video.ClipCodec.H264)
-        self.assertEqual(color, ['-c:v', 'h264_qsv', '-pix_fmt', 'yuv420p'])
+        self.assertEqual(color, ['-c:v', 'h264_qsv', '-pix_fmt', 'yuv420p', '-bf', '0'])
 
     def test_a_lossy_8_bit_picture_takes_the_recorder_s_codec(self) -> None:
         masks = video.picture_encode(video.PixelFormat.GRAY, video.Fidelity.LOSSY, video.Hardware.iGPU, 30,
