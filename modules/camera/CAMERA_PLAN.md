@@ -41,6 +41,9 @@ conversion of the recordings on disk (hd_trio's -sim and HDgamma's research ones
 - The `readings` track and `FrameReadings` become `metadata` and `FrameMetadata`: what a camera reports with each
   frame (tilt, roll, exposure, ISO), named as libcamera, picamera2 and Android Camera2 name it. Everywhere: camera,
   recording, replay, the converter, the documents and the glossary.
+- `apps/hd_trio/research/convert_recording.py` writes the `readings` track too: the old layout has none, so each
+  frame gets an empty row (`readings_row(None, ...)`), as a camera without readings records. Without it a converted
+  recording lacks a track hd_trio's -sim asks for, and its health is amber **(seen)**.
 
 ## Rules it touches
 

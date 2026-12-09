@@ -26,14 +26,10 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    recording by the tracks the app hands it to play (`Player(..., played)`, its `needs`, `_compare`), in every app,
    so a recording without masks, tracklets or poses is green **(seen)**. The camera's tracks are the color and
    its `readings` (per frame the camera's tilt, roll, exposure and ISO, `FrameReadings`), and the converted recordings
-   (`test_0`–`test_4`) hold no readings, so they still turn the health amber **(seen)**; the converter made them
-   without it, though the layout has a row for a frame without readings (`readings_row(None, ...)`, empty) **(seen)**.
-   So `convert_recording.py` writes the readings track too, a row per frame with no readings, as a camera without
-   them records; `test_0`–`test_4` are converted again (the converter skips an existing output folder, so to a new
-   folder, the first conversion to `test_video/old`). The shared code stays as it is: low_flow replays
+   (`test_0`–`test_4`) hold no readings, so they still turn the health amber **(seen)**; they stay amber until the
+   camera plan's recording format changes are made ([CAMERA_PLAN.md](../../modules/camera/CAMERA_PLAN.md)). The shared code stays as it is: low_flow replays
    masks and poses with the same `TrackReplay` and `SegmentationMasksTrackCodec` **(seen)**. `replay_masks` leaves `umu.json` and `studio.json`;
-   HD_TRIO.md's -sim paragraph and RESEARCH_DATA.md's converter lines follow. Check: hd_trio and research
-   tests, a converted recording holds a readings track, and pyright.
+   HD_TRIO.md's -sim paragraph follows. Check: hd_trio tests and pyright.
 
 ## On location (later)
 
