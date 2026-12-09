@@ -4,6 +4,7 @@ does to playback."""
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -33,9 +34,18 @@ class MarkerFileTest(unittest.TestCase):
                 self.assertEqual(read_in_out(Path(folder)), [0.0, 1.0])
 
 
+STRIPE: int = 8         # px, the width of a color frame's stripe: frame i's starts at column 8 i
+
+
+def color_frame(image: np.ndarray) -> int:
+    """The frame a decoded color image is, by the place of its stripe."""
+    return int(np.argmax(image.reshape(image.shape[0], image.shape[1], -1).mean(axis=(0, 2)))) // STRIPE
+
+
 def record(root: Path, count: int) -> Path:
     """A recording of `count` frames, one chunk, with keyframes apart as the settings files record them. Both
-    streams tell the frame: the color by its gray, the depth as 1000 + 30 per frame."""
+    streams tell the frame: the color by the place of its bright stripe (`color_frame`), the depth as 1000 + 30 per
+    frame."""
     settings = RecorderSettings()
     settings.video_encoder = video.Hardware.iGPU
     settings.temp_path = str(root / 'temp')
@@ -49,7 +59,10 @@ def record(root: Path, count: int) -> Path:
     while rec._get_state() != RecState.REC and time.perf_counter() < deadline:
         time.sleep(0.01)
     for i in range(count):
-        rec.submit(DEPTH_CAMERA, video_frame(i, i / 30.0))     # captured at 30 fps: it plays at that rate
+        color = video_frame(i, i / 30.0)       # captured at 30 fps: it plays at that rate
+        image = np.full_like(color.image, 40)
+        image[:, STRIPE * i:STRIPE * (i + 1)] = 200
+        rec.submit(DEPTH_CAMERA, replace(color, image=image))
         rec.submit(DEPTH_CAMERA, depth_frame(1000 + i * 30, i / 30.0))
         time.sleep(0.002)
     rec.settings.stop = True
@@ -103,7 +116,7 @@ class PlaybackTest(unittest.TestCase):
                 if frame.kind == FrameType.DEPTH:
                     self.depths.append(round((int(np.median(frame.image)) - 1000) / 30))
                 else:
-                    self.colors.append(int(np.median(frame.image)))
+                    self.colors.append(color_frame(frame.image))
         self.player.add_capture_callback(on_capture)
 
     def tearDown(self) -> None:
@@ -115,15 +128,20 @@ class PlaybackTest(unittest.TestCase):
         self.player.settings.scrub = frame / self.COUNT
         self.assertTrue(wait_for(lambda: self.depths and self.depths[-1] == frame), f'frame {frame}, last {self.depths[-1:]}')
 
-    def test_a_seek_finds_both_streams_whole(self) -> None:
-        """A seek goes to a color keyframe, so depth needs one there too, and its frames stored in
-        display order: the encoder calls its forward-only frames B as well, so the type says nothing."""
+    def test_a_seek_lands_on_the_same_frame_in_every_track(self) -> None:
+        """Each track is its own file, seeked on its own: a seek between keyframes lands on the frame asked for in the
+        color and the depth alike, each track's frames stored in display order (the encoder calls its forward-only
+        frames B as well, so the type says nothing)."""
         chunk = files(self.recording)
-        color, depth = stream_packets(chunk.picture('color')), stream_packets(chunk.picture('depth'))
-        self.assertEqual(len(color), self.COUNT)
-        stamps: list[int] = [pts for pts, _key in depth]
-        self.assertEqual(stamps, sorted(stamps))
-        self.assertEqual(sorted(pts for pts, key in color if key), [pts for pts, key in depth if key])
+        for track in ('color', 'depth'):
+            stamps: list[int] = [pts for pts, _key in stream_packets(chunk.picture(track))]
+            self.assertEqual(len(stamps), self.COUNT)
+            self.assertEqual(stamps, sorted(stamps))
+        self.player.start()
+        self.assertTrue(wait_for(lambda: len(self.depths) > 5))
+        for frame in (44, 17, 73):          # none on a keyframe, 30 apart
+            self.scrub_to(frame)
+            self.assertEqual(self.colors[-1], frame, f"colors {self.colors[-8:]} depths {self.depths[-8:]}")
 
     def test_markers_come_back_on_load_and_the_seek_finds_in(self) -> None:
         write_in_out(self.recording, [0.5, 1.0])
