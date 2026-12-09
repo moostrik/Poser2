@@ -3,12 +3,12 @@ description: Naming and measurements in the flow
 paths:
   - "modules/flow/**"
   - "modules/render/modules/flow/**"
-  - "apps/deep_flow/render/layers/view/**"
-  - "apps/low_flow/render/layers/view/**"
+  - "apps/*/render/layers/view/**"
 ---
 # Flow naming
 
-- Name the fluid's things by the textbook word of fluid simulation where one exists: `wall` for the domain's edge, `lowpass` and `bandpass` for the filters; boundary (the body in the water) and body force (the Navier–Stokes force term) say how an input goes in, in its description, not its name
+- Name the flow's things by their textbook word where one exists: `wall` for the domain's edge, `lowpass` and `bandpass` for the filters
+- Boundary (the body in the water) and body force (the Navier–Stokes force term) say how an input goes in, in its description, not its name
 - Name a reading by what it is (`trail`, `change`, `start`), and a module by what it does (`VelocityLowpass`, `VelocityBandpass`)
 - Name a value by its quantity (`velocity`, `acceleration`); the words "impulse", "body", "force" and "delta" name nothing on their own
 - Prefer the flow's textbook units: L, L/s, L/s², seconds
