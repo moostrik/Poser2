@@ -22,15 +22,16 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    track color, weighted by the players' similarity **(seen)**; its name says neither. Fix: `RenderSettings.view_pose`
    and `.silhouette` move to `FlowSettings`: the view pose after the color, the layer it is drawn on; the silhouette,
    renamed `similarity_mask` (`SimilarityMaskLayer`, `SimilarityMaskLayerSettings`, `ChainLayers.similarity_mask`,
-   `Monitor.SIMILARITY_MASK`, `render_states.py`, the documents), after the fluid it is drawn over and before the LUT
-   that grades both (`LayerCompositor([fluid, similarity_mask])`); `CHAIN` puts it after the fluid too. The flow tab
-   becomes `view`, `color`, `view_pose`, `motion`, `bridge`, `fluid`, `similarity_mask`, `lut` and the render tab
+   `Monitor.SIMILARITY_MASK`, `render_states.py`, the documents), after the view pose, in the data's order: it reads
+   the view's masks and the color's foreground, not the fluid, and only the final picture puts it over the fluid
+   (`LayerCompositor([fluid, similarity_mask])`), as `CHAIN` already orders it. The flow tab becomes `view`, `color`,
+   `view_pose`, `similarity_mask`, `motion`, `bridge`, `fluid`, `lut` and the render tab
    `stage`, `freeze_frame`, `viewports`, `window`. `HdTrioRender` reads both from the flow's settings.
    Its monitor shows only the finished picture (`Monitor.SILHOUETTE`, an `EmptyLayerSettings` kind), while each flow
    stage's monitor picks one of the stage's ports (`Monitor2DLayerSettings.texture`); its steps, each camera's tinted
    mask, the own mix (the tint and the foreground) and the output, sit in private Fbos **(seen)**. So, as a stage of
    the chain: `SimilarityMaskLayer` gives `ports` (each camera's tinted mask, the own mix, `output`) as the flow
-   stages' layers do, `FlowStage` gets `SIMILARITY_MASK` after `FLUID`, `_wire_monitors` hands its ports on, and
+   stages' layers do, `FlowStage` gets `SIMILARITY_MASK` after `COLOR`, `_wire_monitors` hands its ports on, and
    `Monitor.SIMILARITY_MASK` becomes a `Monitor2DLayerSettings` kind showing its output first, as low_flow's stages;
    `VIEW_POSE` and `FINAL` stay kinds without settings. The saved
    values move and rename with them, none lost: from `render` in `umu.json` and `studio.json` into the flow presets
