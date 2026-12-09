@@ -25,11 +25,9 @@ paths:
 ## Settings boundaries
 
 - `apps/*/settings.py` defines data only (Fields/Groups)
-- No runtime side effects in settings definitions
-- Keep settings schema synchronized with preset JSON files
 
 ## Data flow
 
 - Wire producers to board setters via callbacks; consumers read via protocol-typed references
-- `Render` owns the per-frame tick; register render-rate callbacks via `renderer.add_update_callback()`
+- `Render` owns the per-frame tick
 - Avoid bypass paths that make stage ownership ambiguous
