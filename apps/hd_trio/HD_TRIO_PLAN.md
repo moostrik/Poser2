@@ -12,6 +12,55 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
+## A. The app's wiring and settings (proposals from the scan of 2026-12-09)
+
+1. **The states in the render.** Problem: `render_states.py` sits at the app's root, imports the render's internal
+   `render/chain.py`, and the render imports it back; `StateLayer` holds a `settings` it never reads, `_lerp` has no
+   caller, and its docstrings, and the render's comment before the state change, say the states control settings,
+   which none does **(seen)**. Whoever changes a state reads the wrong contract. Fix: `render_states.py` moves into
+   `render/`; the unused `settings` and `_lerp` go; the docstrings say what the states do: compose the final picture and
+   set the cross-camera response.
+2. **One pose stage for the render.** Problem: the fluid's weights read the motion and the similarity at
+   `render.stage`, the similarity reads them at `flow.similarity.stage` **(seen)**; set apart, the fluid and the
+   similarity answer different moments, and `render.stage`'s description names "flow/fluid/color layers", of which only
+   the fluid reads it. Fix: `render.stage` alone, its description what it is; `flow.similarity.stage` goes, from the
+   settings files and presets too.
+3. **The similarity takes its input.** Problem: `SimilarityLayer` reads the board itself and takes the sequencer's
+   response by a side method, `set_similarity_scale` **(seen)**, the shape the fluid's `set_motion` had; what drives it
+   is not in one place. Fix: a `SimilarityInput` with the own player's motion, the players' similarities and the
+   response, which the render builds where it builds the fluid's (`_run_fluids`) and hands with `set_input`; the layer
+   reads no board, and `set_similarity_scale` goes.
+4. **The similarity's exponent by its name.** Problem: `motion_exponent` raises the similarities, not the motion
+   (`SimilarityLayer.update`), and its description says "Similarity response curve" **(seen)**; the panel's name
+   misleads. Fix: `similarity_exponent`, in the code, the settings files and the flow presets.
+5. **The view's shape stated once.** Problem: the view's window takes its shape from `view.window.dst_aspectratio`,
+   the view from `view.width` and `view.height` **(seen)**; set to different shapes, the view's image is stretched
+   **(deduction)**. Fix: the window takes the view's width over height; `dst_aspectratio` goes, from the settings files
+   and presets too.
+6. **The app's class name.** Problem: `HDTrioMain` beside `HdTrioRender`, `HdTrioSequencer` and the other apps'
+   `DeepFlowMain`, `LowFlowMain` **(seen)**. Fix: `HdTrioMain`.
+7. **The cameras made once.** Problem: `HDTrioMain.__init__` writes the OAK-D's construction twice, for a recording
+   played on the device and for live, which differ only in `clips` **(seen)**; a change to one misses the other. Fix:
+   one construction with `clips=self.player`.
+8. **Descriptions on the panel.** Problem: 4 fields (`_OscSoundSettings.stage`, `_DataLayerSettings.stage`,
+   `max_players`, `input_fps`) and 54 groups in `settings.py` have no description **(seen)**; the panel shows them
+   bare. Fix: one short line each.
+9. **The document's inout and color text.** Problem: HD_TRIO.md does not describe the OSC to Max or the Art-Net bars
+   (a hand-set fill per player, `inout.artnet_0..2`), and the color stage's settings sentence breaks off ("and the pose
+   monitor's lines with their `player_color` on, else their own `color`") **(seen)**. Fix: an inout section; the
+   sentence whole.
+10. **Typing.** Problem: `HdTrioSequencerSettings.durations` is `Field[list]`, `_cam_share` and `_model_share` are bare
+    `list`, and `_on_straighten`'s argument has no type **(seen)**. Fix: `list[float]` and the element types.
+
+## Open
+
+- **Where the similarity's threshold and curve live.** `SimilarityLayer` thresholds, raises and eases the similarity
+  and the motion in the render, while the fluid weights by the raw similarity, so the screens read two versions of one
+  value **(seen)**; CLAUDE.md gives a threshold on a pose value to the pipeline, RENDER_PLAN.md keeps these in the
+  layer. Move them into the pose pipeline's similarity, one value for both (a pipeline change and a settings move), or
+  keep them in the render, an exception to the rule? Decided with the pose pipeline's work, later (his word,
+  2026-12-09).
+
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
@@ -32,4 +81,11 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
+- Keep settings files in sync with code changes: A2, A4, A5
+- Name a concept by its textbook word, and use that one word everywhere the concept appears: A4, A6
+- Inside a package, prefer writing code that does the same once: A7
+- Prefer a description for every field and panel shown to the user: A8
+- A document states the what, the how and the why: A9
+- Use modern typing (`list[T]`, `dict[K, V]`, `X | Y`): A10
+- Remove obsolete pathways instead of leaving parallel legacy ones: A1
 - Rely on running the real-time system for integration: the on-location camera test
