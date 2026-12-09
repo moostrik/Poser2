@@ -94,8 +94,11 @@ picks the encode that holds them on the recorder's chip, and raises where the ch
   lossless one.
 - A lossy picture is encoded at constant quality (`-q:v`), not `global_quality`: at low values that breaks down to
   errors in meters, for depth.
-- Only the recorder's pictures have B-frames: a stream that seeks with another is written without them, as with them
-  depth's frames came out in the wrong order **(site fact)**.
+- No picture has B-frames (`-bf 0`), so its frames are decoded in the order they are shown, as every reader takes
+  them. Our reader seeks exactly with B-frames too (Seeks, below), and recordings made with them read as before;
+  readers other than ours, OpenCV and QSV decoding among them, have known seek bugs with B-frames, which save only a
+  few percent of a file **(published figures, not measured on ours)**. HEVC on the iGPU still marks its frames B
+  without them: low-delay B-frames, which refer only to frames before them and are not reordered.
 - A keyframe interval, where one is set, is exact (`-g` and `-keyint_min`); at 0 each encoder places its own, and
   each stream still seeks to its frame on its own (Seeks, below).
 - HEVC is tagged `hvc1`, so Windows and QuickTime play the file.

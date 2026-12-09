@@ -1008,7 +1008,7 @@ Encoding runs on the iGPU because it does nothing else in the installation **(si
 
 Every stream takes the encoder's own quality and keyframes (`video_quality` and `keyframe_interval` 0: QP 26, a keyframe about every 248 frames). Recordings made before 2026-11-21 hold H.264 color; those kept with depth, recorded without a confidence, have a track of 255 in its place.
 
-Each stream is its own file, and its reader seeks in it to the frame on its own, so the streams need no shared keyframes; depth and its confidence have no B-frames. Seeks on real recordings, each frame against the same frame read from the start:
+Each stream is its own file, and its reader seeks in it to the frame on its own, so the streams need no shared keyframes; no stream has B-frames ([VIDEO.md](../../video/VIDEO.md#streams)). Seeks on real recordings, each frame against the same frame read from the start:
 
 | Recording                | Color | `keyframe_interval` | Seeks matched                        | A seek        |
 |--------------------------|-------|---------------------|--------------------------------------|---------------|
