@@ -1,8 +1,9 @@
 """HD player: an hd_trio recording's cameras side by side in one OpenCV window, every track they hold drawn on them,
 played by the recording player (`modules.recording`'s `Player`): each camera's frames at their recorded capture
 times, decoded by ffmpeg on the CPU, or on the chip `--decoder` names when its trial decode passes there. A
-recording is opened with the `open` button, from the command line, or through a folder dialog when none is given; the
-dialog starts in the last opened recording's version folder (`LastRecording`).
+recording is opened with the `open` button, which asks in a folder dialog, or from the command line; without one HD
+player opens the last recording it opened, and where there is none its window holds only the `open` button. The
+dialog starts in the last opened recording's version folder (`LastRecording`). Without a console, as built, it logs to `hd_player.log` beside `last_recording.txt`.
 
     python -m apps.hd_trio.research.hd_player [RECORDING] [--height PIXELS] [--decoder CPU|iGPU|GPU]
 
@@ -18,6 +19,7 @@ track it does not know is written under its camera, its rows of the frame shown.
 
 import logging
 import os
+import sys
 import time
 from argparse import ArgumentParser
 from dataclasses import dataclass
@@ -84,7 +86,9 @@ PLAY_PAUSE: str = 'play/pause'
 STEP_BACK: str = 'previous frame'
 STEP: str = 'next frame'
 BUTTON_WIDTH: int = 40                  # px of a transport button
-LAST_RECORDING: Path = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'HD player' / 'last_recording.txt'
+APP_DATA: Path = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'HD player'
+LAST_RECORDING: Path = APP_DATA / 'last_recording.txt'
+LOG_FILE: Path = APP_DATA / 'hd_player.log'          # the log of the built HD player, which has no console
 
 
 class Recording:
@@ -290,6 +294,17 @@ class LastRecording:
             self._told = True
             logger.info(text, *args)
 
+    def recording(self) -> Path | None:
+        """The last recording's folder, which HD player opens at start; None where there is none or it is gone."""
+        try:
+            folder = Path(self.file.read_text(encoding='utf-8').strip())
+        except (OSError, UnicodeDecodeError):
+            return None
+        if not folder.is_dir():
+            logger.info('The last recording %s is gone: the open dialog asks for one', folder)
+            return None
+        return folder
+
     def start(self) -> Path | None:
         """The folder the open dialog starts in: the last recording's parent, its version folder; None where there is
         none, for the dialog's own start."""
@@ -341,6 +356,7 @@ class HdPlayer:
         self._dragging: bool = False
         self._resume: bool = False              # a drag of the timeline plays on when let go
         self._open_asked: bool = False
+        self._window: bool = False                  # the window is made
         self._window_for: Recording | None = None
         self._image: np.ndarray | None = None
 
@@ -484,8 +500,10 @@ class HdPlayer:
     # ── The window ────────────────────────────────────────────────────
 
     def run(self) -> None:
-        while self.recording is not None:
-            if self._window_for is not self.recording:
+        """The window until it is closed or quit; without a recording it holds only the `open` button."""
+        while True:
+            if not self._window or self._window_for is not self.recording:
+                self._window = True
                 cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
                 cv2.setMouseCallback(WINDOW, self._on_mouse)
                 self._window_for = self.recording
@@ -505,7 +523,8 @@ class HdPlayer:
                 self.key(key)
             if self._open_asked:
                 self._open_asked = False
-                folder: Path | None = ask_folder(self.last.start() or self.recording.folder.parent)
+                here: Path | None = self.recording.folder.parent if self.recording is not None else None
+                folder: Path | None = ask_folder(self.last.start() or here)
                 if folder is not None:
                     self.open(folder)
         self.close()
@@ -513,8 +532,12 @@ class HdPlayer:
 
     def compose(self) -> np.ndarray:
         """The top row, each camera's latest capture side by side with an unknown track's text under it, the readout
-        and the bottom row."""
-        assert self.recording is not None
+        and the bottom row; without a recording the top row over a line that asks for one."""
+        if self.recording is None:
+            width: int = 3 * self.height
+            body: np.ndarray = np.zeros((self.height, width, 3), np.uint8)
+            _text(body, f'No recording: press {OPEN} (or o)', (24, self.height // 2), 0.7, DIM_COLOR)
+            return np.vstack((self._top_row(width), body))
         with self._lock:
             captures: dict[int, Capture] = dict(self._captures)
         first: Capture | None = captures.get(self.recording.cam_ids[0])
@@ -548,7 +571,6 @@ class HdPlayer:
         return np.vstack((top, strip, under, readout, bottom))
 
     def _top_row(self, width: int) -> np.ndarray:
-        assert self.recording is not None
         row: np.ndarray = np.full((TOP_HEIGHT, width, 3), BAR_COLOR, np.uint8)
         controls: list[Control] = [control for control in self._controls if control.y0 > 0]     # the bottom row's
         x: int = 8
@@ -557,7 +579,7 @@ class HdPlayer:
         _text(row, OPEN, (x + 8, TOP_HEIGHT - 12), 0.5)
         controls.append(Control(OPEN, x, 0, x + label_width + 16, TOP_HEIGHT))
         x += label_width + 32
-        for track in self.recording.tracks:
+        for track in self.recording.tracks if self.recording is not None else []:
             box_top: int = (TOP_HEIGHT - 14) // 2
             cv2.rectangle(row, (x, box_top), (x + 14, box_top + 14), TEXT_COLOR, 1)
             if self.shown.get(track, True):
@@ -672,22 +694,25 @@ def ask_folder(start: Path | None = None) -> Path | None:
 
 def main() -> None:
     parser = ArgumentParser(description='Plays an hd_trio recording with every track it holds.')
-    parser.add_argument('recording', nargs='?', type=Path, help='a recording\'s folder; a dialog asks when left out')
+    parser.add_argument('recording', nargs='?', type=Path, help='a recording\'s folder; the last one opened when left out')
     parser.add_argument('--height', type=int, default=540, help='each camera\'s picture height on screen (px)')
     parser.add_argument('--decoder', choices=[h.name for h in Hardware if h != Hardware.AUTO],
                         default=DECODER.name, help='the chip the pictures are decoded on; the CPU where it cannot')
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
+    log_format: str = '%(asctime)s %(levelname)s %(message)s'
+    if sys.stderr is None:      # the built HD player has no console
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        logging.basicConfig(level=logging.INFO, format=log_format, filename=LOG_FILE, filemode='w', encoding='utf-8')
+    else:
+        logging.basicConfig(level=logging.INFO, format=log_format)
     last = LastRecording()
-    folder: Path | None = args.recording or ask_folder(last.start())
-    if folder is None:
-        return
+    folder: Path | None = args.recording or last.recording()
     player = HdPlayer(args.height, Hardware[args.decoder], last)
     started: float = time.perf_counter()
     try:
-        if player.open(folder):
+        if folder is not None and player.open(folder):
             logger.info('Ready in %.2f s', time.perf_counter() - started)
-            player.run()
+        player.run()
     finally:
         player.close()
 

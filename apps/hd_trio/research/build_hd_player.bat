@@ -24,7 +24,7 @@ git describe --always --dirty --abbrev=12 > "%WORK%\build_commit.txt" || (echo u
 > "%WORK%\hd_player.py" echo from apps.hd_trio.research.hd_player import main
 >> "%WORK%\hd_player.py" echo main()
 
-uv run --no-sync --with pyinstaller python -m PyInstaller --noconfirm --clean --onedir --name hd_player ^
+uv run --no-sync --with pyinstaller python -m PyInstaller --noconfirm --clean --onedir --windowed --name hd_player ^
     --distpath "%WORK%\dist" --workpath "%WORK%\build" --specpath "%WORK%" --paths "%CD%" ^
     --add-data "%WORK%\build_commit.txt;apps\hd_trio\research" ^
     --exclude-module torch --exclude-module tensorrt --exclude-module depthai --exclude-module OpenGL ^

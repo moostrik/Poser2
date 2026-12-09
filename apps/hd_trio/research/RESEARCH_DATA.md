@@ -6,8 +6,9 @@ version computed the movement similarity is in `C:\Developer\DATA\MOVEMENT_SIMIL
 
 ## Watching a recording
 
-Start `C:\Developer\DATA\work\matthias\hd_player\hd_player.exe` and choose a recording's folder. The three cameras play
-side by side, each with its player's pose (yellow) and mask (green).
+Start `C:\Developer\DATA\work\matthias\hd_player\hd_player.exe`: it starts with the last recording it opened; the first
+time, press `open` and choose a recording's folder. The three cameras play side by side, each with its player's pose
+(yellow) and mask (green). Its log is `%LOCALAPPDATA%\HD player\hd_player.log`.
 
 The top row holds the `open` button (another recording; it starts in the last recording's folder) and a checkbox per
 track the recording holds: unchecking one hides it. The bottom row holds the play/pause button, the timeline (click or

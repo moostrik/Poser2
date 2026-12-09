@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from apps.hd_trio.research.convert_recording import convert
-from apps.hd_trio.research.hd_player import PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
+from apps.hd_trio.research.hd_player import OPEN, PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
     LastRecording, Recording, draw_mask, draw_players, draw_pose, draw_tracklets, line_text
 from apps.hd_trio.research.tests.test_convert_recording import make_clip
 from modules.video import Hardware, available
@@ -40,6 +40,11 @@ class HdPlayerTest(unittest.TestCase):
         self.last = LastRecording(Path(self.root.name) / 'app data' / 'last_recording.txt')
         self.player = HdPlayer(96, Hardware.CPU, self.last)
         self.addCleanup(self.player.close)
+
+    def test_without_a_recording_the_window_holds_the_open_button(self) -> None:
+        image = self.player.compose()
+        self.assertEqual(image.shape, (TOP_HEIGHT + 96, 3 * 96, 3))
+        self.assertEqual([control.name for control in self.player._controls], [OPEN])
 
     def test_a_converted_recording_plays_its_cameras_side_by_side(self) -> None:
         recording = Recording(self.target)
@@ -123,6 +128,20 @@ class LastRecordingTest(unittest.TestCase):
     def test_a_folder_that_is_gone_starts_the_dialog_as_before(self) -> None:
         self.last.remember(Path(self.root.name) / 'gone' / 'UMU261206-1420')
         self.assertIsNone(self.last.start())
+
+    def test_the_remembered_recording_opens_at_start(self) -> None:
+        recording = Path(self.root.name) / 'v4' / 'UMU261206-1420'
+        recording.mkdir(parents=True)
+        self.last.remember(recording)
+        self.assertEqual(LastRecording(self.last.file).recording(), recording.resolve())
+
+    def test_no_recording_opens_at_start_when_none_is_kept_or_it_is_gone(self) -> None:
+        self.assertIsNone(self.last.recording())
+        recording = Path(self.root.name) / 'v4' / 'UMU261206-1420'
+        recording.mkdir(parents=True)
+        self.last.remember(recording)
+        recording.rmdir()
+        self.assertIsNone(self.last.recording())
 
 
 class DrawTest(unittest.TestCase):
