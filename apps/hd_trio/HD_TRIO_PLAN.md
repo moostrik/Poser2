@@ -33,6 +33,18 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    the crop step's tests and pyright; -sim on `intro_1` with `replay_masks` on: RVM's masks, poses in sync; a
    recording with masks replays them, RVM's light gray.
 
+## B. Panel order
+
+1. **The render tab and the sequencer's place.** Problem: hd_trio's tabs come in `SetupSettings`' field order,
+   camera, perception, pose, flow, sequencer, render, panel, inout, and the render tab's cards in `RenderSettings`'
+   order, the viewports last (`viewports` after `stage`, `freeze_frame`, `view_pose`, `silhouette`, `window`)
+   **(seen)**; he wants the viewports first in the render tab and the sequencer after the render (2026-12-09). Fix:
+   `SetupSettings.sequencer` moves below `render`; `RenderSettings.viewports` moves to the top. Each app has its own
+   `RenderSettings` (deep_flow and low_flow keep their viewports last, white_space has none), so no other app
+   changes **(seen)**. The settings files load by name, so only a new save's order changes **(deduction)**;
+   HD_TRIO.md's sentence placing the sequencer's tab "after the viewports and before the render" follows. Check:
+   hd_trio tests and pyright; the settings files load without warnings.
+
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
