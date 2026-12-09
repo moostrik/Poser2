@@ -11,6 +11,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, CameraTrackCodec, FrameType
+from modules.inout import OscReceiver
 from modules.recording import ChunkFiles, Recorder, RecorderSettings, read_captures
 
 from apps.hd_trio.session import Session
@@ -40,7 +41,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.states.durations = [1.0 if state in (HdTrioState.WELCOME, HdTrioState.OUTRO) else 0.0 for state in HdTrioState]
         self.sequencer = HdTrioSequencer(self.states)
         self.sequencer.update(0.0)
-        self.session_runner = Session(self.session, self.sequencer, self.video_recorder)
+        self.session_runner = Session(self.session, self.sequencer, self.video_recorder, OscReceiver(self.session.osc))
         self.opened = Event()
         self.video_recorder.add_start_callback(lambda _folder: self.opened.set())
         self.video_recorder.start()

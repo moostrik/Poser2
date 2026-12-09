@@ -155,11 +155,8 @@ class HdTrioMain:
         self.sequencer.add_state_callback(self.intro.set_sequencer_state)
 
         # SESSION — one run of the sequencer, recorded or not: its card, OSC's commands and the sequencer's end start and end it
-        self.session = Session(self.settings.setup.sequencer.session, self.sequencer, self.video_recorder)
         self.session_osc = OscReceiver(self.settings.setup.sequencer.session.osc)
-        self.session_osc.bind('/start/recording', self._on_osc_start_recording)
-        self.session_osc.bind('/stop/recording',  self._on_osc_stop_recording)
-        self.session_osc.bind('/group/id',        self._on_osc_group_id)
+        self.session = Session(self.settings.setup.sequencer.session, self.sequencer, self.video_recorder, self.session_osc)
 
         # CAMERA HEALTH — the worst camera's verdict, as one pinned light
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
@@ -281,15 +278,6 @@ class HdTrioMain:
 
         for camera in self.cameras:
             camera.join(timeout=10)
-
-    def _on_osc_start_recording(self, *_) -> None:
-        self.session.start()
-
-    def _on_osc_stop_recording(self, *_) -> None:
-        self.session.end()
-
-    def _on_osc_group_id(self, gid: str, *_) -> None:
-        self.settings.setup.sequencer.session.name = gid
 
 
 _: type[App] = HdTrioMain

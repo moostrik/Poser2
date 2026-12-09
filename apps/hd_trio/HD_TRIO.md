@@ -122,7 +122,8 @@ The session (`Session`, `session.py`) is one run of the sequencer, recorded or n
 `/start/recording`, starts the sequencer and, with `record` on, the video recording, in a folder named after its `name`
 (OSC's `/group/id`); its stop, `/stop/recording` or the sequencer's end (its `add_end_callback`) ends both. Its
 card in the sequencer's tab holds the video recorder's card, whose own start and stop record by hand;
-the card's `recording` is the video recorder's own lamp. `/global/progress`, the sequencer's progress through the
+the card's `recording` is the video recorder's own lamp. The session binds its three OSC addresses on the receiver main
+makes on its `osc` settings; main starts and stops the receiver. `/global/progress`, the sequencer's progress through the
 playlist, is hd_trio's own message (`sound_extras.py`).
 
 Each state (`RenderState`, `render/render_states.py`) composes the layers and hands the render the similarity scale:
