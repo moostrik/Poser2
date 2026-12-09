@@ -45,8 +45,9 @@ conversion of the recordings on disk (hd_trio's -sim and HDgamma's research ones
   frame gets an empty row (`readings_row(None, ...)`), as a camera without readings records. Without it a converted
   recording lacks a track hd_trio's -sim would ask for **(seen)**. Until then hd_trio's player plays the color only
   (`main.py` `played`); with the batch it asks for the `metadata` track again.
-- The converter keeps each packet's display order (hd_trio's plan, [HD_TRIO_PLAN.md](../../apps/hd_trio/HD_TRIO_PLAN.md)):
-  built before the batch, so the one conversion is right.
+- The converter keeps each packet's display order on ffmpeg 9.1 (hd_trio's plan,
+  [HD_TRIO_PLAN.md](../../apps/hd_trio/HD_TRIO_PLAN.md)): built before the batch; the research recordings, converted
+  on the older ffmpeg, need no conversion for it.
 
 ## Rules it touches
 
