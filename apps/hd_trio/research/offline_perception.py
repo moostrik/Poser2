@@ -8,7 +8,7 @@ for each recording, as each remembers earlier frames (the trackers, the selector
 What the stages make is handed to hd_trio's codecs, which write the `tracklets`, `players`, `poses`,
 `segmentation_masks` and `segmentation_boxes` tracks at each frame's capture; the recording's captures and headers
 are then written anew, the tracks it held kept, each of these tracks marked come, its latency empty. The poses' and the
-masks' headers name the models and the commit. A recording of one chunk per camera, as `convert_recording.py` makes.
+masks' headers name the models and the commit. A recording of one chunk per camera, as `scripts/convert_recording.py` makes.
 
     .venv-oakd/Scripts/python -m apps.hd_trio.research.offline_perception RECORDING [RECORDING ...] [--settings umu] [--frames N]
 

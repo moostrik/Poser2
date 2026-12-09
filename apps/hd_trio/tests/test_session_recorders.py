@@ -84,7 +84,7 @@ class SessionRecordersTest(unittest.TestCase):
         self.assertTrue(folders[0].name.endswith('_group'))
         names = sorted(p.name for p in folders[0].iterdir())
         self.assertEqual(names, sorted([f'{c}_{label}_000.{suffix}' for c in range(CAMS)
-                                        for label, suffix in (('color', 'mp4'), ('captures', 'csv'), ('readings', 'csv'),
+                                        for label, suffix in (('color', 'mp4'), ('captures', 'csv'), ('imu', 'csv'), ('sensor', 'csv'),
                                                               ('headers', 'json'))]))
         np.testing.assert_allclose([line.timestamp for line in read_captures(ChunkFiles(folders[0], 0, 0)).lines], times)
 

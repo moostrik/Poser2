@@ -10,8 +10,9 @@ from typing import Any
 import numpy as np
 
 from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, MASK_SLOTS_TRACK, MASKS_TRACK, NO_SLOT, PLAYERS_TRACK,
-                            READINGS_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec, CameraTracklet,
-                            CameraTracklets, CameraTrackInfo, DepthAlignment, FrameReadings, FrameType, MasksTrackCodec,
+                            IMU_TRACK, SENSOR_TRACK, SOURCE_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec,
+                            CameraTracklet, CameraTracklets, CameraTrackInfo, DepthAlignment, FrameType, ImuReading,
+                            MasksTrackCodec, SensorReading,
                             TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, level_slots, slot_levels)
 from modules.recording import Capture, CaptureRole, ChunkFiles, ChunkWriter, LineSample, Picture, Row, SourceFrame, TrackHeader, \
     TrackKind, read_captures, read_line_track
@@ -55,10 +56,10 @@ def played(codec: Any, items: list[Any], timestamp: float, played_at: float) -> 
     return Capture(0, played_at, SourceFrame(0, 7), pictures, {name: line.latencies[name] for name in pictures}, lines, headers)
 
 
-def color(timestamp: float, straightened: bool = False, readings: FrameReadings | None = None) -> CameraFrame:
+def color(timestamp: float, straightened: bool = False, source: SourceFrame | None = None) -> CameraFrame:
     return CameraFrame(0, FrameType.VIDEO, np.full((72, 96, 3), 90, np.uint8), timestamp,
-                       readings=readings or FrameReadings(-30.5, 1.25, 1000, 100), intrinsics=LENS, arrival=timestamp + 0.02,
-                       mirror=not straightened, straightened=straightened)
+                       imu=ImuReading(-30.5, 1.25), sensor=SensorReading(1000, 100), source_frame=source, intrinsics=LENS,
+                       arrival=timestamp + 0.02, mirror=not straightened, straightened=straightened)
 
 
 def depth(timestamp: float, confidence: bool = True) -> CameraFrame:
@@ -81,9 +82,10 @@ class DepthCodesTest(unittest.TestCase):
 
 class CameraTrackCodecTest(unittest.TestCase):
     def test_the_headers_with_and_without_depth(self) -> None:
-        self.assertEqual([h.name for h in CameraTrackCodec(False).headers], [COLOR_TRACK, READINGS_TRACK])
+        self.assertEqual([h.name for h in CameraTrackCodec(False).headers], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK])
+        self.assertEqual([h.name for h in CameraTrackCodec(False, source=True).headers], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, SOURCE_TRACK])
         names = [(h.name, h.kind) for h in CameraTrackCodec(True).headers]
-        self.assertEqual(names, [(COLOR_TRACK, TrackKind.PICTURE), (READINGS_TRACK, TrackKind.LINE),
+        self.assertEqual(names, [(COLOR_TRACK, TrackKind.PICTURE), (IMU_TRACK, TrackKind.LINE), (SENSOR_TRACK, TrackKind.LINE),
                                  (DEPTH_TRACK, TrackKind.PICTURE), (CONFIDENCE_TRACK, TrackKind.PICTURE)])
 
     def test_a_color_frame_comes_back_stamped_with_the_capture(self) -> None:
@@ -91,15 +93,22 @@ class CameraTrackCodecTest(unittest.TestCase):
         [frame] = CameraTrackCodec(False).decode(capture)
         self.assertEqual((frame.kind, frame.timestamp, frame.mirror, frame.straightened, frame.nv12), (FrameType.VIDEO, 50.0, True, False, False))
         self.assertEqual(frame.intrinsics, LENS)
-        self.assertEqual(frame.readings, FrameReadings(-30.5, 1.25, 1000, 100))
-        self.assertAlmostEqual(capture.lines[READINGS_TRACK].latency or 0.0, 0.02)
+        self.assertEqual((frame.imu, frame.sensor), (ImuReading(-30.5, 1.25), SensorReading(1000, 100)))
+        self.assertAlmostEqual(capture.lines[IMU_TRACK].latency or 0.0, 0.02)
         np.testing.assert_array_equal(frame.image, np.full((72, 96, 3), 90, np.uint8))
 
     def test_missing_readings_come_back_missing(self) -> None:
         frame = color(2.0)
         frame = CameraFrame(0, FrameType.VIDEO, frame.image, 2.0, intrinsics=LENS, straightened=False)
         [back] = CameraTrackCodec(False).decode(played(CameraTrackCodec(False), [frame], 2.0, 3.0))
-        self.assertIsNone(back.readings)
+        self.assertEqual((back.imu, back.sensor), (None, None))
+
+    def test_the_source_track_keeps_the_frame_a_fed_frame_was_made_from(self) -> None:
+        codec = CameraTrackCodec(False, source=True)
+        capture = played(codec, [color(2.0, source=SourceFrame(3, 41))], 2.0, 3.0)
+        self.assertEqual([(r['chunk'], r['number']) for r in capture.lines[SOURCE_TRACK].rows], [('3', '41')])
+        unfed = played(codec, [color(2.0)], 2.0, 3.0)
+        self.assertEqual(unfed.lines[SOURCE_TRACK].rows, [])
 
     def test_a_depth_frame_comes_back_in_millimeters_of_the_step_with_its_confidence_and_alignment(self) -> None:
         codec = CameraTrackCodec(True)

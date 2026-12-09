@@ -1,7 +1,9 @@
 # hd_trio research
 
 The tools that turn hd_trio's research recordings on HDgamma into recordings in today's layout (version 2) and play
-them: the converter, the offline pass and HD player. They sit in `apps/hd_trio/research/` as they belong to hd_trio.
+them: the converter, the offline pass and HD player. The offline pass and HD player sit in `apps/hd_trio/research/`
+as they belong to hd_trio; the converter is the repository's (`scripts/convert_recording.py`), with hd_trio's
+version 1 reader in `apps/hd_trio/scripts/version_1.py`.
 The scientists' guide to the converted files is [RESEARCH_DATA.md](RESEARCH_DATA.md); open work is in
 [HD_TRIO_RESEARCH_PLAN.md](HD_TRIO_RESEARCH_PLAN.md).
 
@@ -10,7 +12,7 @@ The code is written, built and run on HDgamma in `C:\Developer\Poser2_v5` (deep-
 ## Converting a recording
 
 ```
-python -m apps.hd_trio.research.convert_recording <source>... --output <folder>   # a recording or a folder of them
+python scripts/convert_recording.py <source>... --output <folder>                 # a recording or a folder of them
 python -m apps.hd_trio.research.offline_perception <recording>...                  # poses, tracklets and masks into them
 apps\hd_trio\research\build_hd_player.bat [OUTPUT]                                # HD player, work\matthias\hd_player by default
 ```
@@ -37,11 +39,12 @@ folders. A run skips recordings already converted.
 
 ## The converter
 
-`convert_recording.py` writes per camera one `color` `.mp4` joined from its chunks by stream copy: the packet data is
-untouched and only the timestamps are rewritten to 23 fps, so the pictures are never encoded again. The color's
+The version 1 reader writes per camera one `color` `.mp4` joined from its chunks by stream copy: the packet data is
+untouched and only the timestamps are rewritten to 23 fps, so the pictures are never encoded again. An `imu` and a
+`sensor` track hold an empty row per frame, as a camera that reported nothing records. The color's
 header gives the copied H.264's pixel format and fidelity lossy. Each camera keeps all its frames; differing counts go
 in the headers' `info` ([RECORDING.md](../../../modules/recording/RECORDING.md#the-tracks)), never refused. The check
-compares every packet's hash (`ffmpeg -f streamhash`) in and out, read in both of ffmpeg's layouts.
+compares every packet's data and timestamps in and out (`modules/recording/converter.py`).
 
 The old files hold no capture times, so the converter estimates them: the old recorder cut a chunk every 10 s of real
 time, so each camera's frames in a chunk are spread evenly over that chunk's 10 s, and the last chunk, whose length is

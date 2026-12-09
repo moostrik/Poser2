@@ -10,19 +10,19 @@ from modules.recording import Capture, CaptureLine, CaptureRole, LineSample, Lin
 from modules.recording.player.frame_hand_over import FrameHandOver
 from modules.recording.player.play_clock import PlayClock
 
-COLOR, DEPTH, CONFIDENCE, READINGS = 'color', 'depth', 'confidence', 'readings'
+COLOR, DEPTH, CONFIDENCE, IMU = 'color', 'depth', 'confidence', 'imu'
 
 
 def frames(times: list[float], latencies: dict[str, float | None] | None = None) -> list[CaptureLine]:
-    """A camera's capture lines at `times`, with `latencies`; by default each picture's and the readings', which never
+    """A camera's capture lines at `times`, with `latencies`; by default each picture's and the IMU's, which never
     came of frame 1."""
     def default(i: int) -> dict[str, float | None]:
-        return {COLOR: 0.03, DEPTH: 0.05, CONFIDENCE: 0.05, **({READINGS: 0.02} if i != 1 else {})}
+        return {COLOR: 0.03, DEPTH: 0.05, CONFIDENCE: 0.05, **({IMU: 0.02} if i != 1 else {})}
     return [CaptureLine(i, t, latencies if latencies is not None else default(i)) for i, t in enumerate(times)]
 
 
-def readings(cam: list[CaptureLine]) -> str:
-    """A camera's readings track as recorded: a row per capture, its frame number in `n`."""
+def imu(cam: list[CaptureLine]) -> str:
+    """A camera's IMU track as recorded: a row per capture, its frame number in `n`."""
     return 'frame,timestamp,n\n' + ''.join(f'{line.frame},{line.timestamp},{line.frame}\n' for line in cam)
 
 
@@ -35,15 +35,15 @@ class FakeReaders:
         self.tracks = {0: {COLOR, DEPTH} | ({CONFIDENCE} if confidence else set()), 1: {COLOR}}
         self.frames = {c: frames(t, latencies) for c, t in (times or {}).items()}
         self.clock = PlayClock(self.frames, {c: 0 for c in self.frames})
-        header: TrackHeader = line_header(READINGS, CaptureRole.COMPLETES, ('n',))
-        self.readings = {c: LineTrack(header, readings(cam)) for c, cam in self.frames.items()}
+        header: TrackHeader = line_header(IMU, CaptureRole.COMPLETES, ('n',))
+        self.imu = {c: LineTrack(header, imu(cam)) for c, cam in self.frames.items()}
 
     def capture_line(self, cam_id: int, frame_id: int) -> CaptureLine | None:
         cam = self.frames.get(cam_id)
         return cam[frame_id] if cam is not None and 0 <= frame_id < len(cam) else None
 
     def lines(self, cam_id: int) -> dict[str, LineTrack]:
-        return {READINGS: self.readings[cam_id]} if cam_id in self.readings else {}
+        return {IMU: self.imu[cam_id]} if cam_id in self.imu else {}
 
     def held(self, cam_id: int) -> dict[str, TrackHeader]:
         return {}
@@ -79,7 +79,7 @@ class FrameHandOverTest(unittest.TestCase):
         self.push(4, DEPTH)
         capture = self.captures[0]
         self.assertEqual(capture.latencies, {COLOR: 0.03, DEPTH: 0.05})
-        self.assertEqual(capture.lines, {READINGS: LineSample(10.08, 0.02, [{'frame': '4', 'timestamp': '10.08', 'n': '4'}])})
+        self.assertEqual(capture.lines, {IMU: LineSample(10.08, 0.02, [{'frame': '4', 'timestamp': '10.08', 'n': '4'}])})
 
     def test_a_line_sample_that_never_came_is_absent(self) -> None:
         self.push(1, COLOR)

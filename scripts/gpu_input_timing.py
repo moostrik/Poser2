@@ -17,7 +17,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 
-from modules.camera import COLOR_TRACK, READINGS_TRACK, CameraFrame, CameraTrackInfo, FrameType, TiltCorrection, line_readings  # noqa: E402
+from modules.camera import COLOR_TRACK, IMU_TRACK, CameraFrame, CameraTrackInfo, FrameType, TiltCorrection, line_imu  # noqa: E402
 from modules.recording import Captures, ChunkFiles, LineSample, read_captures, read_line_samples  # noqa: E402
 from modules.perception import ImageUpload  # noqa: E402
 from modules.perception.upload.image_upload import nv12_to_rgb  # noqa: E402
@@ -76,12 +76,12 @@ def main() -> int:
     captures: Captures = read_captures(chunk)
     assert captures.info is not None, 'the recording has no captures'
     info = CameraTrackInfo.of({header.name: header for header in captures.info.pictures})
-    recorded: list[LineSample] = read_line_samples(chunk, READINGS_TRACK) or []
+    recorded: list[LineSample] = read_line_samples(chunk, IMU_TRACK) or []
     bgr = color_frame(chunk)
     height, width = bgr.shape[:2]
     correction = TiltCorrection(True)
-    readings = line_readings(recorded[0]) if recorded else None
-    correction.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
+    imu = line_imu(recorded[0]) if recorded else None
+    correction.update(imu.tilt if imu is not None else 0.0, imu.roll if imu is not None else 0.0,
                       info.intrinsics, (width, height))
     reprojection = correction.reprojection
     print(f'{args.recording}: color {width} x {height}, reprojection {"yes" if reprojection is not None else "none"}, {args.runs} runs each')
@@ -132,7 +132,7 @@ def main() -> int:
     for rotation, mirrored in ((0, True), (90, False), (270, True), (180, False)):
         label: str = f'rotation {rotation}' + (' + mirror' if mirrored else '')
         turned = TiltCorrection(True, rotation=rotation)
-        turned.update(readings.tilt if readings is not None else 0.0, readings.roll if readings is not None else 0.0,
+        turned.update(imu.tilt if imu is not None else 0.0, imu.roll if imu is not None else 0.0,
                       info.intrinsics, (width, height))
         for name, image, nv12_layout in (('BGR', bgr, False), ('NV12', nv12, True)):
             frame = CameraFrame(cam_id=0, kind=FrameType.VIDEO, image=image, timestamp=0.0, nv12=nv12_layout,

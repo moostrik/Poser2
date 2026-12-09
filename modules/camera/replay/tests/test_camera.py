@@ -1,6 +1,6 @@
 """The replay camera: the camera's recorded tracks as a `CameraSource`, each producer's through its own `TrackReplay`.
 A capture's frames go out stamped with its capture, each at its own recorded latency (a depth without one right behind
-its color), with the reprojection a camera that did not straighten them adds and the readings it shows; its tracklets
+its color), with the reprojection a camera that did not straighten them adds and the tilt and roll it shows; its tracklets
 after theirs, their arrival set; a jump drops what waits."""
 
 import time
@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, READINGS_TRACK, TRACKLETS_TRACK, CameraFrame,
-                            CameraTrackCodec, CameraTracklet, CameraTracklets, FrameReadings, FrameType, TrackingStatus,
-                            TrackletTrackCodec, readings_row, replay, tracklet_row)
+from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, IMU_TRACK, TRACKLETS_TRACK, CameraFrame,
+                            CameraTrackCodec, CameraTracklet, CameraTracklets, FrameType, ImuReading, TrackingStatus,
+                            TrackletTrackCodec, imu_row, replay, tracklet_row)
 from modules.recording import Capture, CaptureCallback, LineSample, Picture, PlayerSettings, SourceFrame, TrackHeader
 from modules.utils import Rect, Verdict
 
@@ -45,10 +45,10 @@ class FakePlayer:
 
 
 def capture(timestamp: float, cam_id: int = 1, color: float | None | bool = None, depth: float | None | bool = False,
-            readings: tuple[float, float, int, int] | None = None, tracklets: float | None | bool = False,
+            imu: tuple[float, float] | None = None, tracklets: float | None | bool = False,
             info: dict[str, Any] | None = None) -> Capture:
     """A capture at `timestamp` on the play's clock: its color with that latency (False: it never came), its depth and
-    confidence with theirs, its readings with the color's, its tracklets with theirs; `info`: the color's, None for a
+    confidence with theirs, its tilt and roll with the color's, its tracklets with theirs; `info`: the color's, None for a
     clip of before."""
     pictures: dict[str, Picture] = {}
     latencies: dict[str, float | None] = {}
@@ -56,7 +56,7 @@ def capture(timestamp: float, cam_id: int = 1, color: float | None | bool = None
     if color is not False:
         pictures[COLOR_TRACK] = Picture(np.zeros((4, 6, 3), np.uint8))
         latencies[COLOR_TRACK] = color if not isinstance(color, bool) else None
-        lines[READINGS_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], [readings_row(FrameReadings(*readings) if readings else None, None)])
+        lines[IMU_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], [imu_row(ImuReading(*imu) if imu else None)])
     if depth is not False:
         pictures[DEPTH_TRACK] = Picture(np.full((4, 6), 500, np.uint16))
         pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))
@@ -155,9 +155,9 @@ class ReplayCameraTest(unittest.TestCase):
         np.testing.assert_allclose([frame.timestamp - now for _, frame in self.frames], [0.0, 0.01, 0.02], atol=1e-6)
         self.assertGreaterEqual(self.frames[1][0], now + 0.08)
 
-    def test_a_frame_not_straightened_gets_its_reprojection_and_the_readings_follow(self) -> None:
+    def test_a_frame_not_straightened_gets_its_reprojection_and_the_tilt_follows(self) -> None:
         self.camera.rotation = 90                                   # the app's turn, without a tilt correction
-        self.player.hand(capture(time.perf_counter(), color=0.05, readings=(12.0, 1.0, 8000, 400), info=COLOR_INFO))
+        self.player.hand(capture(time.perf_counter(), color=0.05, imu=(12.0, 1.0), info=COLOR_INFO))
         self.assertNotEqual(self.settings.imu.tilt_measured, 12.0)
         self.come(1)
         frame = self.frames[0][1]

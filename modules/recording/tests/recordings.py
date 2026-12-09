@@ -10,7 +10,7 @@ from typing import Any, Callable
 import numpy as np
 
 from modules import video
-from modules.camera import (READINGS_TRACK, CameraFrame, CameraTracklet, CameraTracklets, CameraTrackCodec, FrameReadings,
+from modules.camera import (IMU_TRACK, CameraFrame, CameraTracklet, CameraTracklets, CameraTrackCodec, ImuReading, SensorReading,
                             FrameType, TrackingStatus, TrackletTrackCodec)
 from modules.perception import PoseItem, PoseTrackCodec
 from modules.pose import BBox, Frame, FrameDict, Points2D
@@ -48,7 +48,7 @@ IGPU_RECORDS: bool = igpu_records([DEPTH_CAMERA])      # the camera's color, dep
 def video_frame(i: int, timestamp: float | None = None) -> CameraFrame:
     """Frame `i`, captured at `i` s unless given."""
     t: float = float(i) if timestamp is None else timestamp
-    return CameraFrame(0, FrameType.VIDEO, np.full((720, 896, 3), i % 255, np.uint8), t, readings=FrameReadings(-30.0 + i, 1.0, 1000, 100),
+    return CameraFrame(0, FrameType.VIDEO, np.full((720, 896, 3), i % 255, np.uint8), t, imu=ImuReading(-30.0 + i, 1.0), sensor=SensorReading(1000, 100),
                        intrinsics=LENS, arrival=t + 0.01, straightened=False)
 
 
@@ -132,7 +132,7 @@ def recorder(codecs: list[TrackCodec], temp: str = 'temp', output: str = 'out', 
 
 def cam_frame(cam_id: int, value: int, timestamp: float, straightened: bool = False) -> CameraFrame:
     """A small color frame of a camera, its pixels `value`, captured at `timestamp`, `straightened` when delivered."""
-    return CameraFrame(cam_id, FrameType.VIDEO, np.full((240, 320, 3), value, np.uint8), timestamp, readings=FrameReadings(0.0, 1.0, 1000, 100),
+    return CameraFrame(cam_id, FrameType.VIDEO, np.full((240, 320, 3), value, np.uint8), timestamp, imu=ImuReading(0.0, 1.0), sensor=SensorReading(1000, 100),
                        intrinsics=LENS, arrival=timestamp + 0.01, mirror=not straightened, straightened=straightened)
 
 
@@ -201,8 +201,8 @@ Played = tuple[int, FrameType, int, float | None, float, Capture]
 
 
 def recorded_time(capture: Capture) -> float | None:
-    """A capture's recorded capture time, from its readings; None for a clip without them."""
-    sample = capture.lines.get(READINGS_TRACK)
+    """A capture's recorded capture time, from its tilt and roll; None for a clip without them."""
+    sample = capture.lines.get(IMU_TRACK)
     return sample.timestamp if sample is not None else None
 
 

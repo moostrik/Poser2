@@ -14,9 +14,9 @@ from unittest.mock import patch
 import numpy as np
 
 from modules import video
-from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, PLAYERS_TRACK, READINGS_TRACK, TRACKLETS_TRACK, CameraFrame,
-                            CameraTrackInfo, CameraTracklets, FrameReadings, FrameType, TiltCorrection, Tracklet, TrackingStatus,
-                            TrackletTrackCodec, line_readings, recorded_readings, replay)
+from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, PLAYERS_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, CameraFrame,
+                            CameraTrackInfo, CameraTracklets, FrameType, ImuReading, SensorReading, TiltCorrection, Tracklet, TrackingStatus,
+                            TrackletTrackCodec, line_imu, line_sensor, recorded_imu, recorded_sensor, replay)
 from modules.camera import track_codec
 from modules.perception import POSES_TRACK
 from modules.recording import Capture, Recorder, TrackCodec, read_captures, read_line_samples
@@ -97,10 +97,11 @@ class RoundTripTest(unittest.TestCase):
             line = captures.lines[3]
             self.assertAlmostEqual(line.latencies[COLOR_TRACK] or 0.0, 0.01)
             self.assertAlmostEqual(line.latencies[DEPTH_TRACK] or 0.0, 0.02)
-            readings = read_line_samples(chunk, READINGS_TRACK)
-            assert readings is not None
-            self.assertEqual(line_readings(readings[3]), FrameReadings(-27.0, 1.0, 1000, 100))
-            self.assertAlmostEqual(readings[3].latency or 0.0, 0.01)
+            imus = read_line_samples(chunk, IMU_TRACK)
+            sensors = read_line_samples(chunk, SENSOR_TRACK)
+            assert imus is not None and sensors is not None
+            self.assertEqual((line_imu(imus[3]), line_sensor(sensors[3])), (ImuReading(-27.0, 1.0), SensorReading(1000, 100)))
+            self.assertAlmostEqual(imus[3].latency or 0.0, 0.01)
 
             play = player(root, 1)
             play.settings.folder = recordings[0].name
@@ -117,7 +118,7 @@ class RoundTripTest(unittest.TestCase):
         for i in range(count):
             self.assertLess(abs(depths[i][2] - (1000 + i * 30)), 40)
             capture: Capture = depths[i][5]
-            self.assertEqual(recorded_readings(capture), FrameReadings(-30.0 + i, 1.0, 1000, 100))
+            self.assertEqual((recorded_imu(capture), recorded_sensor(capture)), (ImuReading(-30.0 + i, 1.0), SensorReading(1000, 100)))
             self.assertAlmostEqual(capture.latencies[COLOR_TRACK] or 0.0, 0.01)
             self.assertAlmostEqual(capture.latencies[DEPTH_TRACK] or 0.0, 0.02)
             self.assertAlmostEqual(capture.latencies[CONFIDENCE_TRACK] or 0.0, 0.02)
@@ -150,7 +151,7 @@ class RoundTripTest(unittest.TestCase):
             assert captures.info is not None
             self.assertEqual([h.name for h in captures.info.pictures], [COLOR_TRACK])
             self.assertEqual(len(captures.lines), count)
-            self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK, READINGS_TRACK})
+            self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK, IMU_TRACK, SENSOR_TRACK})
 
 
 @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
@@ -347,15 +348,15 @@ class TrackTest(unittest.TestCase):
             probed = {name: folders[name].probe() for name in (held.name, none.name)}
 
         assert held_captures.info is not None and tracklets is not None and poses is not None
-        self.assertEqual([h.name for h in held_captures.info.headers], [COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK, POSES_TRACK])
+        self.assertEqual([h.name for h in held_captures.info.headers], [COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, POSES_TRACK])
         self.assertIsNone(none_tracklets)
         times = [line.timestamp for line in held_captures.lines]
         self.assertEqual([s.timestamp for s in tracklets], times)
         self.assertTrue(poses and all(s.timestamp in times for s in poses))
-        self.assertEqual(held_files, ['0_captures_000.csv', '0_color_000.mp4', '0_headers_000.json', '0_poses_000.csv',
-                                      '0_readings_000.csv', '0_tracklets_000.csv'])
-        self.assertEqual(set(probed[held.name].headers), {COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK, POSES_TRACK})
-        self.assertEqual(set(probed[none.name].headers), {COLOR_TRACK, READINGS_TRACK})
+        self.assertEqual(held_files, ['0_captures_000.csv', '0_color_000.mp4', '0_headers_000.json', '0_imu_000.csv',
+                                      '0_poses_000.csv', '0_sensor_000.csv', '0_tracklets_000.csv'])
+        self.assertEqual(set(probed[held.name].headers), {COLOR_TRACK, IMU_TRACK, SENSOR_TRACK, TRACKLETS_TRACK, POSES_TRACK})
+        self.assertEqual(set(probed[none.name].headers), {COLOR_TRACK, IMU_TRACK, SENSOR_TRACK})
         self.assertEqual(probed[held.name].chunk_frames, [20])
 
 
@@ -405,21 +406,22 @@ class StraightImageTest(unittest.TestCase):
             else:
                 self.assertTrue(any(r is not None for r in reprojections))
 
-    def test_an_oak_d_chunk_keeps_its_readings_and_its_info_comes_before_its_first_capture(self) -> None:
-        """An OAK-D's frames, straightened when delivered and without a lens, keep their readings; the player hands
+    def test_an_oak_d_chunk_keeps_its_tilt_and_sensor_and_its_info_comes_before_its_first_capture(self) -> None:
+        """An OAK-D's frames, straightened when delivered and without a lens, keep their tilt, roll, exposure and ISO; the player hands
         the chunk's first capture to the info callbacks before it hands it on."""
         def oak_d(rec: Recorder) -> None:
             for i in range(10):
                 t: float = 100.0 + i / FPS
                 rec.submit(CAMERA, CameraFrame(0, FrameType.VIDEO, np.full((240, 320, 3), 40, np.uint8), t,
-                                               readings=FrameReadings(15.0 + i, -1.0, 8000, 400), arrival=t + 0.01,
+                                               imu=ImuReading(15.0 + i, -1.0), sensor=SensorReading(8000, 400), arrival=t + 0.01,
                                                straightened=True))
                 time.sleep(0.003)
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             recording = record(root, [CAMERA], 1, oak_d)
-            readings = read_line_samples(files(recording), READINGS_TRACK)
+            imus = read_line_samples(files(recording), IMU_TRACK)
+            sensors = read_line_samples(files(recording), SENSOR_TRACK)
             play = player(root, 1, CAMERA.headers)
             play.settings.folder = recording.name
             events: list[tuple[str, Capture]] = []
@@ -427,13 +429,14 @@ class StraightImageTest(unittest.TestCase):
             play.add_capture_callback(lambda capture: events.append(('capture', capture)))
             play_until(play, lambda: len(events) >= 3)
 
-        assert readings is not None
-        self.assertEqual([line_readings(s) for s in readings], [FrameReadings(15.0 + i, -1.0, 8000, 400) for i in range(10)])
+        assert imus is not None and sensors is not None
+        self.assertEqual([line_imu(s) for s in imus], [ImuReading(15.0 + i, -1.0) for i in range(10)])
+        self.assertEqual([line_sensor(s) for s in sensors], [SensorReading(8000, 400)] * 10)
         kind, first = events[0]
         self.assertEqual(kind, 'info')
         info = CameraTrackInfo.of(first.headers)
         self.assertEqual((info.straightened, info.intrinsics, info.size, info.mirror), (True, None, (320, 240), False))
-        self.assertEqual(recorded_readings(first), FrameReadings(15.0, -1.0, 8000, 400))
+        self.assertEqual((recorded_imu(first), recorded_sensor(first)), (ImuReading(15.0, -1.0), SensorReading(8000, 400)))
         self.assertEqual([kind for kind, _ in events[1:]], ['capture'] * (len(events) - 1))
         self.assertIs(events[1][1], first)
 

@@ -57,12 +57,13 @@ cell is a value not there.
 | File                 | Columns                                                                                     |
 |----------------------|---------------------------------------------------------------------------------------------|
 | `captures`           | per file, whether it has the frame (`1`, `0`), and its latency, empty in these recordings   |
-| `tracklets`          | `id` (the detector's track), `status`, `x`, `y`, `width`, `height`, `age` (frames), `track_id` (the player's slot, empty when not the player) |
-| `players`            | `slot`, `track_id`, `status`, `x`, `y`, `width`, `height`, `player_timestamp`, `created_at`, `last_active` (s), `device_id`, `device_age` |
+| `imu`, `sensor`      | `tilt`, `roll` and `exposure`, `iso`: empty in these recordings, the old ones hold none       |
+| `tracklets`          | `id` (the detector's track), `status`, `box_x`, `box_y`, `box_width`, `box_height`, `age` (frames), `track_id` (the player's slot, empty when not the player) |
+| `players`            | `slot`, `track_id`, `status`, `box_x`, `box_y`, `box_width`, `box_height`, `player_timestamp`, `created_at`, `last_active` (s), `device_id`, `device_age` |
 | `poses`              | `track_id`, `box_x`, `box_y`, `box_width`, `box_height`, then per point `<point>_x`, `<point>_y`, `<point>_score` |
 | `segmentation_boxes` | `tile`, `track_id`, `box_x_px`, `box_y_px`, `box_width_px`, `box_height_px`                 |
 
-- A box (`x`, `y`, `width`, `height`, `box_*`) is in fractions of the picture, 0 to 1, from its top left; `*_px` is in pixels.
+- A box (`box_*`) is in fractions of the picture, 0 to 1, from its top left; `*_px` is in pixels.
 - A pose's points are in its box: a point's place in the picture is `box_x + <point>_x × box_width`, and likewise for y.
 - `<point>_score` is the model's confidence, 0 to 1; below about 0.3 a point is a guess **(deduction)**.
 - The points, in COCO order: `nose`, `left_eye`, `right_eye`, `left_ear`, `right_ear`, `left_shoulder`,

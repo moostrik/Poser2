@@ -12,8 +12,7 @@ headers hold the layout's version, the fps, every track's header and, optionally
 (`info`), written with the chunk's first capture.
 
 `VERSION` is the layout's number. A clip without headers is version 1 and holds only its color; a chunk of another
-version is refused, and a folder of the layout before (`.mkv` chunks, `.jsonl` lines) is converted by
-`scripts/convert_recording.py`."""
+version is refused, and a folder of the layout before (`.mkv` chunks, `.jsonl` lines) is no longer read."""
 
 import csv
 import io
@@ -475,7 +474,7 @@ def finish_unfinished(folders: list[Path], output_path: Path) -> None:
 
 
 def older_layout(folder: Path) -> bool:
-    """A folder of the layout before: `.mkv` chunks or `.jsonl` lines, which `scripts/convert_recording.py` converts."""
+    """A folder of the layout before: `.mkv` chunks or `.jsonl` lines, which nothing reads any more."""
     return any(path.suffix in OLD_SUFFIXES for path in folder.iterdir() if path.is_file())
 
 

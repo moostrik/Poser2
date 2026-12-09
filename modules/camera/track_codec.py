@@ -1,8 +1,9 @@
-"""The camera's tracks in a recording: its color, its readings and, where it delivers depth, its depth and the depth's
-confidence (`CameraTrackCodec`), its tracklets with the players it holds (`TrackletTrackCodec`), and the player masks
-a camera pipeline makes (`MasksTrackCodec`); each the producer's round trip of its items (`recording.TrackCodec`). The
-depth rides as 12-bit codes, millimeters in `DEPTH_STEP_MM` steps (`depth_codes`, `codes_depth`); a mask's slots as
-gray levels spread over the range (`slot_levels`, `level_slots`). The line tracks' rows are made by `readings_row`,
+"""The camera's tracks in a recording: its color, its IMU's and its sensor's readings, in a fed run the recorded frame
+each frame was, and, where it delivers depth, its depth and the depth's confidence (`CameraTrackCodec`), its tracklets
+with the players it holds (`TrackletTrackCodec`), and the player masks a camera pipeline makes (`MasksTrackCodec`);
+each the producer's round trip of its items (`recording.TrackCodec`). The depth rides as 12-bit codes, millimeters in
+`DEPTH_STEP_MM` steps (`depth_codes`, `codes_depth`); a mask's slots as gray levels spread over the range
+(`slot_levels`, `level_slots`). The line tracks' rows are made by `imu_row`, `sensor_row`, `source_row`,
 `tracklet_row`, `player_row` and `mask_slot_row`, in their columns. A recording's fixed info of the camera is
 `CameraTrackInfo`."""
 
@@ -18,11 +19,13 @@ from modules.recording import Capture, CaptureRole, LineSample, Picture, Row, Sa
 from modules.utils import Rect
 from modules.video import Fidelity, PixelFormat
 
-from .frame import CameraFrame, DepthAlignment, FrameReadings, FrameType
+from .frame import CameraFrame, DepthAlignment, FrameType, ImuReading, SensorReading
 from .tracklet import NO_SLOT, CameraMasks, CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict
 
 COLOR_TRACK: str = 'color'
-READINGS_TRACK: str = 'readings'
+IMU_TRACK: str = 'imu'
+SENSOR_TRACK: str = 'sensor'
+SOURCE_TRACK: str = 'source'
 DEPTH_TRACK: str = 'depth'
 CONFIDENCE_TRACK: str = 'confidence'
 TRACKLETS_TRACK: str = 'tracklets'
@@ -34,10 +37,12 @@ DEPTH_STEP_MM: int = 3          # a depth code's millimeters
 NO_DEPTH_MM: int = 100          # the codec leaves up to 12 mm where there was none; nothing real is this close
 MAX_DEPTH_CODE: int = 4095      # 12 bits
 
-READINGS_COLUMNS: tuple[str, ...] = ('tilt', 'roll', 'exposure', 'iso', 'source_chunk', 'source_frame')
-ROI_COLUMNS: tuple[str, ...] = ('x', 'y', 'width', 'height')
-TRACKLET_COLUMNS: tuple[str, ...] = ('id', 'status', *ROI_COLUMNS, 'age', 'track_id')
-PLAYER_COLUMNS: tuple[str, ...] = ('slot', 'track_id', 'status', *ROI_COLUMNS, 'player_timestamp', 'created_at', 'last_active',
+IMU_COLUMNS: tuple[str, ...] = ('tilt', 'roll')
+SENSOR_COLUMNS: tuple[str, ...] = ('exposure', 'iso')
+SOURCE_COLUMNS: tuple[str, ...] = ('chunk', 'number')
+BOX_COLUMNS: tuple[str, ...] = ('box_x', 'box_y', 'box_width', 'box_height')
+TRACKLET_COLUMNS: tuple[str, ...] = ('id', 'status', *BOX_COLUMNS, 'age', 'track_id')
+PLAYER_COLUMNS: tuple[str, ...] = ('slot', 'track_id', 'status', *BOX_COLUMNS, 'player_timestamp', 'created_at', 'last_active',
                                    'device_id', 'device_age')
 MASK_SLOT_COLUMNS: tuple[str, ...] = ('slot',)
 
@@ -98,39 +103,67 @@ class CameraTrackInfo:
                                int(depth.get('step', DEPTH_STEP_MM)) if depth is not None else DEPTH_STEP_MM)
 
 
-def readings_row(readings: FrameReadings | None, source: SourceFrame | None) -> Row:
-    """A color frame's row of the `readings` track: tilt and roll (°), exposure (µs) and ISO, empty without readings,
-    and the recorded frame a fed frame was."""
-    values: Row = ({'tilt': readings.tilt, 'roll': readings.roll, 'exposure': readings.exposure, 'iso': readings.iso}
-                   if readings is not None else {})
-    return values | ({'source_chunk': source.chunk, 'source_frame': source.number} if source is not None else {})
+def imu_row(imu: ImuReading | None) -> Row:
+    """A color frame's row of the `imu` track: tilt and roll (°); empty cells where the IMU reported nothing."""
+    return {'tilt': imu.tilt, 'roll': imu.roll} if imu is not None else {}
 
 
-def line_readings(sample: LineSample | None) -> FrameReadings | None:
-    """The readings of a sample of the `readings` track; None where none came."""
+def sensor_row(sensor: SensorReading | None) -> Row:
+    """A color frame's row of the `sensor` track: exposure (µs) and ISO; empty cells where the sensor reported
+    nothing."""
+    return {'exposure': sensor.exposure, 'iso': sensor.iso} if sensor is not None else {}
+
+
+def source_row(source: SourceFrame) -> Row:
+    """A fed color frame's row of the `source` track: the recorded frame it was, its chunk and its number."""
+    return {'chunk': source.chunk, 'number': source.number}
+
+
+def line_imu(sample: LineSample | None) -> ImuReading | None:
+    """The IMU's reading in a sample of the `imu` track; None where none came or its cells are empty."""
+    row: Row | None = sample.rows[0] if sample is not None and sample.rows else None
+    if row is None or (row.get('tilt') in ('', None) and row.get('roll') in ('', None)):
+        return None
+    return ImuReading(read_float(row['tilt']), read_float(row['roll']))
+
+
+def line_sensor(sample: LineSample | None) -> SensorReading | None:
+    """The sensor's reading in a sample of the `sensor` track; None where none came or its cells are empty."""
     row: Row | None = sample.rows[0] if sample is not None and sample.rows else None
     if row is None or read_optional_int(row.get('exposure')) is None:
         return None
-    return FrameReadings(read_float(row['tilt']), read_float(row['roll']), read_int(row['exposure']), read_int(row['iso']))
+    return SensorReading(read_int(row['exposure']), read_int(row['iso']))
 
 
-def recorded_readings(capture: Capture) -> FrameReadings | None:
-    """A capture's recorded readings; None where none came."""
-    return line_readings(capture.lines.get(READINGS_TRACK))
+def recorded_imu(capture: Capture) -> ImuReading | None:
+    """A capture's recorded IMU reading; None where none came."""
+    return line_imu(capture.lines.get(IMU_TRACK))
+
+
+def recorded_sensor(capture: Capture) -> SensorReading | None:
+    """A capture's recorded sensor reading; None where none came."""
+    return line_sensor(capture.lines.get(SENSOR_TRACK))
 
 
 class CameraTrackCodec:
-    """A camera's frames as tracks: the color, a picture the recorder's codec keeps, and its readings, a line, both
-    from one color frame; with `depth` the depth, 12-bit codes kept lossy, and its confidence, gray, both from one depth
-    frame. Each completes the capture. A depth frame without a confidence fails its encode, which drops the capture."""
+    """A camera's frames as tracks: the color, a picture the recorder's codec keeps, and its IMU's and its sensor's
+    readings, a line each, all from one color frame, with `source` (a fed run) the recorded frame it was, a line
+    without a row for a frame not fed; with `depth` the depth, 12-bit codes kept lossy, and its confidence, gray, both
+    from one depth frame. Each completes the capture. A depth frame without a confidence fails its encode, which drops
+    the capture."""
 
-    def __init__(self, depth: bool) -> None:
+    def __init__(self, depth: bool, source: bool = False) -> None:
+        self._color_tracks: tuple[str, ...] = (COLOR_TRACK, IMU_TRACK, SENSOR_TRACK) + ((SOURCE_TRACK,) if source else ())
         self._headers: list[TrackHeader] = [picture_header(COLOR_TRACK, CaptureRole.COMPLETES, PixelFormat.COLOR, Fidelity.RECORDER),
-                                            line_header(READINGS_TRACK, CaptureRole.COMPLETES, READINGS_COLUMNS)]
+                                            line_header(IMU_TRACK, CaptureRole.COMPLETES, IMU_COLUMNS),
+                                            line_header(SENSOR_TRACK, CaptureRole.COMPLETES, SENSOR_COLUMNS)]
+        if source:
+            self._headers.append(line_header(SOURCE_TRACK, CaptureRole.COMPLETES, SOURCE_COLUMNS))
         if depth:
             self._headers += [picture_header(DEPTH_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY12, Fidelity.LOSSY),
                               picture_header(CONFIDENCE_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY, Fidelity.LOSSY)]
         self.depth: bool = depth
+        self.source: bool = source
 
     @property
     def headers(self) -> list[TrackHeader]:
@@ -138,11 +171,11 @@ class CameraTrackCodec:
 
     @property
     def item_tracks(self) -> list[tuple[str, ...]]:
-        return [(COLOR_TRACK, READINGS_TRACK)] + ([(DEPTH_TRACK, CONFIDENCE_TRACK)] if self.depth else [])
+        return [self._color_tracks] + ([(DEPTH_TRACK, CONFIDENCE_TRACK)] if self.depth else [])
 
     def samples(self, item: CameraFrame) -> list[Sample]:
         if item.kind == FrameType.VIDEO:
-            return [Sample(item.cam_id, item.timestamp, item.arrival, (COLOR_TRACK, READINGS_TRACK), item, item.image.nbytes)]
+            return [Sample(item.cam_id, item.timestamp, item.arrival, self._color_tracks, item, item.image.nbytes)]
         if not self.depth:
             return []
         nbytes: int = item.image.nbytes + (item.confidence.nbytes if item.confidence is not None else 0)
@@ -151,7 +184,11 @@ class CameraTrackCodec:
     def encode(self, sample: Sample) -> dict[str, Picture | list[Row]]:
         frame: CameraFrame = sample.item
         if frame.kind == FrameType.VIDEO:
-            return {COLOR_TRACK: Picture(frame.image, frame.nv12), READINGS_TRACK: [readings_row(frame.readings, frame.source_frame)]}
+            values: dict[str, Picture | list[Row]] = {COLOR_TRACK: Picture(frame.image, frame.nv12),
+                                                      IMU_TRACK: [imu_row(frame.imu)], SENSOR_TRACK: [sensor_row(frame.sensor)]}
+            if self.source:
+                values[SOURCE_TRACK] = [source_row(frame.source_frame)] if frame.source_frame is not None else []
+            return values
         if frame.confidence is None:
             raise ValueError(f"camera {frame.cam_id}'s depth came without a confidence")
         return {DEPTH_TRACK: Picture(depth_codes(frame.image)), CONFIDENCE_TRACK: Picture(frame.confidence)}
@@ -174,7 +211,8 @@ class CameraTrackCodec:
         color: Picture | None = capture.pictures.get(COLOR_TRACK)
         if color is not None:
             frames.append(CameraFrame(capture.cam_id, FrameType.VIDEO, color.image, capture.timestamp, nv12=color.nv12,
-                                      mirror=info.mirror, readings=recorded_readings(capture), intrinsics=info.intrinsics,
+                                      mirror=info.mirror, imu=recorded_imu(capture), sensor=recorded_sensor(capture),
+                                      intrinsics=info.intrinsics,
                                       straightened=straight))
         codes: Picture | None = capture.pictures.get(DEPTH_TRACK)
         if codes is not None:
@@ -185,22 +223,22 @@ class CameraTrackCodec:
         return frames
 
 
-def _roi(rect: Rect) -> Row:
-    return {'x': rect.x, 'y': rect.y, 'width': rect.width, 'height': rect.height}
+def _box(rect: Rect) -> Row:
+    return dict(zip(BOX_COLUMNS, (rect.x, rect.y, rect.width, rect.height)))
 
 
 def _rect(row: Row) -> Rect:
-    return Rect(*(read_float(row[column]) for column in ROI_COLUMNS))
+    return Rect(*(read_float(row[column]) for column in BOX_COLUMNS))
 
 
 def tracklet_row(tracklet: CameraTracklet) -> Row:
     """A tracklet's row of the `tracklets` track; its `track_id` is the slot, empty while not on one."""
-    return {'id': tracklet.id, 'status': tracklet.status.name, **_roi(tracklet.roi), 'age': tracklet.age, 'track_id': tracklet.track_id}
+    return {'id': tracklet.id, 'status': tracklet.status.name, **_box(tracklet.roi), 'age': tracklet.age, 'track_id': tracklet.track_id}
 
 
 def player_row(slot: int, player: Tracklet[None]) -> Row:
     """A player's row of the `players` track, by its slot; `player_timestamp` is the player's own time."""
-    return {'slot': slot, 'track_id': player.track_id, 'status': player.status.name, **_roi(player.roi),
+    return {'slot': slot, 'track_id': player.track_id, 'status': player.status.name, **_box(player.roi),
             'player_timestamp': player.timestamp, 'created_at': player.created_at, 'last_active': player.last_active,
             'device_id': player.device_id, 'device_age': player.device_age}
 

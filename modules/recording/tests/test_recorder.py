@@ -144,7 +144,7 @@ class TracksTest(unittest.TestCase):
     def test_a_writer_per_picture_track_and_a_file_per_line_track(self) -> None:
         rec = self.make([DEPTH_CAMERA, TRACKLETS, POSES])
         self.assertEqual(list(rec.writers[0]), ['color', 'depth', 'confidence'])
-        self.assertEqual([h.name for h in rec.lines], ['readings', 'tracklets', 'poses'])
+        self.assertEqual([h.name for h in rec.lines], ['imu', 'sensor', 'tracklets', 'poses'])
 
     def test_a_recorder_without_depth_records_the_color_alone(self) -> None:
         rec = self.make([CAMERA])
@@ -152,11 +152,11 @@ class TracksTest(unittest.TestCase):
         rec.state = RecState.REC
         rec.recording_join._queue = rec.recording_join._take
         rec.submit(CAMERA, video_frame(0))
-        self.assertEqual(sorted(rec.frames[0].get_nowait().samples), ['color', 'readings'])
+        self.assertEqual(sorted(rec.frames[0].get_nowait().samples), ['color', 'imu', 'sensor'])
 
     def test_two_tracks_of_one_name_are_refused(self) -> None:
         class Twice:
-            headers: list[TrackHeader] = [line_header('readings', CaptureRole.FOLLOWS, ())]
+            headers: list[TrackHeader] = [line_header('imu', CaptureRole.FOLLOWS, ())]
         with self.assertRaises(ValueError):
             self.make([CAMERA, Twice()])
         for own in (CAPTURES, HEADERS):
@@ -213,25 +213,25 @@ class WriteTest(unittest.TestCase):
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(1)), (DEPTH_CAMERA, depth_frame(1500, 1.0)),
                                                (TRACKLETS, CameraTracklets(0, 1.0, [], arrival=1.05, straightened=True))))
         headers = self.headers()
-        self.assertEqual([h['name'] for h in headers['tracks']], ['color', 'readings', 'depth', 'confidence', 'tracklets'])
+        self.assertEqual([h['name'] for h in headers['tracks']], ['color', 'imu', 'sensor', 'depth', 'confidence', 'tracklets'])
         self.assertEqual(headers['tracks'][0]['info']['width'], 896)
-        self.assertEqual(headers['tracks'][1]['columns'][:4], ['tilt', 'roll', 'exposure', 'iso'])
+        self.assertEqual([h['columns'] for h in headers['tracks'][1:3]], [['tilt', 'roll'], ['exposure', 'iso']])
         [line] = self.lines(CAPTURES)
         self.assertEqual((line['frame'], line['timestamp']), ('0', '1.0'))
-        self.assertEqual([line[name] for name in ('color', 'readings', 'depth', 'confidence', 'tracklets')], ['1'] * 5)
+        self.assertEqual([line[name] for name in ('color', 'imu', 'sensor', 'depth', 'confidence', 'tracklets')], ['1'] * 6)
         self.assertAlmostEqual(float(line['color_latency']), 0.01)
         self.assertAlmostEqual(float(line['depth_latency']), 0.02)
         self.assertAlmostEqual(float(line['tracklets_latency']), 0.05)
         self.assertEqual(int(self.writers['depth'].images[0][0, 0]), 500)       # 1500 mm in 3 mm codes
-        [readings] = self.lines('readings')
-        self.assertEqual((readings['frame'], readings['exposure'], readings['source_chunk']), ('0', '1000', ''))
+        [sensor] = self.lines('sensor')
+        self.assertEqual((sensor['frame'], sensor['exposure']), ('0', '1000'))
         self.assertEqual(self.lines('tracklets'), [])               # it ran, with nobody in it
 
     def test_a_picture_whose_sample_never_came_is_filled_and_absent_from_the_latencies(self) -> None:
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(0)), (DEPTH_CAMERA, depth_frame(1500, 0.0))))
         self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, video_frame(1))))     # its depth never came
         _, line = self.lines(CAPTURES)
-        self.assertEqual([line[name] for name in ('color', 'readings', 'depth', 'confidence', 'tracklets')], ['1', '1', '0', '0', '0'])
+        self.assertEqual([line[name] for name in ('color', 'imu', 'sensor', 'depth', 'confidence', 'tracklets')], ['1', '1', '1', '0', '0', '0'])
         self.assertEqual(line['depth_latency'], '')
         filled = self.writers['depth'].images[1]
         self.assertEqual((filled.shape, int(filled.max())), (self.writers['depth'].images[0].shape, 0))
@@ -243,12 +243,6 @@ class WriteTest(unittest.TestCase):
                                                (DEPTH_CAMERA, depth_frame(1500, 0.0))))
         [line] = self.lines(CAPTURES)
         self.assertEqual((line['color'], line['color_latency']), ('1', ''))
-
-    def test_a_fed_frame_s_source_frame_is_written(self) -> None:
-        self.recorder._write_capture(0, joined(self.recorder, (DEPTH_CAMERA, replace(video_frame(0), source_frame=SourceFrame(1, 42))),
-                                               (DEPTH_CAMERA, depth_frame(1500, 0.0))))
-        [readings] = self.lines('readings')
-        self.assertEqual((readings['source_chunk'], readings['source_frame']), ('1', '42'))
 
     def test_a_capture_whose_encode_fails_is_dropped_whole_counted_and_logged_once(self) -> None:
         broken = replace(depth_frame(1000, 0.0), confidence=None)

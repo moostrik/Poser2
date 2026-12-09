@@ -144,8 +144,8 @@ decoder (iAAi, 2026-12-09, first chunk of each recording, frames at the start, a
 | hd_trio intro_2           | color, the converter's layout | H.264 | 1        | 1/23      | 23  | 13 of 13 |          |
 | low_flow LowMes           | color, the converter's layout | H.264 | 1        | 1/50      | 50  | 13 of 13 |          |
 
-The converter's layout is the hd_trio research converter's remux (`join_clips`: stamps in whole frames, timescale
-1 / fps). With the seek cut instead of rounded up, it seeks exactly 3 of 13 times, at frames 12, 35 and 58, where 23
+The converter's layout is a picture stamped at a rate by the converter (`modules/recording/converter.py`,
+`copy_picture`: frame i at i / fps, timescale 1 / fps). With the seek cut instead of rounded up, it seeks exactly 3 of 13 times, at frames 12, 35 and 58, where 23
 divides 2k − 1; every other seek is one early. Nine of the masks' seeks land on empty masks that look alike and are
 left out.
 

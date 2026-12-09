@@ -245,7 +245,7 @@ class OlderLayoutTest(unittest.TestCase):
             self.assertEqual(sorted(found), ['clip', 'new'])
             self.assertTrue(older_layout(Path(root) / 'mkv'))
             self.assertEqual(len(logs.output), 2)
-            self.assertIn('convert_recording', logs.output[0])
+            self.assertIn('no longer read', logs.output[0])
 
 
 class FolderNameTest(unittest.TestCase):

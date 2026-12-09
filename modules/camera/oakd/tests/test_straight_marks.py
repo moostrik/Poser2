@@ -6,18 +6,18 @@ from unittest.mock import MagicMock
 
 import numpy as np
 
-from modules.camera import COLOR_TRACK, READINGS_TRACK, readings_row, CameraSettings, CameraTrackCodec, FrameReadings, FrameType, ImuSettings, Projection
+from modules.camera import COLOR_TRACK, IMU_TRACK, imu_row, CameraSettings, CameraTrackCodec, ImuReading, FrameType, ImuSettings, Projection
 from modules.recording import Capture, LineSample, SourceFrame
 from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.oakd import Camera, OakDeviceSettings, OakReprojectionSettings, OakSensorSettings
 
 
-def recording(cam_id: int, straightened: bool | None, readings: FrameReadings | None = None) -> Capture:
+def recording(cam_id: int, straightened: bool | None, imu: ImuReading | None = None) -> Capture:
     """A recording's first capture of a camera, as the player hands it to the info callback: its color's info and
-    its readings."""
+    its tilt and roll."""
     held = {h.name: h.with_info({'straightened': straightened, 'mirror': False} if h.name == COLOR_TRACK else {})
             for h in CameraTrackCodec(depth=False).headers}
-    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {READINGS_TRACK: LineSample(1.0, None, [readings_row(readings, None)])}, held)
+    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {IMU_TRACK: LineSample(1.0, None, [imu_row(imu)])}, held)
 
 
 def marks(placement: ReprojectionPlacement, recording_capture: Capture | None = None) -> list[bool]:

@@ -2,7 +2,6 @@
 (`oak_device.ColorControl`)."""
 
 import logging
-import math
 from collections.abc import Callable
 from typing import Any
 
@@ -10,8 +9,8 @@ import depthai as dai
 
 from modules.settings import Field
 
-from .. import FrameReadings
-from ..oak_device import ANTI_BANDING_MODES, ControlQueue, ToSensor, frame_readings, sensor_region
+from .. import SensorReading
+from ..oak_device import ANTI_BANDING_MODES, ControlQueue, ToSensor, sensor_reading, sensor_region
 
 from .settings import OakExposureSettings
 
@@ -54,9 +53,9 @@ class OakExposureControl:
 
     def readback(self, frame: dai.ImgFrame) -> None:
         """What the sensor uses now, into the `_used` fields."""
-        readings: FrameReadings = frame_readings(frame, math.nan, math.nan)
-        self.exposure.exposure_used = readings.exposure
-        self.exposure.iso_used = readings.iso
+        sensor: SensorReading = sensor_reading(frame)
+        self.exposure.exposure_used = sensor.exposure
+        self.exposure.iso_used = sensor.iso
         self._read_back = True
 
     def _send(self, ctrl: dai.CameraControl) -> None:

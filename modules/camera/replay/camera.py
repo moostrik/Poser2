@@ -7,7 +7,7 @@ A frame goes on as the camera delivered it: the mirror as recorded, depth frames
 reprojection in the app's `projection` through its `rotation` (the recording keeps neither), with the app's
 `tilt_correction` of the recorded tilt past its `view_tilt` and the recorded roll on the recorded lens, for a
 chunk whose video was not straightened when delivered (`CameraTrackInfo.straightened`). It carries the recorded
-readings and lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a
+IMU and sensor readings and lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a
 replay plays what was recorded. Its parts write what the recording says of them, its video's and depth's rates and its
 tilt and roll, into the groups it is given: a live camera's own in a rig app, a `ReplayCameraSettings` of its own in
 smile. The recording is a part too: the player's verdict, amber when the recording lacks a track the app plays.
@@ -28,7 +28,7 @@ from modules.recording import PlayerSettings, ReplayFeed, TrackReplay
 from modules.utils import Broadcast, Verdict
 
 from ..camera_status import CameraParts, CameraStatus
-from ..frame import CameraFrame, FrameReadings, FrameType
+from ..frame import CameraFrame, FrameType, ImuReading
 from ..geometry import Reprojection, TiltCorrection, rotation_reprojection
 from ..imu_readout import ImuReadout
 from ..settings import ImuReadoutSettings, SourceSettings, StreamSettings
@@ -162,12 +162,12 @@ class Camera:
         rotation alone without a reading. A clip of before, without its lens, has neither."""
         if frame.intrinsics is None:
             return
-        readings: FrameReadings | None = frame.readings
-        if readings is not None and self.imu is not None:
-            self.imu.hold(readings.tilt, readings.roll)
+        imu: ImuReading | None = frame.imu
+        if imu is not None and self.imu is not None:
+            self.imu.hold(imu.tilt, imu.roll)
         if self.tilt_correction is not None:
-            self.tilt_correction.update(readings.tilt if readings is not None else math.nan,
-                                        readings.roll if readings is not None else math.nan, frame.intrinsics, size)
+            self.tilt_correction.update(imu.tilt if imu is not None else math.nan,
+                                        imu.roll if imu is not None else math.nan, frame.intrinsics, size)
 
     def _emit_tracklets(self, message: CameraTracklets) -> None:
         self._tracklet_callbacks(replace(message, arrival=time.perf_counter()))

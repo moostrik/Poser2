@@ -10,10 +10,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from apps.hd_trio.research.convert_recording import convert
-from apps.hd_trio.research.hd_player import HELP, OPEN, PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
+from apps.hd_trio.scripts import version_1
+from apps.hd_trio.research.hd_player import HELP, OPEN, PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TEXT_LINE, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
     LastRecording, Recording, draw_mask, draw_players, draw_pose, draw_tracklets, line_text
-from apps.hd_trio.research.tests.test_convert_recording import make_clip
+from modules.recording import write_folder
+from modules.recording.tests.test_converter import make_clip
 from modules.video import Hardware, available
 
 
@@ -35,9 +36,7 @@ class HdPlayerTest(unittest.TestCase):
         source.mkdir()
         for cam_id, frames in ((0, 40), (1, 39)):
             make_clip(source / f'{cam_id}_C_000.mp4', frames)
-        target = convert(source, Path(self.root.name) / 'work')
-        assert target is not None
-        self.target: Path = target
+        self.target: Path = write_folder(Path(self.root.name) / 'work' / 'take', lambda part: version_1.convert(source, part))
         self.last = LastRecording(Path(self.root.name) / 'app data' / 'last_recording.txt')
         self.player = HdPlayer(96, Hardware.CPU, self.last)
         self.addCleanup(self.player.close)
@@ -53,7 +52,8 @@ class HdPlayerTest(unittest.TestCase):
         self.assertTrue(self.player.open(self.target))
         self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
         image = self.player.compose()
-        self.assertEqual(image.shape, (TOP_HEIGHT + 96 + READOUT_HEIGHT + TIMELINE_HEIGHT, 2 * 128, 3))     # 64 x 48 clips
+        under = 2 * TEXT_LINE + 6                                   # the imu and sensor tracks, written out
+        self.assertEqual(image.shape, (TOP_HEIGHT + 96 + under + READOUT_HEIGHT + TIMELINE_HEIGHT, 2 * 128, 3))     # 64 x 48 clips
         self.assertGreater(int(image[TOP_HEIGHT:TOP_HEIGHT + 96].max()), 0)
 
     def test_pause_and_step_land_on_a_frame_of_every_camera(self) -> None:
@@ -240,9 +240,9 @@ class DrawTest(unittest.TestCase):
 
     def test_tracklets_and_players_are_boxed(self) -> None:
         image = np.zeros((100, 100, 3), np.uint8)
-        draw_tracklets(image, [{'id': '3', 'x': '0.1', 'y': '0.1', 'width': '0.3', 'height': '0.3', 'track_id': ''}])
+        draw_tracklets(image, [{'id': '3', 'box_x': '0.1', 'box_y': '0.1', 'box_width': '0.3', 'box_height': '0.3', 'track_id': ''}])
         self.assertGreater(int(image[10, 10:40].max()), 0)
-        draw_players(image, [{'slot': '0', 'track_id': '3', 'x': '0.5', 'y': '0.5', 'width': '0.4', 'height': '0.4'}])
+        draw_players(image, [{'slot': '0', 'track_id': '3', 'box_x': '0.5', 'box_y': '0.5', 'box_width': '0.4', 'box_height': '0.4'}])
         self.assertGreater(int(image[90, 50:90].max()), 0)
 
     def test_an_unknown_line_track_is_written_out(self) -> None:

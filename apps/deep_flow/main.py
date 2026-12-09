@@ -7,7 +7,7 @@ OAK4, their depth beside it.
 
 from functools import partial
 
-from modules.camera import CameraHealth, CameraTrackCodec, TiltCorrection, TrackletTrackCodec, replay
+from modules.camera import CameraHealth, CameraTrackCodec, SOURCE_TRACK, TiltCorrection, TrackletTrackCodec, replay
 from modules.camera.oak4 import Camera
 from modules.recording import Player, Recorder, TrackCodec, TrackHeader, TrackReplay
 from modules.settings import SettingsStore
@@ -65,11 +65,13 @@ class DeepFlowMain:
         self.player: Player | None = None
         # What the app records and plays: the camera's color and depth, its tracklets with the players it holds, and
         # the poses. Live and in -sim: a recording played can be recorded again, with what the app found in it
-        self.camera_codec = CameraTrackCodec(depth=True)
+        fed: bool = camera.sim_enabled and not camera.replay        # a recording fed to the OAK4
+        self.camera_codec = CameraTrackCodec(depth=True, source=fed)
         self.tracklet_codec = TrackletTrackCodec(players=True)
         self.pose_codec = PoseTrackCodec()
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec]
-        tracks: list[TrackHeader] = [header for codec in codecs for header in codec.headers]
+        # the player plays what a recording holds; the recorded frame a fed frame was is only written
+        tracks: list[TrackHeader] = [header for codec in codecs for header in codec.headers if header.name != SOURCE_TRACK]
         self.recorder: Recorder = Recorder(self.settings.setup.camera.recorder, num_cams, codecs, data_path=DATA_PATH)
         if self.settings.setup.camera.sim_enabled:
             self.player = Player(self.settings.setup.camera.simulator, num_cams, tracks, data_path=DATA_PATH, nv12=True)     # as the camera hands its frames

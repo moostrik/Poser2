@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from modules.camera import COLOR_TRACK, READINGS_TRACK, readings_row, CameraResolution, CameraSettings, CameraTrackCodec, FrameReadings, ImuSettings, Projection, Rotation
+from modules.camera import COLOR_TRACK, IMU_TRACK, imu_row, CameraResolution, CameraSettings, CameraTrackCodec, ImuReading, ImuSettings, Projection, Rotation
 from modules.recording import Capture, LineSample, SourceFrame
 from modules.camera.oakd.settings import ReprojectionPlacement
 from modules.camera.geometry import unroll_imu_frame
@@ -19,12 +19,12 @@ from modules.camera.oakd import camera as oak_camera
 from modules.camera.oakd import warp_mesh as oak_warp_mesh
 
 
-def recording(cam_id: int, straightened: bool | None, readings: FrameReadings | None = None) -> Capture:
+def recording(cam_id: int, straightened: bool | None, imu: ImuReading | None = None) -> Capture:
     """A recording's first capture of a camera, as the player hands it to the info callback: its color's info and
-    its readings."""
+    its tilt and roll."""
     held = {h.name: h.with_info({'straightened': straightened, 'mirror': False} if h.name == COLOR_TRACK else {})
             for h in CameraTrackCodec(depth=False).headers}
-    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {READINGS_TRACK: LineSample(1.0, None, [readings_row(readings, None)])}, held)
+    return Capture(cam_id, 1.0, SourceFrame(0, 0), {}, {}, {IMU_TRACK: LineSample(1.0, None, [imu_row(imu)])}, held)
 
 
 DEVICE_IDS: list[str] = ['A', 'B']
@@ -262,7 +262,7 @@ class OrientationAtOpenTest(unittest.TestCase):
         self.assertEqual((camera.mount_config.tilt, camera.mount_config.roll), (16.0, 0.0))
 
     def test_raw_clips_are_warped_at_the_recording_s_first_reading(self) -> None:
-        camera = self.clip_camera(recording(0, False, FrameReadings(14.0, 181.0, 1000, 100)), rotation=Rotation.DEG_180)
+        camera = self.clip_camera(recording(0, False, ImuReading(14.0, 181.0)), rotation=Rotation.DEG_180)
         self.assertEqual(camera.mount_config.tilt, 14.0)
         self.assertAlmostEqual(camera.mount_config.roll, 1.0)          # the recorded roll has the zero offset off; less the rotation
 

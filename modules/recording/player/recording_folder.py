@@ -74,7 +74,7 @@ class RecordingFolder:
             if not folder.is_dir():
                 continue
             if older_layout(folder):
-                logger.warning('%s is of the layout before: scripts/convert_recording.py converts it', folder.name)
+                logger.warning('%s is of the layout before, which is no longer read', folder.name)
                 continue
             max_chunk: int = -1
             for file in folder.iterdir():

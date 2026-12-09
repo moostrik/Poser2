@@ -34,6 +34,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from modules import camera
 from modules.recording import Capture, ChunkFiles, Player, PlayerSettings, Row, TrackHeader, TrackKind, read_captures, \
     read_float, read_int
 from modules.video import Hardware, decoder_works
@@ -222,7 +223,7 @@ def draw_tracklets(image: np.ndarray, rows: list[Row]) -> None:
     """Each tracklet's box and its id."""
     height, width = image.shape[:2]
     for row in rows:
-        box = _box(row, ('x', 'y', 'width', 'height'), width, height)
+        box = _box(row, camera.BOX_COLUMNS, width, height)
         if box is None:
             continue
         x, y, w, h = box
@@ -235,7 +236,7 @@ def draw_players(image: np.ndarray, rows: list[Row]) -> None:
     """Each player's box, in its slot's color, with its slot and its tracklet's track_id."""
     height, width = image.shape[:2]
     for row in rows:
-        box = _box(row, ('x', 'y', 'width', 'height'), width, height)
+        box = _box(row, camera.BOX_COLUMNS, width, height)
         if box is None:
             continue
         x, y, w, h = box

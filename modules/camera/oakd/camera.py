@@ -13,10 +13,10 @@ from numpy import ndarray
 from modules.recording import Capture
 
 from .. import CameraParts, CameraSettings, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, Projection, Reprojection, CameraFrame, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
-    CameraTrackletCallback, CameraTrackCodec, CameraTrackInfo, ClipSource, FrameReadings, recorded_readings
+    CameraTrackletCallback, CameraTrackCodec, CameraTrackInfo, ClipSource, ImuReading, SensorReading, recorded_imu
 from ..geometry import MountConfig, mode_size, frame_size, frame_summary, \
     correction_roll, require_resolution, moved_a_step, warp_reprojection_of, missing_lens_report
-from ..oak_device import clock_offset, capture_time, frame_readings, read_lens_calibration, lens_report, \
+from ..oak_device import clock_offset, capture_time, sensor_reading, read_lens_calibration, lens_report, \
     imu_rotation_to_camera, log_connected_sensors, ColorControl, WarpSettings, IrLightControl, IrLightSettings, \
     has_ir_lights, CameraPersonDetectorSettings, accelerometer_samples, camera_tracklet, system_readings, device_warp_orientation, \
     calibrate
@@ -96,7 +96,7 @@ class Camera(Thread):
         self.detector: CameraPersonDetectorSettings | None = detector
         self.clips: ClipSource | None = clips
         self.clip_info: CameraTrackInfo | None = None   # with clips, the recording's, before the first open
-        self.clip_readings: FrameReadings | None = None # and its first capture's readings
+        self.clip_imu: ImuReading | None = None         # and its first capture's IMU reading
         self.clip_codec: CameraTrackCodec = CameraTrackCodec(depth=False)     # decodes a capture's color
         self._wake: Waker = Waker()                 # set by `stop()`, by the clip info and by Straighten
         self._straighten: Event = Event()           # Straighten pressed, for the camera's thread
@@ -374,10 +374,10 @@ class Camera(Thread):
     def _set_clip_orientation(self) -> None:
         """The tilt and roll a raw clip's warp undoes: its first frame's recorded reading, the roll less the rotation;
         without one `view_tilt` and roll 0."""
-        readings: FrameReadings | None = self.clip_readings
+        imu: ImuReading | None = self.clip_imu
         tilt, roll = self.mount_config.view_tilt, 0.0
-        if self.raw_clips and readings is not None and not math.isnan(readings.tilt):
-            tilt, roll = readings.tilt, correction_roll(readings.roll, self.mount_config.rotation)
+        if self.raw_clips and imu is not None and not math.isnan(imu.tilt):
+            tilt, roll = imu.tilt, correction_roll(imu.roll, self.mount_config.rotation)
             logger.info(f"{self.device_id} raw clips warped from the recording's IMU reading: tilt {tilt:+.2f}, roll {roll:+.2f}")
         elif self.raw_clips:
             logger.info(f'{self.device_id} no IMU reading recorded: raw clips warped at view tilt {tilt:+.2f}, roll 0')
@@ -436,11 +436,11 @@ class Camera(Thread):
 
     def _info_callback(self, capture: Capture) -> None:
         """The recording's first capture of this camera, on the player's thread, before it goes out: its camera info
-        and readings; the first open waits for them."""
+        and IMU reading; the first open waits for them."""
         if capture.cam_id != self.cam_id:
             return
         self.clip_info = CameraTrackInfo.of(capture.headers)
-        self.clip_readings = recorded_readings(capture)
+        self.clip_imu = recorded_imu(capture)
         self._wake.set()
 
     def _video_callback(self, msg: dai.ImgFrame) -> None:
@@ -455,7 +455,7 @@ class Camera(Thread):
             self.exposure_control.readback(msg)
         if self.color_control is not None:
             self.color_control.readback(msg)
-        self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, frame_readings(msg, *self.imu.measured))
+        self._emit_frame(FrameType.VIDEO, msg.getCvFrame(), timestamp, arrival, ImuReading(*self.imu.measured), sensor_reading(msg))
 
     def _tracker_callback(self, msg: dai.Tracklets) -> None:
         """The output queue's callback: the hand-over, where depthai's tracklets become the contract's, stamped with
@@ -494,14 +494,14 @@ class Camera(Thread):
         self.imu.check(mount.rotation, mount.tilt, mount.roll)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float,
-                    readings: FrameReadings | None = None) -> None:
-        """The hand-over: the frame, with its capture time (`capture_time`), its arrival and its readings, goes to every
-        callback; none after `stop()`."""
+                    imu: ImuReading | None = None, sensor: SensorReading | None = None) -> None:
+        """The hand-over: the frame, with its capture time (`capture_time`), its arrival and its IMU's and sensor's
+        readings, goes to every callback; none after `stop()`."""
         if not self.running:
             return
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
                                          reprojection=self._reprojection, mirror=self.mirror_on_pc,
-                                         readings=readings, arrival=arrival,
+                                         imu=imu, sensor=sensor, arrival=arrival,
                                          straightened=self.straightened))
 
     def _emit_tracklets(self, tracklets: list[CameraTracklet], timestamp: float, arrival: float) -> None:

@@ -1,7 +1,7 @@
 """The hand-over of a play's captures: each camera's capture out once all its picture tracks are in, as one `Capture`
 with its capture on the play's clock, its pictures by track with their recorded latencies (a picture recorded as never
 come is left out), the samples of the line tracks the app needs at its recorded time, and its chunk's headers. Before a camera's first capture of the player goes out, the info callbacks get
-it: what a source sets up from (the headers' info, the first readings).
+it: what a source sets up from (the headers' info, the first tilt and roll).
 
 The tracks' readers call `submit_frame` on their own threads. Each camera is handed over apart, under its own lock,
 as live: one camera's captures never wait for another's. A camera's captures leave in their order, the chunk's and

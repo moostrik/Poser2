@@ -48,8 +48,9 @@ One job: hand an app a camera. That is three things.
   turn of the pixels, `bgr_frame` converts an NV12 frame (the OAK4's color) to BGR, and `straight_corners` gives a
   drawing the same reprojection and mirror. One
   `reprojection` object stands for one correction, so a consumer keeps what it derives from it until the object
-  changes. A frame's `readings` and `intrinsics` are what a recording needs to redo the correction. Both OAKs'
-  frames carry their readings: the IMU's latest tilt and roll, its zero offset off, and the exposure and ISO.
+  changes. A frame's `imu` and `intrinsics` are what a recording needs to redo the correction. Both OAKs' frames
+  carry the IMU's latest tilt and roll, its zero offset off (`imu`, an `ImuReading`), and their own exposure and ISO
+  (`sensor`, a `SensorReading`); a fed frame carries the recorded frame it was made from (`source_frame`).
 - The tracklet callback gets every message, an empty one too: no player is a tick as well; a camera without a
   detector never calls it. A consumer reads the tracklets as the latest value. An OAK's detector skips the
   frames it has no time for. The tracker's rate is the perception's, not the camera's.
@@ -325,7 +326,7 @@ IMU and the sensor controls, as the IMU would report the camera on its bench and
 start, and hands each of its own video frames to the open clip input, none while the device is closed. The player
 hands each camera's first `Capture` to its info callback, before it goes out: from its headers, whether the recording
 was straightened by its camera, its frames' size and lens, and whether they are still to be mirrored, and its first
-readings. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
+tilt and roll. The camera's first open waits for it, as the warp a raw clip needs is built from it. The callback makes the device's
 message (planar BGR, or gray) and sends it into the non-blocking queue: that send is the hand-over, as a thread of its
 own would add a hop and a copy to every frame. A fed frame is stamped with its recorded capture (`Capture.timestamp`,
 on the play's clock), so the device's tracklets come back stamped with it through `capture_time` **(deduction: the
@@ -503,7 +504,7 @@ OAK-D warps one whose `straightened` is False and logs it, and takes None as str
 device. A raw clip (equidistant, before the warp reprojected) is the sensor through the rotation and the mirror it was
 shot with, so its mesh is the live one read through those
 (`clip_warp_mesh`): one rule for the live and the clip warp. It is warped at the tilt and roll its first frame
-recorded (the first capture's readings, the roll less the rotation), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter turn is not built, as the
+recorded (the first capture's `imu` row, the roll less the rotation), and at `view_tilt` and roll 0 where none was recorded. A raw clip at a quarter turn is not built, as the
 clip has the sensor's size. The geometry a clip was shot with is not stored with it.
 
 **The lens's reach.** `fov` is a cylindrical frame's span, and the lens must reach half of it on each side of its own center,
@@ -573,7 +574,7 @@ keep them equal ([PERCEPTION.md](../perception/PERCEPTION.md#its-models-and-sett
 | Part                 | Holds                                                                                               |
 |----------------------|-----------------------------------------------------------------------------------------------------|
 | `source.py`          | `CameraSource`, `ClipSource` and their callbacks                                                    |
-| `frame.py`           | `CameraFrame`, `FrameType`, `FrameReadings`, `DepthAlignment`,                                      |
+| `frame.py`           | `CameraFrame`, `FrameType`, `ImuReading`, `SensorReading`, `DepthAlignment`,                        |
 |                      | `straight_image`, `straight_corners`, `bgr_frame`                                                   |
 | `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,          |
 |                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)                     |
@@ -593,9 +594,10 @@ keep them equal ([PERCEPTION.md](../perception/PERCEPTION.md#its-models-and-sett
 |                      | `tilt_correction`, `flips`, `depth_projection`, `mount` (`MountConfig`, the open log's frame        |
 |                      | and lens lines)                                                                                     |
 | `oak_device/`        | the code both OAKs share that reads the same on depthai 2 and 3: `capture_clock` (a                 |
-|                      | message's capture time), `frame_readings` (a frame's readings), `calibration` (lens, IMU            |
-|                      | extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`, `camera_tracklet`), `sequence_gaps`         |
-|                      | (the numbers a stream skipped), `system_logger` (the device's load), `accelerometer`, `straighten`, |
+|                      | message's capture time), `sensor_reading` (a frame's exposure and ISO), `calibration`               |
+|                      | (lens, IMU extrinsics), `sensors`, `tracklets` (`TRACKING_STATUS`, `camera_tracklet`),              |
+|                      | `sequence_gaps` (the numbers a stream skipped), `system_logger` (the device's load),                |
+|                      | `accelerometer`, `straighten`,                                                                      |
 |                      | `detector` (its thresholds), `warp_settings` (`WarpSettings`),                                      |
 |                      | `sensor_settings`, `sensor_control` (the color's and the IR lights' settings and controls, and     |
 |                      | what both exposure controls take)                                                                   |

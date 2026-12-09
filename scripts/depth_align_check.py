@@ -20,8 +20,8 @@ import torch  # noqa: E402
 from OpenGL.GL import GL_NEAREST, GL_R32F, GL_R32UI, GL_RED, GL_FLOAT, GL_TEXTURE_2D, glBindTexture, glFinish, glGetTexImage  # noqa: E402
 
 import monitor_harness as mh  # noqa: E402
-from modules.camera import (DEPTH_TRACK, READINGS_TRACK, CameraTrackInfo, DepthAlignment, FrameType, Reprojection,  # noqa: E402
-                           TiltCorrection, aligned_depth_size, codes_depth, depth_projection, line_readings)
+from modules.camera import (DEPTH_TRACK, IMU_TRACK, CameraTrackInfo, DepthAlignment, FrameType, Reprojection,  # noqa: E402
+                           TiltCorrection, aligned_depth_size, codes_depth, depth_projection, line_imu)
 from modules.recording import Captures, ChunkFiles, LineSample, read_captures, read_line_samples  # noqa: E402
 from modules.gl import Image, Texture  # noqa: E402
 from modules.perception import DepthAligner, depth_meters  # noqa: E402
@@ -72,7 +72,7 @@ def main() -> int:
     assert captures.info is not None, 'the recording has no captures'
     info = CameraTrackInfo.of({header.name: header for header in captures.info.pictures})
     assert info.alignment is not None and info.size is not None, 'the recording has no depth alignment'
-    recorded: list[LineSample] = read_line_samples(chunk, READINGS_TRACK) or []
+    recorded: list[LineSample] = read_line_samples(chunk, IMU_TRACK) or []
     frames = depth_frames(chunk, args.frames, info.step_mm)
     depth_size = (frames[0].shape[1], frames[0].shape[0])
     alignment: DepthAlignment = info.alignment
@@ -110,9 +110,9 @@ def main() -> int:
             for i, frame in enumerate(frames):
                 reprojection: Reprojection | None = None
                 if extra is not None:
-                    readings = line_readings(recorded[i]) if i < len(recorded) else None
-                    tilt = readings.tilt if readings is not None else 0.0
-                    roll = readings.roll if readings is not None else 0.0
+                    imu = line_imu(recorded[i]) if i < len(recorded) else None
+                    tilt = imu.tilt if imu is not None else 0.0
+                    roll = imu.roll if imu is not None else 0.0
                     correction = TiltCorrection(True)
                     correction.update(tilt + extra, roll, intrinsics, info.size)
                     reprojection = correction.reprojection

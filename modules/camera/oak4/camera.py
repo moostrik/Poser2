@@ -10,10 +10,10 @@ from threading import Event, Thread
 import depthai as dai
 from numpy import ndarray
 
-from .. import TrackletDict, CameraParts, CameraSettings, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, FrameReadings, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
+from .. import TrackletDict, CameraParts, CameraSettings, CameraStatus, ImuReadout, ImuSettings, StreamMeter, CameraResolution, CameraFrame, DepthAlignment, ImuReading, SensorReading, CameraTracklet, CameraTracklets, FrameType, CameraFrameCallback, \
     CameraTrackletCallback, TiltCorrection, Projection, Reprojection, CameraTrackInfo, ClipSource
 from ..geometry import rectilinear_field
-from ..oak_device import clock_offset, capture_time, frame_readings, imu_rotation_to_camera, log_connected_sensors, ColorControl, \
+from ..oak_device import clock_offset, capture_time, sensor_reading, imu_rotation_to_camera, log_connected_sensors, ColorControl, \
     IrLightControl, IrLightSettings, has_ir_lights, accelerometer_samples, add_system_logger
 from modules.utils import Broadcast, DropWarning, Waker
 
@@ -394,12 +394,12 @@ class Camera(Thread):
         self.mirror = info.mirror                   # the recording's, as its frames were delivered
         self._wake.set()
 
-    def clip_warp(self, readings: FrameReadings | None) -> Warp | None:
-        """The warp a clip frame goes in with where the camera straightens its models' copy, after its own reading:
-        both sides straighten it by its own reading; None where it does not."""
+    def clip_warp(self, imu: ImuReading | None) -> Warp | None:
+        """The warp a clip frame goes in with where the camera straightens its models' copy, after its own IMU
+        reading: both sides straighten it by its own reading; None where it does not."""
         if not self.warps:
             return None
-        self._follow_clip(readings)
+        self._follow_clip(imu)
         return self._color_warp()
 
     def emit_clip_depth(self, image: ndarray, timestamp: float, arrival: float, confidence: ndarray | None,
@@ -410,10 +410,10 @@ class Camera(Thread):
         self._emit_frame(FrameType.DEPTH, image, timestamp, arrival, confidence=confidence, alignment=alignment,
                          sent=sent)
 
-    def _follow_clip(self, readings: FrameReadings | None) -> None:
+    def _follow_clip(self, imu: ImuReading | None) -> None:
         """A clip frame's own recorded tilt and roll, held as the IMU's and into the correction; the rotation alone
         without them."""
-        tilt, roll = (readings.tilt, readings.roll) if readings is not None else (math.nan, math.nan)
+        tilt, roll = (imu.tilt, imu.roll) if imu is not None else (math.nan, math.nan)
         self.imu.hold(tilt, roll)
         if self.feed is not None and self.feed.raw:
             self._update_correction(tilt, roll)
@@ -440,12 +440,13 @@ class Camera(Thread):
             self._transformation = msg.getTransformation()
             if self._intrinsics is not None and depth is not None:
                 depth.set_lens(self._transformation, self._intrinsics, self.frame_size)
-        readings: FrameReadings | None = frame_readings(msg, *self.imu.measured)
-        if sent is not None:
-            readings = sent.readings
+        imu: ImuReading | None = ImuReading(*self.imu.measured)
+        sensor: SensorReading | None = sensor_reading(msg)
+        if sent is not None:            # a fed frame carries its recorded readings
+            imu, sensor = sent.imu, sent.sensor
             if not self.warps:
-                self._follow_clip(readings)
-        self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, readings=readings,
+                self._follow_clip(imu)
+        self._emit_frame(FrameType.VIDEO, packed_nv12(msg), timestamp, arrival, nv12=True, imu=imu, sensor=sensor,
                          sent=sent)
         if depth is None:
             return
@@ -467,7 +468,7 @@ class Camera(Thread):
             self._update_correction(*self.imu.measured)
 
     def _emit_frame(self, kind: FrameType, image: ndarray, timestamp: float, arrival: float, nv12: bool = False,
-                    readings: FrameReadings | None = None, alignment: DepthAlignment | None = None,
+                    imu: ImuReading | None = None, sensor: SensorReading | None = None, alignment: DepthAlignment | None = None,
                     confidence: ndarray | None = None, sent: SentClip | None = None) -> None:
         """The hand-over: the frame, with its capture time (`capture_time`) and its arrival, goes to every callback;
         none after `stop()`."""
@@ -479,7 +480,7 @@ class Camera(Thread):
         self._frame_callbacks(CameraFrame(cam_id=self.cam_id, kind=kind, image=image, timestamp=timestamp,
                                          nv12=nv12, mirror=self.mirror,
                                          reprojection=None if self.straightened else reprojection,
-                                         readings=readings,
+                                         imu=imu, sensor=sensor,
                                          intrinsics=self._intrinsics, alignment=alignment, arrival=arrival,
                                          confidence=confidence, source_frame=sent.source_frame if sent is not None else None,
                                          straightened=self.straightened and kind != FrameType.DEPTH))

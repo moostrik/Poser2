@@ -3,7 +3,7 @@
 import logging
 from functools import partial
 
-from modules.camera import COLOR_TRACK, CameraFrame, CameraHealth, CameraTrackCodec, CameraTracklets, Projection, TrackletTrackCodec, frame_size, replay
+from modules.camera import CameraFrame, CameraHealth, CameraTrackCodec, CameraTracklets, Projection, TrackletTrackCodec, frame_size, replay
 from modules.camera.oakd import Camera, ModelPipeline, WarpSettings
 from modules.recording import Player, Recorder, TrackCodec, TrackHeader, TrackReplay
 from modules.settings import SettingsStore
@@ -57,10 +57,9 @@ class HDTrioMain:
         # BLACKBOARD
         self.board = RenderBoard()
 
-        # RECORDERS — what the app records: the camera's color, the PC's tracklets, the poses and the masks. -sim plays
-        # the camera's color, which the PC's perception runs on as live (its readings not yet, as the converted -sim
-        # recordings hold none: CAMERA_PLAN.md, the recording format changes), or with `perception.source` RECORDING
-        # every track, whose tracklets, poses and masks take the perception's place
+        # RECORDERS — what the app records: the camera's color, tilt and sensor, the PC's tracklets, the poses and the
+        # masks. -sim plays the camera's tracks, which the PC's perception runs on as live, or with `perception.source`
+        # RECORDING every track, whose tracklets, poses and masks take the perception's place
         pc = self.settings.setup.perception
         self.recorded: bool = self.settings.setup.camera.sim_enabled and pc.source == PerceptionSource.RECORDING
         image_sizes: list[tuple[int, int]] = [frame_size(cam.sensor.resolution, SQUARE, cam.reprojection.frame_height)
@@ -72,7 +71,7 @@ class HDTrioMain:
         self.masks_codec = segmentation.SegmentationMasksTrackCodec(CAM_PLAYERS, mask_size, image_sizes)
         codecs: list[TrackCodec] = [self.camera_codec, self.tracklet_codec, self.pose_codec, self.masks_codec]
         played: list[TrackHeader] = ([h for codec in codecs for h in codec.headers] if self.recorded else
-                                     [h for h in self.camera_codec.headers if h.name == COLOR_TRACK])
+                                     self.camera_codec.headers)
         self.video_recorder = Recorder(self.settings.setup.sequencer.session.video, num_cams, codecs, data_path=DATA_PATH)
 
         # CAMERA

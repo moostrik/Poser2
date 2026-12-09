@@ -59,8 +59,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from modules.camera import CameraFrame, CameraMasks, CameraMasksCallback, CameraPose, CameraPoses, CameraPosesCallback, \
-    CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, CameraTrackInfo, COLOR_TRACK, READINGS_TRACK, \
-    FrameReadings, FrameType, ImuSettings, Rotation, TiltCorrection, TrackingStatus, line_readings, readings_row, straight_image  # noqa: E402
+    CameraResolution, CameraSettings, CameraTracklet, CameraTracklets, CameraTrackInfo, COLOR_TRACK, IMU_TRACK, \
+    ImuReading, FrameType, ImuSettings, Rotation, TiltCorrection, TrackingStatus, line_imu, imu_row, straight_image  # noqa: E402
 from modules.camera.oak4 import Camera, CameraLink, CameraPersonDetectorSettings, CameraPipeline, CameraPoseCropSettings, \
     DepthFrames, DepthModel, DepthSettings, DetectorControl, Oak4DeviceSettings, Oak4ExposureControl, Oak4ReprojectionSettings, Oak4SensorSettings, PlayerMasksReceiver, \
     PoseCropControl, PoseGatherReceiver, SlotJoinReceiver, TrackerReceiver, TrackletEmit, MODELS, RTMPOSE_L_ARCHIVE, RTMPOSE_M_ARCHIVE, \
@@ -105,12 +105,12 @@ class RecordingClips:
         assert captures.info is not None, f'{chunk} holds no info'
         self.headers: dict[str, TrackHeader] = {header.name: header for header in captures.info.pictures}
         self.info: CameraTrackInfo = CameraTrackInfo.of(self.headers)
-        samples: list[LineSample] = read_line_samples(chunk, READINGS_TRACK) or []
+        samples: list[LineSample] = read_line_samples(chunk, IMU_TRACK) or []
         first: int = round(read_in_out(folder)[0] * len(captures.lines)) if start is None else start
-        self.readings: list[FrameReadings | None] = []
+        self.imu: list[ImuReading | None] = []
         for n, sample in enumerate(samples[first:]):
-            readings: FrameReadings | None = line_readings(sample)
-            self.readings.append(replace(readings, tilt=readings.tilt + swing * (n % 2)) if readings is not None else None)
+            imu: ImuReading | None = line_imu(sample)
+            self.imu.append(replace(imu, tilt=imu.tilt + swing * (n % 2)) if imu is not None else None)
         self.images: list[np.ndarray] = []
         reader = StreamReader(0, FrameType.VIDEO, lambda _c, _t, image, _chunk, _n: self.images.append(image), True,
                               Hardware.iGPU, fps=1000.0, nv12=True)
@@ -126,7 +126,7 @@ class RecordingClips:
         if found < wanted:
             order: list[int] = list(range(found)) + list(range(found - 2, 0, -1))
             picks: list[int] = [order[number % len(order)] for number in range(wanted)]
-            self.images, self.readings = [self.images[n] for n in picks], [self.readings[n] for n in picks]
+            self.images, self.imu = [self.images[n] for n in picks], [self.imu[n] for n in picks]
             logger.info(f'played there and back, {wanted} frames')
         self.sent: list[tuple[float, float]] = []       # each frame's moments before and after its hand-over, by number
         self._capture_callbacks: Broadcast[[Capture]] = Broadcast(name='probe capture')
@@ -145,10 +145,10 @@ class RecordingClips:
         self._info_callbacks(self._capture(0, time.perf_counter()))
 
     def _capture(self, n: int, timestamp: float) -> Capture:
-        """Frame `n` as a capture at `timestamp`: its picture, its readings and the recording's headers."""
-        readings: FrameReadings | None = self.readings[n] if n < len(self.readings) else None
+        """Frame `n` as a capture at `timestamp`: its picture, its IMU reading and the recording's headers."""
+        imu: ImuReading | None = self.imu[n] if n < len(self.imu) else None
         return Capture(0, timestamp, SourceFrame(0, n), {COLOR_TRACK: Picture(self.images[n], True)}, {COLOR_TRACK: None},
-                       {READINGS_TRACK: LineSample(timestamp, None, [readings_row(readings, None)])}, self.headers)
+                       {IMU_TRACK: LineSample(timestamp, None, [imu_row(imu)])}, self.headers)
 
     def start(self) -> None:
         self._thread.start()
@@ -184,9 +184,9 @@ class StraightOnPc:
         correction = TiltCorrection(reprojection.tilt_correction, rotation=int(reprojection.rotation))
         correction.update(math.nan, math.nan, clips.info.intrinsics, clips.info.size)
         self.reprojections = []
-        for readings in clips.readings[:len(clips.images)]:     # in order, as a reading within TILT_STEP keeps the last's
-            correction.update(readings.tilt if readings is not None else math.nan,
-                              readings.roll if readings is not None else math.nan, clips.info.intrinsics, clips.info.size)
+        for imu in clips.imu[:len(clips.images)]:     # in order, as a reading within TILT_STEP keeps the last's
+            correction.update(imu.tilt if imu is not None else math.nan,
+                              imu.roll if imu is not None else math.nan, clips.info.intrinsics, clips.info.size)
             self.reprojections.append(correction.reprojection)
 
     def image(self, number: int) -> np.ndarray:

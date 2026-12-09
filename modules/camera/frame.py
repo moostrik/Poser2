@@ -21,10 +21,15 @@ class FrameType(Enum):
 
 
 @dataclass(frozen=True)
-class FrameReadings:
-    """What the camera reported for one frame: tilt and roll (°, NaN without an IMU reading), exposure (µs), ISO."""
+class ImuReading:
+    """What the camera's IMU reported for one frame: tilt and roll (°, NaN without a reading)."""
     tilt: float
     roll: float
+
+
+@dataclass(frozen=True)
+class SensorReading:
+    """What the camera's sensor reported for one frame: the exposure (µs) and ISO it was taken with."""
     exposure: int
     iso: int
 
@@ -50,7 +55,8 @@ class CameraFrame:
     nv12: bool = False                      # packed NV12: the Y rows, then the interleaved UV rows
     reprojection: 'Reprojection | None' = None  # still to be straightened by, before the mirror
     mirror: bool = False                    # still to be mirrored left to right
-    readings: FrameReadings | None = None
+    imu: ImuReading | None = None           # None from a camera without an IMU
+    sensor: SensorReading | None = None     # None from a camera whose sensor reports nothing
     intrinsics: list[list[float]] | None = None     # its 3x3 lens, px
     alignment: DepthAlignment | None = None # a DEPTH frame on its own camera's view; None: on the video's already
     arrival: float | None = None            # its hand-over, s on `perf_counter`; None where `timestamp` is it

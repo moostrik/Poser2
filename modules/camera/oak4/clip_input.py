@@ -15,7 +15,7 @@ import numpy as np
 from modules.recording import Capture, SourceFrame
 from modules.utils import DropWarning
 
-from .. import CameraFrame, CameraTrackCodec, CameraTrackInfo, ClipSource, DepthAlignment, FrameReadings, FrameType, Reprojection
+from .. import CameraFrame, CameraTrackCodec, CameraTrackInfo, ClipSource, DepthAlignment, FrameType, ImuReading, Reprojection, SensorReading
 from ..oak_device import SequenceGaps
 
 from .color_warp import Warp, warp_config
@@ -36,7 +36,8 @@ class ClipQueue(Protocol):
 class SentClip:
     """What a frame sent keeps of its recording until it comes back, and the reprojection it is straightened by where
     the camera warps."""
-    readings: FrameReadings | None
+    imu: ImuReading | None
+    sensor: SensorReading | None
     source_frame: SourceFrame
     reprojection: Reprojection | None
 
@@ -107,7 +108,7 @@ class ClipInput:
         with self._lock:
             self._last_sent = sequence
             assert clip.source_frame is not None        # a decoded capture's (`ClipFeed`)
-            self._out[sequence] = SentClip(clip.readings, clip.source_frame, warp.reprojection if warp is not None else None)
+            self._out[sequence] = SentClip(clip.imu, clip.sensor, clip.source_frame, warp.reprojection if warp is not None else None)
             if len(self._out) > CLIP_WINDOW:
                 del self._out[next(iter(self._out))]        # the oldest: numbers rise in insertion order
         stamp: timedelta = timedelta(seconds=clip.timestamp - self._clock_offset)
@@ -174,8 +175,8 @@ class FedCamera(Protocol):
         """The recording's camera info, once, before its first frame."""
         ...
 
-    def clip_warp(self, readings: FrameReadings | None) -> Warp | None:
-        """The warp a clip frame with `readings` goes in with; None where the camera does not straighten it."""
+    def clip_warp(self, imu: ImuReading | None) -> Warp | None:
+        """The warp a clip frame with the IMU reading `imu` goes in with; None where the camera does not straighten it."""
         ...
 
     def emit_clip_depth(self, image: np.ndarray, timestamp: float, arrival: float, confidence: np.ndarray | None,
@@ -258,7 +259,7 @@ class ClipFeed:
                 if self.depth:
                     self._emit_depth(clip_input.put_depth(frame))
             else:
-                clip_input.send(replace(frame, source_frame=capture.source_frame), self.camera.clip_warp(frame.readings))
+                clip_input.send(replace(frame, source_frame=capture.source_frame), self.camera.clip_warp(frame.imu))
 
     def _emit_depth(self, depth: ClipDepth | None) -> None:
         """A recorded depth, at its color frame's return or at once after it, with that frame's stamp."""
