@@ -20,7 +20,6 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Use Python 3.12
 - `apps/` may import `modules/`; `modules/` must never import app code
 - A module is agnostic of the apps that use it
-- `modules/settings/` is shared infrastructure; any module may depend on it
 - `modules/camera/` is the camera contract; the tracker, perception, board and render import it, never a backend package such as `modules/camera/oakd/`
 
 ## Packages
@@ -36,11 +35,13 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 
 ## Naming
 
-- Name a concept by its textbook word, and use that one word everywhere the concept appears: file, class, method, setting, panel label, document
+- Name a concept by its textbook word
+- A name for a new concept comes with its source: the textbook, API or paper that uses the word, or "ours" when none does
+- Use one word for a concept everywhere it appears: file, class, method, setting, panel label, document
 - Never reject or replace a name because its word already names something else; qualify it where the two meet
 - Similar things share the noun and differ by a qualifier (`Frame`, `CameraFrame`)
 - Use the terms in `.claude/rules/glossary.md` and in the package's document
-- Use no synonyms for one concept across modules; when a term changes, rename it everywhere in the same change
+- When a term changes, rename it everywhere in the same change
 
 ## Docstrings
 
@@ -62,7 +63,6 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Keep `Field` descriptions to one short line of panel text: what the value is and its unit
 - Prefer the textbook unit for a quantity (seconds, meters, radians, pixels)
 - A setting follows the quantity it controls, in a form that is easy to set (ms for a short time, degrees for an angle)
-- Prefer not to change what `initialize()`, `update_from_dict()` and `to_dict()` do; every app's settings files depend on it
 
 ## Panels
 
@@ -180,19 +180,13 @@ python -m unittest discover -s modules/<pkg>/tests -t .    # camera/oakd in .ven
 
 ## Plans and commits
 
-- A plan is named after the package, app or folder it is for, and sits in it (`FLOW_PLAN.md` in `modules/flow`)
-- A document describes what is built; what is not built is in the plan
-- A built step leaves the plan
-- A plan ends with the rules it touches, one line each
 - A plan is built on the user's literal "go"
 - Separate what the code or a measurement shows from what is inferred, and say which is which
 - A plan step that is checked by a run or a test is one commit
 - The rest of a plan is one commit
 - A commit message says what changed and why; it names no plan step
 - Experiments and half steps are not committed
-- A finished plan is reported with the rules it touched, one line each
 - Push only on the user's word
-- A thread's own new finding is put to the user before it goes into a plan
 
 ## Threads
 
