@@ -23,7 +23,7 @@ Names for things that more than one package uses. Each bullet gives the name and
 - Exponential moving average: `Ema`; not `EMA`
 - An on/off switch: `enabled`; not `active`
 - A timed sequence of one kind of data in a recording: a "track"; not `stream`, `frame type`
-- A frame's IMU tilt and roll and its sensor's exposure and ISO: `imu` (`ImuReading`) and `sensor` (`SensorReading`), a track each; not `readings`, `FrameReadings`
+- A frame's IMU tilt and roll and its sensor's exposure and ISO: `imu` (`ImuReading`) and `sensor` (`SensorReading`), recorded together as the `camera` track; not `readings`, `FrameReadings`
 - A box's columns in a recording: `box_x`, `box_y`, `box_width`, `box_height`, ending in `_px` for pixels; not `x`, `y`, `width`, `height`
 - A layer that draws into a target it is given and owns none: `Draw`; not `Renderer`
 - The fields of a settings class that belong together, from one `block` hint to the next: a "block"; not `newline`, `row_label`
