@@ -1,8 +1,10 @@
 from .source import         CameraSource, CameraFrameCallback, CameraTrackletCallback, CameraMasksCallback, CameraPosesCallback, ClipSource
 from .frame import          FrameType, ImuReading, SensorReading, DepthAlignment, CameraFrame, \
                             bgr_frame, straight_image, straight_corners
-from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, CameraCrop, CameraMasks, CameraPose, CameraPoses, NO_SLOT, \
-                            TrackerAnnotation, Tracklet, TrackletDict, TrackletDictCallback, TrackletListCallback
+from .tracklet import       TrackingStatus, CameraTracklet, CameraTracklets, TrackerAnnotation, Tracklet, TrackletDict, \
+                            TrackletDictCallback, TrackletListCallback
+from .pose import           CameraCrop, CameraPose, CameraPoses
+from .masks import          NO_SLOT, CameraMasks
 from .camera_players import CameraPlayers, named_tracklets
 from .settings import       SourceSettings, CameraSettings, StreamSettings, ImuReadoutSettings, ImuSettings, Rotation, Projection
 from .stream_meter import   StreamMeter, update_readout
@@ -16,8 +18,8 @@ from .geometry import       CameraResolution, frame_size, mode_size, full_frame_
                             corrected_roi, corrected_keypoints, mirror_roi, mirror_keypoints
 from .depthai_backend import require_backend
 from .track_codec import   CameraTrackCodec, TrackletTrackCodec, MasksTrackCodec, CameraTrackInfo, recorded_imu, recorded_sensor, \
-                            line_imu, line_sensor, depth_codes, codes_depth, slot_levels, level_slots, DEPTH_STEP_MM, NO_DEPTH_MM, \
+                            line_imu, line_sensor, depth_codes, codes_depth, DEPTH_STEP_MM, NO_DEPTH_MM, \
                             COLOR_TRACK, CAMERA_TRACK, DEPTH_TRACK, CONFIDENCE_TRACK, TRACKLETS_TRACK, \
                             PLAYERS_TRACK, MASKS_TRACK, MASK_SLOTS_TRACK, CAMERA_COLUMNS, BOX_COLUMNS, \
-                            camera_row, tracklet_row, player_row, mask_slot_row
+                            camera_row
 from . import replay

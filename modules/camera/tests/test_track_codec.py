@@ -13,7 +13,8 @@ from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, MASK_SLO
                             CAMERA_TRACK, TRACKLETS_TRACK, CameraFrame, CameraMasks, CameraTrackCodec,
                             CameraTracklet, CameraTracklets, CameraTrackInfo, DepthAlignment, FrameType, ImuReading,
                             MasksTrackCodec, SensorReading,
-                            TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, level_slots, line_imu, line_sensor, slot_levels)
+                            TrackingStatus, TrackletTrackCodec, Tracklet, codes_depth, depth_codes, line_imu, line_sensor)
+from modules.camera.track_codec import level_slots, slot_levels
 from modules.recording import Capture, CaptureRole, ChunkFiles, ChunkWriter, LineSample, Picture, Row, SourceFrame, TrackHeader, \
     TrackKind, read_captures, read_line_track
 from modules.utils import Rect

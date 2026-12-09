@@ -1,7 +1,7 @@
 """A camera frame as the contract hands it on: the image with its origin, kind and capture time."""
 
 from dataclasses import dataclass, field, replace
-from enum import Enum
+from enum import IntEnum
 from typing import TYPE_CHECKING
 
 import cv2
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from .geometry import Reprojection
 
 
-class FrameType(Enum):
+class FrameType(IntEnum):
     """The kinds of frame a source delivers; every frame callback gets every kind."""
     VIDEO = 1
     DEPTH = 2

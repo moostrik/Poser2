@@ -3,7 +3,8 @@ hands on (`Tracklet`), so nothing after the camera can tell its players from a P
 
 from dataclasses import replace
 
-from .tracklet import CameraCrop, CameraTracklet, Tracklet, TrackletDict, TrackingStatus
+from .pose import CameraCrop
+from .tracklet import CameraTracklet, Tracklet, TrackletDict, TrackingStatus
 
 FOUND: tuple[TrackingStatus, ...] = (TrackingStatus.NEW, TrackingStatus.TRACKED)
 

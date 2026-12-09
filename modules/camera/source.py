@@ -6,7 +6,9 @@ from modules.recording import CaptureCallback
 
 from .camera_status import CameraStatus
 from .frame import CameraFrame
-from .tracklet import CameraMasks, CameraPoses, CameraTracklets
+from .masks import CameraMasks
+from .pose import CameraPoses
+from .tracklet import CameraTracklets
 
 CameraFrameCallback: TypeAlias = Callable[[CameraFrame], None]
 CameraTrackletCallback: TypeAlias = Callable[[CameraTracklets], None]

@@ -577,8 +577,10 @@ keep them equal ([PERCEPTION.md](../perception/PERCEPTION.md#its-models-and-sett
 | `source.py`          | `CameraSource`, `ClipSource` and their callbacks                                                    |
 | `frame.py`           | `CameraFrame`, `FrameType`, `ImuReading`, `SensorReading`, `DepthAlignment`,                        |
 |                      | `straight_image`, `straight_corners`, `bgr_frame`                                                   |
-| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `CameraCrop`, `CameraMasks`, `NO_SLOT`, `CameraPose`,          |
-|                      | `CameraPoses`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it on)                     |
+| `tracklet.py`        | `CameraTracklet`, `CameraTracklets`, `TrackingStatus`, `Tracklet` (a player as a tracker hands it   |
+|                      | on)                                                                                                 |
+| `pose.py`            | `CameraCrop`, `CameraPose`, `CameraPoses`                                                           |
+| `masks.py`           | `CameraMasks`, `NO_SLOT`                                                                            |
 | `camera_players.py`  | `CameraPlayers`: the players a camera that picks its players holds, of its crop lists, and          |
 |                      | `named_tracklets`, the tracklets named by their crop list's slots                                   |
 | `track_codec.py`     | `CameraTrackCodec`, `TrackletTrackCodec`, `MasksTrackCodec`, `CameraTrackInfo`: the camera's        |

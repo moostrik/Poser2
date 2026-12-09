@@ -19,7 +19,8 @@ from modules.utils import Rect
 from modules.video import Fidelity, PixelFormat
 
 from .frame import CameraFrame, DepthAlignment, FrameType, ImuReading, SensorReading
-from .tracklet import NO_SLOT, CameraMasks, CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict
+from .masks import NO_SLOT, CameraMasks
+from .tracklet import CameraTracklet, CameraTracklets, TrackingStatus, Tracklet, TrackletDict
 
 COLOR_TRACK: str = 'color'
 CAMERA_TRACK: str = 'camera'

@@ -41,21 +41,11 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    Do: each control keeps its last read-back value, set on the device's thread as one tuple in one assignment (so
    the settings thread's takeover needs no lock), and copies that; the two OAK exposure controls stay separate
    classes.
-2. **Form.** Problem: `tracklet.py` holds the tracklets, `CameraCrop`, `CameraPose(s)` and `CameraMasks`; `FrameType`
-   and `TrackingStatus` are `Enum`; `__init__` exports `player_row`, `mask_slot_row`, `tracklet_row`, `slot_levels`
-   and `level_slots`, which no other package uses, and `tracklet.py` defines `TrackletCallback`, which nothing uses
-   **(seen)**. Do: crops and poses to `pose.py`, masks to `masks.py`, with `camera_players.py`, `source.py` and
-   `track_codec.py` importing from them; both enums `IntEnum` (recorded by name, no recording changes), after a grep
-   for log lines and keys that format a `FrameType` or `TrackingStatus` (an `IntEnum` formats as its number); the
-   five exports go and `test_track_codec` and `replay/tests/test_camera` import them from
-   `modules.camera.track_codec`; `camera_row` stays, `scripts/oak4_probe.py` uses it.
 
-Check, each step: `modules/camera` unit tests (`oakd` in `.venv-oakd`) and pyright; 1 also a
-camera start of one OAK4 app and one OAK-D app, on the user's go.
+Check: `modules/camera` unit tests (`oakd` in `.venv-oakd`) and pyright, and a camera start of one OAK4 app and one
+OAK-D app, on the user's go.
 
-Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it"; "Inside
-a package, prefer writing code that does the same once"; "Its files each hold one class or one subject, named after
-it"; "Prefer `IntEnum` for an enum".
+Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it".
 
 ## B. Every track the apps record is recorded and played back in a test
 

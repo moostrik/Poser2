@@ -12,7 +12,8 @@ import numpy as np
 
 from modules.camera import (CAMERA_TRACK, COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTrackCodec, CameraTracklet, CameraTracklets, FrameType, ImuReading, TrackingStatus,
-                            TrackletTrackCodec, camera_row, replay, tracklet_row)
+                            TrackletTrackCodec, camera_row, replay)
+from modules.camera.track_codec import tracklet_row
 from modules.recording import Capture, CaptureCallback, LineSample, Picture, SourceFrame, TrackHeader
 from modules.utils import Rect, Verdict
 

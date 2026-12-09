@@ -3,15 +3,13 @@ tracker hands them on (`Tracklet`)."""
 
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from enum import Enum
+from enum import IntEnum
 from typing import Protocol, cast
-
-import numpy as np
 
 from modules.utils import Rect
 
 
-class TrackingStatus(Enum):
+class TrackingStatus(IntEnum):
     """The state of a track, as the device's tracker reports it and as the host trackers carry it on."""
     NEW = 0
     TRACKED = 1
@@ -41,46 +39,6 @@ class CameraTracklets:
     arrival: float | None = None            # its hand-over; None where `timestamp` is it
     straightened: bool = field(kw_only=True)    # in the straight image, else in the image as the sensor took it
     players: 'TrackletDict[None] | None' = field(default=None, kw_only=True)   # by slot; None from a camera that picks nobody
-
-
-@dataclass(frozen=True)
-class CameraCrop:
-    """A player's pose crop as the camera cuts it: the player's slot, the device tracker's id, and the crop's box,
-    normalized to the frame."""
-    track_id: int
-    device_id: int
-    box: Rect
-
-
-@dataclass(frozen=True)
-class CameraPose:
-    """A player's pose as the camera's pose model found it in the player's crop: the player's slot, the points and the
-    crop's box; of a frame whose poses were lost, NaN points and no box."""
-    track_id: int
-    keypoints: np.ndarray                   # float32 (17, 3), COCO: x and y normalized to the frame, and the score
-    box: Rect | None                        # normalized to the frame
-
-
-NO_SLOT: int = 255                          # a mask's pixel that shows no picked player
-
-
-@dataclass(frozen=True)
-class CameraMasks:
-    """A camera's player masks of one frame, as one message; one for every frame its detector ran on."""
-    cam_id: int
-    timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
-    image: np.ndarray | None                # uint8 (h, w) over the frame: each pixel the slot of the player it shows, `NO_SLOT` none; None without a mask
-    slots: frozenset[int]                   # the players found in the frame
-    straightened: bool = field(kw_only=True)    # as the tracklets'
-
-
-@dataclass(frozen=True)
-class CameraPoses:
-    """A camera's poses of one frame, as one message; one for every frame, empty with nobody in it."""
-    cam_id: int
-    timestamp: float                        # its frame's capture, as `CameraFrame.timestamp`
-    poses: list[CameraPose]
-    straightened: bool = field(kw_only=True)    # as the tracklets'
 
 
 class TrackerAnnotation(Protocol):
@@ -157,7 +115,6 @@ class Tracklet[A: TrackerAnnotation | None]:
 
 
 # Type Aliases
-type TrackletCallback[A: TrackerAnnotation | None] = Callable[[Tracklet[A]], None]
 type TrackletDict[A: TrackerAnnotation | None] = dict[int, Tracklet[A]]
 type TrackletDictCallback[A: TrackerAnnotation | None] = Callable[[TrackletDict[A]], None]
 type TrackletListCallback[A: TrackerAnnotation | None] = Callable[[list[Tracklet[A]]], None]
