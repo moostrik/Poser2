@@ -11,7 +11,7 @@ and times every batch: the worker's own process time and the latency from submit
 detectors (`person`, `face`, named with `--models`) take one uploaded camera image a run, `--detector-image`
 (the face test's photo by default). Writes
 `logs/inference_<app>_<type>_<date>_<time>.json` in the timing report's format, so
-`scripts/timing_compare.py` compares two of them, with the GPU memory each model takes, and an
+`scripts/timing_compare.py` compares them, with the GPU memory each model takes, and an
 `.npz` of the last batch's outputs; `--reference` compares those with an earlier `.npz`.
 """
 

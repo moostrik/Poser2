@@ -3,12 +3,15 @@
 Each run copies the default settings file to `trial.json` with its changes, points `.default.json` at it, runs
 `launcher.py -app deep_flow -sim -ni -timing 60 -warmup 10` and puts the pointer back as it was and removes the copy,
 so the operator's files are never written. The reports land in `logs/` as
-every timing run's do; the script prints their names and the fluid's timers side by side.
+every timing run's do; the script prints their names and the fluid's timers side by side, the medians of a run's
+repeats. `--repeat` runs each that many times, taking turns (base, change, base, change), so a slow stretch of the PC
+falls on both; `timing_compare.py` compares the reports.
 
-    python scripts/trial_runs.py --run base --run "visc:fluid.viscosity.viscosity=0.0001" [--seconds 60]
+    python scripts/trial_runs.py --run base --run "visc:fluid.viscosity.viscosity=0.0001" [--seconds 60] [--repeat 3]
 """
 
 import json
+import statistics
 import subprocess
 import sys
 from argparse import ArgumentParser
@@ -83,12 +86,14 @@ def main() -> None:
     parser.add_argument('--run', action='append', required=True, help='label[:path=value,...]')
     parser.add_argument('--seconds', type=int, default=60)
     parser.add_argument('--warmup', type=int, default=10)
+    parser.add_argument('--repeat', type=int, default=1, help='runs of each, taking turns (base, change, base, change)')
     args = parser.parse_args()
     reports: list[tuple[str, Path | None]] = []
-    for item in args.run:
-        label, _, rest = item.partition(':')
-        reports.append((label, run(label, [c for c in rest.split(',') if c], args.seconds, args.warmup)))
-    timers: dict[str, dict[str, tuple[float, float]]] = {}
+    for _ in range(args.repeat):
+        for item in args.run:
+            label, _, rest = item.partition(':')
+            reports.append((label, run(label, [c for c in rest.split(',') if c], args.seconds, args.warmup)))
+    samples: dict[str, dict[str, list[tuple[float, float]]]] = {}
     for label, report in reports:
         print(f'{label}: {report.name if report else "no report"}')
         if report is None:
@@ -96,8 +101,11 @@ def main() -> None:
         data = json.loads(report.read_text(encoding='utf-8'))
         for name, stats in data.get('timers', {}).items():
             if name.startswith('GPU fluid') or name == 'Render interval':
-                timers.setdefault(name, {})[label] = (stats.get('mean', 0.0), stats.get('p95', 0.0))
-    labels = [label for label, _ in reports]
+                samples.setdefault(name, {}).setdefault(label, []).append((stats.get('mean', 0.0), stats.get('p95', 0.0)))
+    timers: dict[str, dict[str, tuple[float, float]]] = {
+        name: {label: (statistics.median(m for m, _ in runs), statistics.median(p for _, p in runs)) for label, runs in by_label.items()}
+        for name, by_label in samples.items()}
+    labels = list(dict.fromkeys(label for label, _ in reports))
     print(f"{'timer':<34}" + ''.join(f'{label:>16}' for label in labels))
     for name in sorted(timers):
         print(f'{name:<34}' + ''.join(f"{'%.2f / %.2f' % timers[name][l] if l in timers[name] else '-':>16}" for l in labels))

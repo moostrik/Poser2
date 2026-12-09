@@ -1,7 +1,7 @@
 @echo off
 @REM Timing session: runs an app in simulation, writes logs\timing_<app>_<date>_<time>.json, then quits.
 @REM   scripts\timing.bat APP [SECONDS]      (default 300 s after a 30 s warm-up)
-@REM Compare two reports: .venv\Scripts\python scripts\timing_compare.py BASELINE.json NEW.json
+@REM Compare reports: .venv\Scripts\python scripts\timing_compare.py --baseline BASELINE.json [...] --new NEW.json [...]
 @REM The app runs in its venv (scripts\app_venv.bat).
 
 set APP=%1
