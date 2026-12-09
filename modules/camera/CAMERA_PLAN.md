@@ -33,6 +33,15 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
   refusal of a mono sensor, removed when each OAK got its own sensor group, comes back as that choice then. Not built
   until an app needs it.
 
+## Recording format changes, collected
+
+Changes that rename or reshape what a recording holds, gathered here so they are made at once, with one
+conversion of the recordings on disk (hd_trio's -sim and HDgamma's research ones) (Matthias, 2026-12-09).
+
+- The `readings` track and `FrameReadings` become `metadata` and `FrameMetadata`: what a camera reports with each
+  frame (tilt, roll, exposure, ISO), named as libcamera, picamera2 and Android Camera2 name it. Everywhere: camera,
+  recording, replay, the converter, the documents and the glossary.
+
 ## Rules it touches
 
 None.
