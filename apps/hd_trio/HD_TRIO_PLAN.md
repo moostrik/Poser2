@@ -28,12 +28,15 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    `view_pose`, `similarity_mask`, `motion`, `bridge`, `fluid`, `lut` and the render tab
    `stage`, `freeze_frame`, `viewports`, `window`. `HdTrioRender` reads both from the flow's settings.
    Its monitor shows only the finished picture (`Monitor.SILHOUETTE`, an `EmptyLayerSettings` kind), while each flow
-   stage's monitor picks one of the stage's ports (`Monitor2DLayerSettings.texture`); its steps, each camera's tinted
-   mask, the own mix (the tint and the foreground) and the output, sit in private Fbos **(seen)**. So, as a stage of
-   the chain: `SimilarityMaskLayer` gives `ports` (each camera's tinted mask, the own mix, `output`) as the flow
-   stages' layers do, `FlowStage` gets `SIMILARITY_MASK` after `COLOR`, `_wire_monitors` hands its ports on, and
-   `Monitor.SIMILARITY_MASK` becomes a `Monitor2DLayerSettings` kind showing its output first, as low_flow's stages;
-   `VIEW_POSE` and `FINAL` stay kinds without settings. The saved
+   stage's monitor picks one of the stage's ports (`Monitor2DLayerSettings.texture`); its steps sit in private Fbos,
+   and each screen's layer fills every camera's mask with that camera's track color, 9 fills a tick for 3 screens where
+   3 would do **(seen)**. So the tint, a camera's mask filled with its player's color, becomes the color stage's
+   port `mask` beside `color` and `foreground`, made once per camera by `TrackColorLayer`; `SimilarityMaskLayer` reads
+   every camera's `mask` from the color stages and keeps what depends on the similarity and the motion: the own mix
+   (the own `mask` and the `foreground`) and the weighted output, its `ports`. `FlowStage` gets `SIMILARITY_MASK`
+   after `COLOR`, `_wire_monitors` hands its ports on, and `Monitor.SIMILARITY_MASK` becomes a
+   `Monitor2DLayerSettings` kind showing its output first, as low_flow's stages; `VIEW_POSE` and `FINAL` stay kinds
+   without settings. The saved
    values move and rename with them, none lost: from `render` in `umu.json` and `studio.json` into the flow presets
    (`data/presets/FlowSettings/studio.json`, `umu.json`), and the viewports presets' monitor name. The docstrings of
    `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio tests (the flow presets load with
