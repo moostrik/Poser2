@@ -26,15 +26,14 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    recording by the tracks the app hands it to play (`Player(..., played)`, its `needs`, `_compare`), in every app,
    so a recording without masks, tracklets or poses is green **(seen)**. The camera's tracks are the color and
    its `readings` (per frame the camera's tilt, roll, exposure and ISO, `FrameReadings`), and the converted recordings
-   (`test_0`–`test_4`) hold no readings, so they still turn the health amber **(seen)**; the readings are what the
-   camera says of itself, not the pipeline's input, so the player plays them when a recording holds them and judges a
-   recording by its color alone. The player reads only the tracks the app hands it (`ChunkReaders`, `needs`)
-   **(seen)**, so it gains a second list, the tracks it plays when a recording holds them and does not judge
-   (`Player(..., optional=...)`, empty by default, so no other app changes); hd_trio hands it the readings there.
-   Video and Camera (owner of `modules/recording`) told. The rest of the shared code stays as it is: low_flow replays
+   (`test_0`–`test_4`) hold no readings, so they still turn the health amber **(seen)**; the converter made them
+   without it, though the layout has a row for a frame without readings (`readings_row(None, ...)`, empty) **(seen)**.
+   So `convert_recording.py` writes the readings track too, a row per frame with no readings, as a camera without
+   them records; `test_0`–`test_4` are converted again (the converter skips an existing output folder, so to a new
+   folder, the first conversion to `test_video/old`). The shared code stays as it is: low_flow replays
    masks and poses with the same `TrackReplay` and `SegmentationMasksTrackCodec` **(seen)**. `replay_masks` leaves `umu.json` and `studio.json`;
-   HD_TRIO.md's -sim paragraph and RECORDING.md's player section follow. Check: hd_trio and recording tests (a
-   recording without its optional track green, with it played) and pyright.
+   HD_TRIO.md's -sim paragraph and RESEARCH_DATA.md's converter lines follow. Check: hd_trio and research
+   tests, a converted recording holds a readings track, and pyright.
 
 ## On location (later)
 
