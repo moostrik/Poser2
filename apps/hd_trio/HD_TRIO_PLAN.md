@@ -12,6 +12,22 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
+## A. The converter keeps the display order
+
+1. **Each packet's pts kept apart from its dts.** Problem: the v1 clips hold B-frames, each packet's pts apart from
+   its dts (the first clip of `intro`: pts 0, 2048, 1024, … against dts −1024, −512, 0, …); the converted recordings
+   have pts = dts on every packet (`test_0`: 0, 1, 2, … 396) with the B-frames still in them (295 of 397,
+   `has_b_frames` 2), so their frames play out of order and the reader logs "non monotonically increasing dts" at
+   each end **(seen)**. `join_clips` in `apps/hd_trio/research/convert_recording.py` rewrites the timestamps with
+   `setts`, whose pts term `(PTS-DTS-STARTPTS+STARTDTS)/DURATION` comes out 0; a `setts` with `pts=N+(PTS-DTS)/DURATION`
+   on one clip gives pts = dts too **(seen)**. Its check compares the packets' data, not their timestamps, so it passed
+   **(seen)**. Fix: the timestamp step rescales each packet's pts and dts both to `FPS`, its pts−dts offset kept,
+   never pts derived from dts; the check also compares each packet's pts−dts offset, in frames, with the source's, so a
+   timestamp fault fails it. `test_0`–`test_4` and HDgamma's research recordings are converted again once, with the
+   camera plan's recording format changes ([CAMERA_PLAN.md](../../modules/camera/CAMERA_PLAN.md)). HD Gamma, whose
+   converter it is, told. Check: the research tests with a clip with B-frames; a converted clip's pts−dts offsets
+   equal the source's (ffprobe).
+
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
