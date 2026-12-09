@@ -89,11 +89,15 @@ time monitors stay monitors that draw data.
    full and its picture (`Fluid2D`'s density as RGB, premultiplied, `DensityToRgb2D`) is made at full **(seen)**. So
    the final stage carries a fluid look, and the fluid's monitor never shows it. It is the museum version's design
    (main's `render_stages.py`, the show stages, by 66e013165) and came over with the states (7c576b43f) **(seen)**.
-   Fix: the states hand the fluid its fade, a level 0 to 1, as they hand the similarity mask its scale
-   (`set_similarity_scale`); `MotionFadeFluid2DLayer` makes its picture at that level, beside its motion fade, and the
-   final stage composes the fluid at full weight. The picture is the density's premultiplied color, so scaling it
-   there gives the picture the compositor's opacity gives now, and the look stays **(deduction)**. Name of the level:
-   question (his). Check: hd_trio tests and pyright; the states' fades on the screens by him.
+   The motion fade reaches the fluid by a side method: `_run_fluids` calls `MotionFadeFluid2DLayer.set_motion`,
+   which writes `MotionFadeFluid2D.fade_time`, a plain attribute its `_advect_density` reads **(seen)**. Fix: hd_trio's
+   fluid takes its own input, `FluidInput` and two values: the player's `AngleMotion` and the states' level, 0 to 1;
+   the states store the level per screen in the render, as they store the similarity scale
+   (`set_similarity_scale`), and `_run_fluids` puts both into the fluid's input with the injections
+   (`set_input`). The fluid works out its fade from the motion, as now, and makes its picture at the level; the states
+   compose the fluid at 1. `set_motion` and the attribute write go. The picture is the density's premultiplied color,
+   so scaling it there gives the picture the compositor's opacity gives now, and the look stays **(deduction)**. Name
+   of the level: question (his). Check: hd_trio tests and pyright; the states' fades on the screens by him.
 
 ## On location (later)
 
