@@ -1,9 +1,10 @@
 """DropWarning: drops added between two warnings are one line with their sum, at most once a second; the tally counts
-them when they happen, the last 10 s."""
+them when they happen, the last 10 s; the totals since each warning's start, and a timing session's drops."""
 
+import threading
 import unittest
 
-from modules.utils import DropWarning, Verdict
+from modules.utils import DropWarning, Verdict, Waker, timing
 
 
 class DropWarningTest(unittest.TestCase):
@@ -91,6 +92,23 @@ class DropWarningTest(unittest.TestCase):
         self.warning('other').add()
         self.assertEqual(DropWarning.verdict(130.0), Verdict.RED)
         self.assertEqual(DropWarning.verdict(139.9), Verdict.GREEN)
+
+    def test_the_totals_are_every_warnings_since_its_start(self) -> None:
+        one, other, same = self.warning('one'), self.warning('other', 'late'), self.warning('one')
+        self.assertEqual(DropWarning.totals(), {'one': 0, 'other late': 0})        # known from its start
+        one.add(2)
+        self.now = 200.0                                    # long past the tally's window
+        same.add()
+        other.add(4)
+        self.assertEqual(DropWarning.totals(), {'one': 3, 'other late': 4})
+
+    def test_a_timing_session_reports_the_drops_in_it(self) -> None:
+        before, during = self.warning('before'), self.warning('during')
+        before.add(5)
+        threading.Timer(0.05, during.add, (2,)).start()
+        session = timing.run_session(0.0, 0.2, Waker())
+        assert session is not None
+        self.assertEqual(session[1], {'before': 0, 'during': 2})
 
     def test_the_stages_that_dropped_are_named_with_their_counts(self) -> None:
         self.assertEqual(DropWarning.stages(100.0), '')

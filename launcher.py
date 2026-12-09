@@ -100,10 +100,11 @@ if __name__ == '__main__':
     timing_stop = Waker()
 
     def _timing_session() -> None:
-        stats = timing.run_session(args.timing_warmup, args.timing, timing_stop)
-        if stats is None:
+        session = timing.run_session(args.timing_warmup, args.timing, timing_stop)
+        if session is None:
             return
-        timing.write_report(log_file.parent, args.app, args.simulation, args.timing_warmup, args.timing, stats)
+        stats, drops = session
+        timing.write_report(log_file.parent, args.app, args.simulation, args.timing_warmup, args.timing, stats, drops)
         if app.is_running:
             app.stop()
 

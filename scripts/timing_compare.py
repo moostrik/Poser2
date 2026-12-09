@@ -4,7 +4,8 @@
 
 A timer passes when its mean is at most `--tolerance` percent above the baseline's and its p95 at most
 twice that: a p95 of a few milliseconds moves several percent between two runs on the same build.
-The exit code is 1 when a timer fails or is missing from the new report.
+A stage passes when it dropped no more than in the baseline.
+The exit code is 1 when a timer or a stage fails or a timer is missing from the new report.
 """
 
 import json
@@ -58,7 +59,18 @@ def main() -> int:
               f"{b['p95']:>8.3f}/{n['p95']:<8.3f} {p95_change:>+6.1f}%  {'ok' if ok else 'SLOWER'}")
 
     print()
-    print('FAIL' if failed else 'PASS', f"(tolerance: mean {args.tolerance:.0f}%, p95 {2 * args.tolerance:.0f}%)")
+    base_drops, new_drops = base.get('drops', {}), new.get('drops', {})
+    header = f"{'drops':<40} {'baseline':>9} {'new':>9}  result"
+    print(header)
+    print('-' * len(header))
+    for stage in sorted(set(base_drops) | set(new_drops)):
+        b_drops, n_drops = base_drops.get(stage, 0), new_drops.get(stage, 0)
+        ok = n_drops <= b_drops
+        failed = failed or not ok
+        print(f"{stage:<40} {b_drops:>9} {n_drops:>9}  {'ok' if ok else 'MORE'}")
+
+    print()
+    print('FAIL' if failed else 'PASS', f"(tolerance: mean {args.tolerance:.0f}%, p95 {2 * args.tolerance:.0f}%, no more drops)")
     return 1 if failed else 0
 
 

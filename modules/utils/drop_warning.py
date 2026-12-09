@@ -1,6 +1,7 @@
 """DropWarning: a drop count's warning. Drops are added on any thread, and go into one tally of the process at once:
 the drops of every stage of the last `TALLY_WINDOW`, each with its stage (`DropWarning.recent`), what they say
-(`DropWarning.verdict`) and the stages that dropped (`DropWarning.stages`). The owner's
+(`DropWarning.verdict`) and the stages that dropped (`DropWarning.stages`); and every warning's total since its start
+(`DropWarning.totals`), which a timing session reports. The owner's
 thread warns of them at most once in `WARN_INTERVAL`, with the count since the last warning, so a burst of drops is
 one line."""
 
@@ -24,6 +25,7 @@ class DropWarning:
     begin the line: `<stage> <reason>: <n> dropped`. `clock` stamps a drop in the tally."""
 
     _recent: ClassVar[deque[tuple[float, str, int]]] = deque()      # (dropped at, stage, count), every DropWarning's, the last `TALLY_WINDOW`
+    _totals: ClassVar[dict[str, int]] = {}                          # every DropWarning's drops since its start, by its name
     _first_picture: ClassVar[float | None] = None                   # when the app first showed one (perf_counter)
     _tally_lock: ClassVar[Lock] = Lock()
 
@@ -35,6 +37,8 @@ class DropWarning:
         self._total: int = 0
         self._unwarned: int = 0
         self._warned_at: float = float('-inf')
+        with DropWarning._tally_lock:
+            DropWarning._totals.setdefault(self.name, 0)
 
     @property
     def total(self) -> int:
@@ -53,6 +57,7 @@ class DropWarning:
             now: float = self._clock()
             DropWarning._forget(now)
             DropWarning._recent.append((now, self.name, count))
+            DropWarning._totals[self.name] = DropWarning._totals.get(self.name, 0) + count
 
     def warn(self, now: float) -> None:
         """The drops since the last warning, logged when `WARN_INTERVAL` has passed since it; `now` in seconds, from
@@ -78,6 +83,12 @@ class DropWarning:
         with cls._tally_lock:
             cls._forget(now)
             return sum(count for _, _, count in cls._recent)
+
+    @classmethod
+    def totals(cls) -> dict[str, int]:
+        """Every warning's drops since its start, by its name, warnings of one name together; 0 for one without."""
+        with cls._tally_lock:
+            return dict(cls._totals)
 
     @classmethod
     def set_first_picture(cls, now: float) -> None:
@@ -119,6 +130,7 @@ class DropWarning:
         with cls._tally_lock:
             cls._first_picture = None
             cls._recent.clear()
+            cls._totals.clear()
 
     @classmethod
     def _forget(cls, now: float) -> None:

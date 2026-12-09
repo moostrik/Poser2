@@ -1,8 +1,9 @@
-"""Timing sessions: the samples of every PerformanceTimer over a fixed stretch of a run, as JSON.
+"""Timing sessions: the samples of every PerformanceTimer and the drops of every stage over a fixed
+stretch of a run, as JSON.
 
 `launcher.py -timing <seconds>` runs one: it waits out the warm-up, keeps every sample for the
 given seconds, writes the report next to the log and stops the app. `scripts/timing_compare.py`
-compares two reports.
+compares reports.
 """
 
 import json
@@ -14,6 +15,7 @@ from datetime import datetime
 from importlib import metadata
 from pathlib import Path
 
+from ..drop_warning import DropWarning
 from .performance_timer import PerformanceTimer
 from .waker import Waker
 
@@ -49,25 +51,29 @@ def git_commit() -> str:
     return commit
 
 
-def run_session(warmup: float, duration: float, stop: Waker) -> dict[str, dict[str, float]] | None:
+def run_session(warmup: float, duration: float, stop: Waker) -> tuple[dict[str, dict[str, float]], dict[str, int]] | None:
     """Wait `warmup` seconds, then keep every timer's samples for `duration` seconds.
 
-    Returns the statistics per timer, or None when `stop` is set before the session ends.
+    Returns the statistics per timer and the drops per stage in the session (`DropWarning.totals`, every stage known
+    at its end), or None when `stop` is set before the session ends.
     """
     if stop.wait(time.perf_counter() + warmup):
         return None
     logger.info("Timing session started: %.0f s", duration)
+    drops_before: dict[str, int] = DropWarning.totals()
     PerformanceTimer.start_session()
     stopped = stop.wait(time.perf_counter() + duration)
     stats = PerformanceTimer.stop_session()
+    drops_after: dict[str, int] = DropWarning.totals()
     if stopped:
         logger.warning("Timing session stopped early, no report written")
         return None
-    return stats
+    drops: dict[str, int] = {stage: total - drops_before.get(stage, 0) for stage, total in sorted(drops_after.items())}
+    return stats, drops
 
 
 def write_report(log_dir: Path, app: str, simulation: bool, warmup: float, duration: float,
-                 stats: dict[str, dict[str, float]]) -> Path:
+                 stats: dict[str, dict[str, float]], drops: dict[str, int]) -> Path:
     """Write the session's report as `timing_<app>_<date>_<time>.json` in `log_dir`."""
     path = log_dir / f"timing_{app}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     report = {
@@ -80,6 +86,7 @@ def write_report(log_dir: Path, app: str, simulation: bool, warmup: float, durat
         'platform': platform.platform(),
         'packages': package_versions(),
         'timers': stats,
+        'drops': drops,
     }
     path.write_text(json.dumps(report, indent=2), encoding='utf-8')
     logger.info("Timing report written: %s", path)
