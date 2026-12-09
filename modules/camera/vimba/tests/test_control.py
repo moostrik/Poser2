@@ -130,10 +130,11 @@ class TestSensorControl(unittest.TestCase):
         self.camera.features['Gain'].value = 7.26
         self.control._read_next = 0.0
         self.control.update(self.camera)
-        self.settings.auto_gain = False                     # the value in use becomes the setting
-        self.assertEqual(self.settings.gain, 7.3)
+        self.settings.auto_gain = False                     # the value in use, as read, becomes the setting
+        self.assertEqual(self.settings.gain, 7.26)
+        self.assertEqual(self.settings.gain_used, 7.3)      # the readout is rounded
         self.control.update(self.camera)
-        self.assertEqual(self.camera.written('Gain'), [7.3])
+        self.assertEqual(self.camera.written('Gain'), [7.26])
 
     def test_without_auto_the_fields_keep_what_was_set(self):
         self.settings.gain = 6.0

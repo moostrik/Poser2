@@ -33,20 +33,6 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
   refusal of a mono sensor, removed when each OAK got its own sensor group, comes back as that choice then. Not built
   until an app needs it.
 
-## A. Camera
-
-1. **A takeover reads no display field.** Problem: when auto is switched off, the shown `_used` value is copied into
-   the user's setting, in `Oak4ExposureControl` and `OakExposureControl` `_on_auto_exposure_switch`, `ColorControl`
-   `_on_auto_balance_switch` and Vimba `SensorControl._take_over`, where the shown value is also rounded **(seen)**.
-   Do: each control keeps its last read-back value, set on the device's thread as one tuple in one assignment (so
-   the settings thread's takeover needs no lock), and copies that; the two OAK exposure controls stay separate
-   classes.
-
-Check: `modules/camera` unit tests (`oakd` in `.venv-oakd`) and pyright, and a camera start of one OAK4 app and one
-OAK-D app, on the user's go.
-
-Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it".
-
 ## Recording format changes, collected
 
 Changes that rename or reshape what a recording holds are gathered here and made at once, with one conversion of the

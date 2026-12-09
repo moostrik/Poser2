@@ -33,7 +33,7 @@ class SensorControl:
         self._measure: Event = Event()
         self._measure_end: float | None = None  # set while the camera measures its white balance
         self._read_next: float = 0.0            # time of the next read of the values in use
-        self._read_keys: set[str] = set()       # the settings whose value in use has been read
+        self._in_use: dict[str, float] = {}     # per setting, the value in use last read; replaced whole, so a takeover needs no lock
         self.video: StreamMeter = video         # the complete frames'
         self._drop_warning: DropWarning = DropWarning('Vimba camera', 'incomplete frames')
 
@@ -52,13 +52,14 @@ class SensorControl:
         self.sensor.unbind(VimbaSensorSettings.measure_balance, self._on_measure_balance)
 
     def _take_over(self, on: bool, keys: tuple[str, ...]) -> None:
-        """An auto switched by the user: off, the values in use (`<key>_used`) become the settings, so the picture
+        """An auto switched by the user: off, the values in use, as last read, become the settings, so the picture
         holds."""
         if on:
             return
+        in_use: dict[str, float] = self._in_use
         for key in keys:
-            if key in self._read_keys:
-                setattr(self.sensor, key, getattr(self.sensor, key + '_used'))
+            if key in in_use:
+                setattr(self.sensor, key, in_use[key])
 
     def reset(self) -> None:
         """The camera was opened and its user set loaded (at the start, or again after its frames
@@ -70,7 +71,7 @@ class SensorControl:
         self._problems.clear()
         self._ratio_feature = None
         self._measure_end = None
-        self._read_keys.clear()
+        self._in_use = {}
 
     def count_frame(self, arrival: float, complete: bool = True) -> None:
         """A frame arrived from the camera at `arrival` (perf_counter, any thread): counted for the frame rate
@@ -117,22 +118,24 @@ class SensorControl:
 
         self._drop_warning.warn(now)
 
+        in_use: dict[str, float] = dict(self._in_use)
         exposure: float | None = self._read(camera, 'ExposureTimeAbs')
         if exposure is not None:
+            in_use['exposure'] = exposure
             s.exposure_used = round(exposure)
-            self._read_keys.add('exposure')
         gain: float | None = self._read(camera, 'Gain')
         if gain is not None:
+            in_use['gain'] = gain
             s.gain_used = round(gain, 1)
-            self._read_keys.add('gain')
         red: float | None = self._get_ratio(camera, 'Red')
         blue: float | None = self._get_ratio(camera, 'Blue')
         if red is not None:
+            in_use['balance_red'] = red
             s.balance_red_used = round(red, 2)
-            self._read_keys.add('balance_red')
         if blue is not None:
+            in_use['balance_blue'] = blue
             s.balance_blue_used = round(blue, 2)
-            self._read_keys.add('balance_blue')
+        self._in_use = in_use
 
     def _white_balance(self, camera: Any) -> None:
         s: VimbaSensorSettings = self.sensor

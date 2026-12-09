@@ -28,7 +28,7 @@ class Oak4ExposureControl:
         self.control: ControlQueue = control
         self._to_sensor: ToSensor | None = None
         self._sensor_size: tuple[int, int] = (0, 0)
-        self._read_back: bool = False           # a frame has told the values in use
+        self._in_use: tuple[int, int] | None = None    # (exposure, iso) the last frame told; set whole, so a takeover needs no lock
         self._bindings: list[tuple[Field[Any], Callable[..., None]]] = [
             (Oak4ExposureSettings.auto_iso_limit,        self._on_auto_iso_limit),
             (Oak4ExposureSettings.anti_banding,          self._on_anti_banding),
@@ -59,9 +59,9 @@ class Oak4ExposureControl:
             self._sensor_size = transformation.getSourceSize()
             self._on_exposure_region()
         sensor: SensorReading = sensor_reading(frame)
+        self._in_use = (sensor.exposure, sensor.iso)
         self.exposure.exposure_used = sensor.exposure
         self.exposure.iso_used = sensor.iso
-        self._read_back = True
 
     def _send(self, ctrl: dai.CameraControl) -> None:
         try:
@@ -86,9 +86,9 @@ class Oak4ExposureControl:
 
     def _on_auto_exposure_switch(self, value=None) -> None:
         """Auto exposure switched by the user: off, the values in use become the manual ones, so the image holds."""
-        if not self.exposure.auto_exposure and self._read_back:
-            self.exposure.exposure = self.exposure.exposure_used
-            self.exposure.iso = self.exposure.iso_used
+        in_use: tuple[int, int] | None = self._in_use
+        if not self.exposure.auto_exposure and in_use is not None:
+            self.exposure.exposure, self.exposure.iso = in_use
         self._on_auto_exposure()
 
     def _on_auto_exposure(self, value=None) -> None:

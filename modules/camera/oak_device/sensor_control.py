@@ -49,7 +49,7 @@ class ColorControl:
     def __init__(self, color: ColorSettings, control: ControlQueue) -> None:
         self.color: ColorSettings = color
         self.control: ControlQueue = control
-        self._read_back: bool = False           # a frame has told the balance in use
+        self._in_use: int | None = None         # the balance the last frame told (K)
         self._bindings: list[tuple[Field[Any], Callable[..., None]]] = [
             (ColorSettings.auto_balance,      self._on_auto_balance_switch),
             (ColorSettings.auto_balance_lock, self._on_balance_lock),
@@ -78,8 +78,8 @@ class ColorControl:
 
     def readback(self, frame: dai.ImgFrame) -> None:
         """The balance the sensor uses now, into `balance_used`."""
-        self.color.balance_used = frame.getColorTemperature()
-        self._read_back = True
+        self._in_use = frame.getColorTemperature()
+        self.color.balance_used = self._in_use
 
     def _send(self, ctrl: dai.CameraControl) -> None:
         try:
@@ -89,8 +89,9 @@ class ColorControl:
 
     def _on_auto_balance_switch(self, value=None) -> None:
         """Auto white balance switched by the user: off, the balance in use becomes the manual one."""
-        if not self.color.auto_balance and self._read_back:
-            self.color.balance = self.color.balance_used
+        in_use: int | None = self._in_use
+        if not self.color.auto_balance and in_use is not None:
+            self.color.balance = in_use
         self._on_auto_balance()
 
     def _on_auto_balance(self, value=None) -> None:
