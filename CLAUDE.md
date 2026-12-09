@@ -53,7 +53,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Use `BaseSettings` for reactive configuration and `@dataclass` for plain value objects
 - Components take their settings object (or a `Group` of it) in the constructor, never as a global
 - Prefer one settings class for a component's own settings
-- Read a field when it is used; keep a copy only of a `Field.INIT` value, which cannot change after `initialize()`
+- Prefer reading a field when it is used over keeping a copy of it
 - Settings connect the user and a component, not two components
 - Components that `bind()` must `unbind()` the same callbacks on teardown
 - A `Field.DISPLAY` value is for the user: its component writes it, and no code reads it
@@ -63,6 +63,13 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Prefer the textbook unit for a quantity (seconds, meters, radians, pixels)
 - A setting follows the quantity it controls, in a form that is easy to set (ms for a short time, degrees for an angle)
 - Prefer not to change what `initialize()`, `update_from_dict()` and `to_dict()` do; every app's settings files depend on it
+
+## Panels
+
+- A panel holds the settings of its classes, a group each, in the order of its pipeline or execution
+- Within a group, prefer the fields in the order the code uses them
+- A panel that is not one pipeline (an app's root, the render tab) may order its groups by use
+- When a panel's groups or their order read wrong, fix the classes they come from, not the panel
 
 ## Pose Frame contract
 
@@ -140,7 +147,7 @@ Poser2 is a real-time, low-latency system: app-specific orchestration in `apps/`
 - Define module loggers as `logger = logging.getLogger(__name__)`
 - Prefer `logging` over `print`
 - Log exceptions with context; never fail silently
-- A thread's loop catches an exception per item, logs it and goes on with the next
+- Prefer a thread's loop that catches an exception per item, logs it and goes on with the next
 
 ## Testing
 
