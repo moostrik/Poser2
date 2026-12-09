@@ -56,8 +56,8 @@ color, so each player's fluid has the player's flat color; `mask`, the view's ma
 cuts it in bands and colorizes it toward the player's color, the view's mask as its alpha (straight), so its color and
 its edge come from one picture. It runs on every frame, after the view, and makes its mask and foreground once per
 view. Its settings are `flow.color`, in two groups: `players`, the three players' colors, one per camera
-(`player_0`..`player_2`), which the figure and the pose monitor's per-player plots take too, and
-the pose monitor's lines with their `player_color` on, else their own `color`; and `foreground`, its grade. The flow's
+(`player_0`..`player_2`), which the figure, the pose monitor's per-player plots and, with `player_color` on, the pose
+monitor's lines take too (else the lines keep their own `color`); and `foreground`, its grade. The flow's
 settings, one for all three screens, are the `flow` tab, with presets of their own (`data/presets/FlowSettings/`), in the chain's
 order: the view, the color, the figure, the similarity, the motion, the bridge, the fluid, and the LUT the final
 picture is drawn through. The figure (`FigureLayer`, `render/layers/figure_layer.py`) is the player's pose as lines on the view, drawn
@@ -68,8 +68,10 @@ every tick, since the final picture composes it whether a viewport shows it or n
 (`SimilarityLayer`, `render/layers/similarity/`) is the players' masks by how alike they move: it takes every
 camera's `mask` from its color stage and its own `foreground`, mixes the own mask with the foreground by the players'
 lowest similarity over `foreground_threshold` (`own_mix`), and composes the own mix at the own player's motion over
-the others' masks, each at its similarity over `similarity_threshold`, to `motion_exponent`, times the sequencer's
-response (`output`). It runs every tick, after every camera's color. The flat monitors name hd_trio's stages by its
+the others' masks, each at its similarity over `similarity_threshold`, to `similarity_exponent`, times the sequencer's
+similarity scale (`output`). It reads no board: the render hands it its input every tick, after every camera's color
+(`SimilarityInput`, `_run_similarities`): the own player's motion, the players' similarities, the number of active
+players and the similarity scale. The flat monitors name hd_trio's stages by its
 own enum (`ChainStage`, `render/chain.py`), the figure and the similarity among them.
 
 The render's layers are its chain (`render/chain.py`), in the stages' order. Window 0 is the operator's: its
@@ -121,9 +123,11 @@ card in the sequencer's tab holds the video recorder's card, whose own start and
 the card's `recording` is the video recorder's own lamp. `/global/progress`, the sequencer's progress through the
 playlist, is hd_trio's own message (`sound_extras.py`).
 
-Each state composes the layers and hands the render the cross-camera response: none while the player learns the movement, rising in
-ENJOY, full in PLAY (`render_states.py`). The render weights each fluid's injections by it, the own camera's by the
-player's motion, and gives it to the similarity. Each screen's density fades faster the more its own player moves,
+Each state (`RenderState`, `render/render_states.py`) composes the layers and hands the render the similarity scale:
+none while the player learns the movement, rising in ENJOY, full in PLAY. The render reads each camera's pose once a
+tick at `render.stage`, on the frozen board, and from it gives each state its player's `MotionTime` (MOVEMENT opens on
+it), the similarity its input with the scale, and each fluid its injections, weighted by the scale, the own camera's by
+the player's motion. Each screen's density fades faster the more its own player moves,
 from `fade_time_still` at rest to `fade_time_moving` at full motion, along the motion squared, on the fluid card
 (`MotionFadeFluid2DLayerSettings`), which shows each screen's fade now in `fade_time_used`; the card's
 `density.fade_time` is hidden. The fluid is hd_trio's `MotionFadeFluid2D`, which fades its density by the time its
@@ -142,3 +146,13 @@ replay is its source, its similarity hold is fed by nothing, and its LERP is tic
 to the intro's own holder (`IntroFrames`), never to the board or the recorders. The render works out the figure's
 window once a tick, from its LERP pose, on its camera's image, and draws its lines on every screen in the card's `color`. A new intro is a
 session recording: its folder is copied into `data/intro` and picked on the card.
+
+## The sound and the lights
+
+What goes out is in the `inout` tab. The sound is a Max patch: `OscSound`
+([INOUT.md](../../modules/inout/INOUT.md#the-sound)) sends it the players' pose data at `inout.osc_sound.stage`
+(LERP), one bundle per frame set, with the sequencer's state on `/global/state` and hd_trio's own `/global/progress`
+(`sound_extras.py`). The lights are three Art-Net nodes, one per player (`inout.artnet_0`..`artnet_2`,
+`artnet_bars.py`), each driving a pair of vertical RGBW bars with the same fill on two consecutive universes
+([INOUT.md](../../modules/inout/INOUT.md#art-net-out)). The fill is set by hand on its card (`bar`, with the white and
+the accent color's strengths); no pose or state drives it.
