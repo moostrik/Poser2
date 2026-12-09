@@ -57,8 +57,8 @@ class TiltCorrection:
     """The current reprojection of a camera's frames from its flat lens through its `rotation` (°), in its `projection`:
     perspective fitted to the frame (`PerspectiveReprojection.fitted`) or cylindrical (`cylindrical_view`), looking at
     `view_tilt` (°), level when not given; with `enabled` off, the rotation alone. A new one only for a real change, so a consumer rebuilds what
-    it derives only then. `tilt` and `roll` are the reading it was made for, the roll less the rotation
-    (`correction_roll`); NaN for the rotation alone."""
+    it derives only then. `reading` is the (tilt, roll) it was made for, the roll less the rotation
+    (`correction_roll`), set as one pair; NaN for the rotation alone."""
 
     def __init__(self, enabled: bool, view_tilt: float = 0.0, rotation: float = 0.0,
                  projection: Projection = Projection.PERSPECTIVE) -> None:
@@ -67,8 +67,7 @@ class TiltCorrection:
         self.rotation: float = rotation
         self.projection: Projection = projection
         self.reprojection: Reprojection | None = None
-        self.tilt: float = math.nan
-        self.roll: float = math.nan
+        self.reading: tuple[float, float] = (math.nan, math.nan)
         self._angle: float = math.nan       # the tilt past `view_tilt`, which `reprojection` turns by
         self._size: tuple[int, int] | None = None
         self._intrinsics: list[list[float]] | None = None
@@ -82,8 +81,8 @@ class TiltCorrection:
         # The frame's rows run opposite to the lens's and the IMU's: in the frame's rows a tilt is the opposite tilt
         # on the lens with its center row flipped, and a turn the opposite turn.
         if not self.enabled or intrinsics is None or math.isnan(tilt):
-            if changed or not math.isnan(self.tilt):
-                self.tilt = self.roll = math.nan
+            if changed or not math.isnan(self.reading[0]):
+                self.reading = (math.nan, math.nan)
                 self._size, self._intrinsics = size, intrinsics
                 if intrinsics is None:
                     self.reprojection = rotation_reprojection(size, -self.rotation)
@@ -94,9 +93,8 @@ class TiltCorrection:
             return
         angle: float = tilt - self.view_tilt
         turn: float = correction_roll(roll, self.rotation)
-        if changed or math.isnan(self.tilt) or moved_a_step(angle, turn, self._angle, self.roll):
-            self.tilt = tilt
-            self.roll = turn
+        if changed or math.isnan(self.reading[0]) or moved_a_step(angle, turn, self._angle, self.reading[1]):
+            self.reading = (tilt, turn)
             self._angle = angle
             self._size, self._intrinsics = size, intrinsics
             lens: FlatLens = _lens_in_rows(intrinsics, size)

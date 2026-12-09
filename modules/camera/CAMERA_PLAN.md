@@ -41,12 +41,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    Do: each control keeps its last read-back value, set on the device's thread as one tuple in one assignment (so
    the settings thread's takeover needs no lock), and copies that; the two OAK exposure controls stay separate
    classes.
-2. **Tilt and roll as one pair.** Problem: `TiltCorrection.tilt` and `.roll` are set one by one on the IMU's or the
-   replay's thread and read as a pair on the app's tick, so a tick can judge a mixed pair **(deduction)**. Do: one
-   tuple `TiltCorrection.reading` (tilt, roll), set in one assignment, as `ImuReadout.measured` is: in `update`, the
-   NaN pair and the new pair, and `moved_a_step` reads its roll; its readers follow: `oak4/camera.py`
-   `_check_mount`, `replay/camera.py` `update` and `test_tilt_correction`.
-3. **Form.** Problem: `tracklet.py` holds the tracklets, `CameraCrop`, `CameraPose(s)` and `CameraMasks`; `FrameType`
+2. **Form.** Problem: `tracklet.py` holds the tracklets, `CameraCrop`, `CameraPose(s)` and `CameraMasks`; `FrameType`
    and `TrackingStatus` are `Enum`; `__init__` exports `player_row`, `mask_slot_row`, `tracklet_row`, `slot_levels`
    and `level_slots`, which no other package uses, and `tracklet.py` defines `TrackletCallback`, which nothing uses
    **(seen)**. Do: crops and poses to `pose.py`, masks to `masks.py`, with `camera_players.py`, `source.py` and

@@ -281,7 +281,7 @@ one unit's sensor is off. A played recording's tilt and roll were recorded with 
 A tilt and a roll are rotations about the camera, so where a pixel lands does not depend on its distance: one
 reprojection straightens a frame, the depth aligned to it and its boxes and keypoints. `TiltCorrection` holds it,
 from the frame's flat lens, so an undistorted frame, for the IMU's tilt past `view_tilt` and its roll less the
-rotation; its `tilt` and `roll` are the reading it was made for, which the camera measures its mount against
+rotation; its `reading` is the (tilt, roll) it was made for, which the camera measures its mount against
 ([The cameras' health](#the-cameras-health)). `view_tilt` is fixed structure an app hands by constructor, 0 when not
 given: only a panorama looks somewhere set, so only white_space hands one. Every rig camera has `tilt_correction` in
 its reprojection group, fixed at the start; off, the view is at `view_tilt` with roll 0 and nothing is corrected. The

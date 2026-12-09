@@ -49,7 +49,7 @@ class TiltCorrectionTest(unittest.TestCase):
                 level = TiltCorrection(True, 0.0, projection=projection)
                 level.update(-35.0, 0.0, LENS, SIZE)
                 assert at_view.reprojection is not None and level.reprojection is not None
-                self.assertEqual(at_view.tilt, -30.0)
+                self.assertEqual(at_view.reading[0], -30.0)
                 points = np.array([[100.0, 80.0], [450.0, 360.0], [800.0, 650.0]])
                 np.testing.assert_allclose(at_view.reprojection.straight_points(points),
                                            level.reprojection.straight_points(points), atol=1e-9)
@@ -78,7 +78,7 @@ class TiltCorrectionTest(unittest.TestCase):
                 correction.update(-20.0, rotation + 6.0, LENS, SIZE)       # the IMU's roll holds the rotation
                 reprojection = correction.reprojection
                 assert reprojection is not None
-                self.assertAlmostEqual(correction.roll, 6.0)
+                self.assertAlmostEqual(correction.reading[1], 6.0)
                 seen = np.array([frame_pixel((x, 0.4, 3.0), -20.0, 6.0, rotation) for x in (-1.0, 0.0, 1.0)])
                 straight = reprojection.straight_points(seen)
                 self.assertAlmostEqual(float(np.ptp(straight[:, 1])), 0.0, places=6)

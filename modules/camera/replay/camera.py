@@ -104,7 +104,7 @@ class Camera:
         imu: ImuReadout | None = self.imu
         correction: TiltCorrection | None = self.tilt_correction
         if imu is not None and correction is not None:
-            imu.check(correction.rotation, correction.tilt, correction.roll)
+            imu.check(correction.rotation, *correction.reading)
         elif imu is not None:
             imu.uncorrected()
         self.parts.update(self.running)

@@ -302,7 +302,7 @@ class Camera(Thread):
         """The IMU's mount check against what the straight image is corrected for, the color frame's tilt
         correction."""
         correction: TiltCorrection = self.tilt_correction
-        self.imu.check(correction.rotation, correction.tilt, correction.roll)
+        self.imu.check(correction.rotation, *correction.reading)
 
     def _color_warp(self) -> Warp:
         """How the camera straightens a color frame now."""
