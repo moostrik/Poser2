@@ -83,6 +83,17 @@ time monitors stay monitors that draw data.
    `Monitor2DLayerSettings` kind showing `graded` first. `_wire_monitors` hands every stage's ports on. The docstrings
    of `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio tests and pyright; the final
    monitor by him.
+5. **The states' fluid fade in the fluid.** Problem: the states fade the fluid in and out by its layer's opacity in
+   the final picture: `WelcomeInState` out, `FluidState` in, `EnjoyInState` and the play states at 1,
+   `ConclusionState` out, `OutroState` in (`StateLayer.compose`, `render_states.py`), while the fluid simulates at
+   full and its picture (`Fluid2D`'s density as RGB, premultiplied, `DensityToRgb2D`) is made at full **(seen)**. So
+   the final stage carries a fluid look, and the fluid's monitor never shows it. It is the museum version's design
+   (main's `render_stages.py`, the show stages, by 66e013165) and came over with the states (7c576b43f) **(seen)**.
+   Fix: the states hand the fluid its fade, a level 0 to 1, as they hand the similarity mask its scale
+   (`set_similarity_scale`); `MotionFadeFluid2DLayer` makes its picture at that level, beside its motion fade, and the
+   final stage composes the fluid at full weight. The picture is the density's premultiplied color, so scaling it
+   there gives the picture the compositor's opacity gives now, and the look stays **(deduction)**. Name of the level:
+   question (his). Check: hd_trio tests and pyright; the states' fades on the screens by him.
 
 ## On location (later)
 
