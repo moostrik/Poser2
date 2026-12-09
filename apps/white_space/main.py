@@ -201,7 +201,7 @@ class WhiteSpaceMain:
         self.perception_health = PerceptionHealth([self.pose_detector.meters], self.settings.setup.pc.perception_health)
 
         # RENDER
-        self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.tracker,
+        self.render = WhiteSpaceRender(self.board, self.settings.setup.render, self.settings.setup.tracker,
                                        self.cameras, aspect_ratio, max_players, num_cams)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)

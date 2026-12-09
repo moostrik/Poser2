@@ -17,7 +17,7 @@ from modules.utils import Color, Rect, Point2f, fit
 from ..board import RenderBoard
 from modules.settings import BaseSettings
 
-from ..settings import FlowSettings, Monitor, RenderSettings, Stage, ViewportsSettings, DeepFlowWindowManagerSettings
+from ..settings import FlowSettings, Monitor, RenderSettings, Stage, DeepFlowWindowManagerSettings
 from .layers import ViewInput, ViewOutput, ViewLayer
 from .chain import ChainLayers, Size, TICK_LAYERS, PERCEPTION_FRAME_LAYERS, MONITORS, size_of, layers_of, shape_of
 
@@ -39,12 +39,12 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class DeepFlowRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, viewports: ViewportsSettings, flow: FlowSettings, window: DeepFlowWindowManagerSettings, screen_recording: render.ScreenRecordingCompositorSettings, screen_recordings: str,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, screen_recordings: str,
                  gates: Callable[[], PlayerGates], num_cams: int = 1, max_players: int = 1) -> None:
-        """`viewports` are the viewports' and the monitors' settings; `flow` is the flow chain's settings; `screen_recording` the screen recording's, `screen_recordings` the folder its recordings go to;
+        """`flow` is the flow chain's settings; `screen_recordings` the folder the screen recordings go to;
         `gates` the player selector's, whose areas the perception monitor shows."""
-        super().__init__(window)
-        self.window: DeepFlowWindowManagerSettings = window
+        super().__init__(settings.window)
+        self.window: DeepFlowWindowManagerSettings = settings.window
         self.max_players: int = max_players
         self.num_cams: int = num_cams
         self.settings: RenderSettings = settings
@@ -67,7 +67,7 @@ class DeepFlowRender(Render):
 
         # What the viewports show: a monitor per layer placed in a viewport, made on the tick it is placed
         self._gates: Callable[[], PlayerGates] = gates
-        self.viewports: render.Viewports = render.Viewports(viewports, self._make_monitor)
+        self.viewports: render.Viewports = render.Viewports(settings.viewports, self._make_monitor)
 
         # The viewports' panels, in the grid that shows what they hold largest
         self._window_size: tuple[int, int]                  # window 0's, from allocate on
@@ -103,7 +103,7 @@ class DeepFlowRender(Render):
         self.input.add_mouse_scroll_callback(self._on_mouse_scroll)
 
         # The screen recording: the output's viewport, or the main window
-        self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(screen_recording, screen_recordings)
+        self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(settings.screen_recording, screen_recordings)
 
     def _make_monitor(self, kind: Enum, settings: BaseSettings) -> render.Monitor:
         """A monitor of `kind` on `settings`, a layer per camera; the final picture is the chain's fluid layer."""

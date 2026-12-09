@@ -34,11 +34,11 @@ class SmileRender(Render):
     the capture, the generator's images, the status line and warm-up, and the online cell.
     Keys: Enter starts a sequence; F fullscreen, Esc quit (the window manager)."""
 
-    def __init__(self, board: RenderBoard, settings: RenderSettings, window: SmileWindowManagerSettings, walls_settings: WallsSettings,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, walls_settings: WallsSettings,
                  sequencer: Sequencer, grin_player: GrinPlayer, width: int, height: int) -> None:
-        super().__init__(window)
+        super().__init__(settings.window)
         self.board: RenderBoard = board
-        self.window: SmileWindowManagerSettings = window
+        self.window: SmileWindowManagerSettings = settings.window
         self.settings: RenderSettings = settings
         self.sequencer: Sequencer = sequencer
         self.grin_player: GrinPlayer = grin_player

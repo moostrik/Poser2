@@ -21,7 +21,7 @@ from modules.settings import BaseSettings
 from modules.utils import Rect, Point2f, Color, fit
 
 from ..board import RenderBoard
-from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage, ViewportsSettings, HdTrioPoseMonitorLineSettings, \
+from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage, HdTrioPoseMonitorLineSettings, \
     HdTrioWindowManagerSettings
 from ..intro import INTRO_STATES, Intro
 from .render_states import STATES, RenderState
@@ -55,14 +55,14 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class HdTrioRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, viewports: ViewportsSettings, flow: FlowSettings, intro: Intro,
-                 window: HdTrioWindowManagerSettings, num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
+    def __init__(self, board: RenderBoard, settings: RenderSettings, flow: FlowSettings, intro: Intro,
+                 num_cams: int, max_players: int, sources: Sequence[HasCameraStatus],
                  gates: Callable[[], PlayerGates], pose_at: Callable[[int, float], Frame | None]) -> None:
-        """`viewports` are the viewports' and the monitors' settings; `flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the intro figure, whose frames its window reads; `sources` the cameras, whose readings a monitor shows; `gates` the
+        """`flow` is the flow chain's settings; `num_cams` and `max_players` the app's counts; `intro` the intro figure, whose frames its window reads; `sources` the cameras, whose readings a monitor shows; `gates` the
         player selector's, whose areas the perception monitor shows; `pose_at` a player's pose at a capture's time,
         LERP's crossing read there, which places each perception frame's view."""
-        super().__init__(window)
-        self.window: HdTrioWindowManagerSettings = window
+        super().__init__(settings.window)
+        self.window: HdTrioWindowManagerSettings = settings.window
         self.max_players: int = max_players
         self.num_cams: int = num_cams
         self.settings: RenderSettings = settings
@@ -116,7 +116,7 @@ class HdTrioRender(Render):
 
         # What the viewports show: the monitors placed in them, beside the chain's layers
         self._gates: Callable[[], PlayerGates] = gates
-        self.viewports: render.Viewports = render.Viewports(viewports, self._make_monitor)
+        self.viewports: render.Viewports = render.Viewports(settings.viewports, self._make_monitor)
 
         # The operator's window: a row of the cameras for each viewport in use
         self._window_size: tuple[int, int]                  # window 0's, from allocate on

@@ -17,7 +17,7 @@ from modules import render
 from ..board import RenderBoard
 from ..light import FIXTURE_PROJECTION_RPM
 from ..pose import PlayheadOffset, dummy_id
-from ..settings import Layers, RenderSettings, PlayheadFeatureSelect, CameraView, Layout, Stage, WhiteSpaceWindowManagerSettings
+from ..settings import Layers, RenderSettings, PlayheadFeatureSelect, CameraView, Layout, Stage
 from .layers import AzimuthOverlayLayer, BeamLightSimulationLayer, LightSimulationLayer, PoseFigureLayer
 from .pose_slots import POSE_SLOTS, pose_slots
 
@@ -43,11 +43,11 @@ _SWITCHED_ROWS: dict[str, tuple[Layers, ...]] = {
 
 
 class WhiteSpaceRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, window: WhiteSpaceWindowManagerSettings,
+    def __init__(self, board: RenderBoard, settings: RenderSettings,
                  tracker: PanoramicTrackerSettings,
                  sources: Sequence[HasCameraStatus],
                  aspect_ratio: float, max_players: int, num_cams: int) -> None:
-        super().__init__(window)
+        super().__init__(settings.window)
         self.max_players: int = max_players
         self.num_cams: int = num_cams
         self.dummy_id: int = dummy_id(self.max_players)

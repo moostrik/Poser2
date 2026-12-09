@@ -90,7 +90,7 @@ class SmileMain():
         self.grin_player: GrinPlayer = GrinPlayer(self.settings.setup.sequence.grin)
         # what the app's threads make for the render, read at its tick
         self.board: RenderBoard = RenderBoard()
-        self.render: SmileRender = SmileRender(self.board, self.settings.setup.render, self.settings.setup.render.window, self.settings.setup.walls,
+        self.render: SmileRender = SmileRender(self.board, self.settings.setup.render, self.settings.setup.walls,
                                                self.sequencer, self.grin_player, self.width, self.height)
         # the clip player of the sphere's walls: one pool for the 48 cells of the render's two walls
         self.clip_player: Player = Player(self.settings.setup.walls, list(self.render.walls),

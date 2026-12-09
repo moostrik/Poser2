@@ -6,12 +6,7 @@ Matthias's cards of that day. **(seen)** is read in the code, **(deduction)** is
 
 ## A. The apps' renders
 
-- **A1. A render is handed its own children.** Each app's render takes `setup.render` and, beside it, that group's
-  own `viewports`, `window` and (the flow apps) `screen_recording` **(seen, all five mains)**; a group that moves
-  inside the render's settings has to be threaded through every main again, as `window` was. To do: each render
-  reads its children from the group it is given; the five constructors lose those parameters. `flow`, a group
-  beside `render`, stays one.
-- **A2. The viewports' part of a flow app's render is written twice.** Of `DeepFlowRender`'s 35 methods, 22 are the
+- **A1. The viewports' part of a flow app's render is written twice.** Of `DeepFlowRender`'s 35 methods, 22 are the
   same text in `LowFlowRender`, 181 lines **(seen: compared method by method)**. Fourteen are one job that is
   neither app's own, about 110 lines an app: following the viewports' stacks (`_follow_viewports`,
   `_monitor_layers`, `_allocate_monitor_layer`, `allocate_window_renders`), laying out the panels (`_make_layout`,
@@ -50,15 +45,13 @@ itself, in about half a minute; white_space and hd_trio in `.venv-oakd`.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | pyright, each app's tests, a start of each of the five apps                                         |
-| A2       | pyright, `modules/render/tests`, deep_flow's and low_flow's tests; a start of deep_flow and of low_flow. The panels and the output alone are Matthias's to look at in both apps |
+| A1       | pyright, `modules/render/tests`, deep_flow's and low_flow's tests; a start of deep_flow and of low_flow. The panels and the output alone are Matthias's to look at in both apps |
 | B1       | hd_trio's tests; a start of hd_trio with each `perception.source`, on a recording of `apps/hd_trio/data/recordings`: `PIPELINE` reports its models, `RECORDING` none, both show poses and masks on the monitors |
 | B2       | hd_trio's tests; `/start/recording` and `/stop/recording` sent once to a running hd_trio            |
 
 ## The rules it touches
 
 - Use a `Protocol` for what a consumer needs from a collaborator: B1.
-- Components take their settings object (or a `Group` of it) in the constructor: A1.
-- `shared` holds the layers that are not general and that more than one app uses (rendering.md): A2.
-- A layer's class is named after what it draws, then its kind (rendering.md): A2.
+- `shared` holds the layers that are not general and that more than one app uses (rendering.md): A1.
+- A layer's class is named after what it draws, then its kind (rendering.md): A1.
 - `main.py` composes the app from reusable modules (app-lifecycle.md): B1, B2.
