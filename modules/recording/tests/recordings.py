@@ -1,5 +1,6 @@
 """What the recording tests share: frames, tracklets and poses to record with the producers' codecs, a recorder and a
-player set up for the tests, a recording made in a folder, and what a player hands over, decoded."""
+player set up for the tests, a recording made in a folder, one of several chunks, and what a player hands over,
+decoded."""
 
 import subprocess
 import time
@@ -13,7 +14,7 @@ from modules.camera import (READINGS_TRACK, CameraFrame, CameraTracklet, CameraT
                             FrameType, TrackingStatus, TrackletTrackCodec)
 from modules.perception import PoseItem, PoseTrackCodec
 from modules.pose import BBox, Frame, FrameDict, Points2D
-from modules.recording import Capture, ChunkFiles, ChunkSettings, Player, PlayerSettings, Recorder, RecorderSettings, \
+from modules.recording import Capture, ChunkFiles, Player, PlayerSettings, Recorder, RecorderSettings, \
     TrackCodec, TrackHeader
 from modules.recording.recorder import RecState
 from modules.utils import Rect
@@ -104,15 +105,15 @@ def stream_frames(path: Path) -> int:
 
 
 def recorder(codecs: list[TrackCodec], temp: str = 'temp', output: str = 'out', data_path: str = '',
-             keyframe_interval: int = 1, chunks: bool = False) -> Recorder:
-    """A recorder of one camera of `codecs`' tracks; `chunks`, cutting its recordings into chunks."""
+             keyframe_interval: int = 1) -> Recorder:
+    """A recorder of one camera of `codecs`' tracks."""
     settings = RecorderSettings()
     settings.video_encoder = video.Hardware.iGPU
     settings.temp_path = temp
     settings.output_path = output
     settings.fps = 60.0
     settings.keyframe_interval = keyframe_interval
-    rec = Recorder(settings, 1, codecs, data_path, chunks=ChunkSettings() if chunks else None)
+    rec = Recorder(settings, 1, codecs, data_path)
     join = rec.recording_join
     join._queue = lambda kind, value: join._run((kind, value))     # the tests match the items on their own thread, the join's work as it is
     return rec
@@ -130,9 +131,8 @@ def cam_tracklets(cam_id: int, timestamp: float, straightened: bool = True) -> C
 
 
 def record(root: Path, codecs: list[TrackCodec], num_cams: int, feed: Callable[[Recorder], None], name: str = '',
-           codec: video.ClipCodec = video.ClipCodec.H264, chunks: bool = False) -> Path:
-    """A recording in `root`'s recordings of `codecs`' tracks, of what `feed` hands the recorder; its folder.
-    `chunks`, cut into chunks."""
+           codec: video.ClipCodec = video.ClipCodec.H264) -> Path:
+    """A recording in `root`'s recordings of `codecs`' tracks, of what `feed` hands the recorder; its folder."""
     settings = RecorderSettings()
     settings.video_encoder = video.Hardware.iGPU
     settings.video_codec = codec
@@ -141,7 +141,7 @@ def record(root: Path, codecs: list[TrackCodec], num_cams: int, feed: Callable[[
     settings.fps = 60.0
     settings.keyframe_interval = 1
     settings.name = name                # two recordings in one second have their own folders
-    rec = Recorder(settings, num_cams, codecs, str(root), chunks=ChunkSettings() if chunks else None)
+    rec = Recorder(settings, num_cams, codecs, str(root))
     before = set((root / 'recordings').iterdir()) if (root / 'recordings').is_dir() else set()
     rec.start()
     try:
@@ -158,6 +158,17 @@ def record(root: Path, codecs: list[TrackCodec], num_cams: int, feed: Callable[[
     folders = set((root / 'recordings').iterdir()) - before
     assert len(folders) == 1
     return folders.pop()
+
+
+def record_chunks(root: Path, codecs: list[TrackCodec], num_cams: int, feeds: list[Callable[[Recorder], None]]) -> Path:
+    """A recording of chunks, as an old recording holds them: each feed recorded on its own, its files moved into the
+    first one's folder as the next chunk; its folder."""
+    folders: list[Path] = [record(root, codecs, num_cams, feed, name=f'chunk{k}') for k, feed in enumerate(feeds)]
+    for k, folder in enumerate(folders[1:], start=1):
+        for path in folder.iterdir():
+            path.rename(folders[0] / path.name.replace(path.stem, f'{path.stem[:-3]}{k:03d}'))
+        folder.rmdir()
+    return folders[0]
 
 
 def player(root: Path, num_cams: int, needs: list[TrackHeader] | None = None, nv12: bool = False,

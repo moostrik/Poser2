@@ -1,5 +1,5 @@
 """One camera recorded with the producers' codecs and played back through the real encoders, the finish and the player,
-where the iGPU is there: a split, the recorded time and each picture's own latency, color only, two recordings, a
+where the iGPU is there: the recorded time and each picture's own latency, color only, two recordings, a
 chunk's tracks, a picture that never came, the straight image's tracklets and flag, the players a camera held, the
 depth's unit, captures dropped for the bound."""
 
@@ -19,7 +19,7 @@ from modules.camera import (COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, PLAYERS_
                             TrackletTrackCodec, line_readings, recorded_readings, replay)
 from modules.camera import track_codec
 from modules.perception import POSES_TRACK
-from modules.recording import Capture, Recorder, ChunkSettings, TrackCodec, read_captures, read_line_samples
+from modules.recording import Capture, Recorder, TrackCodec, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
 from modules.recording.tests.recordings import (CAMERA, DEPTH_CAMERA, LENS, POSES, TRACKLETS, FPS, Played, cam_frame, cam_tracklets,
@@ -72,53 +72,6 @@ def replay_settings() -> replay.ReplayCameraSettings:
 
 @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
 class RoundTripTest(unittest.TestCase):
-    def test_a_split_keeps_the_streams_in_step_across_chunks(self) -> None:
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            root = Path(folder)
-            rec = recorder([DEPTH_CAMERA], str(root / 'temp'), 'recordings', str(root), chunks=True)
-            assert rec.chunk_settings is not None
-
-            def body() -> None:
-                time.sleep(0.1)
-                for i in range(30):
-                    rec.submit(DEPTH_CAMERA, video_frame(i))
-                    rec.submit(DEPTH_CAMERA, depth_frame(1000 + i * 30, float(i), 100 + i * 3))
-                    time.sleep(0.002)
-                assert rec.chunk_settings is not None
-                ChunkSettings.split.fire(rec.chunk_settings)
-                end = time.perf_counter() + 5.0
-                while rec.split_requested.is_set() and time.perf_counter() < end:
-                    time.sleep(0.01)
-                time.sleep(0.2)
-                for i in range(30, 50):
-                    rec.submit(DEPTH_CAMERA, video_frame(i))
-                    rec.submit(DEPTH_CAMERA, depth_frame(1000 + i * 30, float(i), 100 + i * 3))
-                    time.sleep(0.002)
-            run(rec, body)
-
-            recording = next((root / 'recordings').iterdir())
-            self.assertEqual(sorted(p.name for p in recording.iterdir()),
-                             sorted(f'0_{track}_{chunk:03d}.{suffix}' for chunk in (0, 1) for track, suffix in
-                                    (*((t, 'mp4') for t in PICTURES), ('readings', 'csv'), ('captures', 'csv'), ('headers', 'json'))))
-            for chunk, count, first in ((0, 30, 0), (1, 20, 30)):
-                path = files(recording, chunk)
-                for track in PICTURES:
-                    self.assertEqual(stream_frames(path.picture(track)), count)
-                captures = read_captures(path)
-                self.assertEqual(len(captures.lines), count)
-                assert captures.info is not None
-                self.assertEqual([h.name for h in captures.info.pictures], list(PICTURES))
-                confidences = stream_images(path.picture(CONFIDENCE_TRACK))
-                self.assertEqual(len(confidences), count)
-                for i, image in enumerate(confidences):       # back within a few levels
-                    self.assertLess(abs(float(np.median(image)) - (100 + (first + i) * 3)), 4.0)
-            readings = read_line_samples(files(recording, 1), READINGS_TRACK)
-            assert readings is not None
-            first_readings = line_readings(readings[0])
-            assert first_readings is not None
-            self.assertEqual(first_readings.tilt, 0.0)     # frame 30 opens chunk 1
-            self.assertEqual(list((root / 'temp').rglob('*.*')), [])
-
     def test_a_recording_plays_back_in_step_each_picture_with_its_own_latency(self) -> None:
         count = 40
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:   # a stopped decoder holds its file for a moment
