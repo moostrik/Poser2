@@ -12,6 +12,24 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
+## A. -sim from all the recorded data
+
+1. **A setting: -sim runs the perception, or plays what was recorded.** Problem: -sim now always runs the PC's
+   perception on the video (`main.py`), and he wants to run hd_trio from all the recorded data too, as a setting
+   (2026-12-09). An hd_trio recording holds per camera the color, the readings, the tracklets with the players
+   (`TrackletTrackCodec(players=True)`), the poses (`PoseTrackCodec`) and RVM's masks (`SegmentationMasksTrackCodec`)
+   **(seen)**. low_flow plays the recorded poses and masks when its perception is the camera's (`Perception.CAMERA`,
+   `TrackReplay` of `Poses` and `Masks` into `camera_perception.submit_poses`/`submit_masks`), and hd_trio's intro
+   already makes poses from a recording's poses track (`CameraPoseProducer` on a `TrackReplay`, `intro.py`) **(seen)**;
+   neither has a setting of this kind to copy. To do: a setting on `PerceptionGroup`, `source` (`PerceptionSource`:
+   `PIPELINE`, the default, as now; `RECORDING`) **(name to be agreed)**. With `RECORDING` the player is handed every
+   track the app records, so a recording that lacks one warns; the video is still uploaded for the render; the
+   person detector, the trackers, the player selector, the crop step, RTMPose and RVM are not made; each camera's
+   poses come through a `CameraPoseProducer` on a poses `TrackReplay`, as the intro's do, into the pose pipeline and
+   the perception frame join, and its masks through a masks `TrackReplay` into the join, which waits for
+   `(Masks, Poses)` only. `INIT`, since it decides what is made. umu.json and studio.json get `source`; HD_TRIO.md's
+   -sim paragraph follows. Check: hd_trio tests and pyright; -sim with each value (his).
+
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
