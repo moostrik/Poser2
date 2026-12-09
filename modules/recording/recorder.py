@@ -18,7 +18,7 @@ import logging
 from threading import Thread, Lock, Event
 from pathlib import Path
 import time
-from enum import Enum, auto
+from enum import IntEnum, auto
 from queue import Queue, Empty
 from collections.abc import Sequence
 from typing import Any, Callable
@@ -63,7 +63,7 @@ def _latency(arrival: float | None, timestamp: float) -> float | None:
     return arrival - timestamp if arrival is not None else None
 
 
-class RecState(Enum):
+class RecState(IntEnum):
     IDLE =  auto()
     START = auto()
     REC =   auto()

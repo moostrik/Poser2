@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from threading import Thread, Event, Lock
 from pathlib import Path
 from typing import Callable, TypeAlias
-from enum import Enum, auto
+from enum import IntEnum, auto
 from queue import Queue, Empty
 from time import perf_counter
 
@@ -80,7 +80,7 @@ LoopCallback: TypeAlias = Callable[[], None]
 JumpCallback: TypeAlias = Callable[[], None]
 
 
-class State(Enum):
+class State(IntEnum):
     IDLE = auto()
     LOAD = auto()
     LOADING = auto()
@@ -92,7 +92,7 @@ class State(Enum):
     SHOWING = auto()        # one frame of every camera loads, to be shown paused
     PAUSED = auto()
 
-class MessageType(Enum):
+class MessageType(IntEnum):
     START = auto()
     STOP = auto()
     SCRUB = auto()
@@ -214,10 +214,31 @@ class Player(Thread):
         self._waker.set()
 
     def run(self) -> None:
+        """The player's thread: a pass at most every `PASS`, or at a wake. A pass takes one message, skips what
+        cannot play, does the work of the state it is in, retires a chunk that ended and closes the readers that
+        stopped."""
         state: State = State.IDLE
         self.running = True
+        self._auto_start()
+        while self.running:
+            try:
+                message: Message | None = self._next_message()
+                if message is not None:
+                    state = self._handle(state, message)
+                state = self._skip_unplayable(state)
+                state = self._advance(state)
+                if self._retire() and state == State.PLAYING:
+                    self._load()
+                self._clean()
+                self._update_readouts()
+                if self.stop_event.is_set() and state == State.IDLE:
+                    self.running = False
+            except Exception:
+                logger.exception("Player error")
+            self._waker.wait(perf_counter() + PASS)
 
-        # Auto-start if a folder was loaded from settings file
+    def _auto_start(self) -> None:
+        """The folder of the settings file plays, when it is there."""
         folder = self.settings.folder
         if folder and folder in self.folders:
             self.play(True, folder, prepare=True)
@@ -226,129 +247,193 @@ class Player(Thread):
         else:
             logger.warning("The player's folder is not set in the settings file: nothing plays until one is picked")
 
-        while self.running:
-            try:
-                message: Message | None = None
-                try:
-                    message = self.state_messages.get(block=False)
-                except Empty:
-                    message = None
+    def _next_message(self) -> Message | None:
+        try:
+            return self.state_messages.get(block=False)
+        except Empty:
+            return None
 
-                if message and message.kind == MessageType.START:
-                    if message.prepare:
-                        self._prepare_folder(message.value)
-                    self.hand_over.take_dropped()
-                    self._skipped.clear()
-                    if self.back_buffer is not None:
-                        self.back_buffer.clear()
-                    self._set_load_folder(message.value)
-                    self._set_load_chunk(-1)
-                    self._set_play_chunk(-1)
-                    state = State.LOAD
-                if message and message.kind == MessageType.STOP:
-                    if self.back_buffer is not None:
-                        self.back_buffer.clear()
-                    state = State.STOP
-                if message and message.kind == MessageType.SCRUB and state in TRANSPORT and state != State.SEEKING:
-                    self._stop()
-                    self.scrub_shown = -1.0
-                    state = State.SCRUB
-                if message and message.kind == MessageType.RESUME and state == State.SCRUB:
-                    if self.paused:
-                        with self.playback_lock:
-                            scrubbed: float = self.scrub_target
-                        scrubbed_place: int = self._timeline().place(scrubbed)
-                        with self.playback_lock:
-                            self.paused_place = scrubbed_place
-                        state = State.PAUSED
-                    else:
-                        self._set_load_chunk(-1)
-                        self._set_play_chunk(-1)
-                        state = State.LOAD
-                if message and message.kind == MessageType.SEEK and state in TRANSPORT:
-                    with self.playback_lock:
-                        target: float = self.seek_target
-                    place: int = message.frames if message.frames >= 0 else self._timeline().place(target)
-                    if self.paused:
-                        state = self._show(place)
-                    else:
-                        self._stop()
-                        self._load_from(place)
-                        state = State.SEEKING
-                if message and message.kind == MessageType.PAUSE:
-                    self.paused = True
-                    if state in TRANSPORT:
-                        state = self._pause(state)
-                if message and message.kind == MessageType.PLAY:
-                    self.paused = False
-                    if state in (State.PAUSED, State.SHOWING):
-                        state = self._play_on(state)
-                if message and message.kind == MessageType.MARKERS and state == State.PLAYING:
-                    place = self._place_shown(state)
-                    timeline: Timeline = self._timeline()
-                    outside: bool = not timeline.within_markers(place)
-                    if outside or message.frames == 1:              # the readers run to the old out marker
-                        if outside:                                 # the loop starts at in, as at the out marker
-                            place = timeline.global_frame(timeline.start_chunk, timeline.start_offset)
-                        self._stop()
-                        self._load_from(place)
-                        state = State.SEEKING
-                if message and message.kind == MessageType.STEP and state in TRANSPORT:
-                    place = self._place_shown(state) + message.frames
-                    if not self.paused:
-                        self.paused = True
-                        self.settings.pause = True          # a step pauses, as the panel shows
-                    if state == State.PLAYING:
-                        state = self._pause(state)
-                        place = self._place_shown(state) + message.frames
-                    if not (message.frames == 1 and state == State.PAUSED and self._step_on()):
-                        state = State.PAUSED if self._show_held(place) else self._show(place)
-                state = self._skip_unplayable(state)
-                if state == State.SHOWING and self._finished_loading():
-                    self._start(loop=False, show=True)
-                    state = State.PAUSED
-                if state == State.SEEKING and self._finished_loading():
-                    self._start(loop=False)
-                    if self.seek_outside:
-                        self._set_load_chunk(self._timeline().start_chunk - 1)      # so the next load is the in marker's
-                    self._load()
-                    state = State.PLAYING
-                if state == State.SCRUB:
-                    self._update_scrub()
-                if state == State.LOAD and self.paused:
-                    timeline: Timeline = self._timeline()
-                    state = self._show(timeline.global_frame(timeline.start_chunk, timeline.start_offset))
-                if state == State.LOAD:
-                    self._stop()
-                    self._load()
-                    state = State.LOADING
-                if state == State.LOADING and self._finished_loading():
-                    self._start()
-                    self._load()
-                    state = State.PLAYING
-                if state == State.PLAYING and self._follows() and self._finished_loading():
-                    self._follow()
-                if state == State.PLAYING and self._finished_playing() and self._finished_loading():
-                    self._start(follows=not self.seek_outside)
-                    self.seek_outside = False
-                    self._load()
-                if self._retire() and state == State.PLAYING:
-                    self._load()
-                if state == State.STOP:
-                    self._stop()
-                    self._reset_readouts()
-                    state = State.STOPPING
-                if state == State.STOPPING and self._finished_stopping():
-                    state = State.IDLE
-                self._clean()
-                self._update_readouts()
+    # ── The messages: what one does in a state, and the state after it ─
 
-                if self.stop_event.is_set() and state == State.IDLE:
-                    self.running = False
-            except Exception:
-                logger.exception("Player error")
+    def _handle(self, state: State, message: Message) -> State:
+        match message.kind:
+            case MessageType.START:
+                return self._handle_start(message)
+            case MessageType.STOP:
+                return self._handle_stop()
+            case MessageType.SCRUB:
+                return self._handle_scrub(state)
+            case MessageType.RESUME:
+                return self._handle_resume(state)
+            case MessageType.SEEK:
+                return self._handle_seek(state, message)
+            case MessageType.PAUSE:
+                return self._handle_pause(state)
+            case MessageType.PLAY:
+                return self._handle_play(state)
+            case MessageType.MARKERS:
+                return self._handle_markers(state, message)
+            case MessageType.STEP:
+                return self._handle_step(state, message)
 
-            self._waker.wait(perf_counter() + PASS)
+    def _handle_start(self, message: Message) -> State:
+        if message.prepare:
+            self._prepare_folder(message.value)
+        self.hand_over.take_dropped()
+        self._skipped.clear()
+        if self.back_buffer is not None:
+            self.back_buffer.clear()
+        self._set_load_folder(message.value)
+        self._set_load_chunk(-1)
+        self._set_play_chunk(-1)
+        return State.LOAD
+
+    def _handle_stop(self) -> State:
+        if self.back_buffer is not None:
+            self.back_buffer.clear()
+        return State.STOP
+
+    def _handle_scrub(self, state: State) -> State:
+        if state not in TRANSPORT or state == State.SEEKING:
+            return state
+        self._stop()
+        self.scrub_shown = -1.0
+        return State.SCRUB
+
+    def _handle_resume(self, state: State) -> State:
+        """A marker let go: paused, the frame under it stays; else play starts at the in marker."""
+        if state != State.SCRUB:
+            return state
+        if self.paused:
+            with self.playback_lock:
+                scrubbed: float = self.scrub_target
+            scrubbed_place: int = self._timeline().place(scrubbed)
+            with self.playback_lock:
+                self.paused_place = scrubbed_place
+            return State.PAUSED
+        self._set_load_chunk(-1)
+        self._set_play_chunk(-1)
+        return State.LOAD
+
+    def _handle_seek(self, state: State, message: Message) -> State:
+        if state not in TRANSPORT:
+            return state
+        with self.playback_lock:
+            target: float = self.seek_target
+        place: int = message.frames if message.frames >= 0 else self._timeline().place(target)
+        if self.paused:
+            return self._show(place)
+        self._stop()
+        self._load_from(place)
+        return State.SEEKING
+
+    def _handle_pause(self, state: State) -> State:
+        self.paused = True
+        return self._pause(state) if state in TRANSPORT else state
+
+    def _handle_play(self, state: State) -> State:
+        self.paused = False
+        return self._play_on(state) if state in (State.PAUSED, State.SHOWING) else state
+
+    def _handle_markers(self, state: State, message: Message) -> State:
+        """The markers moved while playing: a playhead outside them loops to in at once; an out marker moved makes the
+        readers load again, as they run to the old one."""
+        if state != State.PLAYING:
+            return state
+        place: int = self._place_shown(state)
+        timeline: Timeline = self._timeline()
+        outside: bool = not timeline.within_markers(place)
+        if not outside and message.frames != 1:
+            return state
+        if outside:
+            place = timeline.global_frame(timeline.start_chunk, timeline.start_offset)
+        self._stop()
+        self._load_from(place)
+        return State.SEEKING
+
+    def _handle_step(self, state: State, message: Message) -> State:
+        if state not in TRANSPORT:
+            return state
+        place: int = self._place_shown(state) + message.frames
+        if not self.paused:
+            self.paused = True
+            self.settings.pause = True          # a step pauses, as the panel shows
+        if state == State.PLAYING:
+            state = self._pause(state)
+            place = self._place_shown(state) + message.frames
+        if message.frames == 1 and state == State.PAUSED and self._step_on():
+            return state
+        return State.PAUSED if self._show_held(place) else self._show(place)
+
+    # ── The states: the work of the one the pass is in ─────────────────
+
+    def _advance(self, state: State) -> State:
+        """The work of `state`, in this order, as one pass can cross states (LOAD to LOADING). The state after it."""
+        if state == State.SHOWING:
+            state = self._update_showing()
+        if state == State.SEEKING:
+            state = self._update_seeking()
+        if state == State.SCRUB:
+            self._update_scrub()
+        if state == State.LOAD:
+            state = self._update_load()
+        if state == State.LOADING:
+            state = self._update_loading()
+        if state == State.PLAYING:
+            self._update_playing()
+        if state == State.STOP:
+            state = self._update_stop()
+        if state == State.STOPPING:
+            state = self._update_stopping()
+        return state
+
+    def _update_showing(self) -> State:
+        if not self._finished_loading():
+            return State.SHOWING
+        self._start(loop=False, show=True)
+        return State.PAUSED
+
+    def _update_seeking(self) -> State:
+        if not self._finished_loading():
+            return State.SEEKING
+        self._start(loop=False)
+        if self.seek_outside:
+            self._set_load_chunk(self._timeline().start_chunk - 1)      # so the next load is the in marker's
+        self._load()
+        return State.PLAYING
+
+    def _update_load(self) -> State:
+        """Paused, the in marker's frame shows; else what plays stops and the in marker's chunk loads."""
+        if self.paused:
+            timeline: Timeline = self._timeline()
+            return self._show(timeline.global_frame(timeline.start_chunk, timeline.start_offset))
+        self._stop()
+        self._load()
+        return State.LOADING
+
+    def _update_loading(self) -> State:
+        if not self._finished_loading():
+            return State.LOADING
+        self._start()
+        self._load()
+        return State.PLAYING
+
+    def _update_playing(self) -> None:
+        """The next chunk follows the playing one, or starts once it has ended."""
+        if self._follows() and self._finished_loading():
+            self._follow()
+        if self._finished_playing() and self._finished_loading():
+            self._start(follows=not self.seek_outside)
+            self.seek_outside = False
+            self._load()
+
+    def _update_stop(self) -> State:
+        self._stop()
+        self._reset_readouts()
+        return State.STOPPING
+
+    def _update_stopping(self) -> State:
+        return State.IDLE if self._finished_stopping() else State.STOPPING
 
     # ── The chunks' readers ───────────────────────────────────────────
 

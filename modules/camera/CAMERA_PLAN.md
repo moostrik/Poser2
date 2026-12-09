@@ -33,25 +33,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
   refusal of a mono sensor, removed when each OAK got its own sensor group, comes back as that choice then. Not built
   until an app needs it.
 
-## A. Recording
-
-1. **The player's loop as one handler per message.** Problem: `player.py` `Player.run` is a ~130-line chain of
-   `if message.kind == …` over 10 states and 9 message kinds, so what one message does in one state is found only by
-   reading the whole chain **(seen)**. Do: the state machine's two halves apart: `_handle(state, message)` is a
-   `match message.kind` calling one method per kind (`_handle_start`, `_handle_stop`, `_handle_scrub`, …; the
-   `_on_<name>` names are the settings callbacks', on the panel's thread), each with its own guard, giving the next
-   state; `_advance(state)` runs one method per state with work, named as `_update_scrub` is (`_update_load`,
-   `_update_loading`, `_update_playing`, …), in today's order within one pass, since one pass can cross states (LOAD
-   to LOADING); the auto-start moves to its own method, and `run` is the pass: one message, `_skip_unplayable`,
-   `_advance`, `_retire` (every pass, whatever the state, a load after it while playing), `_clean`, the readouts, the
-   stop check and the wait. What each pass does is unchanged. `State` and `MessageType` become `IntEnum`, and
-   `recorder.py` `RecState` too.
-
-Check: `modules/recording` unit tests and pyright, and a short -sim start.
-
-Rules it touches: "Inside a package, prefer writing code that does the same once"; "Prefer `IntEnum` for an enum".
-
-## B. Video
+## A. Video
 
 1. **One H.264 encode.** Problem: the H.264 arguments are built three times: `encoder.py` `encoder_works`,
    `clip_writer.py` `h264_encode` and `apps/smile/save/share.py` `make_share` (from `H264_OPTIONS`); a change in one
@@ -100,7 +82,7 @@ tests and a short -sim start of deep_flow and low_flow.
 Rules it touches: "Inside a package, prefer writing code that does the same once"; "Prefer one settings class for a
 component's own settings"; "Prefer `IntEnum` for an enum"; glossary: a recording's "track", not `stream`, `frame type`.
 
-## C. Camera
+## B. Camera
 
 1. **A takeover reads no display field.** Problem: when auto is switched off, the shown `_used` value is copied into
    the user's setting, in `Oak4ExposureControl` and `OakExposureControl` `_on_auto_exposure_switch`, `ColorControl`
@@ -138,7 +120,7 @@ Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes
 code that does the same once"; "Its files each hold one class or one subject, named after it"; "Prefer `IntEnum` for
 an enum".
 
-## D. Every track the apps record is recorded and played back in a test
+## C. Every track the apps record is recorded and played back in a test
 
 1. **A round trip per codec and per picture track.** Problem: HEVC color, which deep_flow and low_flow record
    (their settings files' `video_codec` **(seen)**), low_flow's `masks` track and hd_trio's `segmentation_masks` track
