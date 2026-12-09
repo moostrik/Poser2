@@ -104,3 +104,8 @@ A picture is PresentMon's row and the loop's swap of the same count from the win
 the counts agree and the presents start inside their swaps. Both clocks are Windows' performance counter:
 `time.perf_counter` is its count over its frequency, with no offset (Python 3.12). PresentMon traces only for an
 administrator or a user in Windows' `Performance Log Users` group.
+
+`scripts/gl_swap_check.py` reads the driver around the swap in the loop's shape, with two windows and a clear as the
+draw, under PresentMon the same way: today's loop, the same with `wglDelayBeforeSwapNV` called 8 ms before each swap,
+no frame in flight with the call, and that with every 60th tick late. Per loop it gives the call's returns and wait,
+the swap's wait, the time from a fence made to passed, and from the call and the swap to shown.
