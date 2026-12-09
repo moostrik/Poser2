@@ -178,10 +178,16 @@ class LerpStageSettings(BaseSettings):
 #  Perception group
 # ---------------------------------------------------------------------------
 
+class PerceptionSource(IntEnum):
+    """Where -sim's perception comes from."""
+    PIPELINE =  0       # the PC's perception runs on the recording's video, as live
+    RECORDING = 1       # the recording's tracklets, poses and masks; no model runs
+
+
 class PerceptionGroup(BaseSettings):
-    """The perception on the PC, in the order it runs: what its models run on and whether a replay plays the recorded
-    masks, the person detector, the player selector, the players' boxes, the pose model and the mask, each model with
+    """The perception on the PC, in the order it runs: where -sim takes it from and what its models run on, the person detector, the player selector, the players' boxes, the pose model and the mask, each model with
     its run, then the perception frame join and the perception's light."""
+    source       : Field[PerceptionSource] = Field(PerceptionSource.PIPELINE, access=Field.INIT, description="In -sim, run the perception or play the recording's")
     runtime      : Field[Runtime] = Field(Runtime.TRT, access=Field.INIT, description="Runtime the models run on")
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)

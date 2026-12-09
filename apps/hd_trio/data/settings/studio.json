@@ -171,6 +171,7 @@
       "frame_sync": {}
     },
     "perception": {
+      "source": "PIPELINE",
       "runtime": "TRT",
       "onnx_path": "data/models",
       "engine_path": "apps/hd_trio/data/models",
