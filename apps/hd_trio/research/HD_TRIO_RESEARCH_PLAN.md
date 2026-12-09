@@ -32,17 +32,12 @@ plan; a converted recording carries what they need to be added later.
    height is not a multiple of 16 (no frame, no error), which hd_trio's masks (804×1072) are; 18 recording tests fail on
    iAAi with it **(seen)**. The repository brings its own ffmpeg, the 9.1 release or later (VIDEO.md). Fix: on HDgamma,
    after the conversion, a pull and a run of `scripts\install.bat` put the latest release in `tools\ffmpeg`, and HD
-   player's build
-   ([RESEARCH.md](RESEARCH.md#the-build)) is made again with it, which also brings its open dialog's last recording;
+   player's build ([RESEARCH.md](RESEARCH.md#the-build)) is made again with it, which also brings its open dialog's
+   last recording;
    iAAi's graphics drivers are updated to the current ones (Intel UHD 770, today 32.0.101.7088 of 2026-06-17; NVIDIA
    RTX 4090, today 621.24), his word; then the recording tests run again. Check: recording tests pass on iAAi and
    HDgamma; both converters' tests pass on old and new ffmpeg; the masks play on iAAi's iGPU; HD player's build starts
    its open dialog in the last recording's version folder.
-
-## C. Chunks
-
-1. **Chunking out of the recorder.** Problem: hd_trio records without chunks now, but the recorder and hd_trio's pose
-   recorder still carry chunking. Fix: ask HD Trio and Video and Camera to remove it.
 
 ## Checks
 

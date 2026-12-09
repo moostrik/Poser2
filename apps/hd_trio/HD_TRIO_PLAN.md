@@ -6,11 +6,11 @@ cdd06cc4b), **(deduction)** what is inferred.
 
 `main` is the hd_trio running at the museum, the working version; deep-flow is the target. Each pipeline is rebuilt
 in turn: camera and perception, flow and render, pose. low_flow is the example. The three OAK-D cameras, one player
-each, one fluid per screen, the sequencer's states, the intro figure, the Art-Net bars, the OSC to Max and the `.h5` pose
-recordings (kept readable) stay what they are. The OAK-D keeps its reprojection (rotation, mirror, warp, not
-cylindrical). It need not look as it does today. Each topic moves its own settings into the tab of main's section
-that builds it, in the data's order (camera, perception, pose, flow, sequencer, render, inout), and updates the documents it
-makes stale.
+each, one fluid per screen, the sequencer's states, the intro figure, the Art-Net bars and the OSC to Max stay what they
+are; old `.h5` pose recordings are read only by the research converter (h5py), and hd_trio writes none after topic B
+(his card 2026-12-09). The OAK-D keeps its reprojection (rotation, mirror, warp, not cylindrical). It need not look
+as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
+(camera, perception, pose, flow, sequencer, render, inout), and updates the documents it makes stale.
 
 ## A. Checks
 
@@ -27,9 +27,53 @@ makes stale.
 | centering (built) | owed: -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
 | view per frame (built) | -sim measured: the motion 30 captures/s of 30 on the cameras with a player; owed: -sim by eye (Matthias): the view steady, the center pose's lines on the player, the intro's window on LERP |
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
-| tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
+| tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video and osc cards in the sequencer's tab (Matthias) |
 | colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
 | masks (built) | `modules/video`'s gray and 12-bit round trips: 0 and 255 (0 and 4095) back, the streams tagged full range; the codec's tests; its quality measured on a synthetic mask (RECORDING.md); owed: -sim recording a session (Matthias): ffprobe `color_range=pc` on its gray tracks, the first frames keep their color, the recorder drops no capture (the encoder budget, its drop count), each camera's `segmentation_masks` plays in any player as the player's gray silhouette in its crop; that recording on -sim with `replay_masks` on: the mask on `VIEW_0`/`VIEW_1` and the silhouette on the screens as when it was recorded, RVM greyed on the perception tab and not in the perception light; an old recording on -sim with `replay_masks` off as today |
+
+## B. Chunks
+
+Recordings are cut into chunks (10 s, white_space's show 60 s) only because the old recorder did so; hd_trio already
+records one file per track from start to stop. Chunking stops in every app, white_space's show included (his word
+2026-12-09): the recorder, hd_trio and white_space, and the .h5 pose recorder is removed whole. The file layout
+stays version 2: a file keeps its chunk index in its name (always `000` now), so the player still plays old chunked
+recordings and no recording is converted.
+
+1. **The recorder's chunking.** Problem: `modules/recording`'s `Recorder` carries a whole split machinery
+   (`ChunkSettings` with `split` and `split_seconds`, the `chunks` argument, `split_chunk`, the split wait `SPLIT_WAIT`
+   with held captures, `_split_camera`, the timer, `add_cut_callback`) that after steps 2 and 3 no app uses **(seen)**.
+   Fix: it goes; a recording is one chunk from start to stop; `add_start_callback` and `add_stop_callback` stay. The
+   player is not changed (it still plays a folder of chunks in order, which white_space's version 1 show clips and the
+   research originals are, and RECORDING.md keeps saying so); its tests of a chunked folder (`test_player.py`,
+   `test_rig.py`, `recordings.py`, which make one with the recorder's split today **(seen)**) keep a two-chunk fixture
+   written without the split. A recording is finished only at stop, by one copy of each picture track from the temp
+   folder into a plain `.mp4` (`finish_chunk`, on its own thread) **(seen)**: a long recording's stop copies all of it
+   and needs its size twice on disk for a while. RECORDING.md and the module docstring follow. Video and Camera (owner
+   of `modules/recording`) give feedback before it is built. Check: recording and player tests (the split tests go,
+   the chunked-folder tests stay); the research converter's tests; an hd_trio and a white_space -sim record + replay;
+   the stop of a long -sim recording measured (how long its finish takes).
+2. **The .h5 pose recorder.** Problem: hd_trio records its poses twice: in the recording's pose track
+   (`PoseTrackCodec`, written as it goes) and through `PoseRecorder` to .h5 (`session.pose`, stage RAW, BBox +
+   Points2D), which holds every entry in memory until a cut or stop, at most 50,000 (`MAX_ENTRIES`, about 36 min at 23
+   fps; past that poses are dropped) and loses all on a crash **(seen)**. Fix (his card and word 2026-12-09): hd_trio
+   drops `PoseRecorder`: `main.py`'s pose recorder and its frames callbacks, `connect_recorders` and the
+   `pose_recorder` parameter of `Session`, `_StagePoseRecorderSettings` and `SessionGroup.pose`, the presets' `pose`
+   entries, `test_session_recorders.py`'s pose part, HD_TRIO.md. `modules/pose/recorder/` goes whole (`PoseRecorder`,
+   `PoseRecorderSettings`, `Player`, `frame_io`'s `write_chunk` and `read_chunk`), with its exports from
+   `modules/pose/__init__.py`, `modules/pose/tests/test_frame_io.py` and `test_pose_recorder.py`, POSE.md's recorder
+   row and section and RECORDING.md's line about it. Old .h5 files are read only by the research converter, which uses
+   h5py directly (`convert_recording.py` `recording_start`) and keeps working; h5py stays a dependency for it. Pose
+   thread told. Check: hd_trio tests; pose tests; guard tests (imports); hd_trio -sim records with no .h5 and its pose
+   track holds the poses.
+3. **The apps' chunk settings.** Problem: hd_trio still carries a chunks card that does nothing
+   (`_ChunkedRecorderSettings.chunks`, `split_seconds` 10 in `studio.json` and `umu.json`, hidden `SessionGroup.split`
+   with `Session._on_split` calling `split_chunk`); white_space hands `ChunkSettings` to its recorder (`split_seconds`
+   60 in `public.json`, 10 in `studio.json`) **(seen)**. Fix: both apps' recorders take plain `RecorderSettings`; the
+   chunk groups, split buttons and preset `chunks` entries go, and `test_session_recorders.py`'s chunked recorder and
+   cut test **(seen)**; HD_TRIO.md and white_space's docs follow. Check: hd_trio and white_space tests; both apps start
+   with a clean log; no chunk field in their panels.
+
+Order: 3, 2, 1 (each step leaves the repository working).
 
 ## On location (later)
 
@@ -51,5 +95,7 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`)
+- Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`; B3 also
+  white_space's `public.json`, `studio.json`)
 - Rely on running the real-time system for integration: A, the on-location camera test
+- Remove obsolete pathways instead of leaving parallel legacy ones: B
