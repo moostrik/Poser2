@@ -82,9 +82,9 @@ def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hard
                    codec: ClipCodec = ClipCodec.HEVC, keyframe_interval: int = 0) -> list[str]:
     """ffmpeg's output options for a picture track on `hardware` (not AUTO): exact, lossless, on the GPU or the CPU;
     lossy at the producer's `quality` in the recorder's `codec`; at the recorder's `codec` and `quality` (0: the
-    encoder's default). A 12-bit picture is HEVC, on the iGPU or the CPU, and HEVC is tagged `hvc1`. A gray picture's stream is tagged full
-    range, as its codes are. No picture has B-frames: its frames are stored in their order. A keyframe every `keyframe_interval` frames exactly (0: as the encoder likes).
-    Raises ValueError where `hardware` has no encoder that holds the picture."""
+    encoder's default). A 12-bit picture is HEVC, on the iGPU or the CPU, and HEVC is tagged `hvc1`. A gray
+    picture's stream is tagged full range, as its codes are. No picture has B-frames: its frames are stored in their
+    order. A keyframe every `keyframe_interval` frames exactly (0: as the encoder likes). Raises ValueError where `hardware` has no encoder that holds the picture."""
     twelve: bool = pixel_format == PixelFormat.GRAY12
     pix_fmt: str = 'p012le' if twelve else 'nv12' if pixel_format == PixelFormat.GRAY else 'yuv420p'
     if twelve and hardware == Hardware.GPU:
