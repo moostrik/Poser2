@@ -61,6 +61,7 @@ class PlayerSettings(BaseSettings):
     seek_frame:         Field[int]              = Field(-1, visible=False, saved=False, description="Camera 0's frame to go to, on the timeline; -1 otherwise")
     in_out:             Field[list[float]]      = Field([0.0, 1.0], widget=Widget.timeline, options=playhead, drag=scrub, seek=seek, saved=False, label="In / Out", block=True,
                                                         description="In and out markers, fractions of the length (0-1); kept per recording")
+    keep_markers:       Field[bool]             = Field(True, access=Field.INIT, visible=False, description="Keep the in and out markers per recording, in its in_out.json")
     current_chunk:      Field[int]              = Field(0, access=Field.DISPLAY, block=True, description="Current chunk")
     max_chunks:         Field[int]              = Field(0, access=Field.DISPLAY, description="Total chunks")
     video_path:         Field[str]              = Field("recordings", access=Field.INIT, block=True, description="Video recordings directory")
@@ -775,7 +776,7 @@ class Player(Thread):
     def _on_in_out(self, _=None) -> None:
         with self.playback_lock:
             self.timeline = Timeline.of(self.timeline.chunk_frames, self.settings.in_out)
-        if self._loading_markers:
+        if self._loading_markers or not self.settings.keep_markers:
             return
         folder: RecordingFolder | None = self.folders.get(self.settings.folder)
         if folder is not None:
@@ -848,7 +849,7 @@ class Player(Thread):
             return
         self._loading_markers = True
         try:
-            self.settings.in_out = folder.read_markers()
+            self.settings.in_out = folder.read_markers() if self.settings.keep_markers else [0.0, 1.0]
         finally:
             self._loading_markers = False
         with self.playback_lock:

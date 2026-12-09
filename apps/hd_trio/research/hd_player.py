@@ -3,15 +3,18 @@ played by the recording player (`modules.recording`'s `Player`): each camera's f
 times, decoded by ffmpeg on the CPU, or on the chip `--decoder` names when its trial decode passes there. A
 recording is opened with the `open` button, which asks in a folder dialog, or from the command line; without one HD
 player opens the last recording it opened, and where there is none its window holds only the `open` button. The
-dialog starts in the last opened recording's version folder (`LastRecording`). Without a console, as built, it logs to `hd_player.log` beside `last_recording.txt`.
+dialog starts in the last opened recording's version folder (`LastRecording`). Without a console, as built, it logs to
+`hd_player.log` beside `last_recording.txt`.
 
     python -m apps.hd_trio.research.hd_player [RECORDING] [--height PIXELS] [--decoder CPU|iGPU|GPU]
 
-The top row holds the `open` button and a checkbox per track the recording holds; an unchecked track is hidden and
-goes on being decoded. The bottom row holds the play/pause button, the timeline, which seeks (click or drag it), and
-the previous and next frame buttons. Keys: space plays and pauses, the left and right arrows (or `,` and `.`) step a
-frame, the up and down arrows (or `[` and `]`) jump 10 s, `o` opens another
-recording, `q` or Esc quits. Playback loops at the end.
+The top row holds the `open` and `?` (help) buttons and a checkbox per track the recording holds, the first nine
+numbered; an unchecked track is hidden and goes on being decoded. The bottom row holds the play/pause button, the
+timeline, which seeks (click or drag it), and the previous and next frame buttons. The keys are `COMMANDS`, one per
+command; the help shows them over the picture. The in and out markers are the recording player's (`in_out`), not
+kept between runs: `o` puts the out marker after the frame shown, so that frame plays; a marker's bracket drags, the
+picture following it, and dragged to the recording's end it is undone. Playback loops between the markers. The
+window's close button quits.
 
 The tracks HD player knows are drawn: `color` under everything, `segmentation_masks` tinted where `segmentation_boxes`
 puts each tile, those boxes, `tracklets` (each box with its id), `players` (their box and slot) and `poses`. A line
@@ -23,6 +26,7 @@ import sys
 import time
 from argparse import ArgumentParser
 from dataclasses import dataclass
+from enum import IntEnum
 from pathlib import Path
 from threading import Event, Lock
 from typing import Any
@@ -41,7 +45,7 @@ logger = logging.getLogger(__name__)
 WINDOW: str = 'HD player'
 CHUNK: int = 0                          # a converted recording's one chunk
 MAX_CAMS: int = 8
-JUMP_SECONDS: float = 10.0
+JUMP_SECONDS: float = 1.0
 BACK_BUFFER: float = 10.0               # s of the frames played last kept to step back to, within a quarter of the free memory
 KEY_POLL: float = 0.01                  # s the window waits at most for a capture before it looks at the keys
 DECODER: Hardware = Hardware.CPU        # each seek starts its decoders, which a chip takes 3 to 6 times as long to
@@ -77,11 +81,18 @@ SKELETON: tuple[tuple[str, str], ...] = (
     ('left_elbow', 'left_wrist'), ('right_elbow', 'right_wrist'), ('left_eye', 'right_eye'), ('nose', 'left_eye'),
     ('nose', 'right_eye'), ('left_eye', 'left_ear'), ('right_eye', 'right_ear'), ('left_ear', 'left_shoulder'),
     ('right_ear', 'right_shoulder'))
-LEFT: tuple[int, ...] = (2424832, 81, ord(','))         # the keys, as cv2.pollKey gives them on Windows and Linux
-RIGHT: tuple[int, ...] = (2555904, 83, ord('.'))
-UP: tuple[int, ...] = (2490368, 82, ord(']'))
-DOWN: tuple[int, ...] = (2621440, 84, ord('['))
+WINDOWS: bool = sys.platform == 'win32'
+LEFT: int = 2424832 if WINDOWS else 81  # the arrows, as cv2.pollKey gives them; on Linux they share codes with capitals
+RIGHT: int = 2555904 if WINDOWS else 83
+UP: int = 2490368 if WINDOWS else 82
+DOWN: int = 2621440 if WINDOWS else 84
+NUMBERED_TRACKS: int = 9                # the tracks the keys 1 to 9 toggle, in their checkbox order
+MARKER_COLOR: tuple[int, int, int] = (0, 200, 255)
+MARKER_RANGE_COLOR: tuple[int, int, int] = (60, 80, 90)
+HANDLE_REACH: int = 6                   # px around a marker's bracket that picks it up
+HELP_OPACITY: float = 0.8
 OPEN: str = 'open'                      # the buttons' control names; a checkbox's is its track's
+HELP: str = '?'
 PLAY_PAUSE: str = 'play/pause'
 STEP_BACK: str = 'previous frame'
 STEP: str = 'next frame'
@@ -279,6 +290,52 @@ class Control:
         return self.x0 <= x < self.x1 and self.y0 <= y < self.y1
 
 
+class Act(IntEnum):
+    """What a key does."""
+    PLAY_PAUSE = 0
+    STEP_BACK = 1
+    STEP = 2
+    JUMP_BACK = 3
+    JUMP = 4
+    SET_IN = 5
+    SET_OUT = 6
+    GO_TO_IN = 7
+    GO_TO_OUT = 8
+    TRACK = 9
+    HELP = 10
+
+
+@dataclass(frozen=True)
+class Command:
+    """A key HD player answers: its codes as cv2.pollKey gives them, its name in the help and what it does."""
+    act: Act
+    codes: tuple[int, ...]
+    key: str
+    does: str
+
+
+COMMANDS: tuple[Command, ...] = (
+    Command(Act.PLAY_PAUSE, (ord(' '),), 'space', 'play, pause'),
+    Command(Act.STEP_BACK, (LEFT,), 'left', 'one frame back'),
+    Command(Act.STEP, (RIGHT,), 'right', 'one frame forward'),
+    Command(Act.JUMP_BACK, (DOWN,), 'down', 'one second back'),
+    Command(Act.JUMP, (UP,), 'up', 'one second forward'),
+    Command(Act.SET_IN, (ord('i'),), 'i', 'in marker at this frame'),
+    Command(Act.SET_OUT, (ord('o'),), 'o', 'out marker after this frame'),
+    Command(Act.GO_TO_IN, (ord('I'),), 'shift+i', 'go to the in marker'),
+    Command(Act.GO_TO_OUT, (ord('O'),), 'shift+o', 'go to the out marker'),
+    Command(Act.TRACK, tuple(ord(str(n)) for n in range(1, NUMBERED_TRACKS + 1)), '1-9', 'show or hide the track of that number'),
+    Command(Act.HELP, (ord('?'),), '?', 'show or hide this help'),
+)
+MOUSE_HELP: tuple[tuple[str, str], ...] = (
+    ('open', 'open another recording'),
+    ('a checkbox', 'show or hide its track'),
+    ('the timeline', 'click or drag to go to a moment'),
+    ('a marker', 'drag to move it; to the start or end to undo it'),
+    ('close the window', 'quit'),
+)
+
+
 # ── The player ────────────────────────────────────────────────────────
 
 class LastRecording:
@@ -356,6 +413,9 @@ class HdPlayer:
         self._dragging: bool = False
         self._resume: bool = False              # a drag of the timeline plays on when let go
         self._open_asked: bool = False
+        self.help: bool = False                     # the help shows over the picture
+        self._handle: int = -1                      # the marker dragged: 0 in, 1 out, -1 none
+        self._handle_place: int = 0                 # where the dragged marker is, as a frame
         self._window: bool = False                  # the window is made
         self._window_for: Recording | None = None
         self._image: np.ndarray | None = None
@@ -379,6 +439,7 @@ class HdPlayer:
         settings.fps = recording.fps
         settings.back_buffer = True
         settings.back_buffer_length = BACK_BUFFER
+        settings.keep_markers = False           # HD player keeps no markers between runs
         settings.initialize()
         settings.folder = folder.name
         player = Player(settings, recording.num_cams, recording.needs, str(folder.parent))
@@ -442,24 +503,135 @@ class HdPlayer:
         """The timeline dragged to `x`: the frame under it, shown paused."""
         if self.settings is None or self.recording is None:
             return
+        self._show_place(self._place_at(x))
+
+    def _place_at(self, x: int) -> int:
+        """The frame under `x` on the timeline."""
+        assert self.recording is not None
         _, _, left, right = self._timeline
-        self.place = min(max(int((x - left) * self.recording.places / max(right - left, 1)), 0), self.recording.places - 1)
+        return min(max(int((x - left) * self.recording.places / max(right - left, 1)), 0), self.recording.places - 1)
+
+    def _x_of(self, place: int) -> int:
+        """Where frame `place` starts on the timeline, in the window."""
+        assert self.recording is not None
+        _, _, left, right = self._timeline
+        return left + int(round(place / max(self.recording.places, 1) * (right - left)))
+
+    def _show_place(self, place: int) -> None:
+        """Frame `place`, shown paused while the timeline or a marker is dragged."""
+        assert self.settings is not None and self.recording is not None
+        self.place = min(max(place, 0), self.recording.places - 1)
         self.settings.scrub = (self.place + 0.25) / self.recording.places      # within the place: the player rounds
         self._changed()
 
+    def _handle_at(self, x: int) -> int:
+        """The set marker whose bracket is under `x`: 0 in, 1 out, -1 none."""
+        if not self.markers_set():
+            return -1
+        first, end = self.markers()
+        reach: list[tuple[int, int]] = [(abs(x - self._x_of(place)), handle) for handle, place in enumerate((first, end))]
+        distance, handle = min(reach)
+        return handle if distance <= HANDLE_REACH else -1
+
+    def drag_handle(self, x: int) -> None:
+        """The dragged marker to `x`; the picture shows its frame: the in marker's, or the last before the out."""
+        assert self.recording is not None
+        places: int = self.recording.places
+        _, _, left, right = self._timeline
+        if self._handle == 0:
+            self._handle_place = 0 if x <= left + HANDLE_REACH else self._place_at(x)
+            self._show_place(self._handle_place)
+        else:
+            self._handle_place = places if x >= right - HANDLE_REACH else self._place_at(x) + 1
+            self._show_place(self._handle_place - 1)
+
+    def drop_handle(self) -> None:
+        """The dragged marker set where it was let go; at the recording's end it is undone."""
+        assert self.settings is not None and self.recording is not None
+        places: int = self.recording.places
+        first, end = self.markers()
+        if self._handle == 0:
+            first = min(self._handle_place, end - 1)
+        else:
+            end = max(self._handle_place, first + 1)
+        self.settings.in_out = [first / places, end / places]
+        self._handle = -1
+
+    def markers(self) -> tuple[int, int]:
+        """The in marker's frame and the out marker's, the frame after the last one played; the recording's ends
+        where none is set."""
+        if self.settings is None or self.recording is None:
+            return 0, 0
+        places: int = self.recording.places
+        a, b = sorted(self.settings.in_out)
+        return round(a * places), max(round(b * places), round(a * places) + 1)
+
+    def markers_set(self) -> bool:
+        if self.recording is None:
+            return False
+        first, end = self.markers()
+        return first > 0 or end < self.recording.places
+
+    def set_in(self) -> None:
+        """The in marker at the frame shown; an out marker before it goes."""
+        if self.settings is None or self.recording is None:
+            return
+        _, end = self.markers()
+        places: int = self.recording.places
+        self.settings.in_out = [self.place / places, end / places if end > self.place else 1.0]
+        self._changed()
+
+    def set_out(self) -> None:
+        """The out marker after the frame shown, so it plays; an in marker after it goes."""
+        if self.settings is None or self.recording is None:
+            return
+        first, _ = self.markers()
+        places: int = self.recording.places
+        self.settings.in_out = [first / places if first <= self.place else 0.0, (self.place + 1) / places]
+        self._changed()
+
+    def go_to_in(self) -> None:
+        self.seek(self.markers()[0])
+
+    def go_to_out(self) -> None:
+        """The last frame before the out marker."""
+        self.seek(self.markers()[1] - 1)
+
+    def toggle_track(self, number: int) -> None:
+        """The track of checkbox `number`, from 1, shown or hidden."""
+        if self.recording is not None and 1 <= number <= min(len(self.recording.tracks), NUMBERED_TRACKS):
+            track: str = self.recording.tracks[number - 1]
+            self.shown[track] = not self.shown.get(track, True)
+            self._tiles.clear()
+            self._changed()
+
+    def toggle_help(self) -> None:
+        self.help = not self.help
+        self._changed()
+
     def key(self, key: int) -> None:
-        if key == ord(' '):
+        """A key as cv2.pollKey gives it: what `COMMANDS` says it does; any other key does nothing."""
+        command: Command | None = next((c for c in COMMANDS if key in c.codes), None)
+        if command is None:
+            return
+        if command.act == Act.PLAY_PAUSE:
             self.toggle()
-        elif key in LEFT:
-            self.step(-1)
-        elif key in RIGHT:
-            self.step(1)
-        elif key in UP:
-            self.jump(JUMP_SECONDS)
-        elif key in DOWN:
-            self.jump(-JUMP_SECONDS)
-        elif key == ord('o'):
-            self._open_asked = True
+        elif command.act in (Act.STEP_BACK, Act.STEP):
+            self.step(1 if command.act == Act.STEP else -1)
+        elif command.act in (Act.JUMP_BACK, Act.JUMP):
+            self.jump(JUMP_SECONDS if command.act == Act.JUMP else -JUMP_SECONDS)
+        elif command.act == Act.SET_IN:
+            self.set_in()
+        elif command.act == Act.SET_OUT:
+            self.set_out()
+        elif command.act == Act.GO_TO_IN:
+            self.go_to_in()
+        elif command.act == Act.GO_TO_OUT:
+            self.go_to_out()
+        elif command.act == Act.TRACK:
+            self.toggle_track(key - ord('0'))
+        elif command.act == Act.HELP:
+            self.toggle_help()
 
     def click(self, x: int, y: int) -> None:
         """A click on a control: a button pressed, or a checkbox toggled."""
@@ -467,6 +639,8 @@ class HdPlayer:
             if control.hit(x, y):
                 if control.name == OPEN:
                     self._open_asked = True
+                elif control.name == HELP:
+                    self.toggle_help()
                 elif control.name == PLAY_PAUSE:
                     self.toggle()
                 elif control.name in (STEP_BACK, STEP):
@@ -480,21 +654,34 @@ class HdPlayer:
     def _on_mouse(self, event: int, x: int, y: int, _flags: int, _param: Any) -> None:
         top, bottom, left, right = self._timeline
         if event == cv2.EVENT_LBUTTONDOWN:
-            if top <= y < bottom and left <= x < right and self.settings is not None:
+            if top <= y < bottom and left - HANDLE_REACH <= x < right + HANDLE_REACH and self.settings is not None:
                 self._dragging = True
                 self._resume = not self.settings.pause
                 self.settings.pause = True
-                self.scrub(x)
+                self._handle = self._handle_at(x)
+                if self._handle >= 0:
+                    self.drag_handle(x)
+                else:
+                    self.scrub(x)
             else:
                 self.click(x, y)
         elif event == cv2.EVENT_MOUSEMOVE and self._dragging:
-            self.scrub(x)
+            if self._handle >= 0:
+                self.drag_handle(x)
+            else:
+                self.scrub(x)
         elif event == cv2.EVENT_LBUTTONUP and self._dragging:
             self._dragging = False
             if self.settings is not None:
-                self.settings.scrub = -1.0
-                if self._resume:
-                    self.settings.pause = False
+                if self._handle >= 0:
+                    self.drop_handle()
+                    if self._resume:
+                        self.settings.pause = False     # before the let go: playing, the player goes on from the in marker
+                    self.settings.scrub = -1.0
+                else:
+                    self.settings.scrub = -1.0
+                    if self._resume:
+                        self.settings.pause = False
                 self._changed()
 
     # ── The window ────────────────────────────────────────────────────
@@ -517,7 +704,7 @@ class HdPlayer:
                 self._image = self.compose()
                 cv2.imshow(WINDOW, self._image)
             key: int = cv2.pollKey()
-            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1 or key in (ord('q'), 27):
+            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 break
             if key != -1:
                 self.key(key)
@@ -536,8 +723,8 @@ class HdPlayer:
         if self.recording is None:
             width: int = 3 * self.height
             body: np.ndarray = np.zeros((self.height, width, 3), np.uint8)
-            _text(body, f'No recording: press {OPEN} (or o)', (24, self.height // 2), 0.7, DIM_COLOR)
-            return np.vstack((self._top_row(width), body))
+            _text(body, f'No recording: press {OPEN}', (24, self.height // 2), 0.7, DIM_COLOR)
+            return self._with_help(np.vstack((self._top_row(width), body)))
         with self._lock:
             captures: dict[int, Capture] = dict(self._captures)
         first: Capture | None = captures.get(self.recording.cam_ids[0])
@@ -568,23 +755,44 @@ class HdPlayer:
         top: np.ndarray = self._top_row(width)
         readout: np.ndarray = self._readout(width)
         bottom: np.ndarray = self._bottom_row(width, TOP_HEIGHT + strip.shape[0] + under.shape[0] + READOUT_HEIGHT)
-        return np.vstack((top, strip, under, readout, bottom))
+        return self._with_help(np.vstack((top, strip, under, readout, bottom)))
+
+    def _with_help(self, image: np.ndarray) -> np.ndarray:
+        """`image` with the help over it under the top row, when it shows: each key of `COMMANDS`, then the mouse's."""
+        if not self.help:
+            return image
+        lines: list[tuple[str, str]] = [(c.key, c.does) for c in COMMANDS] + [('', '')] + list(MOUSE_HELP)
+        area: np.ndarray = image[TOP_HEIGHT:]
+        shade: np.ndarray = area.copy()
+        height: int = min(area.shape[0], 24 + len(lines) * 22)
+        cv2.rectangle(shade, (0, 0), (min(area.shape[1], 560), height), (0, 0, 0), -1)
+        cv2.addWeighted(shade, HELP_OPACITY, area, 1.0 - HELP_OPACITY, 0, dst=area)
+        for i, (key, does) in enumerate(lines):
+            y: int = 28 + i * 22
+            if y > area.shape[0]:
+                break
+            _text(area, key, (16, y), 0.5)
+            _text(area, does, (180, y), 0.5, DIM_COLOR if not key else TEXT_COLOR)
+        return image
 
     def _top_row(self, width: int) -> np.ndarray:
         row: np.ndarray = np.full((TOP_HEIGHT, width, 3), BAR_COLOR, np.uint8)
         controls: list[Control] = [control for control in self._controls if control.y0 > 0]     # the bottom row's
         x: int = 8
-        label_width: int = cv2.getTextSize(OPEN, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
-        cv2.rectangle(row, (x, 6), (x + label_width + 16, TOP_HEIGHT - 6), TEXT_COLOR, 1)
-        _text(row, OPEN, (x + 8, TOP_HEIGHT - 12), 0.5)
-        controls.append(Control(OPEN, x, 0, x + label_width + 16, TOP_HEIGHT))
-        x += label_width + 32
-        for track in self.recording.tracks if self.recording is not None else []:
+        for name in (OPEN, HELP):
+            label_width: int = cv2.getTextSize(name, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
+            cv2.rectangle(row, (x, 6), (x + label_width + 16, TOP_HEIGHT - 6), TEXT_COLOR, 1)
+            _text(row, name, (x + 8, TOP_HEIGHT - 12), 0.5)
+            controls.append(Control(name, x, 0, x + label_width + 16, TOP_HEIGHT))
+            x += label_width + 24
+        x += 8
+        for number, track in enumerate(self.recording.tracks if self.recording is not None else [], 1):
             box_top: int = (TOP_HEIGHT - 14) // 2
             cv2.rectangle(row, (x, box_top), (x + 14, box_top + 14), TEXT_COLOR, 1)
             if self.shown.get(track, True):
                 cv2.rectangle(row, (x + 3, box_top + 3), (x + 11, box_top + 11), TEXT_COLOR, -1)
-            label: int = _text(row, track, (x + 20, box_top + 12), 0.45, TEXT_COLOR if self.shown.get(track, True) else DIM_COLOR)
+            numbered: str = f'{number} {track}' if number <= NUMBERED_TRACKS else track
+            label: int = _text(row, numbered, (x + 20, box_top + 12), 0.45, TEXT_COLOR if self.shown.get(track, True) else DIM_COLOR)
             controls.append(Control(track, x, 0, x + 20 + label, TOP_HEIGHT))
             x += 34 + label
         version: str = f'HD player {self.version}'
@@ -601,7 +809,7 @@ class HdPlayer:
         _text(row, f'{self.recording.folder.name}   frame {self.place} / {self.recording.places - 1}   '
                    f'{self.recording.time(self.place):8.3f} s{timing}   {state}   decoded on {self.decoder.value}',
               (8, 18), 0.5)
-        keys: str = 'space play/pause   <- -> step   up/down 10 s   o open   q quit'
+        keys: str = '? help'
         _text(row, keys, (width - cv2.getTextSize(keys, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1)[0][0] - 8, 18), 0.4, DIM_COLOR)
         return row
 
@@ -617,9 +825,23 @@ class HdPlayer:
         timeline: np.ndarray = row[:, left:right]
         span: int = right - left
         at: int = int(round(self.place / max(self.recording.places - 1, 1) * (span - 1)))
-        timeline[4:TIMELINE_HEIGHT - 4, :at + 1] = PLAYED_COLOR
-        cv2.line(timeline, (at, 0), (at, TIMELINE_HEIGHT - 1), TEXT_COLOR, 2)
         self._timeline = (top, top + TIMELINE_HEIGHT, left, right)
+        first, end = self.markers()
+        if self._handle == 0:
+            first = min(self._handle_place, end - 1)
+        elif self._handle == 1:
+            end = max(self._handle_place, first + 1)
+        marked: bool = self._handle >= 0 or self.markers_set()
+        x_in, x_out = self._x_of(first) - left, self._x_of(end) - left
+        if marked:
+            timeline[4:TIMELINE_HEIGHT - 4, x_in:x_out] = MARKER_RANGE_COLOR
+        timeline[8:TIMELINE_HEIGHT - 8, :at + 1] = PLAYED_COLOR
+        if marked:
+            for x, way in ((x_in, 1), (min(x_out, span - 1), -1)):     # a bracket each: [ at in, ] at out
+                cv2.line(timeline, (x, 1), (x, TIMELINE_HEIGHT - 2), MARKER_COLOR, 2)
+                cv2.line(timeline, (x, 1), (x + way * 5, 1), MARKER_COLOR, 2)
+                cv2.line(timeline, (x, TIMELINE_HEIGHT - 2), (x + way * 5, TIMELINE_HEIGHT - 2), MARKER_COLOR, 2)
+        cv2.line(timeline, (at, 0), (at, TIMELINE_HEIGHT - 1), TEXT_COLOR, 2)
         self._controls = [control for control in self._controls if control.y0 == 0]     # the top row's
         self._controls += [Control(name, x, top, x + BUTTON_WIDTH, top + TIMELINE_HEIGHT) for name, x in buttons]
         return row

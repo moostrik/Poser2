@@ -147,7 +147,8 @@ frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latenc
 - Not recorded: the reprojection, the rotation and `view_tilt` (a playback makes its own, from the recorded tilt, the
   app's rotation and its `view_tilt`), the camera pipeline, the camera's settings.
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
-  of settings file; not in the chunks: a recording is many files, each finished once, at the stop.
+  of settings file; not in the chunks: a recording is many files, each finished once, at the stop. A player with
+  `keep_markers` off neither reads nor writes the file, and opens each recording with the markers at its ends.
 
 The segmentation masks are lossy at the encoder's default quality, as the color is: a mask is estimated from the
 color, so it holds no finer edge than the color it comes from. Measured on one camera of a recorded hd_trio session

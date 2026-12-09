@@ -7,10 +7,11 @@ import time
 import unittest
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from apps.hd_trio.research.convert_recording import convert
-from apps.hd_trio.research.hd_player import OPEN, PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
+from apps.hd_trio.research.hd_player import HELP, OPEN, PLAY_PAUSE, READOUT_HEIGHT, STEP, STEP_BACK, TIMELINE_HEIGHT, TOP_HEIGHT, HdPlayer, \
     LastRecording, Recording, draw_mask, draw_players, draw_pose, draw_tracklets, line_text
 from apps.hd_trio.research.tests.test_convert_recording import make_clip
 from modules.video import Hardware, available
@@ -44,7 +45,7 @@ class HdPlayerTest(unittest.TestCase):
     def test_without_a_recording_the_window_holds_the_open_button(self) -> None:
         image = self.player.compose()
         self.assertEqual(image.shape, (TOP_HEIGHT + 96, 3 * 96, 3))
-        self.assertEqual([control.name for control in self.player._controls], [OPEN])
+        self.assertEqual([control.name for control in self.player._controls], [OPEN, HELP])
 
     def test_a_converted_recording_plays_its_cameras_side_by_side(self) -> None:
         recording = Recording(self.target)
@@ -103,6 +104,66 @@ class HdPlayerTest(unittest.TestCase):
         image = self.player.compose()
         self.assertEqual(int(image[TOP_HEIGHT + 30:TOP_HEIGHT + 96].max()), 0)     # below the camera's label
 
+
+    def test_i_and_o_set_the_markers_around_the_frame_shown_and_shift_goes_to_them(self) -> None:
+        self.assertTrue(self.player.open(self.target))
+        self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
+        self.player.toggle()
+        self.player.seek(10)
+        self.player.key(ord('i'))
+        self.player.seek(29)
+        self.player.key(ord('o'))
+        self.assertEqual(self.player.settings.in_out, [10 / 40, 30 / 40])      # out after the frame shown: 29 plays
+        self.assertEqual(self.player.markers(), (10, 30))
+        self.player.key(ord('I'))
+        self.assertEqual(self.player.place, 10)
+        self.player.key(ord('O'))
+        self.assertEqual(self.player.place, 29)
+        self.player.seek(35)
+        self.player.key(ord('i'))                                             # in past the out marker: the out goes
+        self.assertEqual(self.player.markers(), (35, 40))
+        self.assertFalse((self.target / 'in_out.json').exists())
+
+    def test_a_marker_dragged_to_the_end_is_undone(self) -> None:
+        self.assertTrue(self.player.open(self.target))
+        self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
+        self.player.toggle()
+        self.player.seek(10)
+        self.player.key(ord('i'))
+        image = self.player.compose()
+        top, _, left, _ = self.player._timeline
+        self.assertTrue(self.player.markers_set())
+        x: int = self.player._x_of(10)
+        self.player._on_mouse(cv2.EVENT_LBUTTONDOWN, x, top + 5, 0, None)
+        self.assertEqual(self.player._handle, 0)
+        self.player._on_mouse(cv2.EVENT_MOUSEMOVE, left - 20, top + 5, 0, None)
+        self.player._on_mouse(cv2.EVENT_LBUTTONUP, left - 20, top + 5, 0, None)
+        self.assertEqual(self.player.markers(), (0, 40))
+        self.assertFalse(self.player.markers_set())
+        self.assertEqual(image.ndim, 3)
+
+    def test_only_the_commands_keys_act_and_numbers_toggle_the_tracks_in_order(self) -> None:
+        self.assertTrue(self.player.open(self.target))
+        self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
+        tracks: list[str] = self.player.recording.tracks if self.player.recording is not None else []
+        self.player.key(ord(str(len(tracks))))
+        self.assertFalse(self.player.shown[tracks[-1]])
+        self.assertTrue(all(self.player.shown[track] for track in tracks[:-1]))
+        self.player.key(ord(str(len(tracks))))
+        self.player.key(ord(str(len(tracks) + 1)))                            # no track of that number
+        self.assertTrue(all(self.player.shown.values()))
+        self.player.key(ord('?'))
+        self.assertTrue(self.player.help)
+        before = (dict(self.player.shown), self.player.settings.in_out if self.player.settings else None,
+                  self.player.paused, self.player.help)
+        for key in (ord('q'), 27, ord('h'), ord(','), ord('.'), ord('['), ord(']'), ord('x'), ord('Q'), ord('S')):
+            self.player.key(key)
+        self.assertFalse(self.player._open_asked)
+        self.assertEqual((dict(self.player.shown), self.player.settings.in_out if self.player.settings else None,
+                          self.player.paused, self.player.help), before)
+        with_help = self.player.compose()
+        self.player.key(ord('?'))
+        self.assertFalse(np.array_equal(with_help, self.player.compose()))
 
     def test_an_opened_recording_is_where_the_next_dialog_starts(self) -> None:
         self.assertIsNone(self.last.start())

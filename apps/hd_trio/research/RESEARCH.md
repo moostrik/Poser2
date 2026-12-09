@@ -85,7 +85,12 @@ and next frame buttons. OpenCV's Win32 window has no button, checkbox or full-wi
 and clicked. An unchecked track is only hidden: it keeps being decoded, so a click shows it at once. Each known track
 has its drawing (boxes with their `track_id`, players marked on their box, poses, the mask tinted on the CPU at the
 drawn size, the mask boxes); a line track it does not know gets its checkbox and its values as text under its camera.
-The keys are in [RESEARCH_DATA.md](RESEARCH_DATA.md#watching-a-recording). The last opened recording is kept in
+The keys are in [RESEARCH_DATA.md](RESEARCH_DATA.md#watching-a-recording), one per command, from one table in
+`hd_player.py` (`COMMANDS`) that the key handling reads and the help draws; a key not in it does nothing, and the
+window's close button quits. The in and out markers are the recording player's (`PlayerSettings.in_out`), with its
+`keep_markers` off: HD player neither reads nor writes `in_out.json`. `o` puts the out marker after the frame shown,
+as the out marker is exclusive. A bracket dragged shows its frame through the player's `scrub` and sets the marker
+when let go, so a drag writes the marker once; let go while playing, playback goes on from the in marker. The last opened recording is kept in
 `%LOCALAPPDATA%\HD player\last_recording.txt` (`LastRecording`): HD player has no settings, and its build folder is
 replaced at each build. A recording given on the command line counts as opened. At start HD player opens the one on
 the command line, else the last opened one; with neither, or when it is gone, the window holds only the `open` button,
