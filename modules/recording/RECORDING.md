@@ -63,8 +63,11 @@ alone:
 A picture track's `.mp4` plays in any player at a constant `fps`, H.264 (`avc1`) or HEVC (`hvc1`); a frame lost live is a frame
 missing from it, so another player shows the rest a frame early **(deduction)**, while ours plays the recorded times
 from its captures. A picture track is written fragmented in the temp folder, so a crash leaves what came before it
-readable, and copied when the chunk ends into a plain `.mp4` with its index and frame count (`finish_chunk`); a
-fragmented file has no frame count ffprobe reads without a scan.
+readable, and copied at the stop into a plain `.mp4` with its index and frame count (`finish_chunk`); a
+fragmented file has no frame count ffprobe reads without a scan. The recorder writes one chunk, `000`, from start to
+stop; a folder of several chunks, as old recordings are, plays them in order. The copy at the stop is a stream copy
+of each picture track's whole file, on a thread per camera: the stop of a long recording copies all of it, and the
+disk holds both copies until it is done.
 
 ### The tracks
 
@@ -144,7 +147,7 @@ frame,timestamp,color,color_latency,readings,readings_latency,depth,depth_latenc
 - Not recorded: the reprojection, the rotation and `view_tilt` (a playback makes its own, from the recorded tilt, the
   app's rotation and its `view_tilt`), the camera pipeline, the camera's settings.
 - The in and out markers are the recording's, in `in_out.json` in its folder, so they survive a restart and a change
-  of settings file; not in the chunks: a recording is many files, each written once, when its chunk ends.
+  of settings file; not in the chunks: a recording is many files, each finished once, at the stop.
 
 The segmentation masks are lossy at the encoder's default quality, as the color is: a mask is estimated from the
 color, so it holds no finer edge than the color it comes from. Measured on one camera of a recorded hd_trio session
@@ -217,7 +220,7 @@ frames to the uploader first, and the recorder takes the tracklets from the uplo
 the PC detector's, whichever the app uses. The app hands the recorder the headers of the producers it built
 (`Recorder(settings, num_cams, codecs, …)`), so a recording holds the app's tracks only. A recording starts and ends
 by the settings' start and stop buttons or by `start_recording(name)` and `end_recording()`, which the buttons call,
-the start with the settings' `name`, its folder's; `split_chunk()` is the split button's. `start()` and `stop()` are
+the start with the settings' `name`, its folder's. `start()` and `stop()` are
 the recorder's thread's.
 
 The rules the recorder keeps, each with its reason:
@@ -236,10 +239,7 @@ The rules the recorder keeps, each with its reason:
 | The join's inbox is not bounded; its length shows on the panel         | a recording needs every item; `HELD` bounds what waits after the match                |
 | A capture is dropped whole, before any part of it is written           | a chunk's pictures and lines then count alike, so frame `n` is one capture            |
 | One bound for what waits for the encoders, in bytes, for all cameras   | a bound per queue grows with the cameras                                              |
-| A split cuts every camera at one capture time, in one pass             | the cameras' chunks start and end at one recorded moment, so a play runs through it   |
-| The recorder splits its own chunks, every `split_seconds`              | one recorder writes every camera and track; a recorder it shares `split` with cuts too |
-| Chunks only with `ChunkSettings`, which an app hands the recorder      | a measurement of a minute or two is one file; a run's long recordings are chunked     |
-| A stop drops a split still waiting                                     | every camera ends at the same chunk: the player plays chunk `n` of all together       |
+| One file per camera and track, from start to stop                      | written as it goes, a file holds a recording of any length; a crash keeps its fragments |
 | On stop, the captures waiting are settled by the items after it        | their tracklets and poses still come, after the last frame taken                      |
 
 What a capture went without was lost upstream, where it is counted; the join writes the capture without it, a
@@ -259,7 +259,6 @@ finished beside the next recording.
 |---------------------|-------|-----------------------------------------------------------------------------------|
 | `KEPT`              | 16    | captures waiting per camera: 320 ms at 50 fps, three times the slowest pose       |
 | `STOP_WAIT`         | 1 s   | a stopping recording takes the parts its last captures wait for                   |
-| `SPLIT_WAIT`        | 1 s   | the cameras wait for each other at a split, then every camera is cut anyway       |
 | `HELD`              | 1 GB  | what waits for the encoders: some 6 s of four cameras with depth **(deduction)**  |
 
 ## Playback
@@ -307,8 +306,8 @@ of the line tracks the app needs at its time, and the chunk's headers. The rules
 
 The cameras of a rig run unsynced, so a camera's frame of one round is up to half a frame period from camera 0's.
 Each camera plays its frames captured from half a period before camera 0's first frame of the range to half a
-period after its last; a range from a chunk's start or to its end takes every camera's whole, where the recorder
-cut them all at one time. How far the cameras play apart is `drift`, the recorded capture times of their last
+period after its last; a range from a chunk's start or to its end takes every camera's whole, where the chunks were
+cut at one time. How far the cameras play apart is `drift`, the recorded capture times of their last
 captures gone out, in ms. A clip without headers plays at `fps`.
 
 deep_flow's player decodes color to NV12 (`Player(nv12=True)`), as the camera hands it: half the bytes of BGR
@@ -375,11 +374,6 @@ tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (lo
   cuts no segmentation crop. An entry not run plays as not run, a dropped mask as its player without a mask.
 - The poses are by the recorded `track_id`, as are the recorded players. A host tracker's players, on the recorded
   tracklets, have the same ones, as it is the same tracker on the same messages as live **(deduction)**.
-
-The pose recorder of `modules/pose` (`PoseRecorder`, HDF5 per stage) is another thing: it records
-a stage's features, for the installation to play or as data. In hd_trio it records with the video: the recorder hands it the
-folder, each cut's capture time once the cut is made, and the stop (`add_start_callback`, `add_cut_callback`,
-`add_stop_callback`), so `pose_003.h5` is of chunk 3's captures.
 
 ## The package's layout
 

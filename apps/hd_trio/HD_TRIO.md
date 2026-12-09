@@ -84,12 +84,6 @@ mirrored in the file and needs no flag read to match its poses. Each OAK-D strai
 perspective, so the recordings are straight as delivered and nothing straightens them again
 ([CAMERA.md](../../modules/camera/CAMERA.md#the-contract)).
 
-The session's two recorders make one recording: the video recorder starts and stops the pose recorder
-(`connect_recorders`, `session.py`), so `pose_000.h5` is in the video's folder and holds the recording's entries. An
-entry is the poses of one set of the three cameras, with each pose's own capture time. A video recorder that fails to
-start records no poses. The pose recorder's own start records
-the poses alone.
-
 A recording holds per camera the video, the poses, the camera's tracklets as the tracker hands them on, each named
 with its player's slot, with the camera's players, as a camera that picks its players records them, and RVM's masks as
 the screens had them, one tile a camera, with each player's box
@@ -115,7 +109,7 @@ the render it steers (`sequencer`: the states card, `states`, the intro figure's
 The session (`Session`, `session.py`) is one run of the sequencer, recorded or not. Its start, on its card or by OSC's
 `/start/recording`, starts the sequencer and, with `record` on, the video recording, in a folder named after its `name`
 (OSC's `/group/id`); its stop, `/stop/recording` or the sequencer's end (its `add_end_callback`) ends both. Its
-card in the sequencer's tab holds the video and the pose recorders' cards, whose own start and stop record by hand;
+card in the sequencer's tab holds the video recorder's card, whose own start and stop record by hand;
 the card's `recording` is the video recorder's own lamp. `/global/progress`, the sequencer's progress through the
 playlist, is hd_trio's own message (`sound_extras.py`).
 

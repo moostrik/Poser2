@@ -6,11 +6,11 @@ cdd06cc4b), **(deduction)** what is inferred.
 
 `main` is the hd_trio running at the museum, the working version; deep-flow is the target. Each pipeline is rebuilt
 in turn: camera and perception, flow and render, pose. low_flow is the example. The three OAK-D cameras, one player
-each, one fluid per screen, the sequencer's states, the intro figure, the Art-Net bars, the OSC to Max and the `.h5` pose
-recordings (kept readable) stay what they are. The OAK-D keeps its reprojection (rotation, mirror, warp, not
-cylindrical). It need not look as it does today. Each topic moves its own settings into the tab of main's section
-that builds it, in the data's order (camera, perception, pose, flow, sequencer, render, inout), and updates the documents it
-makes stale.
+each, one fluid per screen, the sequencer's states, the intro figure, the Art-Net bars and the OSC to Max stay what they
+are; old `.h5` pose recordings are read only by the research converter (h5py), and hd_trio writes none
+(his card 2026-12-09). The OAK-D keeps its reprojection (rotation, mirror, warp, not cylindrical). It need not look
+as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
+(camera, perception, pose, flow, sequencer, render, inout), and updates the documents it makes stale.
 
 ## A. Checks
 
@@ -27,9 +27,10 @@ makes stale.
 | centering (built) | owed: -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
 | view per frame (built) | -sim measured: the motion 30 captures/s of 30 on the cameras with a player; owed: -sim by eye (Matthias): the view steady, the center pose's lines on the player, the intro's window on LERP |
 | density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
-| tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video, pose and osc cards in the sequencer's tab (Matthias) |
+| tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video and osc cards in the sequencer's tab (Matthias) |
 | colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
 | masks (built) | `modules/video`'s gray and 12-bit round trips: 0 and 255 (0 and 4095) back, the streams tagged full range; the codec's tests; its quality measured on a synthetic mask (RECORDING.md); owed: -sim recording a session (Matthias): ffprobe `color_range=pc` on its gray tracks, the first frames keep their color, the recorder drops no capture (the encoder budget, its drop count), each camera's `segmentation_masks` plays in any player as the player's gray silhouette in its crop; that recording on -sim with `replay_masks` on: the mask on `VIEW_0`/`VIEW_1` and the silhouette on the screens as when it was recorded, RVM greyed on the perception tab and not in the perception light; an old recording on -sim with `replay_masks` off as today |
+| chunks (built) | recording, player, hd_trio, white_space and pose tests; hd_trio -sim on `studio.json` with `replay_masks` off records one file per track, poses and masks with every capture; owed: white_space -sim record + replay (Matthias) |
 
 ## On location (later)
 

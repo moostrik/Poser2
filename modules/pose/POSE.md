@@ -32,7 +32,6 @@ The settings are `PointEstimatorSettings` (a flow app's `pose.smooth.point_estim
 | Pipeline  | `pipeline/`  | an app's stages built from its declaration, and the crossing          |
 | Window    | `window/`    | the last frames of every scalar feature, per player                   |
 | Analytics | `analytics/` | similarity and correlation between players                            |
-| Recorder  | `recorder/`  | a stage's poses to HDF5 chunks, and back                              |
 
 ## Frames, features and what is missing
 
@@ -342,10 +341,3 @@ slot for every frame.
 
 A joint that is missing is left out, not counted as still: both stack `masked_values()`. A pair with no joint
 read is NaN with score 0.0.
-
-## The recorder
-
-`PoseRecorder` writes a stage's poses to HDF5 chunks, driven by its settings' `start`, `stop` and `split`
-buttons, or called by another recorder (`start(folder)`, `cut(timestamp)`, `stop()`); `stop()` ends a
-recording, `close()` is the teardown: it ends a running one and lets go of the settings. `Player` reads them
-back. It is not the video recorder of `modules/recording`, which packs the RAW poses with the video.

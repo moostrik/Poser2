@@ -367,17 +367,7 @@
           "video_quality": 0,
           "keyframe_interval": 0,
           "video_encoder": "iGPU",
-          "temp_path": "temp",
-          "chunks": {
-            "split_seconds": 10
-          }
-        },
-        "pose": {
-          "stage": "RAW",
-          "features": [
-            "BBox",
-            "Points2D"
-          ]
+          "temp_path": "temp"
         }
       }
     },

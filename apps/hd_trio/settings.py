@@ -7,11 +7,11 @@ from modules.settings import BaseSettings, Field, Group, GroupList, Kind, Pinned
 from modules.panel import PanelSettings
 from modules.camera import CameraHealthSettings, CameraResolution, CameraSettings, ImuSettings
 from modules.camera.oakd import IrLightSettings, OakColorSensorSettings, OakDeviceSettings, OakReprojectionSettings, WarpSettings
-from modules.recording import ChunkSettings, PlayerSettings, RecorderSettings
+from modules.recording import PlayerSettings, RecorderSettings
 from modules import render
 from modules.inout import OscSoundSettings, OscReceiverSettings
 from modules.utils import Color
-from modules.pose import nodes, pipeline, trackers, analytics, PoseRecorderSettings
+from modules.pose import nodes, pipeline, trackers, analytics
 from modules.pose.window import WindowNodeSettings
 from modules.perception import BoxPredictorSettings, CameraSyncSettings, PerceptionFrameJoinSettings, PerceptionHealthSettings, Runtime, \
     PersonDetectorSettings, PlayerSelectorSettings, PoseDetectorSettings, PersonSegmenterSettings
@@ -213,19 +213,9 @@ class PoseGroup(BaseSettings):
     lerp           : Group[LerpStageSettings]                = Group(LerpStageSettings)
 
 
-class _StagePoseRecorderSettings(PoseRecorderSettings):
-    """The pose recorder's settings with the stage as this app's ``Stage``."""
-    stage: Field[Stage] = Field(Stage.RAW)
-
-
 # ---------------------------------------------------------------------------
-#  Session group (recording lifecycle: OSC, video & pose recorders)
+#  Session group (recording lifecycle: OSC and the recorder)
 # ---------------------------------------------------------------------------
-
-class _ChunkedRecorderSettings(RecorderSettings):
-    """The session's video recorder, its long recordings cut into chunks."""
-    chunks: Group[ChunkSettings] = Group(ChunkSettings, defaults={"split_seconds": 10}, description="The recording's chunks")
-
 
 class SessionGroup(BaseSettings):
     """The session, one run of the sequencer, recorded or not, and its recorders."""
@@ -234,11 +224,9 @@ class SessionGroup(BaseSettings):
     recording:     Field[bool]  = Field(False, access=Field.DISPLAY, description="Whether the video recorder records")
     name:          Field[str]   = Field("", widget=Widget.input, description="Recording group ID")
     record:        Field[bool]  = Field(True, description="Record the session")
-    split:         Field[bool]  = Field(False, widget=Widget.button, description="Split chunk", visible=False)
 
     osc:        Group[OscReceiverSettings]     = Group(OscReceiverSettings)
-    video:      Group[_ChunkedRecorderSettings] = Group(_ChunkedRecorderSettings, share=[recording])
-    pose:       Group[_StagePoseRecorderSettings] = Group(_StagePoseRecorderSettings)
+    video:      Group[RecorderSettings] = Group(RecorderSettings, share=[recording])
 
 
 # ---------------------------------------------------------------------------

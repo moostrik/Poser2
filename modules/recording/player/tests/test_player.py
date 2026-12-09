@@ -14,12 +14,12 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameType, replay
-from modules.recording import Capture, Captures, ChunkFiles, ChunkSettings, Picture, Player, PlayerSettings, Recorder, TrackHeader, read_captures
+from modules.recording import Capture, Captures, ChunkFiles, Picture, Player, PlayerSettings, Recorder, TrackHeader, read_captures
 from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
 from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, FPS, POSES, cam_frame, depth_frame, headers, player, \
-    record
+    record, record_chunks
 from modules.utils import Verdict
 
 
@@ -179,24 +179,22 @@ class TwoChunksTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)      # a stopped decoder holds its file for a moment
-        cls.recording = record(Path(cls.folder.name), [CAMERA], 1, cls.feed, chunks=True)
+        cls.recording = record_chunks(Path(cls.folder.name), [CAMERA], 1, [cls.feed(0), cls.feed(1)])
 
     @classmethod
     def tearDownClass(cls) -> None:
         cls.folder.cleanup()
 
     @classmethod
-    def feed(cls, rec: Recorder) -> None:
-        for i in range(sum(cls.COUNTS)):
-            if i == cls.COUNTS[0]:
-                time.sleep(0.2)
-                assert rec.chunk_settings is not None
-                ChunkSettings.split.fire(rec.chunk_settings)
-                wait_for(lambda: not rec.split_requested.is_set())
-                time.sleep(0.2)
-            frame = cam_frame(0, 40, 100.0 + i / FPS)
-            rec.submit(CAMERA, replace(frame, arrival=frame.timestamp + cls.LATENCY))
-            time.sleep(0.003)
+    def feed(cls, chunk: int) -> Callable[[Recorder], None]:
+        """The chunk's frames, captured on from the chunk before's."""
+        def feed(rec: Recorder) -> None:
+            first: int = sum(cls.COUNTS[:chunk])
+            for i in range(first, first + cls.COUNTS[chunk]):
+                frame = cam_frame(0, 40, 100.0 + i / FPS)
+                rec.submit(CAMERA, replace(frame, arrival=frame.timestamp + cls.LATENCY))
+                time.sleep(0.003)
+        return feed
 
     def make_player(self, back_buffer: float = 0.0) -> None:
         self.player: Player = player(Path(self.folder.name), 1, CAMERA.headers, back_buffer=back_buffer)

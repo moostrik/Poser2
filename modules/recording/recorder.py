@@ -1,21 +1,15 @@
-"""Records every camera's captures to chunked files: one ffmpeg stream per camera and picture track, and one `.csv` per
-camera and line track, as the producers' track headers name them (`TrackHeader`), files named `<cam>_<track>_<chunk>` in a
-folder named after the start time (`chunk`), written to a temp folder and, when a chunk ends, finished into the
-recording's folder (`chunk.finish_chunk`). Recording only moves named pictures and rows: each producer's `TrackCodec`
+"""Records every camera's captures, from start to stop: one ffmpeg stream per camera and picture track, and one `.csv` per
+camera and line track, as the producers' track headers name them (`TrackHeader`), files named `<cam>_<track>_000` in a
+folder named after the start time (`chunk`), written to a temp folder and, at stop, finished into the recording's folder
+(`chunk.finish_chunk`). Recording only moves named pictures and rows: each producer's `TrackCodec`
 encodes its samples, on this recorder's thread.
 
 The samples of one capture are brought together by a `RecordingJoin`, on its own thread, which this recorder's thread
 starts and stops; a completing picture track whose sample never came is written as an empty picture of its format, the
 camera's last one zeroed. What waits for the encoders, queued here and in the writers, is bounded in bytes (`HELD`);
-beyond it a capture is dropped whole, before any part of it is written, so every track of a chunk holds the same
-captures; so is a capture whose encode fails, counted and logged once a recording. A recorder given `ChunkSettings` cuts
-its recording into chunks; without them it writes one chunk from start to stop. A split cuts every camera's chunk at one
-capture time, all in one pass: a camera holds its first capture after it until every camera holds one, or for at most
-`SPLIT_WAIT`, and goes on in the new chunk with it; a stop drops a split still waiting, so every camera ends at the same
-chunk. The recorder's thread fires its own `split` every `split_seconds` of a recording, counted from its start, so the
-chunks do not drift; a `split` shared to another recorder splits that one with it. Another recorder of the session hears
-the folder of a recording that started, each cut's capture time once it is made, and the stop (`add_start_callback`,
-`add_cut_callback`, `add_stop_callback`), on this recorder's thread. On stop no completing sample is taken any more, and
+beyond it a capture is dropped whole, before any part of it is written, so every track holds the same captures; so is a
+capture whose encode fails, counted and logged once a recording. Another part of the session hears the folder of a
+recording that started and its stop (`add_start_callback`, `add_stop_callback`), on this recorder's thread. On stop no completing sample is taken any more, and
 the captures still waiting are settled by the samples that still come, for at most `STOP_WAIT`. What a capture went
 without was lost upstream and is not counted here, but for what the join says nothing upstream counts: a silent track
 or one waited for past `KEPT`, counted by track, and each track going silent and back, logged."""
@@ -59,16 +53,8 @@ class RecorderSettings(BaseSettings):
     output_path:        Field[str]              = Field("recordings", access=Field.INIT, description="Video recordings directory")
 
 
-class ChunkSettings(BaseSettings):
-    """A recording cut into chunks: their length and the button that cuts one now. An app declares it with its
-    recorder's settings only when its recordings are chunked, and hands it to the `Recorder`."""
-    split:              Field[bool]             = Field(False, widget=Widget.button, description="Split chunk")
-    split_seconds:      Field[float]            = Field(60, min=1, max=60, widget=Widget.number, description="Length of a chunk (s)")
-
-
 STOP_WAIT: float = 1.0          # s a stopping recording waits for the parts its last captures wait for
 PASS: float = 0.01              # s the recorder's thread waits at most between passes, without a wake
-SPLIT_WAIT: float = 1.0         # s the cameras wait for each other at a split, before every camera is cut anyway
 HELD: int = 1 << 30             # bytes waiting for the encoders, queued here and in the writers: 1 GB
 QUEUED_PER_TRACK: int = 1       # the samples of one capture in the join's inbox, per track
 
@@ -84,13 +70,11 @@ class RecState(Enum):
     STOP =  auto()
 
 class Recorder(Thread):
-    def __init__(self, settings: RecorderSettings, num_cams: int, codecs: Sequence[TrackCodec], data_path: str = "",
-                 chunks: ChunkSettings | None = None) -> None:
+    def __init__(self, settings: RecorderSettings, num_cams: int, codecs: Sequence[TrackCodec], data_path: str = "") -> None:
         """``codecs``: the producers the app built, whose tracks every camera records, the first that completes a capture
-        making it. ``chunks``: the recording is cut into chunks by them; None, one chunk from start to stop. Raises
-        ValueError for two tracks of one name, and where the recorder's chip has no encoder for a picture track."""
+        making it. Raises ValueError for two tracks of one name, and where the recorder's chip has no encoder for a
+        picture track."""
         super().__init__()
-        self.chunk_settings: ChunkSettings | None = chunks
         self.temp_path: Path = Path(settings.temp_path)
         self.data_path: str = data_path
 
@@ -110,7 +94,6 @@ class Recorder(Thread):
         self.pictures: list[TrackHeader] = pictures
         self.lines: list[TrackHeader] = [header for header in headers if header.kind == TrackKind.LINE]
         self.roles: dict[str, CaptureRole] = {header.name: header.role for header in headers}
-        self.anchor: str = next(header.name for header in headers if header.role == CaptureRole.COMPLETES)
         self.writers: dict[int, dict[str, StreamWriter]] = {}
         self.frames: dict[int, Queue[RecordedCapture]] = {}
         self._held_lock: Lock = Lock()
@@ -129,10 +112,9 @@ class Recorder(Thread):
         self._silent_shown: str = ''                    # as last shown on the panel
         self._missing_warnings: dict[str, DropWarning] = {header.name: DropWarning('Recorder captures', f'without {header.name}')
                                                           for header in headers}    # the captures that went without a track
-        self.rows: dict[int, ChunkWriter] = {}          # each camera's chunk's rows
+        self.rows: dict[int, ChunkWriter] = {}          # each camera's rows
         self._last: dict[int, dict[str, Picture]] = {}  # each camera's last picture of each track: an empty one's pattern
         self._infos: dict[int, dict[str, dict[str, Any]]] = {}  # and its fixed info
-        self.chunks: dict[int, int] = {}                # each camera's chunk
         self.folder_path: Path | None = None
         self._name: str = ''                            # the name the recording that starts takes for its folder
 
@@ -140,16 +122,8 @@ class Recorder(Thread):
             self.frames[c] = Queue()
             self.writers[c] = {header.name: self._writer(header) for header in pictures}
 
-        self.split_requested = Event()
-        self._split_at: float | None = None             # the capture time the chunks are cut after, while a split goes on
-        self._held: dict[int, RecordedCapture] = {}     # each camera's first capture after it, until the cut
-        self._split_request_time: float = float('-inf')
-        self._newest: dict[int, float] = {}             # each camera's newest capture handed in
-        self._split_deadline: float = 0.0
-        self._chunk_start: float = 0.0                  # when the chunk the timer counts began
         self.finishes: list[Thread] = []
         self._start_callbacks: Broadcast[[Path]] = Broadcast(name='Recorder start')
-        self._cut_callbacks: Broadcast[[float]] = Broadcast(name='Recorder cut')
         self._stop_callbacks: Broadcast[[]] = Broadcast(name='Recorder stop')
 
         self.state: RecState = RecState.IDLE
@@ -159,8 +133,6 @@ class Recorder(Thread):
 
         self.settings.bind(RecorderSettings.start, self._on_start)
         self.settings.bind(RecorderSettings.stop, self._on_stop)
-        if self.chunk_settings is not None:
-            self.chunk_settings.bind(ChunkSettings.split, self._on_split)
 
     def stop(self) -> None:
         self.stop_event.set()
@@ -168,8 +140,6 @@ class Recorder(Thread):
         self.join()
         self.settings.unbind(RecorderSettings.start, self._on_start)
         self.settings.unbind(RecorderSettings.stop, self._on_stop)
-        if self.chunk_settings is not None:
-            self.chunk_settings.unbind(ChunkSettings.split, self._on_split)
         self._waker.close()
 
     def run(self) -> None:
@@ -188,10 +158,7 @@ class Recorder(Thread):
             except Exception:
                 logger.exception("Recorder error")
 
-            wake: float = time.perf_counter() + PASS
-            if self._get_state() == RecState.REC and self.chunk_settings is not None:
-                wake = min(wake, self._chunk_start + self.chunk_settings.split_seconds)
-            self._waker.wait(wake)
+            self._waker.wait(time.perf_counter() + PASS)
 
         if self._get_state() in (RecState.REC, RecState.STOP):
             self._set_state(RecState.STOP)
@@ -213,7 +180,6 @@ class Recorder(Thread):
             self.settings.recording = False
             return
         self._start_callbacks(self.output_folder_path)
-        self._chunk_start = time.perf_counter()
         self._set_state(RecState.REC)
 
     def _writer(self, header: TrackHeader) -> StreamWriter:
@@ -225,14 +191,14 @@ class Recorder(Thread):
         return StreamWriter(header.pixel_format, header.fidelity, settings.video_encoder, settings.keyframe_interval, quality,
                             settings.video_codec)
 
-    def _files(self, cam_id: int, chunk_index: int) -> ChunkFiles:
-        """A camera's chunk's files in the temp folder."""
+    def _files(self, cam_id: int) -> ChunkFiles:
+        """A camera's files in the temp folder."""
         assert self.folder_path is not None
-        return ChunkFiles(self.folder_path, cam_id, chunk_index)
+        return ChunkFiles(self.folder_path, cam_id, 0)
 
     def _open_rows(self, cam_id: int) -> None:
-        """A camera's chunk's rows: the captures and each line track, each with its columns."""
-        self.rows[cam_id] = ChunkWriter(self._files(cam_id, self.chunks[cam_id]), self.settings.fps, self.headers)
+        """A camera's rows: the captures and each line track, each with its columns."""
+        self.rows[cam_id] = ChunkWriter(self._files(cam_id), self.settings.fps, self.headers)
 
     def _close_rows(self, cam_id: int | None = None) -> None:
         for c in [cam_id] if cam_id is not None else list(self.rows):
@@ -264,33 +230,23 @@ class Recorder(Thread):
                     break
         with self._held_lock:
             self._queued_bytes = 0
-            self._newest.clear()
         self._queue_warned = False
         self._fault_logged = False
         with self._silent_lock:
             self._silent.clear()
-        self._split_at = None
-        self._held.clear()
-        self.split_requested.clear()
         for c in range(self.num_cams):
-            self.chunks[c] = 0
             self._last[c] = {}
             self._infos[c] = {}
             for name, writer in self.writers[c].items():
-                writer.start(str(self._files(c, 0).picture(name)), self.settings.fps)
+                writer.start(str(self._files(c).picture(name)), self.settings.fps)
             self._open_rows(c)
 
         logger.info("Recorder started to %s", self.output_folder_path)
 
     def _close_recording(self) -> None:
         """No completing sample is taken any more; the captures waiting are settled by the samples that still come,
-        for at most `STOP_WAIT`, which only a track that stopped with the recording runs out. A split still waiting
-        is dropped: every camera's held capture goes into its current chunk, before its queue."""
-        self.split_requested.clear()
-        self._split_at = None
-        for c, capture in sorted(self._held.items()):
-            self._write_capture(c, capture)
-        self._held.clear()
+        for at most `STOP_WAIT`, which only a track that stopped with the recording runs out. Each camera's files are
+        then finished into the recording's folder, each on its own thread, and the stop waits for them."""
         deadline: float = time.perf_counter() + STOP_WAIT
         while self.recording_join.waiting and time.perf_counter() < deadline:
             self._write_queued()
@@ -304,7 +260,7 @@ class Recorder(Thread):
 
         self._close_rows()
         for c in range(self.num_cams):
-            self._finish_chunk(c, self.chunks.get(c, 0))
+            self._finish(c)
         for finish in self.finishes:
             finish.join()
         self.finishes.clear()
@@ -314,31 +270,20 @@ class Recorder(Thread):
         self._update_counts()
         logger.info("Recorder stopped")
 
-    def _split_camera(self, cam_id: int) -> None:
-        """Cut a camera's chunk, on the recorder's thread, between its captures: its tracks go on in the next chunk
-        together."""
-        old_chunk: int = self.chunks[cam_id]
-        self.chunks[cam_id] = old_chunk + 1
-        for name, writer in self.writers[cam_id].items():
-            writer.split(str(self._files(cam_id, old_chunk + 1).picture(name)), self.settings.fps)
-        self._close_rows(cam_id)
-        self._open_rows(cam_id)
-        self._finish_chunk(cam_id, old_chunk)
-
-    def _finish_chunk(self, cam_id: int, chunk_index: int) -> None:
+    def _finish(self, cam_id: int) -> None:
         if self.folder_path is None:
             return
-        finish = Thread(target=self._finish_parts, args=(cam_id, chunk_index), name='RecorderFinish')     # the next chunk must not wait for it
+        finish = Thread(target=self._finish_parts, args=(cam_id,), name='RecorderFinish')     # the cameras' finishes at once
         finish.start()
         self.finishes.append(finish)
 
-    def _finish_parts(self, cam_id: int, chunk_index: int) -> None:
-        """A chunk's thread: its parts into the recording's folder; a failure is logged, and its parts stay."""
+    def _finish_parts(self, cam_id: int) -> None:
+        """A camera's thread: its parts into the recording's folder; a failure is logged, and its parts stay."""
         try:
-            if not finish_chunk(self._files(cam_id, chunk_index), self.output_folder_path):
-                logger.error("Chunk %d of camera %d not finished: its parts stay in %s", chunk_index, cam_id, self.folder_path)
+            if not finish_chunk(self._files(cam_id), self.output_folder_path):
+                logger.error("Camera %d's recording not finished: its parts stay in %s", cam_id, self.folder_path)
         except Exception:
-            logger.exception("Chunk %d of camera %d not finished", chunk_index, cam_id)
+            logger.exception("Camera %d's recording not finished", cam_id)
 
     def _remove_temp_folder(self) -> None:
         if self.folder_path is not None and self.folder_path.exists():
@@ -348,18 +293,7 @@ class Recorder(Thread):
                 logger.warning("Temp folder not empty, leaving: %s", self.folder_path)
 
     def _update_recording(self) -> None:
-        chunks: ChunkSettings | None = self.chunk_settings
-        if chunks is not None and time.perf_counter() >= self._chunk_start + chunks.split_seconds:
-            self._chunk_start += chunks.split_seconds   # from the deadline, so the chunks do not drift
-            ChunkSettings.split.fire(chunks)
-        if self.split_requested.is_set() and self._split_at is None:     # cut after the newest frame come when asked
-            self.split_requested.clear()
-            self._split_at = self._split_request_time
-            self._split_deadline = time.perf_counter() + SPLIT_WAIT
         self._write_queued()
-        if self._split_at is not None and time.perf_counter() > self._split_deadline:
-            self._cut()                 # a camera with no capture after the split time is cut too
-            self._write_queued()
         self._update_counts()
         failed: list[str] = [w.output_file for writers in self.writers.values() for w in writers.values() if w.failed]
         if failed:
@@ -388,40 +322,17 @@ class Recorder(Thread):
 
     def _write_queued(self) -> None:
         """Everything queued, on every pass: several picture tracks arrive per camera at the full frame rate, more
-        than one capture per pass can keep up with. While a split waits, a camera's first capture after its time is held
-        and its queue read no further; once every camera holds one, they are cut together."""
-        self._take_queued()
-        if self._split_at is not None and len(self._held) == self.num_cams:
-            self._cut()
-            self._take_queued()
-
-    def _take_queued(self) -> None:
-        """Every camera's queue written, up to a capture after a waiting split's time, which is held."""
+        than one capture per pass can keep up with."""
         for c in range(self.num_cams):
-            while c not in self._held:
+            while True:
                 try:
                     capture: RecordedCapture = self.frames[c].get_nowait()
                 except Empty:
                     break
-                if self._split_at is not None and capture.timestamp > self._split_at:
-                    self._held[c] = capture
-                else:
-                    self._write_capture(c, capture)
-
-    def _cut(self) -> None:
-        """Every camera's chunk cut in one pass, each held capture written into its new chunk: the split is done."""
-        for c in range(self.num_cams):
-            self._split_camera(c)
-        cut: float | None = self._split_at
-        self._split_at = None
-        for c, capture in sorted(self._held.items()):
-            self._write_capture(c, capture)
-        self._held.clear()
-        if cut is not None:
-            self._cut_callbacks(cut)
+                self._write_capture(c, capture)
 
     def _write_capture(self, cam_id: int, capture: RecordedCapture) -> None:
-        """A capture into the camera's current chunk: each sample encoded by its producer, then every picture track,
+        """A capture into the camera's files: each sample encoded by its producer, then every picture track,
         an empty one for a track whose sample never came, every line track that has a sample, and the capture's line with
         the latency of each picture that came;
         its bytes leave the bound. A capture whose encode fails, or that has no picture to fill one with, is dropped
@@ -498,18 +409,11 @@ class Recorder(Thread):
             roles: list[CaptureRole] = [self.roles[track] for track in sample.tracks if track in self.roles]
             if not roles or (CaptureRole.COMPLETES in roles and state != RecState.REC):
                 continue
-            if self.anchor in sample.tracks:
-                with self._held_lock:
-                    self._newest[sample.cam_id] = max(sample.timestamp, self._newest.get(sample.cam_id, float('-inf')))
             self.recording_join.submit(sample)
 
     def add_start_callback(self, callback: Callable[[Path], None]) -> None:
         """Called with a recording's folder once it has started, before its first frame is taken."""
         self._start_callbacks.add_callback(callback)
-
-    def add_cut_callback(self, callback: Callable[[float], None]) -> None:
-        """Called with a cut's capture time once every camera's chunk is cut after it."""
-        self._cut_callbacks.add_callback(callback)
 
     def add_stop_callback(self, callback: Callable[[], None]) -> None:
         """Called when a recording has taken its last capture."""
@@ -566,19 +470,8 @@ class Recorder(Thread):
             self._waker.set()
 
     # SETTINGS CALLBACKS
-    def split_chunk(self) -> None:
-        """Cut the chunks after the newest capture any camera handed in by now: what came before it ends its chunk."""
-        if self._get_state() == RecState.REC:
-            with self._held_lock:
-                self._split_request_time = max(self._newest.values(), default=float('-inf'))
-            self.split_requested.set()
-            self._waker.set()
-
     def _on_start(self, _=None) -> None:
         self.start_recording(self.settings.name)
 
     def _on_stop(self, _=None) -> None:
         self.end_recording()
-
-    def _on_split(self, _=None) -> None:
-        self.split_chunk()

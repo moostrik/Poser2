@@ -17,7 +17,7 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraTracklets
-from modules.recording import CaptureRole, ChunkFiles, ChunkSettings, RecorderSettings, SourceFrame, TrackHeader, line_header
+from modules.recording import CaptureRole, ChunkFiles, RecorderSettings, SourceFrame, TrackHeader, line_header
 from modules.recording.chunk import CAPTURES, HEADERS, ChunkWriter, finish_unfinished
 from modules.recording.recorder import RecState, Recorder
 from modules.recording.recording_join import RecordedCapture
@@ -101,49 +101,6 @@ class QueueTest(unittest.TestCase):
         self.assertFalse(self.recorder.settings.recording)
 
 
-class SplitTimerTest(unittest.TestCase):
-    """A recorder with chunks fires its own split every `split_seconds` of a recording, from its deadline."""
-
-    def setUp(self) -> None:
-        self.recorder = recorder([CAMERA], chunks=True)
-        self.recorder.state = RecState.REC
-        assert self.recorder.chunk_settings is not None
-        self.chunks: ChunkSettings = self.recorder.chunk_settings
-        self.chunks.split_seconds = 1
-        self.splits: list[bool] = []
-        self.chunks.bind(ChunkSettings.split, self.splits.append)
-
-    def tearDown(self) -> None:
-        self.chunks.unbind(ChunkSettings.split, self.splits.append)
-
-    def test_before_its_deadline_a_chunk_is_not_split(self) -> None:
-        self.recorder._chunk_start = time.perf_counter()
-        self.recorder._update_recording()
-        self.assertEqual(self.splits, [])
-
-    def test_at_its_deadline_the_recorder_splits_and_counts_the_next_chunk_from_it(self) -> None:
-        start: float = time.perf_counter() - 1.5
-        self.recorder._chunk_start = start
-        self.recorder._update_recording()
-        self.assertEqual(len(self.splits), 1)
-        self.assertEqual(self.recorder._chunk_start, start + 1.0)
-        self.recorder._update_recording()
-        self.assertEqual(len(self.splits), 1)
-
-
-class NoChunksTest(unittest.TestCase):
-    """A recorder without chunks writes one chunk from start to stop: no timer splits it."""
-
-    def test_a_recording_long_past_a_chunk_s_length_is_not_split(self) -> None:
-        rec = recorder([CAMERA])
-        rec.state = RecState.REC
-        rec._chunk_start = time.perf_counter() - 1000.0
-        rec._update_recording()
-        self.assertFalse(rec.split_requested.is_set())
-        self.assertIsNone(rec._split_at)
-        self.assertIsNone(rec.chunk_settings)
-
-
 class WriterTest(unittest.TestCase):
     def writer(self) -> video.StreamWriter:
         return video.StreamWriter(video.PixelFormat.COLOR, video.Fidelity.RECORDER, video.Hardware.CPU, codec=video.ClipCodec.H264)
@@ -188,7 +145,6 @@ class TracksTest(unittest.TestCase):
         rec = self.make([DEPTH_CAMERA, TRACKLETS, POSES])
         self.assertEqual(list(rec.writers[0]), ['color', 'depth', 'confidence'])
         self.assertEqual([h.name for h in rec.lines], ['readings', 'tracklets', 'poses'])
-        self.assertEqual(rec.anchor, 'color')
 
     def test_a_recorder_without_depth_records_the_color_alone(self) -> None:
         rec = self.make([CAMERA])
@@ -227,7 +183,7 @@ class _Writer(video.StreamWriter):
 
 
 class WriteTest(unittest.TestCase):
-    """What the recorder writes of a capture, into writers of its own and its chunk's rows in a folder."""
+    """What the recorder writes of a capture, into writers of its own and its rows in a folder."""
 
     def setUp(self) -> None:
         self.recorder = recorder([DEPTH_CAMERA, TRACKLETS])
@@ -240,7 +196,6 @@ class WriteTest(unittest.TestCase):
         self.rows = ChunkWriter(self.files, 60.0, self.recorder.headers)
         self.addCleanup(self.rows.close)
         self.recorder.rows[0] = self.rows
-        self.recorder.chunks[0] = 0
         self.recorder._last[0] = {}
         self.recorder._infos[0] = {}
 
