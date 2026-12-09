@@ -12,6 +12,22 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
+## A. -sim at the recording's rate
+
+1. **The root's `input_fps` from the recording in -sim.** Problem: `test_0`–`test_4` hold 23 fps (231 frames a 10 s
+   clip, their headers `fps` 23.0), and everything shared from the root's `input_fps` (30) judges or times them as 30
+   **(seen)**. In the 11:33 -sim log on `test_1`: camera health "video 23.0 fps of 30" (`replay.Camera`'s
+   `requested_fps`, the shared `camera.requested_fps`), perception health detections, masks and perception frames
+   "23 of 30" and poses "11.5 of 15" (the models and the perception frame join take `input_fps` in `main.py`)
+   **(seen)**. It also times them: the interpolator caps a step at one input frame (`_max_dt` = 1/30) while frames
+   come 43 ms apart, so the figure lags; `window_correlation` counts its windows as seconds × 30, so each lasts 1.3× its
+   set time; the motion holds each capture gap to the expected 1/30 (`camera_frame_interval`, `flow.motion.fps`); the
+   session's recorder writes its video at 30 (`video.fps` through the sequencer's `input_fps`) **(seen in code;
+   effects deduction)**. Fix: in -sim `main.py` sets the root's `input_fps` to the recording's rate, from its headers'
+   `fps`, before the settings are initialized, so everything shared from it follows; the replayed video cannot run at
+   another rate, so this is the repair of a value that cannot work. One info line says it. Live is unchanged.
+   HD_TRIO.md's -sim paragraph follows. Check: hd_trio tests and pyright; -sim on `test_1` shows no rate warning (his).
+
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
