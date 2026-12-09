@@ -54,6 +54,12 @@ plan; a converted recording carries what they need to be added later.
    handles with the range between lit; dragging a handle moves it and the picture follows it frame by frame (the
    player's `scrub`); the frame buttons and arrows step anywhere. RESEARCH_DATA.md gets the keys. Whether the markers'
    `in_out.json` may be written into the scientists' recording folders is a question for Matthias.
+2. **Help and track keys.** Problem: a scientist cannot see which keys and buttons HD player has, and turns a track on
+   or off only with the mouse. Fix: one table of HD player's commands (key, button, what it does) that the key
+   handling reads; F1, `?` or `h`, or a small `?` button in the top row, shows it over the picture, semi-transparent,
+   drawn from that table, and the same again hides it. Each track's checkbox gets a capital letter (Shift+letter),
+   picked from its name, unique within the recording and never `I`, `O` or `X` (D1's Shift keys); the letter shows on
+   the checkbox label and in the help.
 
 ## Checks
 
@@ -64,3 +70,4 @@ plan; a converted recording carries what they need to be added later.
 | A3   | the new v4 recordings converted; totals again                                                            |
 | B1   | recording tests on iAAi and HDgamma; converter tests on old and new ffmpeg; masks on iAAi's iGPU         |
 | D1   | on one recording: set, drag, clear and loop between the markers                                          |
+| D2   | the help shows and hides by key and button and lists every command; each track toggles by its letter     |
