@@ -1,34 +1,33 @@
 """HD Trio — 3-camera interactive installation with fluid rendering."""
 
-import logging
 from argparse import ArgumentParser
 from functools import partial
 
-from modules.camera import CameraFrame, CameraHealth, CameraTrackCodec, CameraTracklets, Projection, TrackletTrackCodec, frame_size, replay
+from modules.camera import CameraFrame, CameraHealth, CameraTrackCodec, Projection, TrackletTrackCodec, frame_size, replay
 from modules.camera.oakd import Camera, ModelPipeline, WarpSettings
-from modules.recording import Player, Recorder, TrackCodec, TrackHeader, TrackReplay
+from modules.recording import Player, Recorder, TrackCodec, TrackHeader
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
 from modules.inout import OscSound, OscReceiver
-from modules.tracker import OcSortTracker
 from modules.pose import nodes, features, analytics, pipeline, FrameDict
-from modules.perception import CameraPoseProducer, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, PerceptionHealth, Masks, \
-    PersonDetectorModel, PersonSegmenterModel, PlayerSelector, PoseDetectorModel, Poses, PoseTrackCodec, player_gates
+from modules.perception import segmentation, BatchUploader, CameraSync, PerceptionFrameJoin, PerceptionHealth, PoseDetectorModel, \
+    Poses, PoseTrackCodec, player_gates
 from modules.utils import PerformanceTimer
 from apps import App
 
 from .artnet_bars import ArtNetBars
 from .board import RenderBoard
+from .pc_perception import PcPerception
+from .perception_route import PerceptionRoute
 from .pose.pipeline import pipeline_spec
+from .recorded_perception import RecordedPerception
 from .session import Session
-from .settings import Settings, Stage, OakGroup, PerceptionGroup, PerceptionSource
+from .settings import Settings, Stage, OakGroup, PerceptionSource
 from .hd_trio_sequencer import HdTrioSequencer
 from .intro import Intro
 from .sound_extras import SoundExtras
 from .render import HdTrioRender
 from .series import Series, TIMER_SERIES
-
-logger = logging.getLogger(__name__)
 
 DATA_PATH = 'apps/hd_trio/data'
 PROJECTION: Projection = Projection.PERSPECTIVE     # each camera's straight image
@@ -94,37 +93,24 @@ class HdTrioMain:
                                            model_pipeline=ModelPipeline.OFF))
         self.frame_sync: CameraSync[CameraFrame] = CameraSync(self.settings.setup.camera.frame_sync, 'frame_sync')
         self.uploader = BatchUploader()    # a synced set of the cameras' frames onto the GPU as one batch, on its own thread
-        # PERCEPTION, on the PC — the person detector finds the people in each uploaded image, an OC-SORT tracker per
-        # camera tracks them, the player selector picks one player a camera; the crop step cuts each player's crops (the pose
-        # model's and the segmentation's, in one pass, from the same images and boxes) for the models. With the recording
-        # as its source none is made: each camera's recorded poses and masks are played instead
+        # PERCEPTION — the PC's models on the uploaded images, or, with the recording as its source, each camera's
+        # recorded tracklets, poses and masks in their place
         input_fps: float = self.settings.setup.input_fps     # the cameras' rate: each model's readout is judged against it
-        self.perception_frame_join = PerceptionFrameJoin(pc.perception_frame_join, (Masks, Poses) if self.recorded else (Crops, Masks, Poses),
-                                                         num_cams, input_fps)
-        self.person_detector: person.PersonDetector | None = None
-        self.player_selector: PlayerSelector | None = None
-        self.pose_detector: pose.PoseDetector | None = None
-        self.segmenter: segmentation.PersonSegmenter | None = None
-        self.perception: Perception | None = None
-        self.pose_producer: CameraPoseProducer | None = None
-        self.track_replays: list[TrackReplay] = []
-        self.pose_source: pipeline.FrameSource
+        self.perception: PerceptionRoute
         if self.recorded:
             assert self.player is not None      # the recording is the simulator's
-            self.pose_source = self.pose_producer = CameraPoseProducer(max_players)
-            for i in range(num_cams):
-                pose_replay = TrackReplay(self.player, self.pose_codec, i, 'Poses')
-                pose_replay.add_callback(self.pose_producer.submit)
-                masks_replay = TrackReplay(self.player, self.masks_codec, i, 'Masks')
-                masks_replay.add_callback(self._on_recorded_masks)
-                self.track_replays += [pose_replay, masks_replay]
-            for camera in self.cameras:
-                camera.add_tracklet_callback(self.board.set_camera_tracklets)       # for the perception monitor
-                camera.add_tracklet_callback(partial(self.video_recorder.submit, self.tracklet_codec))
+            self.perception = RecordedPerception(self.player, self.pose_codec, self.masks_codec, self.cameras, max_players)
         else:
-            self._make_perception(pc, num_cams, max_players, mask_size, input_fps)
-            assert self.perception is not None
-            self.pose_source = self.perception
+            self.perception = PcPerception(pc, self.uploader, num_cams, max_players, CAM_PLAYERS, POSE_MODEL, mask_size, input_fps)
+        self.perception_frame_join = PerceptionFrameJoin(pc.perception_frame_join, (*self.perception.join_results, Poses),
+                                                         num_cams, input_fps)
+        # Its players and tracklets to the board (the perception monitor) and the recorder; what the join waits for to
+        # the join; the masks to the recorder
+        self.perception.add_players_callback(self.board.set_tracklets)
+        self.perception.add_camera_tracklets_callback(self.board.set_camera_tracklets)
+        self.perception.add_cam_tracklets_callback(partial(self.video_recorder.submit, self.tracklet_codec))
+        self.perception.add_result_callback(self.perception_frame_join.submit)
+        self.perception.add_masks_callback(partial(self.video_recorder.submit, self.masks_codec))
 
         # The camera's thread only hands its frames over: to the frames' sync and the recorder
         for camera in self.cameras:
@@ -132,11 +118,9 @@ class HdTrioMain:
             camera.add_frame_callback(partial(self.video_recorder.submit, self.camera_codec))
 
         # THE FRAMES' SYNC hands its set to the uploader, on its own thread; the uploader's hand-offs, in order on its
-        # thread: each uploaded image to the perception frame join, then (in `_make_perception`) the set's snapshot
+        # thread: each uploaded image to the perception frame join, then on the PC the set's snapshot, which the route wired
         self.frame_sync.add_set_callback(self.uploader.submit_set)
         self.uploader.add_finished_gpu_image_callback(self.perception_frame_join.submit_image)
-        if self.perception is not None:
-            self.uploader.add_snapshot_callback(self.perception.submit)
         # The join's frames, each camera's image with its crops, masks and poses of one capture, to the render's board
         self.perception_frame_join.add_frame_callback(self.board.set_perception_frame)
         self.perception_frame_join.add_latency_callback(partial(self.board.set_time_sample, Series.CAPTURE_LATENCY))
@@ -147,17 +131,15 @@ class HdTrioMain:
         # frames.
         features.configure_features(max_players)
         self.similarity_hold = nodes.SimilarityResultHold()              # the threaded analytics' way back into SMOOTH
-        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.pose_source, POSE_MODEL.card.aspect_ratio,
+        self.pipeline = pipeline.PosePipeline(ps.pose_pipeline, pipeline_spec(ps, self.perception, POSE_MODEL.card.aspect_ratio,
                                                                                    self.similarity_hold))
         for stage in Stage:
             self.pipeline.add_frames_callback(stage, partial(self.board.set_frames, stage))
             self.board.set_window_source(stage, self.pipeline.window(stage))
         self.pipeline.add_latency_callback(Stage.RAW, partial(self.board.set_time_sample, Series.POSE_LATENCY_RAW))
         self.pipeline.add_latency_callback(Stage.SMOOTH, partial(self.board.set_time_sample, Series.POSE_LATENCY_SMOOTH))
-        pose_sets: Perception | CameraPoseProducer | None = self.perception if self.perception is not None else self.pose_producer
-        assert pose_sets is not None
-        pose_sets.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
-        pose_sets.add_pose_set_callback(self._on_pose_set)
+        self.perception.add_pose_set_callback(self._record_poses)     # each image set's poses, with the video
+        self.perception.add_pose_set_callback(self._on_pose_set)
 
         # The window correlation, on its own thread, reads the SMOOTH window and hands its result to the hold.
         self.window_correlation = analytics.WindowCorrelation(max_players, ps.smooth.window_correlation)
@@ -182,7 +164,7 @@ class HdTrioMain:
         # CAMERA HEALTH — the worst camera's verdict, as one pinned light
         self.camera_health = CameraHealth(self.cameras, self.settings.setup.camera.camera_health)
         # PERCEPTION HEALTH — the worst stream's verdict, as one pinned light
-        self.perception_health = PerceptionHealth([*(model.meters for model in self._models()), self.perception_frame_join.meters],
+        self.perception_health = PerceptionHealth([*self.perception.streams, self.perception_frame_join.meters],
                                                   pc.perception_health)
 
         # RENDER
@@ -193,8 +175,7 @@ class HdTrioMain:
         self.render.add_update_callback(self.camera_health.update)
         self.render.add_update_callback(self.sequencer.update)
         self.render.add_update_callback(self.intro.update)
-        for model in self._models():
-            self.render.add_update_callback(model.update)
+        self.render.add_update_callback(self.perception.update)
         self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self.perception_health.update)     # after the readouts it reads
         self.render.add_update_callback(self._update_poses)
@@ -218,19 +199,10 @@ class HdTrioMain:
     def start(self) -> None:
         self.panel_server.start()
 
-        # The models before perception, perception before the uploader: each stage's inputs come once it runs
-        for model in self._models():
-            model.start()
+        # The pipeline and the join before perception, perception before the uploader: each stage's inputs come once it runs
         self.pipeline.start()
         self.perception_frame_join.start()
-        if self.perception is not None:
-            self.perception.start()
-        if self.player_selector is not None:
-            self.player_selector.start()
-        if self.pose_producer is not None:
-            self.pose_producer.start()
-        for track_replay in self.track_replays:
-            track_replay.start()
+        self.perception.start()
         self.uploader.start()
         self.frame_sync.start()
         for camera in self.cameras:
@@ -250,54 +222,7 @@ class HdTrioMain:
 
         self.is_running = True
         # last: the models load beside the cameras; one that cannot load raises, and the launcher stops the app
-        for model in self._models():
-            model.wait_ready()
-
-    def _make_perception(self, pc: PerceptionGroup, num_cams: int, max_players: int, mask_size: tuple[int, int],
-                         input_fps: float) -> None:
-        """The PC's perception: the person detector, a tracker per camera, the player selector, the crop step, the pose
-        model and RVM, wired to the uploader, the board and the recorder."""
-        person_detector = self.person_detector = person.PersonDetector(PersonDetectorModel.YOLO26N, pc.person_detector, num_cams, input_fps)
-        for i in range(num_cams):
-            oc_sort_tracker = OcSortTracker(i)
-            person_detector.add_detection_callback(oc_sort_tracker.submit_detection)
-            oc_sort_tracker.add_tracklet_callback(self.uploader.submit_tracklets)
-        player_selector = self.player_selector = PlayerSelector(pc.player_selector, num_cams, max_players=CAM_PLAYERS)
-        pose_detector = self.pose_detector = pose.PoseDetector(POSE_MODEL, pc.pose_detector, max_players, num_cams, input_fps)
-        # The segmentation's crops at the cameras' delivered rows: the largest a player can be
-        pose_crop = Crop(pc.pose_detector, pose_detector.card.width, pose_detector.card.height, pose_detector)
-        segmenter = self.segmenter = segmentation.PersonSegmenter(PersonSegmenterModel.RVM, pc.person_segmenter, max_players,
-                                                                 mask_size, num_cams, input_fps)
-        crops = CropStep(pose_crop, Crop(pc.person_segmenter, *segmenter.crop_size, segmenter), max_players=max_players)
-        crops.add_set_callback(pose_detector.submit)
-        pose_detector.add_pose_set_callback(crops.set_last_poses)     # a lost player is cut around its last pose
-        perception = self.perception = Perception(max_players, crops, pose_detector, person_detector, BoxPredictor(pc.box_predictor))
-
-        # The player selector's players to perception and the board (the perception monitor)
-        player_selector.add_tracklet_callback(perception.set_tracklets)
-        player_selector.add_tracklet_callback(self.board.set_tracklets)
-        # The OC-SORT trackers' tracklets come back through the uploader, straightened as the images are, to the player
-        # selector and the board; each camera message as the player selector hands it on, its tracklets named with their
-        # player and the camera's players, to the recorder: the camera's truth, as a camera that picks its players records it
-        self.uploader.add_tracklet_callback(self._on_camera_tracklets)
-        player_selector.add_cam_tracklets_callback(partial(self.video_recorder.submit, self.tracklet_codec))
-        # The segmentation and the perception frame join read the segmentation's crops, cut from the same images and
-        # boxes as the pose model's; every set, so each answers every image
-        crops.add_set_callback(segmenter.submit, pc.person_segmenter)
-        crops.add_finished_set_callback(self._on_crops, pc.person_segmenter)
-        segmenter.add_segmentation_callback(self._on_masks)
-
-    def _models(self) -> list[person.PersonDetector | pose.PoseDetector | segmentation.PersonSegmenter]:
-        """The models made: none with the recording as the perception's source."""
-        return [model for model in (self.person_detector, self.pose_detector, self.segmenter) if model is not None]
-
-    def _on_camera_tracklets(self, cam_tracklets: CameraTracklets) -> None:
-        """A camera's OC-SORT tracklets, straightened as the images are, on the uploader's thread, to the player selector, which
-        updates at their capture time once they have reached its queue, and the board."""
-        assert self.player_selector is not None     # the trackers are made with it
-        self.player_selector.submit_cam_tracklets(cam_tracklets)
-        self.player_selector.update(cam_tracklets.timestamp)
-        self.board.set_camera_tracklets(cam_tracklets)
+        self.perception.wait_ready()
 
     def _on_timer_sample(self, name: str, time_ms: float, timestamp: float) -> None:
         series: Series | None = TIMER_SERIES.get(name)
@@ -307,23 +232,6 @@ class HdTrioMain:
     def _on_pose_set(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """Each image set's poses, on the pose model's thread, to the perception frame join, one result a camera."""
         self.perception_frame_join.submit(*Poses.by_camera(poses, timestamps))
-
-    def _on_crops(self, poses: FrameDict | None, crops: crop.CropImageDict, timestamps: dict[int, float]) -> None:
-        """The segmentation's crops, written, on perception's thread, to the perception frame join, one result a camera."""
-        self.perception_frame_join.submit(*Crops.by_camera(poses, crops, timestamps))
-
-    def _on_masks(self, poses: FrameDict | None, masks: segmentation.ImageDict, timestamps: dict[int, float]) -> None:
-        """The segmentation's masks, on its thread, to the perception frame join and the recorder, one result a camera."""
-        results: list[Masks] = Masks.by_camera(poses, masks, timestamps)
-        self.perception_frame_join.submit(*results)
-        for result in results:
-            self.video_recorder.submit(self.masks_codec, result)
-
-    def _on_recorded_masks(self, masks: Masks) -> None:
-        """A camera's recorded masks, on its replay's thread, to the perception frame join and the recorder, as the
-        segmentation's."""
-        self.perception_frame_join.submit(masks)
-        self.video_recorder.submit(self.masks_codec, masks)
 
     def _record_poses(self, poses: FrameDict | None, timestamps: dict[int, float]) -> None:
         """An image set's poses with its capture times, on the producer's thread, to the recorder as they are; it packs
@@ -355,20 +263,13 @@ class HdTrioMain:
         self.settings.setup.camera.unbind(OakGroup.straighten, self._on_straighten)
         for camera in self.cameras:
             camera.stop()
-        for track_replay in self.track_replays:
-            track_replay.stop()
         self.frame_sync.stop()
         self.uploader.stop()
-        if self.perception is not None:
-            self.perception.stop()
-        if self.pose_producer is not None:
-            self.pose_producer.stop()
+        self.perception.stop()
         self.pipeline.stop()
         self.perception_frame_join.stop()
         self.video_recorder.stop()
 
-        if self.player_selector is not None:
-            self.player_selector.stop()
         self.osc_sound.stop()
 
         for artnet in self.artnet_controllers:
@@ -376,14 +277,10 @@ class HdTrioMain:
 
         self.session_osc.stop()
 
-        for model in self._models():
-            model.stop()
         self.window_correlation.stop()
 
         for camera in self.cameras:
             camera.join(timeout=10)
-        for track_replay in self.track_replays:
-            track_replay.join(timeout=10)
 
     def _on_osc_start_recording(self, *_) -> None:
         self.session.start()
