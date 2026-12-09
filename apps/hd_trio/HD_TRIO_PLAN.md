@@ -12,31 +12,7 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, sequencer, render, inout), and updates the documents it makes stale.
 
-## A. Checks
-
-In the studio, by eye (Matthias); each line checked leaves the plan.
-
-1. Start on `umu.json` and on `studio.json`: a clean log; the sequencer tab holds the session's card with its video
-   and osc cards; the flow tab's fluid card has no LUT and its fade times (`fade_time_still`, `fade_time_moving`,
-   `fade_time_used`).
-2. -sim: the fluid on the three screens, each in its player's flat color and fading with its own player; each
-   stage's monitors in the viewports, `FINAL` after the fluid's; windows 1–3 black behind the monitors.
-3. -sim, the view: still while the player stands still, no jitter, and it follows a step at once; the center pose's
-   lines on the player; `VIEW_0`/`VIEW_1` show the view with the mask on the player; `COLOR_0`/`COLOR_1` the
-   colorized player, its edge on the outline; no black rim on the silhouette.
-4. -sim, the poses: each pose monitor's lines in its own color, the players in the flow card's colors; jitter at
-   rest, `rest_speed`, `max_horizon` and the similarity follower; what is seen goes to the pose thread.
-5. -sim, the intro: through WHITE_POSE to ENJOY_IN, the figure on every screen from the in to the out marker once,
-   as the old one.
-6. -sim, a session run to its end: the recording ends with it.
-7. Live, three players: a new studio recording, which becomes the -sim default; that recording on -sim with
-   `replay_masks` on shows its masks on `VIEW_0`/`VIEW_1` and the screens, RVM greyed on the perception tab.
-8. Live, three players: two short recordings, at 30 and at 60 fps, played back at the same model rates; the rate
-   that holds the render at 60 goes in `studio.json`.
-9. white_space -sim: a recording, then its replay.
-10. Copy the rebuilt `20261208-005437_intro_2` to umu's PC.
-
-## B. Masks in -sim
+## A. Masks in -sim
 
 1. **The masks' source per recording.** Problem: in -sim with `replay_masks` on, a recording without a
    `segmentation_masks` track (`intro_1`) gets no masks: `main.py` decides `replaying_masks` once at start from the
