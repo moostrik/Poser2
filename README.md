@@ -5,7 +5,7 @@ depth cam pose synchony detection
 
 ### New PC
 1. Git for Windows from [site](https://git-scm.com/download/win), then ```git clone https://github.com/moostrik/Poser2.git```
-2. ```scripts\install.bat <app>``` (deep_flow, low_flow, smile, white_space, hd_trio), with ```--startup``` for an installation PC: it offers what is missing and winget installs (PowerShell 7, which the scripts call, Visual C++ Redistributable, uv, ffmpeg, VS Code), runs `git lfs install`, checks the NVIDIA driver (580 or newer, CUDA 13) and Quick Sync, pulls the LFS files, builds the app's venv (`scripts\app_venv.bat`) and its TensorRT engines (deep_flow has none, its models run on the OAK4); ```--startup``` puts the app's start script in the Startup folder
+2. ```scripts\install.bat <app>``` (deep_flow, low_flow, smile, white_space, hd_trio), with ```--startup``` for an installation PC: it offers what is missing and winget installs (PowerShell 7, which the scripts call, Visual C++ Redistributable, uv, VS Code), puts gyan.dev's latest ffmpeg in `tools\ffmpeg\` (`scripts\install_ffmpeg.ps1`; a run brings it up to date), runs `git lfs install`, checks the NVIDIA driver (580 or newer, CUDA 13) and Quick Sync, pulls the LFS files, builds the app's venv (`scripts\app_venv.bat`) and its TensorRT engines (deep_flow has none, its models run on the OAK4); ```--startup``` puts the app's start script in the Startup folder
 3. By hand, what no script installs:
     * every app: the NVIDIA driver from [nvidia.com/drivers](https://www.nvidia.com/drivers) and the Intel graphics driver with the iGPU on in the BIOS (the apps record and decode on Quick Sync); `install.bat` says which is missing
     * every app: Max (Cycling '74) for the sound

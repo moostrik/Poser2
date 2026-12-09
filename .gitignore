@@ -14,6 +14,7 @@ apps/**/data/settings/.*
 apps/**/data/recordings/*
 !apps/**/data/recordings/.gitkeep
 /temp/
+/tools/ffmpeg/
 *.h5
 *.mp4
 

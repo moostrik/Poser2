@@ -35,7 +35,11 @@ if errorlevel 1 (echo The build failed & exit /b 1)
 if exist "%OUTPUT%" rmdir /s /q "%OUTPUT%"
 if exist "%OUTPUT%" (echo %OUTPUT% is in use: close HD player and build again & exit /b 1)
 move "%WORK%\dist\hd_player" "%OUTPUT%" >nul || (echo The build was not moved to %OUTPUT% & exit /b 1)
-@REM ffmpeg beside hd_player.exe, where Windows finds a program it starts first
+@REM ffmpeg beside hd_player.exe, where Windows finds a program it starts first: the repository's, else the PATH's
+if exist "tools\ffmpeg\bin\ffmpeg.exe" (
+    copy /y "tools\ffmpeg\bin\ffmpeg.exe" "%OUTPUT%\" >nul & copy /y "tools\ffmpeg\bin\ffprobe.exe" "%OUTPUT%\" >nul
+    goto copied
+)
 for /f "delims=" %%F in ('where ffmpeg') do (copy /y "%%F" "%OUTPUT%\" >nul & copy /y "%%~dpFffprobe.exe" "%OUTPUT%\" >nul & goto copied)
 :copied
 copy /y "apps\hd_trio\research\RESEARCH_DATA.md" "%OUTPUT%\" >nul

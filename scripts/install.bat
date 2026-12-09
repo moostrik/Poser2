@@ -59,12 +59,10 @@ if %errorlevel% neq 0 (
     echo [92muv found[0m
 )
 
-where ffmpeg >nul 2>nul
-if %errorlevel% neq 0 (
-    call :offer "ffmpeg" Gyan.FFmpeg
-) else (
-    echo [92mffmpeg found[0m
-)
+@REM ffmpeg: gyan.dev's latest git full build in tools\ffmpeg, which modules\video runs before one on the PATH
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\install_ffmpeg.ps1
+if %errorlevel% neq 0 set "MISSING=!MISSING! ffmpeg"
+if exist "tools\ffmpeg\bin\ffmpeg.exe" set "PATH=%CD%\tools\ffmpeg\bin;!PATH!"
 
 where code >nul 2>nul
 if %errorlevel% neq 0 (

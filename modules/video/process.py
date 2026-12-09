@@ -5,7 +5,8 @@ import io
 import os
 import shutil
 import subprocess
-from threading import Thread
+from pathlib import Path
+from threading import Lock, Thread
 from typing import IO, Callable
 
 import logging
@@ -13,12 +14,39 @@ logger = logging.getLogger(__name__)
 
 
 CREATE_NO_WINDOW: int = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-FFMPEG: str = 'ffmpeg'
-FFPROBE: str = 'ffprobe'
+TOOLS_BIN: Path = Path(__file__).resolve().parents[2] / 'tools' / 'ffmpeg' / 'bin'   # scripts\install_ffmpeg.ps1's
+
+
+def _program(name: str) -> str:
+    """The repository's copy of an ffmpeg program when it is there, else its name, which the PATH resolves."""
+    path = TOOLS_BIN / f'{name}.exe'
+    return str(path) if os.name == 'nt' and path.is_file() else name
+
+
+FFMPEG: str = _program('ffmpeg')
+FFPROBE: str = _program('ffprobe')
+_told: bool = False
+_told_lock = Lock()
 
 
 def available() -> bool:
     return shutil.which(FFMPEG) is not None and shutil.which(FFPROBE) is not None
+
+
+def _tell() -> None:
+    """Log once which ffmpeg runs, and its version."""
+    global _told
+    with _told_lock:
+        if _told:
+            return
+        _told = True
+    where: str = 'tools\\ffmpeg' if FFMPEG != 'ffmpeg' else 'the PATH'
+    try:
+        out = subprocess.run([FFMPEG, '-version'], capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
+        version: str = out.stdout.decode(errors='replace').split('\n', 1)[0].split(' Copyright')[0]
+    except (OSError, subprocess.SubprocessError) as e:
+        version = f'not started: {e}'
+    logger.info(f'ffmpeg from {where}: {FFMPEG}, {version}')
 
 
 BELOW_NORMAL: int = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
@@ -27,6 +55,8 @@ BELOW_NORMAL: int = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
 def popen(args: list[str], stdin, stdout, command: str = FFMPEG, background: bool = False) -> subprocess.Popen:
     """Start ffmpeg (or ffprobe) with the arguments after the log options; stderr is always a pipe.
     A background process runs below normal priority."""
+    if not _told:
+        _tell()
     flags: int = CREATE_NO_WINDOW | (BELOW_NORMAL if background else 0)
     return subprocess.Popen([command, '-hide_banner', '-loglevel', 'error', *args],
                             stdin=stdin, stdout=stdout, stderr=subprocess.PIPE,
