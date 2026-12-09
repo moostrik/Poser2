@@ -12,6 +12,20 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
+## A. -sim runs the whole pipeline
+
+1. **-sim plays only the video.** Problem: hd_trio's -sim is to run as live, the cameras' video through the whole
+   pipeline (his word, 2026-12-09); with `PerceptionGroup.replay_masks` on it plays the recorded masks instead and
+   leaves RVM out (`main.py` `replaying_masks`: `pc.person_segmenter.set_inactive()`, the `CropStep` without the
+   segmentation's crop, the join for `(Masks, Poses)`, `masks_replays` and `_on_replayed_masks`, the masks' headers in
+   the player's `played`) **(seen)**. That is the only recorded data -sim takes: the replay cameras play no tracklets
+   (`replay.Camera` gets no tracklet codec), no poses are replayed, and the OAK-D fed by clips (`camera.replay` off)
+   gets only the video too **(seen)**; the intro's recorded poses are the intro figure, not the simulator, and stay.
+   To do: `replay_masks` and its path go from hd_trio, so -sim always makes RVM and runs the live perception; the player
+   plays the camera's tracks only. The shared code stays as it is: low_flow replays masks and poses with the same
+   `TrackReplay` and `SegmentationMasksTrackCodec` **(seen)**. `replay_masks` leaves `umu.json` and `studio.json`;
+   HD_TRIO.md's -sim paragraph follows. Check: hd_trio tests and pyright.
+
 ## On location (later)
 
 The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
