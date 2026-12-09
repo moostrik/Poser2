@@ -35,45 +35,46 @@ as it does today. Each topic moves its own settings into the tab of main's secti
 
 Recordings are cut into chunks (10 s, white_space's show 60 s) only because the old recorder did so; hd_trio already
 records one file per track from start to stop. Chunking stops in every app, white_space's show included (his word
-2026-12-09): the recorder, hd_trio and white_space, and the .h5 pose recorder is removed whole. The file layout
-stays version 2: a file keeps its chunk index in its name (always `000` now), so the player still plays old chunked
-recordings and no recording is converted.
+2026-12-09): the recorder, the .h5 pose recorder (removed whole), hd_trio and white_space. The file layout stays version
+2: a file keeps its chunk index in its name (always `000` now), so the player still plays old chunked recordings and no
+recording is converted.
 
-1. **The recorder's chunking.** Problem: `modules/recording`'s `Recorder` carries a whole split machinery
-   (`ChunkSettings` with `split` and `split_seconds`, the `chunks` argument, `split_chunk`, the split wait `SPLIT_WAIT`
-   with held captures, `_split_camera`, the timer, `add_cut_callback`) that after steps 2 and 3 no app uses **(seen)**.
-   Fix: it goes; a recording is one chunk from start to stop; `add_start_callback` and `add_stop_callback` stay. The
-   player is not changed (it still plays a folder of chunks in order, which white_space's version 1 show clips and the
-   research originals are, and RECORDING.md keeps saying so); its tests of a chunked folder (`test_player.py`,
-   `test_rig.py`, `recordings.py`, which make one with the recorder's split today **(seen)**) keep a two-chunk fixture
-   written without the split. A recording is finished only at stop, by one copy of each picture track from the temp
-   folder into a plain `.mp4` (`finish_chunk`, on its own thread) **(seen)**: a long recording's stop copies all of it
-   and needs its size twice on disk for a while. RECORDING.md and the module docstring follow. Video and Camera (owner
-   of `modules/recording`) give feedback before it is built. Check: recording and player tests (the split tests go,
-   the chunked-folder tests stay); the research converter's tests; an hd_trio and a white_space -sim record + replay;
-   the stop of a long -sim recording measured (how long its finish takes).
-2. **The .h5 pose recorder.** Problem: hd_trio records its poses twice: in the recording's pose track
-   (`PoseTrackCodec`, written as it goes) and through `PoseRecorder` to .h5 (`session.pose`, stage RAW, BBox +
-   Points2D), which holds every entry in memory until a cut or stop, at most 50,000 (`MAX_ENTRIES`, about 36 min at 23
-   fps; past that poses are dropped) and loses all on a crash **(seen)**. Fix (his card and word 2026-12-09): hd_trio
-   drops `PoseRecorder`: `main.py`'s pose recorder and its frames callbacks, `connect_recorders` and the
-   `pose_recorder` parameter of `Session`, `_StagePoseRecorderSettings` and `SessionGroup.pose`, the presets' `pose`
-   entries, `test_session_recorders.py`'s pose part, HD_TRIO.md. `modules/pose/recorder/` goes whole (`PoseRecorder`,
-   `PoseRecorderSettings`, `Player`, `frame_io`'s `write_chunk` and `read_chunk`), with its exports from
-   `modules/pose/__init__.py`, `modules/pose/tests/test_frame_io.py` and `test_pose_recorder.py`, POSE.md's recorder
-   row and section and RECORDING.md's line about it. Old .h5 files are read only by the research converter, which uses
-   h5py directly (`convert_recording.py` `recording_start`) and keeps working; h5py stays a dependency for it. Pose
-   thread told. Check: hd_trio tests; pose tests; guard tests (imports); hd_trio -sim records with no .h5 and its pose
-   track holds the poses.
-3. **The apps' chunk settings.** Problem: hd_trio still carries a chunks card that does nothing
+1. **The apps' chunk settings.** Problem: hd_trio still carries a chunks card that does nothing
    (`_ChunkedRecorderSettings.chunks`, `split_seconds` 10 in `studio.json` and `umu.json`, hidden `SessionGroup.split`
    with `Session._on_split` calling `split_chunk`); white_space hands `ChunkSettings` to its recorder (`split_seconds`
    60 in `public.json`, 10 in `studio.json`) **(seen)**. Fix: both apps' recorders take plain `RecorderSettings`; the
-   chunk groups, split buttons and preset `chunks` entries go, and `test_session_recorders.py`'s chunked recorder and
-   cut test **(seen)**; HD_TRIO.md and white_space's docs follow. Check: hd_trio and white_space tests; both apps start
-   with a clean log; no chunk field in their panels.
+   chunk groups, split buttons and preset `chunks` entries go; `apps/hd_trio/tests/test_session_recorders.py`'s recorder
+   (`chunks=self.session.video.chunks`) and its cut test, white_space's `SessionGroup` docstring ("which splits its
+   chunks"), HD_TRIO.md and white_space's docs follow. Check: hd_trio and white_space tests; both apps start with a
+   clean log; no chunk field in their panels.
+2. **The .h5 pose recorder.** Problem: hd_trio records its poses twice: in the recording's pose track (`PoseTrackCodec`,
+   written as it goes) and through `PoseRecorder` to .h5 (`session.pose`, stage RAW, BBox + Points2D), which holds every
+   entry in memory until a cut or stop, at most 50,000 (`MAX_ENTRIES`, about 36 min at 23 fps; past that poses are
+   dropped) and loses all on a crash **(seen)**. Fix (his card and word 2026-12-09): hd_trio drops `PoseRecorder`:
+   `main.py`'s pose recorder and its frames callbacks, `connect_recorders` and the `pose_recorder` parameter of
+   `Session`, `_StagePoseRecorderSettings` and `SessionGroup.pose`, the presets' `pose` entries,
+   `test_session_recorders.py`'s pose part, HD_TRIO.md. `modules/pose/recorder/` goes whole (`PoseRecorder`,
+   `PoseRecorderSettings`, `Player`, `frame_io`'s `write_chunk` and `read_chunk`), with its exports from
+   `modules/pose/__init__.py`, `modules/pose/tests/test_frame_io.py` and `test_pose_recorder.py`, POSE.md's recorder row
+   and section and RECORDING.md's line about it (the pose thread took its recorder topic out of POSE_PLAN.md). Old .h5
+   files are read only by the research converter, which uses h5py directly (`convert_recording.py` `recording_start`)
+   and keeps working; h5py stays a dependency for it. Check: hd_trio tests; pose tests; guard tests (imports); hd_trio
+   -sim records with no .h5 and its pose track holds the poses.
+3. **The recorder's chunking.** Problem: `modules/recording`'s `Recorder` carries a whole split machinery
+   (`ChunkSettings` with `split` and `split_seconds`, the `chunks` argument, `split_chunk`, the split wait `SPLIT_WAIT`
+   with held captures, `_split_camera`, the timer, `add_cut_callback`) that after steps 1 and 2 no app uses **(seen)**.
+   Fix: it goes; a recording is one chunk from start to stop; `add_start_callback` and `add_stop_callback` stay. The
+   player is not changed (it still plays a folder of chunks in order, which white_space's version 1 show clips and the
+   research originals are, and RECORDING.md keeps saying so). The player's chunked-folder tests (`test_player.py`,
+   `test_rig.py`, `test_round_trip.py`) keep their coverage: a helper in `modules/recording/tests/recordings.py` writes
+   chunk `000` and `001` directly, without the recorder's split. A recording is finished only at stop, by one stream
+   copy of each picture track's whole temp file into a plain .mp4: a long recording's stop copies all of it and the disk
+   needs room for two copies meanwhile; RECORDING.md says so. RECORDING.md and the module docstring follow. Check:
+   recording and player tests (the recorder's own split tests go); the research converter's tests; an hd_trio and a
+   white_space -sim record + replay; one -sim recording of about 10 minutes, its stop-to-finished time and temp disk use
+   read and written in RECORDING.md.
 
-Order: 3, 2, 1 (each step leaves the repository working).
+Each step removes the last callers of what the next one removes, so the repository works after each.
 
 ## On location (later)
 
@@ -95,7 +96,7 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`; B3 also
+- Keep presets and settings schemas in sync with code changes: every topic (`umu.json`, `studio.json`; B also
   white_space's `public.json`, `studio.json`)
 - Rely on running the real-time system for integration: A, the on-location camera test
 - Remove obsolete pathways instead of leaving parallel legacy ones: B
