@@ -5,16 +5,15 @@ from threading import Event
 from typing import Callable, cast
 
 import numpy as np
-from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
+from OpenGL.GL import GL_RGBA16F
 
-from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shaders
+from modules.gl import GpuTimer, Shader, BlendState, Texture
 from modules.window import Render
 from modules.flow import Domain, Port, hold_tick
 from modules.perception import FrameMasks, PerceptionFrame, Masks, PlayerGates, segmentation
 from modules.pose import SCALAR_FEATURES
 from modules import render
 from modules.settings import BaseSettings
-from modules.utils import Color, Rect, Point2f, fit
 
 from ..board import RenderBoard
 from ..settings import FlowSettings, Monitor, RenderSettings, Stage, LowFlowWindowManagerSettings
@@ -34,9 +33,6 @@ FLAT_MONITORS: dict[Monitor, tuple[ChainLayers, render.FlowStage]] = {
     Monitor.BRIDGE: (ChainLayers.bridge_monitor, render.FlowStage.BRIDGE),
     Monitor.FLUID:  (ChainLayers.fluid_monitor, render.FlowStage.FLUID),
 }
-
-BORDER: Color = Color(0.4, 0.4, 0.4)    # the border around each layer in the main window, so a black layer shows
-BORDER_WIDTH: float = 2.0       # px
 
 
 class LowFlowRender(Render):
@@ -69,11 +65,8 @@ class LowFlowRender(Render):
         # What the viewports show: the monitors placed in them, beside the chain's layers
         self._gates: Callable[[], PlayerGates] = gates
         self.viewports: render.Viewports = render.Viewports(settings.viewports, self._make_monitor)
-
-        # The viewports' panels, in the grid that shows what they hold largest
-        self._window_size: tuple[int, int]                  # window 0's, from allocate on
-        self._panel_aspect_ratios: list[float] = self._read_panel_aspect_ratios()
-        self.subdivision: render.Subdivision                # made in allocate, at window 0's size
+        self.viewports_draw: render.ViewportsDraw = render.ViewportsDraw(self.viewports, settings.window, self._monitor_size,
+                                                                         self._layer_size, (OUTPUT_WIDTH, OUTPUT_HEIGHT))
 
         # The length of each tick, the flow's dt, held to twice the mean tick (`hold_tick`)
         self._tick_mean: float | None = None
@@ -93,9 +86,6 @@ class LowFlowRender(Render):
         self._wirings: dict[ChainLayers, Callable[[], None]] = {
             ChainLayers.fluid: self._wire_fluid,
         }
-
-        # The border around each layer in the main window
-        self._border: shaders.StrokeRect = shaders.StrokeRect()
 
         # The screen recording: the output's viewport, or the main window
         self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(settings.screen_recording, screen_recordings)
@@ -121,89 +111,30 @@ class LowFlowRender(Render):
                 return render.Monitor(place=place, layers={
                     i: render.Monitor2DLayer(stage, cast(render.Monitor2DLayerSettings, settings)) for i in cams})
 
-    def _monitor_layers(self) -> list[tuple[ChainLayers, render.LayerBase]]:
-        """The monitors' own layers with their places; the final picture's layer is the chain's."""
-        return [(ChainLayers(monitor.place), layer) for monitor in self.viewports.monitors.values() if monitor.owned
-                for layer in monitor.layers.values()]
-
-    def _follow_viewports(self) -> None:
-        """The viewports' stacks as their lists have them: a monitor placed since the last tick allocated, one whose
-        layer was removed deallocated."""
-        changes: render.ViewportChanges = self.viewports.update()
-        for monitor in changes.removed:
-            if monitor.owned:
-                for layer in monitor.layers.values():
-                    layer.deallocate()
-        for monitor in changes.added:
-            if monitor.owned:
-                for layer in monitor.layers.values():
-                    self._allocate_monitor_layer(ChainLayers(monitor.place), layer)
-
-    def _allocate_monitor_layer(self, layer_type: ChainLayers, layer: render.LayerBase) -> None:
-        """A monitor's layer at its size: a panel's, or the chain's (`_allocate_layer`)."""
-        if size_of(layer_type) == Size.PANEL:
-            layer.allocate(*self.subdivision.get_allocation_size('panels', 0), GL_RGBA)
-        else:
-            self._allocate_layer(layer_type, layer)
-
-    def _make_layout(self) -> render.Subdivision:
-        width, height = self._window_size
-        aspect_ratios: list[float] = self._panel_aspect_ratios
-        columns, rows = render.best_grid(aspect_ratios, width, height)
-        aspect_ratio: float = render.grid_cell_aspect_ratio(aspect_ratios, columns, rows, width, height)
-        panels = render.SubdivisionRow(name='panels', columns=columns, rows=rows, src_aspect_ratio=aspect_ratio, padding=Point2f(1.0, 1.0))
-        return render.make_subdivision([panels], width, height, True)
-
-    def _read_panel_aspect_ratios(self) -> list[float]:
-        """The shape of each viewport's panel, the shape of its lowest monitor; the output's where there is none."""
-        aspect_ratios: list[float] = []
-        for viewport in self.viewports.panels:
-            stack: list[render.Monitor] = self.viewports.stacks[viewport]
-            width, height = self._monitor_size(stack[0]) if stack else (OUTPUT_WIDTH, OUTPUT_HEIGHT)
-            aspect_ratios.append(width / height)
-        return aspect_ratios or [OUTPUT_WIDTH / OUTPUT_HEIGHT]
-
-    def _update_layout(self) -> None:
-        """Rebuild the layout when a panel's shape has changed."""
-        aspect_ratios: list[float] = self._read_panel_aspect_ratios()
-        if aspect_ratios != self._panel_aspect_ratios:
-            self._panel_aspect_ratios = aspect_ratios
-            self.subdivision = self._make_layout()
-            self.allocate_window_renders()
-
     def on_window_resize(self, window: int, width: int, height: int) -> None:
-        self._window_size = (width, height)
-        self.subdivision = self._make_layout()
-        self.allocate_window_renders()
+        self.viewports_draw.resize(width, height)
 
     def allocate(self) -> None:
-        self._window_size = self.window_size(0)
-        self.subdivision = self._make_layout()
         self._view_size = (self.flow.view.width, self.flow.view.height)
-        chain_layers = [(layer_type, layer) for layer_type, cam_dict in self.L.items() for layer in cam_dict.values()]
-        for layer_type, layer in chain_layers + self._monitor_layers():
-            self._allocate_layer(layer_type, layer)
-        self.allocate_window_renders()
-        self._border.allocate()
+        for layer_type, cam_dict in self.L.items():
+            for layer in cam_dict.values():
+                size: tuple[int, int, int] | None = self._layer_size(layer_type)
+                assert size is not None, f'{layer_type.name}: a layer of the chain is not panel-sized'
+                layer.allocate(*size)
+        self.viewports_draw.allocate(self.window_size(0))
         self.screen_recording.allocate()
         Shader.enable_hot_reload()
 
-    def _allocate_layer(self, layer_type: ChainLayers, layer: render.LayerBase) -> None:
-        """A layer at its size in the chain; a panel-sized one waits for the panels' size (`allocate_window_renders`)."""
-        size: Size = size_of(layer_type)
+    def _layer_size(self, place: int) -> tuple[int, int, int] | None:
+        """A chain place's allocation, width, height and GL format; None for a panel-sized one."""
+        size: Size = size_of(ChainLayers(place))
         if size == Size.LARGE:
-            layer.allocate(OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F)
-        elif size == Size.VIEW:
-            layer.allocate(*self._view_size, GL_RGBA16F)
-        elif size == Size.OUTPUT:
-            layer.allocate(OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F)
-
-    def allocate_window_renders(self) -> None:
-        # Allocate the panel-sized monitors to the panels' size
-        w, h = self.subdivision.get_allocation_size('panels', 0)
-        for layer_type, layer in self._monitor_layers():
-            if size_of(layer_type) == Size.PANEL:
-                layer.allocate(w, h, GL_RGBA)
+            return OUTPUT_WIDTH * 2, OUTPUT_HEIGHT * 2, GL_RGBA16F
+        if size == Size.VIEW:
+            return *self._view_size, GL_RGBA16F
+        if size == Size.OUTPUT:
+            return OUTPUT_WIDTH, OUTPUT_HEIGHT, GL_RGBA16F
+        return None
 
     def _follow_view_size(self) -> None:
         """Reallocate the view layers when the view's size changed."""
@@ -222,9 +153,7 @@ class LowFlowRender(Render):
         for cam_dict in self.L.values():
             for layer in cam_dict.values():
                 layer.deallocate()
-        for _, layer in self._monitor_layers():
-            layer.deallocate()
-        self._border.deallocate()
+        self.viewports_draw.deallocate()
         self._view_timer.deallocate()
 
     def reset_flow(self) -> None:
@@ -246,8 +175,7 @@ class LowFlowRender(Render):
                     cast(render.StageLayer, layer).reset()
 
         self.frozen_board.set_frozen(self.settings.freeze_frame)
-        self._follow_viewports()
-        self._update_layout()
+        self.viewports_draw.update()
         self._follow_view_size()
 
         for motion in self.L[ChainLayers.motion].values():
@@ -392,62 +320,13 @@ class LowFlowRender(Render):
         if self.screen_recording.playing:
             self._draw_screen_recording(width, height)      # the held take over the main window, the output waiting
             return
-        if self.viewports.panels == [render.OUTPUT_VIEWPORT]:
-            self._draw_output(width, height)      # the output alone, as on a second screen
-        else:
-            self._draw_panels(width, height)
+        self.viewports_draw.draw(width, height)
         self._draw_screen_recording(width, height)
 
     def _draw_screen_recording(self, width: int, height: int) -> None:
-        """The screen recording's tick, right after the main window is drawn: the output's monitors at their shapes."""
-        sources: list[render.ScreenRecordingSource] = [render.ScreenRecordingSource(monitor.layers[0], *self._monitor_size(monitor))
-                                                       for monitor in self.viewports.stacks[render.OUTPUT_VIEWPORT]]
-        self.screen_recording.set_input(render.ScreenRecordingInput(sources, width, height, self.frame_timestamp))
+        """The screen recording's tick, right after the main window is drawn."""
+        self.screen_recording.set_input(render.ScreenRecordingInput(self.viewports_draw.output_sources(), width, height, self.frame_timestamp))
         self.screen_recording.update()
-
-    def _draw_panels(self, width: int, height: int) -> None:
-        """Each viewport's panel, side by side or stacked."""
-        background: Color = self.window.operator_background
-        clear_color(background.r, background.g, background.b, 1.0)
-
-        BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
-
-        for index, viewport in enumerate(self.viewports.panels):
-            rect: Rect = self.subdivision.get_rect('panels', index)
-            self._draw_fit(self.viewports.stacks[viewport], rect.x, height - rect.y - rect.height, rect.width, rect.height, True)
-
-    def _draw_output(self, width: int, height: int) -> None:
-        """The output: its monitors in order, each fit to `width` × `height` at its own shape."""
-        clear_color()
-
-        BlendState.set_blend_mode(BlendState.BlendMode.DISABLED)
-        BlendState.push()
-        BlendState.set_blend_mode(BlendState.BlendMode.ADD)
-
-        self._draw_fit(self.viewports.stacks[render.OUTPUT_VIEWPORT], 0, 0, width, height)
-
-        BlendState.pop()
-
-    def _draw_fit(self, stack: list[render.Monitor], x: float, y: float, width: float, height: float, border: bool = False) -> None:
-        """Draw each monitor of a viewport's stack into a GL rect (origin bottom left) at its own shape, centered; with
-        `border`, a border around each."""
-        if width <= 0 or height <= 0:
-            return
-        for monitor in stack:
-            fit_x, fit_y, fit_width, fit_height = fit(*self._monitor_size(monitor), width, height)
-            glViewport(int(x + fit_x), int(y + fit_y), int(fit_width), int(fit_height))
-            monitor.layers[0].draw()
-            if border:
-                self._draw_border(fit_width, fit_height)
-
-    def _draw_border(self, width: float, height: float) -> None:
-        """A border around the current viewport, `width` by `height` pixels."""
-        if width <= 0 or height <= 0:
-            return
-        BlendState.push()
-        BlendState.set_blend_mode(BlendState.BlendMode.ALPHA)
-        self._border.use(Rect(0.0, 0.0, 1.0, 1.0), BORDER, BORDER_WIDTH / width, BORDER_WIDTH / height)
-        BlendState.pop()
 
     def _monitor_size(self, monitor: render.Monitor) -> tuple[int, int]:
         """The shape `monitor` is drawn at: its shape layer's texture, the output's without one."""

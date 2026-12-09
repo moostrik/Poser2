@@ -10,7 +10,7 @@ Three categories, each a folder. A layer is found by what it draws, not by its t
 |------------|---------------------------------------------------------------------|------------------------------------------------------------------------|
 | `modules/` | the layers that draw a module's data                                | `pose/`, `camera/`, `tracker/`, `perception/`, `flow/`, `board/`       |
 | `general/` | the layers that draw no module's data and are useful to any app     | `layer_compositor.py`, `lut_grade.py`, `screen_recording/`             |
-| `shared/`  | the layers that are not general and that more than one app uses     | `perception_monitor_layer.py`, `pose_monitor_compositor.py`            |
+| `shared/`  | the layers that are not general and that more than one app uses     | `perception_monitor_layer.py`, `pose_monitor_compositor.py`, `viewports_draw.py` |
 
 `general/screen_recording/` is described in [SCREEN_RECORDING.md](general/screen_recording/SCREEN_RECORDING.md).
 
@@ -31,7 +31,7 @@ layers, so a shader sits with the layer that uses it.
 modules/render/
   modules/   pose/  camera/  tracker/ (with panoramic/)  perception/  flow/  board/
   general/   layer_compositor.py  lut_grade.py  screen_recording/
-  shared/    perception_monitor_layer.py  pose_monitor_compositor.py
+  shared/    perception_monitor_layer.py  pose_monitor_compositor.py  viewports_draw.py
 ```
 
 A shader useful to any app (a mask operation, a blend, a tint) sits in `modules/gl/shaders/` ([GL.md](../gl/GL.md));
@@ -68,7 +68,7 @@ output, to `viewport_3`. A viewport's group (`ViewportSettings`) holds `enabled`
 `layers`, its monitors. An app declares `layers` in its own `ViewportSettings`, since `modules/render` cannot know an
 app's monitors. That class is the render's `viewports` group, after the render's own fields and groups, with presets of its own
 (`data/presets/ViewportsSettings/<name>.json`) and no files of its own: the settings file holds it with the rest of the
-tree. The render takes it in its constructor beside its own settings.
+tree. The render reads it from its own settings group.
 
 `layers` is a group list ([SETTINGS.md](../settings/SETTINGS.md#group-lists)) of the app's kinds of monitor,
 `Monitor`, each with its settings class and its starting values (`MONITORS`):
@@ -79,8 +79,8 @@ tree. The render takes it in its constructor beside its own settings.
 - `Viewports` keeps each viewport's stack, its list's first at the bottom, and a monitor for each child, by its id;
   at each update it makes the monitor of a child that is new, turned on, or that a load made again, by the app's
   `make`, and hands back what it made and what went (`ViewportChanges`). A child turned off (the panel's eye) loses
-  its monitor and keeps its settings. The render allocates a new monitor's layers on that tick,
-  on the main thread, and deallocates a gone one's. A child moved into another viewport keeps its monitor.
+  its monitor and keeps its settings. A new monitor's layers are allocated on that tick, on the main thread, and a
+  gone one's deallocated. A child moved into another viewport keeps its monitor.
 - The final picture, the fluid's picture through the flow tab's LUT (`flow.lut`), is a kind whose monitor hands out
   a layer of the chain (`Monitor.owned` false) and has no settings (`EmptyLayerSettings`); the render keeps that
   layer when the monitor goes. In hd_trio the cameras' readings are such a kind
@@ -106,6 +106,13 @@ tree. The render takes it in its constructor beside its own settings.
 - Viewport 0 is the output: the output's window and the screen recording take it. Used alone, it fills the window as it
   fills the output's, without borders and at its blend.
 - A monitor in no list is neither updated nor drawn, so the names of its textures are not filled in before it is shown.
+
+In deep_flow and low_flow, `ViewportsDraw` (`shared/viewports_draw.py`) does the viewports' part of the render: it
+allocates and frees the monitors' layers as the stacks change, lays the panels out for window 0's size, and draws the
+panels or the output alone, and hands the screen recording the output's monitors. The app's chain gives it two things:
+a monitor's shape and a chain place's allocation, `None` for a panel-sized place. Each render keeps its chain, its
+monitors (`_make_monitor`) and how a frame runs through its stages. hd_trio draws its own: a row per viewport, each
+camera in it, without a screen recording.
 
 ## The pose monitor
 

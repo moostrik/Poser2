@@ -31,7 +31,7 @@ from .modules.board import      BoardImageLayer, BoardImageRead, TimeSeriesLayer
 
 # shared: the layers that are not general and that more than one app uses
 from .shared import         PerceptionMonitorLayer, PerceptionMonitorSettings, PerceptionMonitorView, DepthRange, POSE_OFF, \
-                                PoseFeatures, PoseMonitorCompositor, PoseMonitorLineSettings, PoseMonitorSettings
+                                PoseFeatures, PoseMonitorCompositor, PoseMonitorLineSettings, PoseMonitorSettings, ViewportsDraw
 
 # general: the layers that draw no module's data
 from .general.layer_compositor import LayerCompositor

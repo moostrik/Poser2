@@ -4,27 +4,9 @@ What is not built in `launcher.py`, `apps/__init__.py`, the apps' `main.py` and 
 wires and stops an app. The steps are proposals from the scan and the analysis of 2026-12-09 (deep-flow at 726525b66), with
 Matthias's cards of that day. **(seen)** is read in the code, **(deduction)** is inferred.
 
-## A. The apps' renders
+## A. hd_trio
 
-- **A1. The viewports' part of a flow app's render is written twice.** Of `DeepFlowRender`'s 35 methods, 22 are the
-  same text in `LowFlowRender`, 181 lines **(seen: compared method by method)**. Fourteen are one job that is
-  neither app's own, about 110 lines an app: following the viewports' stacks (`_follow_viewports`,
-  `_monitor_layers`, `_allocate_monitor_layer`, `allocate_window_renders`), laying out the panels (`_make_layout`,
-  `_read_panel_aspect_ratios`, `_update_layout`, `on_window_resize`) and drawing them (`_draw_panels`,
-  `_draw_output`, `_draw_fit`, `_draw_border`, `_draw_screen_recording`, `_monitor_size`); a change to the
-  viewports is made twice. To do: `ViewportsDraw` in `modules/render/shared`, named as rendering.md names a layer
-  (what it draws, then its kind). It is given the `Viewports`, the window's settings and two things of the app's
-  chain: a monitor's shape and a chain layer's allocation. It allocates and frees the monitors' layers as the
-  stacks change, lays the panels out for the window's size, and draws the panels or the output alone. Each render
-  keeps its chain, its `_make_monitor` and how a frame runs through its stages. `HdTrioRender` keeps its own: of the
-  fourteen it holds three as the same text, the others differ or are absent (it draws per camera, a row per
-  viewport, without a screen recording) **(seen)**. The chain itself (`ChainLayers`, `Size`, the tick's loop over
-  the layers) stays as it is: the layer graph is parked on Matthias's word (2026-11-05). With it: RENDER.md's
-  viewports section.
-
-## B. hd_trio
-
-- **B1. Main holds the perception pipeline.** `_make_perception`, `_models`, five relay methods
+- **A1. Main holds the perception pipeline.** `_make_perception`, `_models`, five relay methods
   (`_on_camera_tracklets`, `_on_pose_set`, `_on_crops`, `_on_masks`, `_on_recorded_masks`), six members that are
   `None` on one route, and `self.recorded` asked in six places with `assert`s to narrow **(seen)**: about 120 of
   main's 409 lines. low_flow holds the same choice as one `self.perception` behind a `PerceptionRoute` Protocol, one
@@ -33,7 +15,7 @@ Matthias's cards of that day. **(seen)** is read in the code, **(deduction)** is
   tracklets, poses and masks); main makes the one `perception.source` names and wires it once. The unused `logging`
   and `logger` go with it. With it: HD_TRIO.md's paragraph on the source; the HD Trio thread, which works in this
   file, is told before the build.
-- **B2. Main holds the session's OSC.** Main makes `OscReceiver(session.osc)`, binds three addresses and holds
+- **A2. Main holds the session's OSC.** Main makes `OscReceiver(session.osc)`, binds three addresses and holds
   three `_on_osc_*` methods that only call the session or set its `name` **(seen)**; the settings are the
   session's own group. To do: `Session` takes the receiver and binds its own addresses; main starts and stops it.
   With it: `tests/test_session_recorders.py` and HD_TRIO.md's session paragraph.
@@ -45,13 +27,10 @@ itself, in about half a minute; white_space and hd_trio in `.venv-oakd`.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | pyright, `modules/render/tests`, deep_flow's and low_flow's tests; a start of deep_flow and of low_flow. The panels and the output alone are Matthias's to look at in both apps |
-| B1       | hd_trio's tests; a start of hd_trio with each `perception.source`, on a recording of `apps/hd_trio/data/recordings`: `PIPELINE` reports its models, `RECORDING` none, both show poses and masks on the monitors |
-| B2       | hd_trio's tests; `/start/recording` and `/stop/recording` sent once to a running hd_trio            |
+| A1       | hd_trio's tests; a start of hd_trio with each `perception.source`, on a recording of `apps/hd_trio/data/recordings`: `PIPELINE` reports its models, `RECORDING` none, both show poses and masks on the monitors |
+| A2       | hd_trio's tests; `/start/recording` and `/stop/recording` sent once to a running hd_trio            |
 
 ## The rules it touches
 
-- Use a `Protocol` for what a consumer needs from a collaborator: B1.
-- `shared` holds the layers that are not general and that more than one app uses (rendering.md): A1.
-- A layer's class is named after what it draws, then its kind (rendering.md): A1.
-- `main.py` composes the app from reusable modules (app-lifecycle.md): B1, B2.
+- Use a `Protocol` for what a consumer needs from a collaborator: A1.
+- `main.py` composes the app from reusable modules (app-lifecycle.md): A1, A2.
