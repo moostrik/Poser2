@@ -27,6 +27,24 @@ the composition's output, which viewport 0 shows on the screens (his word, 2026-
    input is typed `FluidInput`) and works out the fade from the motion in its update, as now; `set_motion` and the attribute write go; `modules/` untouched. Check: hd_trio tests and pyright; the fade on
    the screens and `fade_time_used` by him.
 
+## On location (later)
+
+The refactored app goes to the site PC, which runs the old hd_trio until these pass (Matthias, 2026-12-06).
+
+- **The camera test.** Problem: hd_trio's cameras on location (OAK-1 W, IMX378 at `P1080`) have not run the
+  refactored camera code; its lens intrinsics are asked for the full sensor width while the mode reads the middle
+  3840 of 4056 columns, so the focal is about 5 % short **(deduction)**; the fix is the camera plan's (its Open,
+  [CAMERA_PLAN.md](../../modules/camera/CAMERA_PLAN.md)). To do at the first open: each unit's `lens:` line reads
+  about 92°, a straight edge stays straight from side to side, the frame rate and drops per camera on the pinned bar
+  hold over a sequencer run, and a live recording with `mirrored` on (a live frame comes with `flip_h` on, which a -sim clip
+  does not) plays back by hand with its poses on the figure.
+- **The security and system audit.** Problem: the site PC runs unattended for weeks and has not been checked
+  since the old app was installed **(site fact)**. To do, written down per item in HD_TRIO.md's install section:
+  Windows and driver updates held as smile's rig is (README, "New PC"); what starts at login; automatic login and
+  the account it uses; remote access in use, its accounts and passwords; the firewall's open ports, only what the
+  installation needs (OSC to Max, Art-Net) on its network; the antivirus's exclusions; power and sleep settings; the
+  clock's time source; disk space and where the logs and recordings grow; the installed Poser2 commit and venv.
+
 ## The rules it touches
 
 - Keep settings files in sync with code changes: every step (`umu.json`, `studio.json`, the flow and viewports presets)
