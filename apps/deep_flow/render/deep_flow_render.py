@@ -8,7 +8,6 @@ from OpenGL.GL import GL_RGBA16F, GL_RGBA, glViewport
 
 from modules.gl import GpuTimer, Shader, BlendState, clear_color, Texture, shaders
 from modules.window import MouseButton, Render
-from modules.video import ScreenRecorderSettings
 from modules.flow import DepthView, Domain, Port, hold_tick
 from modules.perception import PerceptionFrame, PlayerGates
 from modules.pose import SCALAR_FEATURES
@@ -40,9 +39,9 @@ BORDER_WIDTH: float = 2.0       # px
 
 
 class DeepFlowRender(Render):
-    def __init__(self, board: RenderBoard, settings: RenderSettings, viewports: ViewportsSettings, flow: FlowSettings, window: DeepFlowWindowManagerSettings, recorder_settings: ScreenRecorderSettings, screen_recordings: str,
+    def __init__(self, board: RenderBoard, settings: RenderSettings, viewports: ViewportsSettings, flow: FlowSettings, window: DeepFlowWindowManagerSettings, screen_recording: render.ScreenRecordingCompositorSettings, screen_recordings: str,
                  gates: Callable[[], PlayerGates], num_cams: int = 1, max_players: int = 1) -> None:
-        """`viewports` are the viewports' and the monitors' settings; `flow` is the flow chain's settings; `recorder_settings` the screen recorder's, `screen_recordings` the folder its recordings go to;
+        """`viewports` are the viewports' and the monitors' settings; `flow` is the flow chain's settings; `screen_recording` the screen recording's, `screen_recordings` the folder its recordings go to;
         `gates` the player selector's, whose areas the perception monitor shows."""
         super().__init__(window)
         self.window: DeepFlowWindowManagerSettings = window
@@ -104,7 +103,7 @@ class DeepFlowRender(Render):
         self.input.add_mouse_scroll_callback(self._on_mouse_scroll)
 
         # The screen recording: the output's viewport, or the main window
-        self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(recorder_settings, screen_recordings)
+        self.screen_recording: render.ScreenRecordingCompositor = render.ScreenRecordingCompositor(screen_recording, screen_recordings)
 
     def _make_monitor(self, kind: Enum, settings: BaseSettings) -> render.Monitor:
         """A monitor of `kind` on `settings`, a layer per camera; the final picture is the chain's fluid layer."""

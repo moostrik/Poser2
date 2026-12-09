@@ -19,7 +19,6 @@ from modules.pose import nodes, pipeline
 from modules.pose.window import WindowNodeSettings
 from modules.perception import PerceptionFrameJoinSettings, PerceptionHealthSettings
 from modules.window import WindowManagerSettings, WindowSettings
-from modules.video import ScreenRecorderSettings
 
 
 # ---------------------------------------------------------------------------
@@ -239,9 +238,9 @@ class DeepFlowWindowManagerSettings(WindowManagerSettings):
 
 
 class RenderSettings(BaseSettings):
-    """The render: the freeze, the recorder of the output, the window and the viewports."""
+    """The render: the freeze, the screen recording of the output, the window and the viewports."""
     freeze_frame: Field[bool]                    = Field(False, description="Hold the last frame and all the monitors show; a changed setting shows on it")
-    recorder: Group[ScreenRecorderSettings]      = Group(ScreenRecorderSettings, description="The screen recorder: records the output")
+    screen_recording: Group[render.ScreenRecordingCompositorSettings] = Group(render.ScreenRecordingCompositorSettings, description="The screen recording of the output")
     window  : Group[DeepFlowWindowManagerSettings] = Group(DeepFlowWindowManagerSettings)
     viewports: Group[ViewportsSettings] = Group(ViewportsSettings, presets=True, description="The viewports in the main window, each a list of its monitors, the bottom layer first")
 

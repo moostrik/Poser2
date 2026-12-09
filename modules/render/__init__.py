@@ -36,4 +36,4 @@ from .shared import         PerceptionMonitorLayer, PerceptionMonitorSettings, P
 # general: the layers that draw no module's data
 from .general.layer_compositor import LayerCompositor
 from .general.lut_grade import LutGrade, LutSettings
-from .general.screen_recording import ScreenCapture, ScreenPreview, ScreenRecordingCompositor, ScreenRecordingInput, ScreenRecordingSource
+from .general.screen_recording import ScreenCapture, ScreenPreview, ScreenRecordingCompositor, ScreenRecordingCompositorSettings, ScreenRecordingInput, ScreenRecordingSource

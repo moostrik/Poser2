@@ -13,7 +13,7 @@ from bisect import bisect_left
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum, auto
+from enum import IntEnum, auto
 from pathlib import Path
 from threading import Condition, Event, Lock, Thread
 from typing import Callable, Protocol
@@ -43,7 +43,7 @@ ESTIMATE_INTERVAL: float = 1.0  # s between estimates of `max_duration`
 SHOW_INTERVAL: float = 0.25     # s between updates of the readouts
 
 
-class ScreenRecorderState(Enum):
+class ScreenRecorderState(IntEnum):
     IDLE =      auto()
     RECORDING = auto()
     HELD =      auto()
@@ -52,27 +52,21 @@ class ScreenRecorderState(Enum):
 
 
 class ScreenRecorderFrameSettings(BaseSettings):
-    main_window:  Field[bool]                = Field(False, description="Record the main window instead of the sources")
     size:         Field[ScreenSize]          = Field(ScreenSize.UHD, description="Recording size preset")
     portrait:     Field[bool]                = Field(True, description="Upright: width and height swapped")
     width:        Field[int]                 = Field(2160, min=2, max=8192, step=2, description="Recording width (px); a change sets the preset to CUSTOM")
     height:       Field[int]                 = Field(3840, min=2, max=8192, step=2, description="Recording height (px); a change sets the preset to CUSTOM")
-    snap:         Field[bool]                = Field(False, widget=Widget.button, description="Set the size to the first source's")
-    fill:         Field[bool]                = Field(False, description="Fill the frame and cut the overhang, instead of black bars")
-
-
-class ScreenRecorderQualitySettings(BaseSettings):
     chroma:       Field[Chroma]              = Field(Chroma.YUV444, description="Color resolution: 4:4:4 full, 4:2:0 half (twice the seconds)")
     bit_depth:    Field[BitDepth]            = Field(BitDepth.BIT_8, description="Bits per sample: 10 keeps smooth gradients (fewer seconds)")
-    frame_step:   Field[int]                 = Field(1, min=1, max=2, step=1, description="Record every tick (1), or every other (2)")
-    max_duration: Field[float]               = Field(0.0, access=Field.DISPLAY, description="Longest recording the free RAM holds (s)")
 
 
 class ScreenRecorderRecordSettings(BaseSettings):
     start:        Field[bool]                = Field(False, widget=Widget.button, description="Start screen recording")
     stop:         Field[bool]                = Field(False, widget=Widget.button, description="Stop screen recording and hold the take")
     look_back:    Field[bool]                = Field(False, description="Keep the last seconds all the time; Stop holds them")
+    frame_step:   Field[int]                 = Field(1, min=1, max=2, step=1, description="Record every tick (1), or every other (2)")
     duration:     Field[float]               = Field(0.0, min=0.0, max=120.0, description="Recording length (s); 0 or above the maximum uses the maximum")
+    max_duration: Field[float]               = Field(0.0, access=Field.DISPLAY, description="Longest recording the free RAM holds (s)")
     ram_reserve:  Field[float]               = Field(8.0, min=1.0, max=64.0, description="RAM left free for Windows and the app (GB)")
     state:        Field[ScreenRecorderState] = Field(ScreenRecorderState.IDLE, access=Field.DISPLAY, description="Idle, recording, held, encoding or error")
     recorded:     Field[float]               = Field(0.0, access=Field.DISPLAY, description="Seconds in the store (s)")
@@ -92,8 +86,7 @@ class ScreenRecorderTakeSettings(BaseSettings):
 
 
 class ScreenRecorderSettings(BaseSettings):
-    frame:   Group[ScreenRecorderFrameSettings]   = Group(ScreenRecorderFrameSettings, description="What is recorded, at what size")
-    quality: Group[ScreenRecorderQualitySettings] = Group(ScreenRecorderQualitySettings, description="The frames' format, which sets the length")
+    frame:   Group[ScreenRecorderFrameSettings]   = Group(ScreenRecorderFrameSettings, description="The frame's size and format, which set the length")
     record:  Group[ScreenRecorderRecordSettings]  = Group(ScreenRecorderRecordSettings, description="Recording into RAM")
     take:    Group[ScreenRecorderTakeSettings]    = Group(ScreenRecorderTakeSettings, description="The held take: look, play, save")
 
@@ -417,8 +410,8 @@ class ScreenRecorder:
             self._position = moved_to
 
     def _format_wanted(self) -> ScreenFormat:
-        return ScreenFormat(even(self.settings.frame.width), even(self.settings.frame.height), self.settings.quality.chroma,
-                            self.settings.quality.bit_depth)
+        return ScreenFormat(even(self.settings.frame.width), even(self.settings.frame.height), self.settings.frame.chroma,
+                            self.settings.frame.bit_depth)
 
     def _busy(self) -> bool:
         with self._lock:
@@ -430,7 +423,7 @@ class ScreenRecorder:
         self._format = self._format_wanted()
         self._error_logged = False
         self._duration = self.settings.record.duration
-        self._frame_step = self.settings.quality.frame_step
+        self._frame_step = self.settings.record.frame_step
         self._ticks = 0
         maximum = self._max_duration
         limit = self._duration if self._duration > 0.0 and (maximum <= 0.0 or self._duration <= maximum) else 0.0
@@ -745,9 +738,9 @@ class ScreenRecorder:
             logger.debug('Screen recorder could not read the free RAM: %s', e)
             return
         usable = max(0, free + self._store.nbytes - int(self.settings.record.ram_reserve * GB))
-        rate = frame_bytes * self._fps / max(1, self.settings.quality.frame_step)
+        rate = frame_bytes * self._fps / max(1, self.settings.record.frame_step)
         self._max_duration = round(usable / rate, 1)
-        self.settings.quality.max_duration = self._max_duration
+        self.settings.record.max_duration = self._max_duration
 
     def _write(self, take: _Take) -> bool:
         """Encode the take at the rate it was recorded at; whether the file is written."""

@@ -33,30 +33,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
   refusal of a mono sensor, removed when each OAK got its own sensor group, comes back as that choice then. Not built
   until an app needs it.
 
-## A. Video
-
-1. **The screen recorder's settings.** Problem: `ScreenRecorderFrameSettings.main_window`, `fill` and `snap` are read
-   only by render's `ScreenRecordingCompositor`; the group `quality` is a bag: `chroma` and `bit_depth` are the
-   frame's format (`ScreenFormat` is width, height, chroma, bit depth), `frame_step` is copied at `_begin` when
-   recording into RAM starts, `max_duration` is the RAM estimate beside `record.duration` and `ram_reserve`; and
-   its name is `take.quality`'s, the encoder's CQ **(seen)**. Do: a compositor settings class in render
-   (`ScreenRecordingCompositorSettings`) holds the three fields and the recorder's `ScreenRecorderSettings` group,
-   handed whole to `ScreenRecordingCompositor`, which hands the recorder its group (`deep_flow_render.py`,
-   `low_flow_render.py`), one panel group under the key `render.screen_recording` (`main_window`, `fill`, `snap`
-   and the `recorder` group), in place of `render.recorder`; render's `__init__` exports the class; deep_flow's and
-   low_flow's `settings.py` (the group) and `main.py` (what they hand the render) follow; `quality` goes: `chroma`
-   and `bit_depth` join `frame`, which then is the `ScreenFormat`, and `frame_step` and `max_duration` join
-   `record`; `_format_wanted`, `_begin` and `_estimate` read the new places; `ScreenRecorderState` becomes
-   `IntEnum`; the settings files `deep_flow` `settings.json`, `low_flow` `settings.json` and `wave_test.json` (the
-   key and the groups), VIDEO.md's settings table and its "Length" text, SCREEN_RECORDING.md, `test_screen_recorder`
-   and `test_screen_recording_compositor` follow.
-
-Check: `modules/video`, `modules/recording` and `modules/render` unit tests and pyright, and a short -sim start of
-deep_flow and low_flow.
-
-Rules it touches: "Prefer one settings class for a component's own settings"; "Prefer `IntEnum` for an enum".
-
-## B. Camera
+## A. Camera
 
 1. **A takeover reads no display field.** Problem: when auto is switched off, the shown `_used` value is copied into
    the user's setting, in `Oak4ExposureControl` and `OakExposureControl` `_on_auto_exposure_switch`, `ColorControl`
@@ -94,7 +71,7 @@ Rules it touches: "A `Field.DISPLAY` value is for the user: its component writes
 code that does the same once"; "Its files each hold one class or one subject, named after it"; "Prefer `IntEnum` for
 an enum".
 
-## C. Every track the apps record is recorded and played back in a test
+## B. Every track the apps record is recorded and played back in a test
 
 1. **A round trip per codec and per picture track.** Problem: HEVC color, which deep_flow and low_flow record
    (their settings files' `video_codec` **(seen)**), low_flow's `masks` track and hd_trio's `segmentation_masks` track

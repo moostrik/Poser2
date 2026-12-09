@@ -166,16 +166,18 @@ frame, the capture and the preview are render's: [SCREEN_RECORDING.md](../render
 
 ### What gets recorded
 
-The recorder's settings are the group `render.recorder` of an app's setup, a card in the panel's Render tab
-(deep_flow and low_flow): it records the output, which the render draws. It holds four groups, in the order the
-recorder uses them:
+The recorder's settings are the group `recorder` of the screen recording's settings (render's
+`ScreenRecordingCompositorSettings`, [SCREEN_RECORDING.md](../render/general/screen_recording/SCREEN_RECORDING.md)),
+the group `render.screen_recording` of an app's setup, a card in the panel's Render tab (deep_flow and low_flow): it
+records the output, which the render draws. It holds three groups, in the order the recorder uses them:
 
-| Group     | Fields                                                 | Readouts                 |
-|-----------|--------------------------------------------------------|--------------------------|
-| `frame`   | main_window, size, portrait, width, height, snap, fill |                          |
-| `quality` | chroma, bit_depth, frame_step                          | max_duration             |
-| `record`  | start, stop, look_back, duration, ram_reserve          | state, recorded          |
-| `take`    | in_out, play, save, discard, name, quality             | playhead                 |
+| Group    | Fields                                                    | Readouts                      |
+|----------|-----------------------------------------------------------|-------------------------------|
+| `frame`  | size, portrait, width, height, chroma, bit_depth          |                               |
+| `record` | start, stop, look_back, frame_step, duration, ram_reserve | max_duration, state, recorded |
+| `take`   | in_out, play, save, discard, name, quality                | playhead                      |
+
+`frame` is the recording's format (`ScreenFormat`); `record` is recording into RAM, its length and the RAM it leaves.
 
 Each button has one meaning: Stop ends a recording and holds the take, in look back too; `save` writes the held take
 between in and out.
@@ -184,9 +186,9 @@ between in and out.
 
 `width` and `height` are the recording's size. A preset (`size`) or the `portrait` switch writes them; when
 they change, the preset becomes the one that matches in either orientation, else CUSTOM, and `portrait`
-becomes height > width. Every write lands on the value already there, so the three never loop. `snap` sets
-the size to the first source's shape, or the window's with `main_window`. Sizes are rounded down to even numbers, which
-4:2:0 needs. The size, the chroma and the bit depth are read at Start and hold for that recording.
+becomes height > width. Every write lands on the value already there, so the three never loop. The screen
+recording's `snap` sets the size to the first source's shape, or the window's with its `main_window`. Sizes are rounded down to even numbers, which
+4:2:0 needs. The size, the chroma and the bit depth are read at Start and hold for that recording, as is `frame_step`.
 
 | Preset | Landscape   | Portrait    |
 |--------|-------------|-------------|

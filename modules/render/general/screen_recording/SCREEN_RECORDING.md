@@ -7,7 +7,9 @@ the frames, holds the take and encodes it is `modules/video`'s ([VIDEO.md](../..
 ## What the compositor records
 
 `ScreenRecordingCompositor` (`screen_recording_compositor.py`) owns the `ScreenCapture` and the
-`ScreenRecorder`. Each tick, right after the main window is drawn, the app hands it the layers to record with
+`ScreenRecorder`. Its settings (`ScreenRecordingCompositorSettings`, the group `render.screen_recording` of an app's
+setup) are what it draws, `main_window`, `fill` and `snap`, and the recorder's group, `recorder`, which it hands the
+recorder. Each tick, right after the main window is drawn, the app hands it the layers to record with
 their shapes (`ScreenRecordingSource`), the window's size and the tick's time; deep_flow and low_flow hand it
 the layers of the output's viewport ([RENDER.md](../../RENDER.md#viewports)). It draws them into `ScreenCapture.frame`, each fit and centered at its
 own shape and blended the way the output draws them (additive on black), so a recording is the output. With

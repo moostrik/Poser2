@@ -289,7 +289,7 @@ class StateTest(unittest.TestCase):
         self.assertLess(len(frames), frames_for(0.5, FPS, 1))
 
     def test_frame_step_two_records_every_other_tick(self) -> None:
-        self.settings.quality.frame_step = 2
+        self.settings.record.frame_step = 2
         self.settings.record.duration = 0.5
         ScreenRecorderRecordSettings.start.fire(self.settings.record)
         frames = self.save_held().frames
@@ -309,25 +309,25 @@ class StateTest(unittest.TestCase):
     def test_max_duration_counts_the_free_ram(self) -> None:
         self.free = int(self.settings.record.ram_reserve * GB) + 640 * FRAME_BYTES     # 10 s at 64 ticks/s
         self.settings.frame.width, self.settings.frame.height = WIDTH, HEIGHT
-        self.tick_until(lambda: 0.0 < self.settings.quality.max_duration < 100.0)
-        self.assertTrue(640 / 64 - 0.1 <= self.settings.quality.max_duration <= 640 / 60 + 0.1, self.settings.quality.max_duration)
-        self.settings.quality.chroma = Chroma.YUV420        # half the bytes a frame: twice the seconds
-        self.tick_until(lambda: self.settings.quality.max_duration > 15.0)
-        self.assertTrue(1280 / 64 - 0.2 <= self.settings.quality.max_duration <= 1280 / 60 + 0.2, self.settings.quality.max_duration)
-        self.settings.quality.bit_depth = BitDepth.BIT_10   # two bytes a sample: half again
-        self.tick_until(lambda: self.settings.quality.max_duration < 15.0)
-        self.assertTrue(640 / 64 - 0.1 <= self.settings.quality.max_duration <= 640 / 60 + 0.1, self.settings.quality.max_duration)
+        self.tick_until(lambda: 0.0 < self.settings.record.max_duration < 100.0)
+        self.assertTrue(640 / 64 - 0.1 <= self.settings.record.max_duration <= 640 / 60 + 0.1, self.settings.record.max_duration)
+        self.settings.frame.chroma = Chroma.YUV420        # half the bytes a frame: twice the seconds
+        self.tick_until(lambda: self.settings.record.max_duration > 15.0)
+        self.assertTrue(1280 / 64 - 0.2 <= self.settings.record.max_duration <= 1280 / 60 + 0.2, self.settings.record.max_duration)
+        self.settings.frame.bit_depth = BitDepth.BIT_10   # two bytes a sample: half again
+        self.tick_until(lambda: self.settings.record.max_duration < 15.0)
+        self.assertTrue(640 / 64 - 0.1 <= self.settings.record.max_duration <= 640 / 60 + 0.1, self.settings.record.max_duration)
 
     def test_the_format_is_read_at_start_and_goes_to_the_clip(self) -> None:
-        self.settings.quality.chroma = Chroma.YUV420
-        self.settings.quality.bit_depth = BitDepth.BIT_10
+        self.settings.frame.chroma = Chroma.YUV420
+        self.settings.frame.bit_depth = BitDepth.BIT_10
         self.settings.record.duration = 0.25
         ScreenRecorderRecordSettings.start.fire(self.settings.record)
         self.tick()
         wanted = ScreenFormat(WIDTH, HEIGHT, Chroma.YUV420, BitDepth.BIT_10)
         self.assertEqual(self.recorder.capture_format, wanted)
-        self.settings.quality.chroma = Chroma.YUV444          # a change counts from the next Start
-        self.settings.quality.bit_depth = BitDepth.BIT_8
+        self.settings.frame.chroma = Chroma.YUV444          # a change counts from the next Start
+        self.settings.frame.bit_depth = BitDepth.BIT_8
         clip = self.save_held()
         self.assertEqual(clip.format, wanted)
         self.assertEqual(self.recorder._store.shape, wanted.shape)

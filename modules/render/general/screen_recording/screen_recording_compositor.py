@@ -7,7 +7,8 @@ from OpenGL.GL import glViewport
 
 from modules.gl import BlendState, Texture, clear_color
 from modules.utils import fill, fit
-from modules.video import ScreenRecorder, ScreenRecorderFrameSettings, ScreenRecorderSettings
+from modules.settings import BaseSettings, Field, Group, Widget
+from modules.video import ScreenRecorder, ScreenRecorderSettings
 
 from ...layer_base import LayerBase
 from .screen_capture import ScreenCapture
@@ -33,6 +34,13 @@ class ScreenRecordingInput:
     timestamp: float = 0.0
 
 
+class ScreenRecordingCompositorSettings(BaseSettings):
+    main_window: Field[bool]                    = Field(False, description="Record the main window instead of the sources")
+    fill:        Field[bool]                    = Field(False, description="Fill the frame and cut the overhang, instead of black bars")
+    snap:        Field[bool]                    = Field(False, widget=Widget.button, description="Set the size to the first source's")
+    recorder:    Group[ScreenRecorderSettings]  = Group(ScreenRecorderSettings, description="The screen recorder: records the frame")
+
+
 class ScreenRecordingCompositor(LayerBase):
     """The screen recording on the render tick: the recorder's tick, the capture made at the recorder's size, the
     finished frames handed to the recorder, and, when the recorder captures this tick, the sources drawn into the
@@ -40,15 +48,15 @@ class ScreenRecordingCompositor(LayerBase):
     just drawn; while a marker of a held take is dragged, or the take plays, its frame over the main window. Owns the
     `ScreenCapture` and the `ScreenRecorder`; `snap` sets the size to the first source's, or the window's."""
 
-    def __init__(self, settings: ScreenRecorderSettings, folder: str) -> None:
+    def __init__(self, settings: ScreenRecordingCompositorSettings, folder: str) -> None:
         """`folder`: where the recordings go."""
-        self.settings: ScreenRecorderSettings = settings
+        self.settings: ScreenRecordingCompositorSettings = settings
         self._capture: ScreenCapture = ScreenCapture()
         self._preview: ScreenPreview = ScreenPreview()
-        self.recorder: ScreenRecorder = ScreenRecorder(settings, folder)
+        self.recorder: ScreenRecorder = ScreenRecorder(settings.recorder, folder)
         self._capture.add_screen_frame_callback(self.recorder.submit_screen_frame)
         self._input: ScreenRecordingInput = ScreenRecordingInput()
-        self.settings.frame.bind(ScreenRecorderFrameSettings.snap, self._on_snap)
+        self.settings.bind(ScreenRecordingCompositorSettings.snap, self._on_snap)
 
     @property
     def texture(self) -> Texture:
@@ -66,7 +74,7 @@ class ScreenRecordingCompositor(LayerBase):
 
     def deallocate(self) -> None:
         """End the recording (its encode finishes, its thread gives every frame back), then free the GL objects."""
-        self.settings.frame.unbind(ScreenRecorderFrameSettings.snap, self._on_snap)
+        self.settings.unbind(ScreenRecordingCompositorSettings.snap, self._on_snap)
         self.recorder.stop()
         self._capture.remove_screen_frame_callback(self.recorder.submit_screen_frame)
         if self._preview.allocated:
@@ -85,10 +93,10 @@ class ScreenRecordingCompositor(LayerBase):
         self._capture.poll()
         if self.recorder.capturing and self._capture.allocated:
             capture = self._capture
-            if self.settings.frame.main_window:
-                capture.copy_window(input.window_width, input.window_height, self.settings.frame.fill)
+            if self.settings.main_window:
+                capture.copy_window(input.window_width, input.window_height, self.settings.fill)
             else:
-                place = fill if self.settings.frame.fill else fit
+                place = fill if self.settings.fill else fit
                 capture.frame.begin()
                 clear_color()
                 BlendState.push()
@@ -152,11 +160,11 @@ class ScreenRecordingCompositor(LayerBase):
     def _on_snap(self, _: bool) -> None:
         """The recording's size: the first source's shape, or the main window's when it is recorded."""
         input = self._input
-        if self.settings.frame.main_window:
+        if self.settings.main_window:
             width, height = input.window_width, input.window_height
         elif input.sources:
             width, height = input.sources[0].width, input.sources[0].height
         else:
             return
-        self.settings.frame.width = width
-        self.settings.frame.height = height
+        self.settings.recorder.frame.width = width
+        self.settings.recorder.frame.height = height

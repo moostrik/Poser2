@@ -141,7 +141,7 @@ class DeepFlowMain:
                                                   perception.perception_health)
 
         # RENDER
-        self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.setup.render.viewports, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.recorder, f'{DATA_PATH}/screen_recordings',
+        self.render = DeepFlowRender(self.board, self.settings.setup.render, self.settings.setup.render.viewports, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.screen_recording, f'{DATA_PATH}/screen_recordings',
                                      self.perception.gates, num_cams=len(self.cameras), max_players=max_players)
         self.render.add_exit_callback(self.stop)
         for source in self.cameras:

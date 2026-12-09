@@ -2,4 +2,4 @@
 
 from .screen_capture import ScreenCapture
 from .screen_preview import ScreenPreview
-from .screen_recording_compositor import ScreenRecordingCompositor, ScreenRecordingInput, ScreenRecordingSource
+from .screen_recording_compositor import ScreenRecordingCompositor, ScreenRecordingCompositorSettings, ScreenRecordingInput, ScreenRecordingSource
