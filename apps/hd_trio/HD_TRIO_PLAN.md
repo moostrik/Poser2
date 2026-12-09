@@ -24,7 +24,11 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    To do: `replay_masks` and its path go from hd_trio, so -sim always makes RVM and runs the live perception; the player
    plays the camera's tracks only. The simulator's health then warns of a missing video only: the player judges a
    recording by the tracks the app hands it to play (`Player(..., played)`, its `needs`, `_compare`), in every app,
-   so a recording without masks, tracklets or poses is green **(seen)**; nothing else changes for it. The shared code stays as it is: low_flow replays masks and poses with the same
+   so a recording without masks, tracklets or poses is green **(seen)**. The camera's tracks are the color and
+   its `readings` (per frame the camera's tilt, roll, exposure and ISO, `FrameReadings`), and the converted recordings
+   (`test_0`–`test_4`) hold no readings, so they still turn the health amber **(seen)**; the readings are what the
+   camera says of itself, not the pipeline's input, so the player plays them when a recording holds them and judges a
+   recording by its color alone. The shared code stays as it is: low_flow replays masks and poses with the same
    `TrackReplay` and `SegmentationMasksTrackCodec` **(seen)**. `replay_masks` leaves `umu.json` and `studio.json`;
    HD_TRIO.md's -sim paragraph follows. Check: hd_trio tests and pyright.
 
