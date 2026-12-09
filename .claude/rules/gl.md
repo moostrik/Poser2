@@ -36,6 +36,7 @@ paths:
 - Name a shader's `.frag`/`.vert`/`.comp` source after the `.py` file that holds its class, beside it; the loader resolves it by that module name
 - A shader is named after the operation it does; the `shaders` package in front says what it is (`shaders.PosePointLines`)
 - Import OpenGL names by name, never with `from OpenGL.GL import *`
+- A package's shaders sit in its `shaders/` folder
 - `modules/gl/shaders` holds the shaders that are useful to any app
 - An app's own shader sits in that app
 - Shaders get checked in a GPU harness

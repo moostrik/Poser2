@@ -23,7 +23,3 @@ paths:
 
 - `apps/<app>/board/render_board.py` defines `class RenderBoard(Mixin1, Mixin2, ...)`
 - Its `__init__` calls each mixin's `__init__`; it has no other methods
-
-## Consumer typing
-
-- A compositor that only passes the board on to its children may use `Any`

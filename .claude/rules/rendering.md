@@ -14,7 +14,6 @@ paths:
 - `shared` holds the layers that are not general and that more than one app uses
 - A layer that is not general and that one app uses sits in `apps/<app>/render/layers/`
 - A package is named after its subject: a module (`modules/pose/`), a kind of work (`general/screen_recording/`), a shared thing
-- A package holds its layers, and the shaders of those layers in `shaders/`
 - A layer's class is named after what it draws, then its kind (`TrackletDraw`, `PoseCompositor`)
 
 ## Layers
@@ -25,3 +24,4 @@ paths:
 - A layer hands out its Fbo, SwapFbo or SwapTarget, never one buffer of a pair
 - Prefer to redraw a layer only when what it draws has changed
 - Prefer composition of layers over monolithic render passes
+- A compositor that only passes the board on to its children may use `Any`
