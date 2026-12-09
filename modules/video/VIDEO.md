@@ -30,6 +30,9 @@ decoded a recording's chunk (2999 frames, 992 × 800 H.264) on the iGPU in 6.3 s
 | iGPU (d3d12va)   | 0 of 1000   | 22.5           | 70.3 %     | 43 of 1195       |
 | CPU              | 0 of 1000   | 22.5           | 72.7 %     | 50 of 1197       |
 
+The minimum ffmpeg is gyan.dev's build of 2026-12-07: older builds hang in d3d12va on H.264 whose width or height
+is not a multiple of 16.
+
 A recording's picture track is an `.mp4` whatever its codec, written fragmented (`StreamWriter`), so a crash leaves
 what came before it readable; a raw `.hevc` has no timestamps.
 
