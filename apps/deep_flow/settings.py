@@ -57,8 +57,7 @@ class Oak4Group(BaseSettings):
     cam_0          : Group[DeepFlowCameraSettings] = Group(DeepFlowCameraSettings,
                                                                    description="The OAK4: its orientation, image and connection")
     simulator      : Group[PlayerSettings]                 = Group(PlayerSettings, description="-sim: the recording played in the camera's place")
-    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, defaults={"keyframe_interval": 60},
-                                                                   description="Records the camera's frames, tracklets and poses in chunks")
+    recorder       : Group[RecorderSettings]               = Group(RecorderSettings, description="Records the camera's frames, tracklets and poses in chunks")
 
     @property
     def cameras(self) -> list[DeepFlowCameraSettings]:

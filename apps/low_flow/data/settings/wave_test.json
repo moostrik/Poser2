@@ -58,9 +58,9 @@
       },
       "recorder": {
         "name": "",
-        "video_codec": "H264",
-        "video_quality": 24,
-        "keyframe_interval": 50,
+        "video_codec": "HEVC",
+        "video_quality": 0,
+        "keyframe_interval": 0,
         "video_encoder": "iGPU",
         "temp_path": "temp",
         "output_path": "recordings"

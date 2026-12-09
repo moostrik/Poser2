@@ -96,8 +96,8 @@ picks the encode that holds them on the recorder's chip, and raises where the ch
   errors in meters, for depth.
 - Only the recorder's pictures have B-frames: a stream that seeks with another is written without them, as with them
   depth's frames came out in the wrong order **(site fact)**.
-- Every stream of a recording shares its keyframe interval, set exactly (`-g` and `-keyint_min`), so they seek
-  together.
+- A keyframe interval, where one is set, is exact (`-g` and `-keyint_min`); at 0 each encoder places its own, and
+  each stream still seeks to its frame on its own (Seeks, below).
 - HEVC is tagged `hvc1`, so Windows and QuickTime play the file.
 
 How the camera packs its depth into a picture is the camera's ([CAMERA.md](../camera/CAMERA.md#depth-in-a-recording)).

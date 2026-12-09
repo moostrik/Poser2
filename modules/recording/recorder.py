@@ -18,8 +18,7 @@ the folder of a recording that started, each cut's capture time once it is made,
 `add_cut_callback`, `add_stop_callback`), on this recorder's thread. On stop no completing sample is taken any more, and
 the captures still waiting are settled by the samples that still come, for at most `STOP_WAIT`. What a capture went
 without was lost upstream and is not counted here, but for what the join says nothing upstream counts: a silent track
-or one waited for past `KEPT`, counted by track, and each track going silent and back, logged. Every picture track shares `keyframe_interval`, so they seek
-together."""
+or one waited for past `KEPT`, counted by track, and each track going silent and back, logged."""
 
 import logging
 from threading import Thread, Lock, Event
@@ -140,10 +139,6 @@ class Recorder(Thread):
         for c in range(num_cams):
             self.frames[c] = Queue()
             self.writers[c] = {header.name: self._writer(header) for header in pictures}
-
-        if len(pictures) > 1 and settings.keyframe_interval <= 0:
-            logger.warning("keyframe_interval 0 with %d picture tracks: each encoder picks its own keyframes, so seeking will show "
-                           "the wrong pictures together", len(pictures))
 
         self.split_requested = Event()
         self._split_at: float | None = None             # the capture time the chunks are cut after, while a split goes on

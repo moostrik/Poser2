@@ -1002,22 +1002,23 @@ Encoding runs on the iGPU because it does nothing else in the installation **(si
 
 | Stream     | Codec       | Encoder    | Format                                |
 |------------|-------------|------------|---------------------------------------|
-| Color      | HEVC        | `hevc_qsv` | `video_quality` 24                    |
+| Color      | HEVC        | `hevc_qsv` | yuv420p                               |
 | Depth      | 12-bit HEVC | `hevc_qsv` | `p012le`, 3 mm steps, 12 m full scale |
 | Confidence | 8-bit HEVC  | `hevc_qsv` | gray                                  |
 
-`keyframe_interval` is 50 on all three. Recordings made before 2026-11-21 hold H.264 color; those kept with depth, recorded without a confidence, have a track of 255 in its place.
+Every stream takes the encoder's own quality and keyframes (`video_quality` and `keyframe_interval` 0: QP 26, a keyframe about every 248 frames). Recordings made before 2026-11-21 hold H.264 color; those kept with depth, recorded without a confidence, have a track of 255 in its place.
 
-The streams share `keyframe_interval`, and depth and its confidence have no B-frames, so a seek finds every stream whole. A seek in a chunk goes to a color keyframe, and depth without a keyframe there comes back about 100 mm off. With B-frames depth was also off after a shared keyframe; why is not settled. A recording made with `keyframe_interval` 0 keeps the fault in its depth. Seeks on real recordings, each frame against the same frame read from the start:
+Each stream is its own file, and its reader seeks in it to the frame on its own, so the streams need no shared keyframes; depth and its confidence have no B-frames. Seeks on real recordings, each frame against the same frame read from the start:
 
 | Recording                | Color | `keyframe_interval` | Seeks matched                        | A seek        |
 |--------------------------|-------|---------------------|--------------------------------------|---------------|
 | A real recording, `P720` | H.264 | 60                  | 15 of 15, color and depth            | 185 ms        |
 | `probe_A5_hevc`, `P800`  | HEVC  | 50                  | 15 of 15 in color, depth, confidence | 241 to 310 ms |
+| DeepMeasurement, `P800`  | HEVC  | 0 (248)             | 15 of 15 in color, depth, confidence |               |
 
-The second row is 2026-11-21, a 28.4 s chunk of 1421 frames, read on the iGPU decoder, the median seek per stream.
+The second row is 2026-11-21, a 28.4 s chunk of 1421 frames, read on the iGPU decoder, the median seek per stream. The third is 2026-12-08, DeepMeasurement 20261203-114356's first chunk encoded again at the encoder's keyframes, read through `StreamReader` on the iGPU, seeks 0 to 242 frames after a keyframe; the converter's layout of a recording is the one known to land off ([VIDEO.md](../../video/VIDEO.md#seeks)).
 
-Depth is lossy. That is acceptable because the fluid spreads and smooths its input and has only 20 to 32 depth layers, so a few millimeters should not show **(deduction)**. On synthetic frames 99 % of pixels are within 11 mm, with a steady offset of about 6 mm. Set depth quality with `-q:v`; `global_quality` breaks at low values, with errors in meters.
+Depth is lossy. That is acceptable because the fluid spreads and smooths its input and has only 20 to 32 depth layers, so a few millimeters should not show **(deduction)**. On synthetic frames 99 % of pixels are within 11 mm, with a steady offset of about 6 mm. Depth takes the encoder's quality; a set quality goes in by `-q:v`, as `global_quality` breaks at low values, with errors in meters.
 
 ### On the real camera
 

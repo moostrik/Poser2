@@ -93,8 +93,8 @@ quality its data needs in the recorder's codec (H.264 or HEVC; 12 bits in HEVC),
 and quality, for a picture that is only looked at. Its encode follows from its pixel format and fidelity on the
 recorder's chip ([VIDEO.md](../video/VIDEO.md#streams)); a gray track is tagged full range, as its codes are, so any
 reader takes them as written.
-Every picture track shares `keyframe_interval`, so a seek, which goes to a color keyframe, lands whole in all of them;
-a track with its keyframes elsewhere would come back with its references missing. The confidence keeps its own track,
+Each picture track is a file of its own with its own decoder, so a seek lands on its frame in every track whatever
+their keyframes ([VIDEO.md](../video/VIDEO.md#seeks)); `keyframe_interval` 0 leaves them to each encoder. The confidence keeps its own track,
 as the depth's empty chroma cannot hold it: `hevc_qsv` encodes 12 bits only as 4:2:0, which halves it to 240 × 150,
 and 4:4:4 only up to 10 bits, which would take the depth from 3 mm to 12 mm steps.
 

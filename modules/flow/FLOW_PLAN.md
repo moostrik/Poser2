@@ -1,6 +1,6 @@
 # The flow's plan
 
-What is next for the flow, the one place that says it: the main lines (A to H), along the flow's chain (the view,
+What is next for the flow, the one place that says it: the main lines (A to G), along the flow's chain (the view,
 the motion, the bridge, the fluid's physics, its look), then those across the stages; each line's steps in the
 order they are worked (A1, A2, ...), what is not decided as a question; what is parked. A built step leaves the
 plan, and the steps count what is in it now. How each stage works is in its own document ([FLOW.md](FLOW.md) lists
@@ -18,7 +18,6 @@ operator saw.
 | E   | [The 3D fluid's look at 4K](#e-the-3d-fluids-look-at-4k)     | E1, E2 white                       | [FLUID_3D.md](FLUID_3D.md), [TIMING.md](TIMING.md)                                          |
 | F   | [The 2D flow follows the 3D](#f-the-2d-flow-follows-the-3d)  | in low_flow's plan                 | [FLOW.md](FLOW.md)                                                                          |
 | G   | [The units](#g-the-units)                                    | G1–G3; G2 waits on a measurement   | [BRIDGE_3D.md](BRIDGE_3D.md), [FLUID_3D.md](FLUID_3D.md), [MONITOR.md](MONITOR.md)          |
-| H   | [The recordings](#h-the-recordings)                          | H1                                 | [OAK4.md](../camera/oak4/OAK4.md), [RECORDING.md](../recording/RECORDING.md), [VIDEO.md](../video/VIDEO.md) |
 
 D1 needs the operator at the screen; the other lines go on meanwhile.
 
@@ -151,50 +150,6 @@ The documents that change with it: [BRIDGE_3D.md](BRIDGE_3D.md) and [BRIDGE_2D.m
 [FLUID_3D.md](FLUID_3D.md) and [FLUID_2D.md](FLUID_2D.md) (the inputs, the blend, the z blur, z), and
 [MONITOR.md](MONITOR.md) (the scale).
 
-## H. The recordings
-
-- **H1.** The flow apps' recordings: every track at the encoder's own quality and keyframes, HEVC in both. Today
-  deep_flow records its depth at QP 10 (`DEPTH_QUALITY`, `modules/camera/track_codec.py`): 2.07 MB/s for
-  480 × 300, more than its color, and both flow apps record their color at QP 24 (`video_quality`). Both force a
-  keyframe every second (`keyframe_interval` 60 in their `settings.py`, 50 in their settings files), and the
-  recorder warns at 0 (`Recorder`, its docstring: every picture track shares `keyframe_interval`), because OAK4.md
-  has depth come back about 100 mm off after a seek without a color keyframe there; that was found on one merged
-  `.mkv` read with one `-ss`. A lossy 8-bit track follows the recorder's `video_codec` (`picture_encode`), so
-  low_flow, on H.264, records its color and its masks in H.264, and deep_flow all in HEVC; 12-bit depth is HEVC
-  in any case.
-  Measured on 2026-12-08, DeepMeasurement 20261203-114356, its depth encoded again on the iGPU, each copy one
-  deep_flow `-sim` loop through `depth_velocity_compare --fast` (still 8.5–13 s, move 17–41 s, fast from 27 s):
-
-  | QP | MB/s | Depth vs QP 10, rms | Still z > 0 | Move z, slow → fast (L/s) |
-  |----|------|---------------------|-------------|---------------------------|
-  | 10 | 2.07 | —                   | 0.81 %      | 0.05 → 0.26               |
-  | 18 | 1.42 | 7.3 mm              | 0.88 %      | 0.05 → 0.26               |
-  | 24 | 0.73 | 9.7 mm              | 0.80 %      | 0.05 → 0.26               |
-  | 30 | 0.37 | 13.2 mm             | 0.86 %      | 0.05 → 0.26               |
-
-  The sensor's own frame-to-frame change is 14.6 mm rms; after the motion z is the same at every QP, inside the
-  spread of two `-sim` runs, and no QP shows a pulse at its keyframes. Seeks through `StreamReader` (iGPU, 15 frames
-  0 to 242 after a keyframe) land exactly on their frame in color, depth (QP 10 and 30) and confidence, at 50 and at
-  the encoder's default of 248; color is 3.6 times smaller at the default (both re-encoded from the recording).
-  `scripts/seek_check.py` finds every recorded track of both apps exact ([VIDEO.md](../video/VIDEO.md#seeks)).
-  The encoder's default quality is QP 26 (`hevc_qsv` without `-q:v`: I 20, P 26, B 33), between the measured 24
-  and 30.
-  1. `DEPTH_QUALITY` goes: the depth's header carries no quality, as the confidence's and the masks' do not. Only
-     deep_flow records depth (`CameraTrackCodec(depth=True)`), so no other app's recordings change. A header's
-     quality is read only by the recorder, so a recording converted after this (`scripts/convert_recording.py`)
-     says 0 over depth made at 10, and plays the same.
-  2. The recorder's warning at `keyframe_interval` 0 goes, and its docstring's line on the shared interval.
-  3. deep_flow and low_flow drop their `keyframe_interval` default from `settings.py`; their settings files
-     (deep_flow's `settings.json`, low_flow's `settings.json` and `wave_test.json`) take `keyframe_interval` 0 and
-     `video_quality` 0.
-  4. low_flow's settings files take `video_codec` HEVC, so every track of both flow apps is on one codec.
-  5. The documents: OAK4.md's recording section (the keyframe line, the 100 mm paragraph and its table, with the
-     per-track seek result), RECORDING.md (picture tracks sharing `keyframe_interval`), VIDEO.md's Streams (the
-     shared keyframe interval), CAMERA.md's depth in a recording (the encoder's quality and its measurement).
-  The check: the recording, video and camera tests (`modules/recording`, `modules/video`, `modules/camera`); a
-  short recording in each app, read with ffprobe (no `-q:v`, the encoder's keyframes, HEVC on every track) and
-  through `scripts/seek_check.py`.
-
 ## Parked
 
 Not worked on until asked for; each with what is known.
@@ -260,11 +215,10 @@ The cameras:
 
 - A built step leaves the plan; plans and commits: one commit per checked step, on the user's literal "go".
 
-- Compare a result only with rows of the same recording, settings and code paths: B1, H1.
+- Compare a result only with rows of the same recording, settings and code paths: B1.
 - Ask to measure a time again when its pass's code or size changes: C1.
-- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: A1, G2, G3, H1.
+- Run a test of the app or a GPU harness only on the user's go, and only what the plan names: A1, G2, G3.
 - Prefer the flow's textbook units: L, L/s, L/s², seconds: G2.
-- Remove obsolete pathways instead of leaving parallel legacy ones: G1, H1.
-- Keep settings files in sync with code changes: H1.
+- Remove obsolete pathways instead of leaving parallel legacy ones: G1.
 
 Not designed yet, so their rules are not named: B2, E1, E2.

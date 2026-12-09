@@ -303,13 +303,15 @@ two land on one pixel; the background a near object uncovers stays empty, becaus
 ## Depth in a recording
 
 The camera records its tracks itself (`track_codec.py`, `CameraTrackCodec`, `TrackletTrackCodec` and `MasksTrackCodec`): what a track
-holds is in [RECORDING.md](../recording/RECORDING.md#the-tracks). Depth is a 12-bit gray picture, lossy at `-q:v` 10
-(`DEPTH_QUALITY`), on the iGPU, the only hardware path past 8 bits, so recording depth costs the installation
+holds is in [RECORDING.md](../recording/RECORDING.md#the-tracks). Depth is a 12-bit gray picture, lossy at the encoder's own quality
+(QP 26), on the iGPU, the only hardware path past 8 bits, so recording depth costs the installation
 nothing. Millimeters go into 12-bit codes in 3 mm steps (`DEPTH_STEP_MM`, `depth_codes`), 12 m full scale; the step is
 the depth header's `step`, so a reader turns a code into millimeters as code × step (`codes_depth`). A code under
 100 mm (`NO_DEPTH_MM`) reads as no depth: the codec leaves up to 12 mm where there was none, and nothing real is that
 close. Lossy but close: on a synthetic hard-edged frame the largest error was 24 mm, and frame-to-frame noise grew
-from 8.6 to 9.0 mm **(measured)**. Its confidence is an 8-bit gray picture of its own, and the alignment rides in the
+from 8.6 to 9.0 mm **(measured)**. On DeepMeasurement (2026-12-08) depth at QP 30 is 13.2 mm rms off its QP 10,
+against the sensor's own 14.6 mm frame to frame, and deep_flow's motion gives the same z at QP 10, 18, 24 and 30, so
+the encoder's quality holds what the motion uses **(measured)**. Its confidence is an 8-bit gray picture of its own, and the alignment rides in the
 depth header.
 
 ## The clip camera

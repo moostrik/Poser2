@@ -31,7 +31,6 @@ MASKS_TRACK: str = 'masks'
 MASK_SLOTS_TRACK: str = 'mask_slots'
 
 DEPTH_STEP_MM: int = 3          # a depth code's millimeters
-DEPTH_QUALITY: int = 10         # the depth's constant quality, `-q:v`
 NO_DEPTH_MM: int = 100          # the codec leaves up to 12 mm where there was none; nothing real is this close
 MAX_DEPTH_CODE: int = 4095      # 12 bits
 
@@ -129,7 +128,7 @@ class CameraTrackCodec:
         self._headers: list[TrackHeader] = [picture_header(COLOR_TRACK, CaptureRole.COMPLETES, PixelFormat.COLOR, Fidelity.RECORDER),
                                             line_header(READINGS_TRACK, CaptureRole.COMPLETES, READINGS_COLUMNS)]
         if depth:
-            self._headers += [picture_header(DEPTH_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY12, Fidelity.LOSSY, DEPTH_QUALITY),
+            self._headers += [picture_header(DEPTH_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY12, Fidelity.LOSSY),
                               picture_header(CONFIDENCE_TRACK, CaptureRole.COMPLETES, PixelFormat.GRAY, Fidelity.LOSSY)]
         self.depth: bool = depth
 
