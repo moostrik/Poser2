@@ -14,23 +14,27 @@ as it does today. Each topic moves its own settings into the tab of main's secti
 
 ## A. Checks
 
-| Step | Check |
-|------|-------|
-| each | hd_trio's tests and pyright; the app started |
-| perception (built) | owed: 30 against 60 fps: intro_1 is recorded at 23 fps, so two short studio recordings, three players (Matthias), one at 30 and one at 60, each played back with the same model rates and read for the render's rate, the GPU time per frame and the drops per model; the rate that holds the render at 60 goes in the studio file, umu's measured on its machine at the on-location camera test. By eye (Matthias): the figure and the mask aligned on the screens |
-| flow and render (built) | owed: -sim, the fluid on the three screens, each fading with its own player; each stage's monitors in the viewports; rough look only |
-| view and color (built) | owed: the flow tab's fluid card without a LUT, the final picture through `flow.lut` as before, low_flow's through its new `flow.lut`, `FINAL` after the fluid's monitors in hd_trio's lists; the background color behind the monitors, windows 1–3 black (Matthias); -sim, the pose monitor on the centered view, on the player while the window turns, and low_flow's as before; the mask on `VIEW_0`/`VIEW_1` as RVM's, on the player; no black rim on the silhouette on the screens and on `SILHOUETTE`; the colorized player as before, its edge on the player's outline, on `COLOR_0`/`COLOR_1`; the centering and the silhouette as before; `VIEW_0`/`VIEW_1` show the view; `COLOR_0`/`COLOR_1` show the colorized player and the track color; `VIEW_POSE`, `SILHOUETTE` show the final picture's layers; each player's fluid in its flat track color, as today; the foreground's settings in the flow tab's color card, the silhouette's and the center pose's in the render tab; the colorized player's blend, now once per capture, by eye |
-| recording | one new hd_trio recording through the rebuilt app at the studio, three players; it becomes the -sim default |
-| pose (built) | owed: the similarity follower (750 ms to start) and the interpolator on each tick's time (`step` MEASURED) by eye; the new estimator by eye (Matthias): jitter at rest, `rest_speed`, `max_horizon`; what is seen goes to the pose thread, which tunes it. Then the fluid's look tuned for real |
-| the settings' fields (built) | owed: the app started, its log without READWRITE warnings; a sequencer run to its end ends the session's recording |
-| intro (built) | owed: -sim through WHITE_POSE to ENJOY_IN: the figure on every screen, from the in to the out marker once, against the old one by eye (Matthias); the rebuilt `20261208-005437_intro_2` copied to umu's PC by hand |
-| centering (built) | owed: -sim: the view still while the player stands still, upright, no jitter in its position, scale and rotation, and the window follows a step at once, by eye (Matthias) |
-| view per frame (built) | -sim measured: the motion 30 captures/s of 30 on the cameras with a player; owed: -sim by eye (Matthias): the view steady, the center pose's lines on the player, the intro's window on LERP |
-| density fade (built) | -sim: `fade_time_used` follows each screen's motion, 4 to 18 s; owed: the fluid card by eye (Matthias): `fade_time_still`, `fade_time_moving`, `fade_time_used`, no `density.fade_time` |
-| tabs (built) | the setup files load without warnings; owed: the app started on `umu.json` and on `studio.json`, the session's card with its video and osc cards in the sequencer's tab (Matthias) |
-| colors (built) | the settings files load without warnings; owed: the apps started, by eye (Matthias): each pose monitor's lines in its own color, hd_trio's three players in the flow card's colors on the screens and the monitors, hd_trio's lines in the player's color with `player_color`, white_space's poses in their players' colors |
-| masks (built) | `modules/video`'s gray and 12-bit round trips: 0 and 255 (0 and 4095) back, the streams tagged full range; the codec's tests; its quality measured on a synthetic mask (RECORDING.md); owed: -sim recording a session (Matthias): ffprobe `color_range=pc` on its gray tracks, the first frames keep their color, the recorder drops no capture (the encoder budget, its drop count), each camera's `segmentation_masks` plays in any player as the player's gray silhouette in its crop; that recording on -sim with `replay_masks` on: the mask on `VIEW_0`/`VIEW_1` and the silhouette on the screens as when it was recorded, RVM greyed on the perception tab and not in the perception light; an old recording on -sim with `replay_masks` off as today |
-| chunks (built) | recording, player, hd_trio, white_space and pose tests; hd_trio -sim on `studio.json` with `replay_masks` off records one file per track, poses and masks with every capture; owed: white_space -sim record + replay (Matthias) |
+In the studio, by eye (Matthias); each line checked leaves the plan.
+
+1. Start on `umu.json` and on `studio.json`: a clean log; the sequencer tab holds the session's card with its video
+   and osc cards; the flow tab's fluid card has no LUT and its fade times (`fade_time_still`, `fade_time_moving`,
+   `fade_time_used`).
+2. -sim: the fluid on the three screens, each in its player's flat color and fading with its own player; each
+   stage's monitors in the viewports, `FINAL` after the fluid's; windows 1–3 black behind the monitors.
+3. -sim, the view: still while the player stands still, no jitter, and it follows a step at once; the center pose's
+   lines on the player; `VIEW_0`/`VIEW_1` show the view with the mask on the player; `COLOR_0`/`COLOR_1` the
+   colorized player, its edge on the outline; no black rim on the silhouette.
+4. -sim, the poses: each pose monitor's lines in its own color, the players in the flow card's colors; jitter at
+   rest, `rest_speed`, `max_horizon` and the similarity follower; what is seen goes to the pose thread.
+5. -sim, the intro: through WHITE_POSE to ENJOY_IN, the figure on every screen from the in to the out marker once,
+   as the old one.
+6. -sim, a session run to its end: the recording ends with it.
+7. Live, three players: a new studio recording, which becomes the -sim default; that recording on -sim with
+   `replay_masks` on shows its masks on `VIEW_0`/`VIEW_1` and the screens, RVM greyed on the perception tab.
+8. Live, three players: two short recordings, at 30 and at 60 fps, played back at the same model rates; the rate
+   that holds the render at 60 goes in `studio.json`.
+9. white_space -sim: a recording, then its replay.
+10. Copy the rebuilt `20261208-005437_intro_2` to umu's PC.
 
 ## On location (later)
 
