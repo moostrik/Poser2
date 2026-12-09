@@ -4,6 +4,7 @@ from its start, or on a `FrameSchedule` it is given, which several readers can s
 
 import io
 import logging
+import math
 import os
 import subprocess
 import time
@@ -27,6 +28,14 @@ StreamFrameCallback = Callable[[int, object, np.ndarray, int, int], None]
 
 STALL_SECONDS: float = 3.0      # how long a read may wait for its frame before the reader logs a stalled decoder
 CLOSE_TIMEOUT: float = 5.0      # s a terminated decoder may take to end before it is killed
+
+
+def seek_time(frame: int, fps: float) -> str:
+    """The `-ss` that starts a read at `frame`: half a frame early, as the seek takes the first frame at or after it
+    and stamps are rounded, in whole microseconds rounded up. ffmpeg cuts `-ss` to whole microseconds, which on a
+    timescale of 1 / fps can take half a frame below its tick's middle and land a frame early."""
+    micro: int = math.ceil((frame - 0.5) / fps * 1_000_000 - 1e-3)     # float noise is not a microsecond
+    return f'{micro // 1_000_000}.{micro % 1_000_000:06d}'
 
 
 class FrameSchedule(Protocol):
@@ -201,8 +210,7 @@ class StreamReader:
         self.frame_width, self.frame_height, fps = info.width, info.height, info.fps
         if self.fps == 0.0:
             self.fps = fps
-        # Half a frame early: the seek takes the first frame at or after it, and stamps are rounded.
-        seek: list[str] = ['-ss', f'{(self.start_frame - 0.5) / fps}'] if self.start_frame > 0 else []
+        seek: list[str] = ['-ss', seek_time(self.start_frame, fps)] if self.start_frame > 0 else []
 
         pix_fmt: str = decode_pix_fmt(self.pixel_format, self.nv12, self.color)
         self.channels = 3 if self.color and not self.nv12 else 1

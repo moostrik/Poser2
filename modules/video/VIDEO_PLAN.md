@@ -3,22 +3,22 @@
 What is to be built in `modules/video`: ffmpeg, the clips and streams it writes and reads, and the screen recorder
 ([VIDEO.md](VIDEO.md)).
 
-## A. Seeks on B-frames
+## A. B-frames in recordings
 
-`StreamReader` owns where a read starts. On a stream whose timescale is 1 / fps, at a rate where half a frame is not
-a whole number of microseconds (23 fps), its seek lands one frame early, B-frames or not; every recorded track seeks
-exactly, on the CPU and the iGPU ([VIDEO.md](VIDEO.md#seeks)). Only the hd_trio research converter writes that
-timescale (`join_clips`). A reader that lands early hands frame k − 1 as k for the rest of its range, so after a jump
-its color is one frame before its captures and poses until the next chunk **(deduction from the code)**.
+Every recorded track seeks exactly, B-frames or not ([VIDEO.md](VIDEO.md#seeks)); the recorder's pictures still
+have them.
 
-1. The reader writes its seek rounded up to the next microsecond (`StreamReader._open`), so ffmpeg's cut can no
-   longer take it below k − 0.5 frames on any timescale. `SeekTest` gets a file at a timescale of 1 / 23, seeking to
-   frames where 2k − 1 is and is not a multiple of the rate.
-2. VIDEO.md's "with them depth's frames came out in the wrong order" and OAK4.md's "why is not settled" for depth
-   with B-frames are replaced by what the seek check found. The diff goes to Video and Camera before a push.
-
-Question: does the recorder's color keep its B-frames? Recommended: keep them; every recorded track seeks exactly
-with them, and the converter's timescale, not B-frames, is the fault.
+1. Every picture track of a recording is written without B-frames: `picture_encode` adds `-bf 0` at every fidelity,
+   the recorder's included; its docstring and `test_clip_hevc`'s
+   `test_the_recorder_s_picture_keeps_its_codec_and_b_frames` follow. B-frames save a few percent of a file
+   **(published figures, not measured on ours)**, and readers other than ours (OpenCV, QSV decoding) have known seek
+   bugs with them; without them a color track has depth's layout, decode order equal to display order. Recordings
+   made before keep their B-frames and read as they do now. The screen recorder (`master_encode`) and `ClipWriter`'s
+   clips keep theirs: nothing seeks them with another track. Whether the iGPU's load and the file sizes stay
+   acceptable shows in the next recording.
+2. VIDEO.md's "Only the recorder's pictures have B-frames" and OAK4.md's "why is not settled" for depth with
+   B-frames state what the seek check found and that no picture has B-frames. The diff goes to Video and Camera
+   before a push.
 
 ## Rules this plan touches
 

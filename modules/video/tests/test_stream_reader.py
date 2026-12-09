@@ -392,19 +392,19 @@ class SeekTest(unittest.TestCase):
         centers: list[int] = [(2 * bit + 1) * len(row) // (2 * self.BITS) for bit in range(self.BITS)]
         return sum(1 << bit for bit, center in enumerate(centers) if row[center] > middle)
 
-    def check(self, path: str, pixel_format: video.PixelFormat, decoder: video.Hardware) -> None:
-        """Each frame from `FIRST` on comes once, and is the one its number says."""
+    def check(self, path: str, pixel_format: video.PixelFormat, decoder: video.Hardware, first: int = FIRST) -> None:
+        """Each frame from `first` on comes once, and is the one its number says."""
         read: list[tuple[int, int]] = []
         middle: int = 2000 if pixel_format == video.PixelFormat.GRAY12 else 128
         reader = StreamReader(0, 'stream', lambda _c, _t, frame, _chunk, number: read.append((number, self.number(frame, middle))),
                               pixel_format == video.PixelFormat.COLOR, decoder, 1000.0, pixel_format)
-        reader.load(path, 0, self.FIRST)
+        reader.load(path, 0, first)
         self.assertTrue(wait_for(reader.is_loaded))
         with self.assertNoLogs('modules.video.stream.stream_reader', 'ERROR'):
             reader.play()
             self.assertTrue(wait_for(lambda: not reader.is_playing(), 20.0))
             reader.join()
-        self.assertEqual(read, [(number, number) for number in range(self.FIRST, self.COUNT)])
+        self.assertEqual(read, [(number, number) for number in range(first, self.COUNT)])
 
     @unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
     def test_a_recorded_track_s_file_of_each_pixel_format(self) -> None:
@@ -479,6 +479,20 @@ class SeekTest(unittest.TestCase):
             writer.add(np.stack([self.picture(i, (48, 64), 30, 220)] * 3, axis=2))
         writer.close()
         self.check(path, video.PixelFormat.COLOR, video.Hardware.CPU)
+
+    @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
+    def test_a_seek_lands_on_its_frame_on_a_timescale_of_one_over_the_rate(self) -> None:
+        """At 23 fps half a frame is no whole number of microseconds: frames where 23 divides 2k - 1 and next to it."""
+        clip: str = os.path.join(self.folder.name, 'clip.mp4')
+        writer = video.ClipWriter(clip, 23.0, video.h264_encode(video.Hardware.CPU))     # with B-frames
+        for i in range(self.COUNT):
+            writer.add(np.stack([self.picture(i, (48, 64), 30, 220)] * 3, axis=2))
+        writer.close()
+        path: str = os.path.join(self.folder.name, '0_color_000.mp4')
+        run(['-i', clip, '-map', '0:v:0', '-c', 'copy', '-video_track_timescale', '23', path])
+        for first in (11, 12, 13, 47):
+            with self.subTest(first=first):
+                self.check(path, video.PixelFormat.COLOR, video.Hardware.CPU, first)
 
 
 if __name__ == '__main__':
