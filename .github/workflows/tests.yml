@@ -3,7 +3,7 @@ name: Tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, deep-flow]
 
 jobs:
   unit:
@@ -31,11 +31,27 @@ jobs:
         shell: bash
         run: .venv/Scripts/python -c "import modules.settings, sys; assert 'nicegui' not in sys.modules"
 
+      # Every tests/ folder git holds, the root's included, but those named here: the second job's (depthai 2) and
+      # those that cannot run on the runner. A folder whose test needs ffmpeg, an iGPU encoder or CUDA only in some
+      # cases skips that test itself and runs here.
       - name: Unit tests
         shell: bash
         run: |
+          skip=(
+            apps/white_space            # depthai 2: the second job
+            apps/hd_trio                # depthai 2: the second job
+            modules/camera/oakd         # depthai 2: the second job
+            modules/perception/person   # needs CUDA: the detector's batch is made on the GPU
+            modules/perception/runner   # needs CUDA: the ONNX engine's padding runs on the GPU
+            modules/perception/segmentation   # needs CUDA: a CUDA event at import
+          )
           status=0
-          for dir in modules modules/settings modules/panel modules/utils modules/pose modules/tracker modules/camera modules/camera/oak4 modules/camera/vimba modules/camera/webcam modules/camera/replay modules/perception/person modules/flow modules/render modules/face modules/video modules/inout apps/deep_flow apps/smile apps/smile/audio apps/smile/cam apps/smile/comfy apps/smile/online apps/smile/player apps/smile/relay apps/smile/render apps/smile/save; do
+          for dir in $(git ls-files | grep -E '(^|/)tests/test_[^/]*\.py$' | sed -E 's#/?tests/[^/]*$##; s#^$#.#' | sort -u); do
+            skipped=0
+            for prefix in "${skip[@]}"; do
+              [[ "$dir" == "$prefix" || "$dir" == "$prefix"/* ]] && skipped=1
+            done
+            [[ $skipped == 1 ]] && continue
             echo "::group::$dir"
             .venv/Scripts/python -m unittest discover -s "$dir/tests" -t . || status=1
             echo "::endgroup::"

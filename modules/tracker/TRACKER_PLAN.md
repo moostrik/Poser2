@@ -17,13 +17,13 @@
   a player's next crop from the last pose and run the detector only to find new or lost players **(deduction, not in
   our code)**. For later (Matthias, 2026-11-25).
 - A better tracker, one that answers "a box at time t" for any reader. Box prediction stays: boxes are an estimate,
-  and with a host detector they may come a frame late too; inference predicts them to the image's capture time
-  anyway. The prediction lives in inference for now; when a better tracker answers "a box at time t", the predictor
+  and with a host detector they may come a frame late too; perception predicts them to the image's capture time
+  anyway. The prediction lives in perception for now; when a better tracker answers "a box at time t", the predictor
   moves there (Matthias, 2026-11-25). A detector's tracker, on the camera or the host's OC-SORT, keeps a filter only to
   associate and hands on the detected box **(seen: `oc_sort_tracker.py`)**; every source's boxes come late, so
-  inference's filter is the one estimate anyone reads. Recorded tracklets carry their frame's capture time and are
-  played their recorded `tracklet_latency` after it, as live **(seen: `../recording/replay/camera.py`
-  `_queue_recorded`, [RECORDING.md](../recording/RECORDING.md))**, so inference predicts them as it does live. For
+  perception's filter is the one estimate anyone reads. Recorded tracklets carry their frame's capture time and are
+  played their recorded `tracklet_latency` after it, as live **(seen: `../camera/replay/camera.py`
+  `_queue_recorded`, [RECORDING.md](../recording/RECORDING.md))**, so perception predicts them as it does live. For
   later (Matthias, 2026-11-25).
 - depthai's `OCSTracker`, to report to Luxonis, later (Matthias, 2026-12-01). Both in `unfreeze`
   (`ObjectTrackerImpl.cpp`, 3.12.2): the re-update steps y the wrong way, `dy = (y1 - y2) / time_gap`, in `main` and in

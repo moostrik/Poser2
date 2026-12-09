@@ -17,8 +17,7 @@ Per thread, the callbacks in the order they are registered (`apps/deep_flow/main
 | the camera's (depthai; -sim: the player's reader) | queues each frame for the recorder (live) and the uploader     | nothing                                    |
 | the uploader's (`SerialUploader`)                 | uploads each frame and hands it on ([below](#the-uploader))    | the GPU, in a copy while its queue is full |
 | the recording join's (`RecordingJoin`)            | matches a capture's items, hands the capture to the recorder   | nothing                                    |
-| the tracklets' (depthai)                          | queues them for the tracker, the board; `tracker.update`       | nothing                                    |
-| the tracker's                                     | associates the tracklets, to the board                         | nothing                                    |
+| the tracklets' (depthai)                          | queues them for the uploader, which straightens them           | nothing                                    |
 | the poses' (`CameraPoseProducer`)                 | the camera's poses, or the recording's, to the pipeline        | nothing                                    |
 | the pipeline's (`PosePipeline raw`)               | RAW, CLEAN, SMOOTH and their users, one capture time waiting   | nothing                                    |
 | the frame join's (`PerceptionFrameJoin`)          | joins the image and its depth, hands the frame on              | the next item                              |
@@ -36,20 +35,19 @@ straightening, the depth's alignment by the camera's calibration) is the uploade
 only; what only the flow needs (the view's crop and size, the depth's read into it at its
 `tolerance`, the mask) is the flow's view stage ([VIEW.md](VIEW.md)).
 
-When an image is on the GPU, the uploader hands it to two others, each of which only takes note and returns:
-
-- the perception frame join, which queues the image for its own thread;
-- the camera-interval time sample.
+When an image is on the GPU, the uploader hands it to the perception frame join, which queues the image for its own
+thread and returns. The camera's interval is timed at the camera, by its video stream's meter
+([UTILS.md](../utils/UTILS.md#latency-and-the-timing-session)).
 
 The poses do not pass the uploader: the camera, or in a replay the replay camera, hands them to the producer
 ([PERCEPTION.md](../perception/PERCEPTION.md#the-cameras-poses)), and the producer to the pipeline and the recorder.
 
 ### No camera sync
 
-deep_flow poses every frame on the camera and runs `tracker.update` on every tracklet message; `CameraSync` is for
-the apps with several cameras.
+deep_flow poses and tracks every frame on the camera, and has no tracker of its own; `CameraSync` is for the apps
+with several cameras.
 
-Every thread in the table that queues, the uploader, the tracker, the pose producer, the pipeline, the
+Every thread in the table that queues, the uploader, the pose producer, the pipeline, the
 perception frame join and the recording join, is a `utils.Stage`: its inbox bounded per key or not, a dropped item
 counted, warned of and handed on in its place through the usual callbacks (NaN, None, empty)
 ([UTILS.md](../utils/UTILS.md#stage)).
