@@ -45,7 +45,7 @@ time monitors stay monitors that draw data.
    `landmark_midpoint`, though only hd_trio uses them **(seen)**; their group is the render tab's `view_pose`, they
    have no ports, and "view pose" names them. Each draws the points its `ViewWindow` placed at the view's capture
    (`crop_pose_points`), so the lines lie on the view's image **(seen)**. Fix: the four move to
-   `apps/hd_trio/render/layers/` as the stage `figure`: its layer and settings class (names: question, his), its
+   `apps/hd_trio/render/layers/` as the stage `figure`: `FigureLayer` and `FigureLayerSettings`, its
    ports `player` and `intro` (the intro figure's), `ChainLayers.figure`, `FlowStage.FIGURE`; its group,
    `RenderSettings.view_pose` now, becomes `FlowSettings.figure` after the color; the intro's look stays in the
    intro (`sequencer.intro.pose`); `Monitor.VIEW_POSE` becomes `Monitor.FIGURE`, a `Monitor2DLayerSettings` kind;
@@ -82,8 +82,8 @@ time monitors stay monitors that draw data.
    plain attribute its `_advect_density` reads **(seen)**. The states' fades of the fluid are its opacity in the final
    picture, as in main's show stages (`render_stages.py`), and stay in the final stage (step 4) **(seen)**. Fix:
    hd_trio's fluid takes its own input, a `FluidInput` subclass with the player's `AngleMotion` beside the injections,
-   which `_run_fluids` hands it (`set_input`); `MotionFadeFluid2DLayer` works out the fade from it in its update, as
-   now; `set_motion` and the attribute write go; `modules/` untouched. Check: hd_trio tests and pyright; the fade on
+   which `_run_fluids` hands it (`set_input`); `MotionFadeFluid2DLayer` narrows its input to that subclass (`isinstance`; `FluidLayer`'s
+   input is typed `FluidInput`) and works out the fade from the motion in its update, as now; `set_motion` and the attribute write go; `modules/` untouched. Check: hd_trio tests and pyright; the fade on
    the screens and `fade_time_used` by him.
 
 ## The rules it touches
