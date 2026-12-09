@@ -7,7 +7,6 @@ OpenGL.ERROR_CHECKING = False  # must be set before any other OpenGL import; per
 import sys
 import time
 from argparse import ArgumentParser
-from inspect import signature
 from pathlib import Path
 from signal import signal, SIGINT
 from threading import Event, Thread
@@ -68,24 +67,22 @@ if __name__ == '__main__':
     logging.info("Logging to: %s", log_file)
     logging.info(crash_summary())
 
-    AppClass = load_app(args.app)
-    if 'args' in signature(AppClass).parameters:
-        app = AppClass(simulation=args.simulation, interface=not args.no_interface, args=app_args)
-    elif app_args:
-        parser.error(f"unrecognized arguments: {' '.join(app_args)} ({args.app} takes none of its own)")
-    else:
-        app = AppClass(simulation=args.simulation, interface=not args.no_interface)
+    app = load_app(args.app)(simulation=args.simulation, interface=not args.no_interface, args=app_args)
+
+    def _stop_app() -> None:
+        # once, on the main thread, after the window loop or a start() that failed
+        try:
+            app.stop()
+        except Exception:
+            logging.exception("The app did not stop cleanly")
+
     try:
         app.start()
     except Exception:
         # a model that cannot load, among others: the app stops as at its end, its cameras closed
         logging.exception("The app cannot start")
-        try:
-            app.stop()
-        except Exception:
-            logging.exception("The app did not stop cleanly")
-        finally:
-            os._exit(1)
+        _stop_app()
+        os._exit(1)
 
     shutdown_event = Event()
     start_time = time.monotonic()
@@ -105,8 +102,7 @@ if __name__ == '__main__':
             return
         stats, drops = session
         timing.write_report(log_file.parent, args.app, args.simulation, args.timing_warmup, args.timing, stats, drops)
-        if app.is_running:
-            app.stop()
+        app.render.stop()
 
     if args.timing > 0:
         if not args.simulation:
@@ -114,17 +110,18 @@ if __name__ == '__main__':
         Thread(target=_timing_session, daemon=True, name="timing").start()
 
     def signal_handler_exit(sig, frame) -> None:
-        # runs on the main thread, inside the window loop: ending the loop stops the app (its exit callback)
+        # runs on the main thread, inside the window loop: the loop ends, then the app stops
         logging.info("Received interrupt signal, shutting down...")
         app.render.stop()
 
     signal(SIGINT, signal_handler_exit)
 
-    app.render.run()            # the window loop on the main thread (GLFW's rule), until the windows close
-    timing_stop.set()           # windows closed before the session's end: no report
-
-    while not app.is_finished:
-        shutdown_event.wait(0.01)
+    try:
+        app.render.run()        # the window loop on the main thread (GLFW's rule), until the windows close
+    finally:
+        timing_stop.set()       # windows closed before the session's end: no report
+        shutdown_event.set()
+        _stop_app()
 
     # Hard exit required: GLFW does not release its main-thread context cleanly
     from os import _exit

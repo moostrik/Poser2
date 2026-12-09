@@ -124,7 +124,7 @@ def main() -> int:
         update(self, depth, delta_time, view_span, depth_step, guarded=guarded, depth_range=depth_range)
 
     LucasKanadeFlow3D.update = saved
-    app = DeepFlowMain(simulation=True, interface=False)
+    app = DeepFlowMain(simulation=True, interface=False, args=[])
     loops = threading.Semaphore(0)
     assert app.player is not None, 'deep_flow made no player: the recording needs -sim'
     app.player.add_loop_callback(loops.release)
@@ -169,13 +169,14 @@ def main() -> int:
                 set=args.set, view=app.settings.setup.flow.view.to_dict()), default=str))
             print(f'{len(calls)} frames to {out_dir}', flush=True)
         finally:
-            app.stop()                            # whatever happened, the app does not keep running
+            app.render.stop()                     # whatever happened, the app does not keep running
 
-    app.start()
-    threading.Thread(target=run, daemon=True).start()
-    app.render.run()                  # the window loop on the main thread, until the probe stops the app
-    while not app.is_finished:
-        time.sleep(0.05)
+    try:
+        app.start()
+        threading.Thread(target=run, daemon=True).start()
+        app.render.run()              # the window loop on the main thread, until the probe ends it
+    finally:
+        app.stop()
     os._exit(0)
 
 

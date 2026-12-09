@@ -88,7 +88,7 @@ def main() -> int:
         load_default_file(self, root)
         root.setup.camera.replay = True
     SettingsStore.load_default_file = load_for_replay
-    app = WhiteSpaceMain(simulation=True, interface=False)
+    app = WhiteSpaceMain(simulation=True, interface=False, args=[])
     SettingsStore.load_default_file = load_default_file
     settings = app.settings.setup
     settings.camera.simulator.folder = args.folder
@@ -203,17 +203,14 @@ def main() -> int:
             print(json.dumps(report, indent=2), flush=True)
         finally:
             PerformanceTimer.remove_sample_callback(on_timer)
-            app.stop()
+            app.render.stop()
 
     try:
         app.start()
         threading.Thread(target=run, daemon=True).start()
-        app.render.run()                  # the window loop on the main thread, until the probe stops the app
-        while not app.is_finished:
-            time.sleep(0.05)
+        app.render.run()                  # the window loop on the main thread, until the probe ends it
     finally:
-        if not app.is_finished:
-            app.stop()
+        app.stop()
     os._exit(0)
 
 

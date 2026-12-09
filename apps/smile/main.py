@@ -24,6 +24,7 @@ from .paths import DATA
 from . import sphere
 from modules.settings import SettingsStore
 from modules.panel import PanelServer
+from apps import App
 from .settings import Settings
 from argparse import ArgumentParser, Namespace
 from enum import Enum
@@ -58,9 +59,7 @@ def parse_args(args: list[str]) -> Namespace:
 
 
 class SmileMain():
-    def __init__(self, simulation: bool = False, interface: bool = True, args: list[str] = []) -> None:
-        self.is_running: bool = False
-        self.is_finished: bool = False
+    def __init__(self, simulation: bool, interface: bool, args: list[str]) -> None:
         # the HTTP client's line per request to ComfyUI and the relay: dozens per visitor, of no use in the log
         logging.getLogger('urllib3').setLevel(logging.WARNING)
         options: Namespace = parse_args(args)
@@ -84,7 +83,7 @@ class SmileMain():
             for window in self.settings.setup.render.window.windows:
                 window.fullscreen = True
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'Smile', on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'Smile', on_exit=lambda: self.render.stop())
 
         self.sequencer: Sequencer = Sequencer(self.settings.setup.sequence)
         # the generator fills the grin player with the grin frames, the render plays them on its own clock
@@ -187,7 +186,6 @@ class SmileMain():
         self.panel_server.start()
 
         # last: the render's frames drive the sequencer, which drives everything else; the launcher runs it after start()
-        self.render.add_exit_callback(self.stop)
         self.render.add_update_callback(self.camera.update)
         self.render.add_update_callback(self.face_detector.update)
         self.render.add_update_callback(self.perception_health.update)     # after the readout it reads
@@ -197,18 +195,17 @@ class SmileMain():
         else:
             logger.info('No wall window shown in the settings file (render.window.window_1, window_2): the clip player stays off')
 
-        self.is_running = True
         # last: the model loads beside the camera; if it cannot load it raises, and the launcher stops the app
         self.face_detector.wait_ready()
 
     def stop(self) -> None:
-        # called from the render window (Esc), the settings panel (Exit) and Ctrl+C; run once
+        # run once, also after a start() that failed
         if self._stopping:
             return
         self._stopping = True
 
         # first: stops the sequencer callbacks
-        steps = (self.sequencer.clear_message_callbacks, self.render.stop, self.clip_player.stop, self.sequencer.close,
+        steps = (self.sequencer.clear_message_callbacks, self.clip_player.stop, self.sequencer.close,
                  self.online.stop, self.lights.stop, self.osc.stop,
                  *((self.recording_player.stop,) if self.recording_player is not None else ()),
                  self.camera.stop, self.recorder.stop,
@@ -217,16 +214,12 @@ class SmileMain():
                  self.face_finder.clear_frame_callbacks, self.face_finder.stop,
                  self.clip_saver.stop,
                  self.panel_server.stop)
-        try:
-            for step in steps:
-                # a step that fails must not keep the others, or the process, from ending
-                try:
-                    step()
-                except Exception:
-                    logger.exception('Error while stopping (%s)', getattr(step, '__qualname__', step))
-        finally:
-            self.is_running = False
-            self.is_finished = True
+        for step in steps:
+            # a step that fails must not keep the others, or the process, from ending
+            try:
+                step()
+            except Exception:
+                logger.exception('Error while stopping (%s)', getattr(step, '__qualname__', step))
 
     def _test_bang(self, index: int, sample: int) -> None:
         """The laughter test's bang to Max: the screen's index and the sample, past the patch's gates."""
@@ -438,3 +431,5 @@ class SmileMain():
                     self._saving = False
                     self.clip_saver.submit_close(keep=True)
 
+
+_: type[App] = SmileMain

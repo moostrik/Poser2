@@ -1,6 +1,7 @@
 """HD Trio — 3-camera interactive installation with fluid rendering."""
 
 import logging
+from argparse import ArgumentParser
 from functools import partial
 
 from modules.camera import CameraFrame, CameraHealth, CameraTrackCodec, CameraTracklets, Projection, TrackletTrackCodec, frame_size, replay
@@ -14,6 +15,7 @@ from modules.pose import nodes, features, analytics, pipeline, FrameDict
 from modules.perception import CameraPoseProducer, person, pose, segmentation, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Crops, Perception, PerceptionFrameJoin, PerceptionHealth, Masks, \
     PersonDetectorModel, PersonSegmenterModel, PlayerSelector, PoseDetectorModel, Poses, PoseTrackCodec, player_gates
 from modules.utils import PerformanceTimer
+from apps import App
 
 from .artnet_bars import ArtNetBars
 from .board import RenderBoard
@@ -36,9 +38,9 @@ POSE_MODEL: PoseDetectorModel = PoseDetectorModel.RTMPOSE_L
 
 
 class HdTrioMain:
-    def __init__(self, simulation: bool = False, interface: bool = True) -> None:
+    def __init__(self, simulation: bool, interface: bool, args: list[str]) -> None:
+        ArgumentParser(prog='hd_trio').parse_args(args)        # it has none of its own
         self.is_running: bool = False
-        self.is_finished: bool = False
 
         # SETTINGS
         self.settings = Settings()
@@ -48,7 +50,7 @@ class HdTrioMain:
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'HD Trio', on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'HD Trio', on_exit=lambda: self.render.stop())
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.num_cams
@@ -197,7 +199,6 @@ class HdTrioMain:
         self.render.add_update_callback(self.perception_frame_join.update)
         self.render.add_update_callback(self.perception_health.update)     # after the readouts it reads
         self.render.add_update_callback(self._update_poses)
-        self.render.add_exit_callback(self.stop)
 
         # Every loop of a recording starts the flow from rest, so two runs of one clip compare
         if self.player:
@@ -349,8 +350,6 @@ class HdTrioMain:
         self.session.close()
         self.sequencer.stop()
 
-        self.render.stop()
-
         if self.player:
             self.player.stop()
         self.intro.stop()
@@ -387,8 +386,6 @@ class HdTrioMain:
         for track_replay in self.track_replays:
             track_replay.join(timeout=10)
 
-        self.is_finished = True
-
     def _on_osc_start_recording(self, *_) -> None:
         self.session.start()
 
@@ -398,3 +395,5 @@ class HdTrioMain:
     def _on_osc_group_id(self, gid: str, *_) -> None:
         self.settings.setup.sequencer.session.name = gid
 
+
+_: type[App] = HdTrioMain

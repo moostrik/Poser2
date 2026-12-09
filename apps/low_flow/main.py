@@ -5,6 +5,7 @@ recordings' video on the host with the replay backend, with no camera attached, 
 OAK4.
 """
 
+from argparse import ArgumentParser
 from functools import partial
 
 from modules.camera import CameraHealth, CameraTrackCodec, MasksTrackCodec, TiltCorrection, TrackletTrackCodec, replay
@@ -16,6 +17,7 @@ from modules.inout import OscSound
 from modules.pose import pipeline, FrameDict, configure_features
 from modules.perception import PerceptionFrameJoin, PerceptionHealth, PoseTrackCodec, SerialUploader
 from modules.utils import PerformanceTimer
+from apps import App
 
 from .board import RenderBoard
 from .camera_perception import CameraPerception
@@ -31,10 +33,10 @@ DATA_PATH = 'apps/low_flow/data'
 
 
 class LowFlowMain:
-    def __init__(self, simulation: bool = False, interface: bool = True) -> None:
+    def __init__(self, simulation: bool, interface: bool, args: list[str]) -> None:
+        ArgumentParser(prog='low_flow').parse_args(args)       # it has none of its own
 
         self.is_running: bool = False
-        self.is_finished: bool = False
 
         # SETTINGS
         self.settings = Settings()
@@ -48,7 +50,7 @@ class LowFlowMain:
         replaying: bool = camera.sim_enabled and camera.replay      # a recording played on the PC, not fed to the OAK4
         perception = self.settings.setup.perception
         on_camera: bool = perception.device == PerceptionDevice.CAMERA
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'Low Flow', on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'Low Flow', on_exit=lambda: self.render.stop())
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.num_cams
@@ -166,7 +168,6 @@ class LowFlowMain:
         # RENDER
         self.render = LowFlowRender(self.board, self.settings.setup.render, self.settings.setup.render.viewports, self.settings.setup.flow, self.settings.setup.render.window, self.settings.setup.render.screen_recording, f'{DATA_PATH}/screen_recordings',
                                             self.perception.gates, num_cams=len(self.cameras), max_players=max_players)
-        self.render.add_exit_callback(self.stop)
         for camera in self.cameras:
             self.render.add_update_callback(camera.update)
         self.render.add_update_callback(self.camera_health.update)
@@ -228,8 +229,6 @@ class LowFlowMain:
         PerformanceTimer.remove_sample_callback(self._on_timer_sample)
         self.panel_server.stop()
 
-        self.render.stop()
-
         if self.player:
             self.player.stop()
         for camera in self.cameras:
@@ -250,4 +249,5 @@ class LowFlowMain:
         for track_replay in self.track_replays:
             track_replay.join(timeout=10)
 
-        self.is_finished = True
+
+_: type[App] = LowFlowMain

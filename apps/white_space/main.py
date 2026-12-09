@@ -1,6 +1,7 @@
 """White Space — 3-camera panoramic installation with circular LED light output."""
 
 import math
+from argparse import ArgumentParser
 from pathlib import Path
 from functools import partial
 
@@ -15,6 +16,7 @@ from modules.inout import OscReceiver, OscSound
 from modules.tracker import PanoramicTracker
 from modules.pose import FrameDict, features, pipeline
 from modules.perception import pose, crop, BatchUploader, BoxPredictor, CameraSync, Crop, CropStep, Perception, PerceptionHealth, PoseDetectorModel, PoseTrackCodec
+from apps import App
 
 from .board import RenderBoard
 from .pose import Dummy, dummy_id
@@ -35,9 +37,9 @@ logger = logging.getLogger(__name__)
 
 
 class WhiteSpaceMain:
-    def __init__(self, simulation: bool = False, interface: bool = True) -> None:
+    def __init__(self, simulation: bool, interface: bool, args: list[str]) -> None:
+        ArgumentParser(prog='white_space').parse_args(args)    # it has none of its own
         self.is_running: bool = False
-        self.is_finished: bool = False
 
         # SETTINGS
         self.settings = Settings()
@@ -47,7 +49,7 @@ class WhiteSpaceMain:
         if not interface:
             self.settings.setup.panel.browser = False  # launcher override; the settings file cannot turn it back on
         self.settings.initialize()
-        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'White Space', on_exit=self.stop)
+        self.panel_server = PanelServer(self.settings, self.settings.setup.panel, self.store, 'White Space', on_exit=lambda: self.render.stop())
 
         max_players: int = self.settings.setup.max_players
         num_cams: int = self.settings.setup.num_cams
@@ -210,7 +212,6 @@ class WhiteSpaceMain:
         # sync to the board; then the state machine reads them; then the layers draw on the same.
         self.conductor.add_update_callback(self._update_poses)
         self.conductor.add_update_callback(self.state_machine.update)
-        self.render.add_exit_callback(self.stop)
         self.render.input.add_key_callback(self._on_key)
 
     def start(self) -> None:
@@ -318,8 +319,6 @@ class WhiteSpaceMain:
 
         self.panel_server.stop()
 
-        self.render.stop()
-
         if self.player:
             self.player.stop()
         self.settings.setup.camera.unbind(OakGroup.straighten, self._on_straighten)
@@ -346,4 +345,5 @@ class WhiteSpaceMain:
         for camera in self.cameras:
             camera.join(timeout=10)
 
-        self.is_finished = True
+
+_: type[App] = WhiteSpaceMain
