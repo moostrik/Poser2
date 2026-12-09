@@ -52,8 +52,8 @@ plan; a converted recording carries what they need to be added later.
    already loops between them, RECORDING.md) **(seen)**: `I` / `O` set in / out at the current frame, Alt+`I` /
    Alt+`O` clear one, `X` clears both, Shift+`I` / Shift+`O` jump to it; the timeline draws them as two bracket
    handles with the range between lit; dragging a handle moves it and the picture follows it frame by frame (the
-   player's `scrub`); the frame buttons and arrows step anywhere. RESEARCH_DATA.md gets the keys. Whether the markers'
-   `in_out.json` may be written into the scientists' recording folders is a question for Matthias.
+   player's `scrub`); the frame buttons and arrows step anywhere. RESEARCH_DATA.md gets the keys. The markers'
+   `in_out.json` is written into the recording's folder, as the player does already.
 2. **Help and track keys.** Problem: a scientist cannot see which keys and buttons HD player has, and turns a track on
    or off only with the mouse. Fix: one table of HD player's commands (key, button, what it does) that the key
    handling reads; F1, `?` or `h`, or a small `?` button in the top row, shows it over the picture, semi-transparent,
