@@ -12,7 +12,7 @@ A step is one message: what replaces what, and the check per line. A step that c
 
 - A1. `pose-data.md` says three times that a frame is not changed, and two of its lines are in CLAUDE.md (NaN with score 0, copies). `pose-processing.md` has bullets of three and more rules, and two lines that are in CLAUDE.md (time from the frame, one failing item). Both use "should", "must" and "do not" where the Writing rules ask for "prefer" or a plain statement.
 - A2. `tracking.md` opens with a line that tells to read two files before reasoning about identity, which describes no code. The gates it names (`same_cam_angle`, `reacquire_angle`) live in the panoramic tracker alone now, and the package's other tracker is OC-SORT: hold each line against the package as it is, as well as against the Writing rules. The first Identity bullet of `tracker-panoramic.md` holds four rules.
-- A3. `rendering.md`, `gl.md` and `board.md` all load for the 117 files of `modules/render`. Of the 13 lines of `board.md` only the three on consumer typing are about code that reads a board. The last bullet of `rendering.md` holds three rules.
+- A3. `board.md`'s line "A compositor that only passes the board on to its children may use `Any`" is about two compositors in `modules/render`, where `board.md` no longer loads. To decide with Matthias: where the line goes.
 - A4. The first bullet of `flow.md` holds two rules: the fluid's textbook words, which repeat CLAUDE.md's "Name a concept by its textbook word" with the flow's words, and where boundary and body force are written. It waits until the units topic of `modules/flow/FLOW_PLAN.md` is built, which renames these inputs (Matthias, 2026-12-09).
 - A5. About 30 CLAUDE.md bullets hold more than one rule. Go through them one at a time, with Matthias.
 
@@ -31,7 +31,7 @@ A rule in prose is followed most of the time, a check every time. Measured in th
 
 - `pose-data.md`, `pose-processing.md`: A1
 - `tracking.md`, `tracker-panoramic.md`: A2
-- `rendering.md`, `gl.md`, `board.md`: A3
+- `board.md`: A3
 - `flow.md`: A4
 - CLAUDE.md "One rule per bullet": A5
 - `white-space.md`: B1, its text unchanged

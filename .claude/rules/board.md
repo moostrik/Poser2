@@ -3,7 +3,6 @@ description: Board protocols, mixins, and app render board composition
 paths:
   - "modules/board/**"
   - "apps/*/board/**"
-  - "modules/render/**"
 ---
 # Board
 
@@ -27,6 +26,4 @@ paths:
 
 ## Consumer typing
 
-- App code type-hints the concrete `RenderBoard`
-- Module code type-hints the narrowest protocol (`HasFrames`, `HasWindows`), never the `RenderBoard`
 - A compositor that only passes the board on to its children may use `Any`

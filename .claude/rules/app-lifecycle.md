@@ -9,3 +9,4 @@ paths:
 - Start workers/services only after wiring is complete
 - Wire producers to board setters via callbacks
 - `Render` owns the per-frame tick
+- Prefer the concrete `RenderBoard` over a protocol as the board's type hint in app code
