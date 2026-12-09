@@ -24,7 +24,7 @@ from ..settings import FlowSettings, Monitor, RenderSettings, HdTrioState, Stage
     HdTrioWindowManagerSettings
 from ..render_states import STATES, StateLayer
 from ..intro import INTRO_STATES, Intro
-from .layers import ViewWindow, ViewInput, ViewLayer, TrackColorInput, TrackColorLayer, MotionFadeFluid2DLayer
+from .layers import ViewWindow, ViewInput, ViewLayer, PlayerColorInput, PlayerColorLayer, MotionFadeFluid2DLayer
 from .chain import ChainLayers, Size, CHAIN, CHAIN_MONITORS, MONITORS, TICK_LAYERS, size_of, shape_of
 
 
@@ -93,13 +93,13 @@ class HdTrioRender(Render):
             view_masks[i] = view.output.mask
 
             # The color: the view's image colorized and the density's color, the player's
-            color =         self.L[ChainLayers.color][i] =          TrackColorLayer(i, flow.color)
+            color =         self.L[ChainLayers.color][i] =          PlayerColorLayer(i, flow.color)
 
             # The final picture's layers on the view
-            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(view.window, settings.view_pose, partial(self._track_color, i))
+            self.L[ChainLayers.view_pose][i] =                      render.ViewPoseLayer(view.window, settings.view_pose, partial(self._player_color, i))
             self.L[ChainLayers.intro_pose][i] =                     render.ViewPoseLayer(self._intro_window, intro.settings.pose, lambda: intro.settings.color)
 
-            silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, color.output.foreground, view_masks, settings.silhouette, self._track_colors, self.max_players)
+            silhouette =    self.L[ChainLayers.silhouette][i] =     render.SimilaritySilhouetteLayer(i, frozen, color.output.foreground, view_masks, settings.silhouette, self._player_colors, self.max_players)
 
             # The flow's stages after the view
             self.L[ChainLayers.motion][i] =                         render.Motion2DLayer(flow.motion, DOMAIN)
@@ -162,7 +162,7 @@ class HdTrioRender(Render):
                 return render.Monitor(place=ChainLayers.pose_monitor, layers={
                     i: render.PoseMonitorCompositor(i, self.frozen_board, cast(render.PoseMonitorSettings, settings),
                                                     partial(self._pose_monitor_line_color, i, cast(HdTrioPoseMonitorLineSettings, cast(render.PoseMonitorSettings, settings).lines)),
-                                                    self._track_colors) for i in cams})
+                                                    self._player_colors) for i in cams})
             case Monitor.MOTION_TIME:
                 return render.Monitor(place=ChainLayers.motion_time, layers={
                     i: render.MotionTimeDraw(i, self.frozen_board, cast(render.MotionTimeDrawSettings, settings)) for i in cams})
@@ -328,7 +328,7 @@ class HdTrioRender(Render):
                 self._masks[i] = found
         view.set_input(ViewInput(image.texture, frame.timestamp, self._masks.get(i), self._pose_at(i, frame.timestamp)))
         view.update()
-        color: TrackColorLayer = self._run_color(i)
+        color: PlayerColorLayer = self._run_color(i)
 
         if view.timestamp != frame.timestamp:           # no view of it: no player placed it
             return
@@ -343,26 +343,26 @@ class HdTrioRender(Render):
                                             same_tick=same_tick))
         bridge.update()
 
-    def _run_color(self, i: int) -> TrackColorLayer:
+    def _run_color(self, i: int) -> PlayerColorLayer:
         """Camera `i`'s color from its view's image and mask, and what the view was made from."""
         view = cast(ViewLayer, self.L[ChainLayers.view][i])
-        color = cast(TrackColorLayer, self.L[ChainLayers.color][i])
-        color.set_input(TrackColorInput(view.output.image, view.output.mask, view.made))
+        color = cast(PlayerColorLayer, self.L[ChainLayers.color][i])
+        color.set_input(PlayerColorInput(view.output.image, view.output.mask, view.made))
         color.update()
         return color
 
-    def _track_color(self, cam_id: int) -> Color:
+    def _player_color(self, cam_id: int) -> Color:
         """`cam_id`'s player's color, the flow's color card's."""
-        colors: list[Color] = self.flow.color.player_colors
+        colors: list[Color] = self.flow.color.players.player_colors
         return colors[cam_id % len(colors)]
 
-    def _track_colors(self) -> list[Color]:
+    def _player_colors(self) -> list[Color]:
         """The players' colors, one per camera, the flow's color card's."""
-        return self.flow.color.player_colors
+        return self.flow.color.players.player_colors
 
     def _pose_monitor_line_color(self, cam_id: int, lines: HdTrioPoseMonitorLineSettings) -> Color:
         """The pose monitor's lines' color on camera `cam_id`: its player's with `player_color`, else their own."""
-        return self._track_color(cam_id) if lines.player_color else lines.color
+        return self._player_color(cam_id) if lines.player_color else lines.color
 
     def _set_similarity_scale(self, cam_id: int, value: float) -> None:
         """The sequencer's cross-camera response for `cam_id`'s screen: its fluid's injections and its silhouette."""
@@ -472,7 +472,7 @@ class HdTrioRender(Render):
         for i in range(self.num_cams):
             ports: dict[render.FlowStage, dict[str, Port]] = {
                 render.FlowStage.VIEW: cast(ViewLayer, self.L[ChainLayers.view][i]).ports,
-                render.FlowStage.COLOR: cast(TrackColorLayer, self.L[ChainLayers.color][i]).ports,
+                render.FlowStage.COLOR: cast(PlayerColorLayer, self.L[ChainLayers.color][i]).ports,
                 render.FlowStage.MOTION: cast(render.Motion2DLayer, self.L[ChainLayers.motion][i]).ports,
                 render.FlowStage.BRIDGE: cast(render.Bridge2DLayer, self.L[ChainLayers.bridge][i]).ports,
                 render.FlowStage.FLUID: cast(render.Fluid2DLayer, self.L[ChainLayers.fluid][i]).ports,

@@ -15,7 +15,7 @@ class ChainLayers(IntEnum):
     # the view: the camera image and the mask, centered on the player's pose
     view =              auto()
     view_monitor =      auto()
-    # the color: the player's foreground colorized and the density's track color
+    # the color: the players' colors and what is made from them: the density's color, the mask, the foreground
     color =             auto()
     color_monitor =     auto()
     # the final picture's layers on the view

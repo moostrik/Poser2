@@ -25,21 +25,7 @@ has `VIEW` to `FLUID` only; the render tab holds `stage`, `freeze_frame`, `viewp
 `motion`, `bridge`, `fluid`, `lut` (the final stage's). The perception, camera readings, time series, pose and motion
 time monitors stay monitors that draw data.
 
-1. **The color stage: the players' colors and what is made from them, per camera.** Problem: its settings are one
-   flat list, `TrackColorLayerSettings` inheriting the foreground's grade (`ForegroundSettings`, 13 fields) with the
-   three player colors after it, so the panel mixes the players' colors with the image's grade; `Foreground` only
-   wraps `Colorize` and renames its port `look`; the stage, its readers and the settings say "track color"
-   (`TrackColorLayer`, `_track_color`, `_track_colors`) beside "player color" (`player_0`..`player_2`,
-   `player_colors`) **(seen)**. Each screen's silhouette fills every camera's mask with that camera's color, 9 fills a
-   tick for 3 screens where 3 would do **(seen)**. Fix: `PlayerColorLayer` and `PlayerColorLayerSettings`, its
-   settings two groups, `players` (the three colors) and `foreground` (the grade), instead of inheritance; its ports
-   `color`, the player's color in one texel, which the bridge takes as low_flow's takes its color image
-   (`BridgeInput`), `mask`, new, the view's mask filled with the player's color, made once per camera, and
-   `foreground`, the view's image graded toward it, the mask its alpha; `Foreground` and `Colorize` become one class;
-   "track color" becomes "player color" everywhere it names this. The saved values move and rename with it, none lost
-   (the flow presets' `color`). Check: hd_trio tests and pyright; the color's monitor, its `mask` port included, by
-   him.
-2. **The figure: the screens' pose lines, hd_trio's own stage with ports.** Problem: the screens' lines
+1. **The figure: the screens' pose lines, hd_trio's own stage with ports.** Problem: the screens' lines
    (`view_pose`) and the intro figure's (`intro_pose`) are `ViewPoseLayer`s, which sit in
    `modules/render/modules/pose/lines/view_pose_layer.py` with `ViewPoseLayerSettings`, `PosePlacement` and
    `landmark_midpoint`, though only hd_trio uses them **(seen)**; their group is the render tab's `view_pose`, they
@@ -54,20 +40,20 @@ time monitors stay monitors that draw data.
    (`line_width`, `line_smooth`, `use_scores`, `draw_anchors`), moved from `render.view_pose` in `umu.json` and
    `studio.json` into the flow presets' `figure`, and the viewports presets' monitor name. Check: hd_trio tests and
    pyright; the lines on the screens by him.
-3. **The silhouette: the similarity mask, a stage with ports.** Problem: it draws each camera's mask in its player's
+2. **The silhouette: the similarity mask, a stage with ports.** Problem: it draws each camera's mask in its player's
    color, weighted by the players' similarity, and its own mask mixed with the foreground as the players move alike
    **(seen)**; its name says neither, its settings sit in the render tab beside what serves the operator's window,
    and its steps sit in private Fbos. Fix: renamed `similarity_mask` and moved from
    `modules/render/modules/pose/similarity_silhouette_layer.py`, which only hd_trio uses **(seen)**, to
    `apps/hd_trio/render/layers/` (`SimilarityMaskLayer`, `SimilarityMaskLayerSettings`, `ChainLayers.similarity_mask`, `Monitor.SIMILARITY_MASK`, `render_states.py`, the
    documents), its group moved from `RenderSettings` to `FlowSettings` after the figure, in the data's order: it
-   reads the color stages' ports (step 1), not the fluid. It reads every camera's `mask` and its own `foreground` and
+   reads the color stages' ports (the color stage's, built), not the fluid. It reads every camera's `mask` and its own `foreground` and
    keeps what depends on the similarity and the motion: its ports `own_mix` (the own `mask` and the `foreground`)
    and `output` (the weighted composite), `FlowStage.SIMILARITY_MASK`; `Monitor.SIMILARITY_MASK` becomes a
    `Monitor2DLayerSettings` kind showing its output first. The saved values move and rename with it, none lost: from
    `render` in `umu.json` and `studio.json` into the flow presets, and the viewports presets' monitor name. Check:
    hd_trio tests (the flow presets load with nothing left over) and pyright; the panel by him.
-4. **The final picture: a stage with ports.** Problem: the states compose the figure, the intro figure, the
+3. **The final picture: a stage with ports.** Problem: the states compose the figure, the intro figure, the
    silhouette and the fluid, each at the state's weight, into the composite, which draws them through the LUT
    (`StateLayer.compose`, `LayerCompositor`, `LutGrade`) **(seen)**; it has no ports, and `Monitor.FINAL` shows only
    the graded picture. Fix: the composite is the chain's last stage, `FlowStage.FINAL`, its ports `composite` (the
@@ -76,11 +62,11 @@ time monitors stay monitors that draw data.
    `Monitor2DLayerSettings` kind showing `graded` first. `_wire_monitors` hands every stage's ports on. The docstrings
    of `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio tests and pyright; the final
    monitor by him.
-5. **The fluid's motion fade through its input.** Problem: the fluid's density fades by its player's motion, as in
+4. **The fluid's motion fade through its input.** Problem: the fluid's density fades by its player's motion, as in
    main's hd_trio (`FluidLayer` wrote `density.fade_time = 18 - motion² · 14`), but the motion reaches the fluid by a
    side method: `_run_fluids` calls `MotionFadeFluid2DLayer.set_motion`, which writes `MotionFadeFluid2D.fade_time`, a
    plain attribute its `_advect_density` reads **(seen)**. The states' fades of the fluid are its opacity in the final
-   picture, as in main's show stages (`render_stages.py`), and stay in the final stage (step 4) **(seen)**. Fix:
+   picture, as in main's show stages (`render_stages.py`), and stay in the final stage (step 3) **(seen)**. Fix:
    hd_trio's fluid takes its own input, a `FluidInput` subclass with the player's `AngleMotion` beside the injections,
    which `_run_fluids` hands it (`set_input`); `MotionFadeFluid2DLayer` narrows its input to that subclass (`isinstance`; `FluidLayer`'s
    input is typed `FluidInput`) and works out the fade from the motion in its update, as now; `set_motion` and the attribute write go; `modules/` untouched. Check: hd_trio tests and pyright; the fade on
@@ -89,7 +75,7 @@ time monitors stay monitors that draw data.
 ## The rules it touches
 
 - Keep settings files in sync with code changes: every step (`umu.json`, `studio.json`, the flow and viewports presets)
-- A panel holds the settings of its classes, a group each, in the order of its pipeline or execution: the flow tab, steps 1–4
+- A panel holds the settings of its classes, a group each, in the order of its pipeline or execution: the flow tab, steps 1–3
 - Use no synonyms for one concept across modules; when a term changes, rename it everywhere in the same change: "player color", "figure", "similarity mask"
-- A layer that is not general and that one app uses sits in `apps/<app>/render/layers/`: steps 2 and 3
+- A layer that is not general and that one app uses sits in `apps/<app>/render/layers/`: steps 1 and 2
 - Rely on running the real-time system for integration: the on-location camera test

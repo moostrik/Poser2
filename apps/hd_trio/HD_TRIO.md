@@ -48,15 +48,16 @@ through the chain, each camera's oldest first (`_run_perception_frames`): its im
 motion and the bridge, a later frame of one tick with `same_tick`; the fluid steps once a tick. The view's window is
 placed from the player's pose at the frame's capture time, the LERP crossing read there (`PosePipeline.pose_at`), so
 the window, the image, the mask and the center pose's lines are of one moment; the motion and the bridge take the mask
-beside the image. With `freeze_frame` only the view and the color run, on the last frame. The color stage (`TrackColorLayer`,
-`render/layers/color/`) is hd_trio's color system. Its part `Foreground` takes the view's image, as low_flow's color
-stage does, grades it, cuts it in bands and colorizes it toward the player's color, the view's mask as its alpha
-(straight), so its color and its edge come from one picture; the silhouette takes it. Its other output is the density's
-color, the camera's player's color, one texel it fills again when the color changes, which the bridge takes, so each
-player's fluid has the player's flat color. It runs on every frame, after the view, before the silhouette that reads it,
-and makes its foreground once per view; its settings are `flow.color`. The three players' colors, one per camera
-(`player_0`..`player_2`), are on that card: the silhouette, the center pose and the pose monitor's per-player plots take
-them from it too, and the pose monitor's lines with their `player_color` on, else their own `color`. The flow's
+beside the image. With `freeze_frame` only the view and the color run, on the last frame. The color stage (`PlayerColorLayer`,
+`render/layers/color/`) holds the players' colors and what is made from them, per camera. Its outputs: `color`, the
+camera's player's color in one texel it fills again when the color changes, which the bridge takes as the density's
+color, so each player's fluid has the player's flat color; `mask`, the view's mask filled with that color; and
+`foreground`, made by its part `Foreground`, which takes the view's image, as low_flow's color stage does, grades it,
+cuts it in bands and colorizes it toward the player's color, the view's mask as its alpha (straight), so its color and
+its edge come from one picture. It runs on every frame, after the view, and makes its mask and foreground once per
+view. Its settings are `flow.color`, in two groups: `players`, the three players' colors, one per camera
+(`player_0`..`player_2`), which the silhouette, the center pose and the pose monitor's per-player plots take too, and
+the pose monitor's lines with their `player_color` on, else their own `color`; and `foreground`, its grade. The flow's
 settings, one for all three screens, are the `flow` tab, with presets of their own (`data/presets/FlowSettings/`), in the chain's
 order: the view, the color, the motion, the bridge, the fluid, and the LUT the final picture is drawn through.
 

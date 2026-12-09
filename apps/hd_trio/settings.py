@@ -302,7 +302,7 @@ class ViewLayerSettings(render.StageLayerSettings):
 
 
 class ForegroundSettings(BaseSettings):
-    """Foreground, the player's image on the view: graded, cut in bands, colorized toward the track color."""
+    """Foreground, the player's image on the view: graded, cut in bands, colorized toward the player's color."""
     enabled:        Field[bool]  = Field(True, description="Colorize on; off, the foreground as it is")
     blend_factor:   Field[float] = Field(0.2, min=0.0, max=1.0, description="Foreground temporal blending")
     exposure:       Field[float] = Field(1.2, min=0.1, max=3.0, description="Exposure multiplier")
@@ -314,15 +314,15 @@ class ForegroundSettings(BaseSettings):
     levels:         Field[int]   = Field(9, min=0, max=12, description="Number of color bands (0 = off: no bands)")
     smoothness:     Field[float] = Field(0.33, min=0.0, max=0.5, description="Gradient between bands")
     # Colorize
-    colorize:       Field[float] = Field(0.96, min=0.0, max=1.0, description="Colorize toward the track color (0.0 = off)")
+    colorize:       Field[float] = Field(0.96, min=0.0, max=1.0, description="Colorize toward the player's color (0.0 = off)")
     # Post
     sharpen:        Field[float] = Field(0.0, min=0.0, max=2.0, description="Sharpen result (0.0 = off)")
     use_mask:       Field[bool]  = Field(True, description="Apply mask to foreground")
 
 
-class TrackColorLayerSettings(ForegroundSettings, render.StageLayerSettings):
-    """The color stage: the reset, the foreground's color system and the players' colors, one per camera."""
-    player_0: Field[Color] = Field(Color(1.0, 0.0, 0.0), block=True, description="Camera 0's player's color")
+class PlayerColorsSettings(BaseSettings):
+    """The players' colors, one per camera."""
+    player_0: Field[Color] = Field(Color(1.0, 0.0, 0.0), description="Camera 0's player's color")
     player_1: Field[Color] = Field(Color(0.0, 0.0, 1.0), description="Camera 1's player's color")
     player_2: Field[Color] = Field(Color(0.0, 1.0, 0.0), description="Camera 2's player's color")
 
@@ -330,6 +330,12 @@ class TrackColorLayerSettings(ForegroundSettings, render.StageLayerSettings):
     def player_colors(self) -> list[Color]:
         """The players' colors, in camera order."""
         return [self.player_0, self.player_1, self.player_2]
+
+
+class PlayerColorLayerSettings(render.StageLayerSettings):
+    """The color stage: the reset, the players' colors and the foreground's grade."""
+    players:    Group[PlayerColorsSettings] = Group(PlayerColorsSettings, description="The players' colors, one per camera")
+    foreground: Group[ForegroundSettings]   = Group(ForegroundSettings, description="The player's image graded and colorized toward the player's color")
 
 
 class IntroSettings(BaseSettings):
@@ -440,7 +446,7 @@ class FlowSettings(BaseSettings):
     """The flow chain, in its order: the view, the color, the motion, the bridge and the fluid; the LUT the final picture is
     drawn through."""
     view   : Group[ViewLayerSettings]            = Group(ViewLayerSettings)
-    color  : Group[TrackColorLayerSettings]      = Group(TrackColorLayerSettings, description="The color system: the player's foreground colorized, the density in the track color")
+    color  : Group[PlayerColorLayerSettings]     = Group(PlayerColorLayerSettings, description="The players' colors and what is made from them: the density's color, the mask and the foreground")
     motion : Group[render.Motion2DLayerSettings] = Group(render.Motion2DLayerSettings)
     bridge : Group[render.Bridge2DLayerSettings] = Group(render.Bridge2DLayerSettings)
     fluid  : Group[MotionFadeFluid2DLayerSettings] = Group(MotionFadeFluid2DLayerSettings)
