@@ -124,6 +124,22 @@ class HdPlayerTest(unittest.TestCase):
         self.assertEqual(self.player.markers(), (35, 40))
         self.assertFalse((self.target / 'in_out.json').exists())
 
+    def test_the_out_marker_set_while_playing_loops_back_to_in_at_once(self) -> None:
+        self.assertTrue(self.player.open(self.target))
+        self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))
+        self.player.toggle()
+        self.player.seek(5)
+        self.player.key(ord('i'))
+        self.player.seek(20)
+        self.player.toggle()                                                  # playing
+        time.sleep(0.2)
+        self.player.compose()
+        self.player.key(ord('o'))
+        _, end = self.player.markers()
+        self.assertTrue(wait_for(lambda: self.player._captures[0].source_frame.number < 10), 'not back at in')
+        time.sleep(0.5)
+        self.assertLess(self.player._captures[0].source_frame.number, end)
+
     def test_a_marker_dragged_to_the_end_is_undone(self) -> None:
         self.assertTrue(self.player.open(self.target))
         self.assertTrue(wait_for(lambda: len(self.player._captures) == 2))

@@ -100,6 +100,7 @@ class MessageType(Enum):
     PAUSE = auto()
     PLAY = auto()
     STEP = auto()
+    MARKERS = auto()
 
 @dataclass(frozen=True)
 class Message:
@@ -281,6 +282,16 @@ class Player(Thread):
                     self.paused = False
                     if state in (State.PAUSED, State.SHOWING):
                         state = self._play_on(state)
+                if message and message.kind == MessageType.MARKERS and state == State.PLAYING:
+                    place = self._place_shown(state)
+                    timeline: Timeline = self._timeline()
+                    outside: bool = not timeline.within_markers(place)
+                    if outside or message.frames == 1:              # the readers run to the old out marker
+                        if outside:                                 # the loop starts at in, as at the out marker
+                            place = timeline.global_frame(timeline.start_chunk, timeline.start_offset)
+                        self._stop()
+                        self._load_from(place)
+                        state = State.SEEKING
                 if message and message.kind == MessageType.STEP and state in TRANSPORT:
                     place = self._place_shown(state) + message.frames
                     if not self.paused:
@@ -774,9 +785,17 @@ class Player(Thread):
         self.settings.available_folders = list(self.folders.keys())
 
     def _on_in_out(self, _=None) -> None:
+        """The markers moved: playing, they take effect at once (`MessageType.MARKERS`); the file keeps them."""
         with self.playback_lock:
+            before: Timeline = self.timeline
             self.timeline = Timeline.of(self.timeline.chunk_frames, self.settings.in_out)
-        if self._loading_markers or not self.settings.keep_markers:
+            after: Timeline = self.timeline
+        if self._loading_markers:
+            return
+        if self.active_folder:
+            out_moved: bool = (before.end_chunk, before.end_offset) != (after.end_chunk, after.end_offset)
+            self._send(Message(MessageType.MARKERS, frames=1 if out_moved else 0))
+        if not self.settings.keep_markers:
             return
         folder: RecordingFolder | None = self.folders.get(self.settings.folder)
         if folder is not None:
