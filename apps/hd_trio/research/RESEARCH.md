@@ -96,7 +96,8 @@ is gone, the dialog starts in its own folder, logged once. Tk's folder dialog ca
 `build_hd_player.bat` makes a one-folder PyInstaller build of HD player, with Python, the packages it imports, ffmpeg
 and RESEARCH_DATA.md inside, started with `hd_player.exe` with no repository or venv. It leaves out torch, TensorRT,
 depthai and GL (about 150 MB). A new build replaces the folder; the build's commit shows in the app. The ffmpeg it
-carries is at least the minimum build in [VIDEO.md](../../../modules/video/VIDEO.md).
+carries is the repository's, in `tools\ffmpeg`, copied beside `hd_player.exe`, where Windows finds a program it starts
+first; the release and its minimum are in [VIDEO.md](../../../modules/video/VIDEO.md).
 
 ## Measured
 

@@ -32,9 +32,15 @@ decoded a recording's chunk (2999 frames, 992 × 800 H.264) on the iGPU in 6.3 s
 
 The ffmpeg run is the repository's, in `tools\ffmpeg\bin`, else the one on the PATH (Linux, a missing copy); the first
 process started logs which one and its version. `scripts\install_ffmpeg.ps1`, which `install.bat` runs, puts
-gyan.dev's latest git full build there from gyan.dev's own address, checked against the SHA-256 gyan.dev publishes
-beside it, and a run brings it up to date. It refuses a build older than the minimum, gyan.dev's of 2026-12-07: older
-builds hang in d3d12va on H.264 whose width or height is not a multiple of 16.
+gyan.dev's latest release (stable) full build there from gyan.dev's own address, checked against the SHA-256 gyan.dev
+publishes beside it, and a run brings it up to date. It refuses a release older than the minimum, 9.1: gyan.dev's
+build of 2025-08-25 hangs in d3d12va on H.264 whose width or height is not a multiple of 16.
+
+| ffmpeg (gyan.dev, iAAi)  | H.264 804×1072, d3d12va, iGPU and GPU | Video tests | Recording tests |
+|--------------------------|---------------------------------------|-------------|-----------------|
+| 2025-08-25 git           | hangs: no frame, no error             |             | 18 fail         |
+| 2026-12-07 git           | 60 of 60 frames                       | 84 OK       | 191 OK          |
+| 9.1 release              | 60 of 60 frames                       | 84 OK       | 191 OK          |
 
 A recording's picture track is an `.mp4` whatever its codec, written fragmented (`StreamWriter`), so a crash leaves
 what came before it readable; a raw `.hevc` has no timestamps.

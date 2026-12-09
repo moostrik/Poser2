@@ -28,10 +28,11 @@ plan; a converted recording carries what they need to be added later.
 
 ## B. A recent ffmpeg
 
-1. **The rest of the install.** Problem: ffmpeg before the 2026-12-07 build hangs in d3d12va on H.264 whose width or
+1. **The rest of the install.** Problem: gyan.dev's ffmpeg of 2025-08-25 hangs in d3d12va on H.264 whose width or
    height is not a multiple of 16 (no frame, no error), which hd_trio's masks (804×1072) are; 18 recording tests fail on
-   iAAi with the old build **(seen)**. The repository brings its own ffmpeg (VIDEO.md). Fix: on HDgamma, after the
-   conversion, a pull and a run of `scripts\install.bat` put the latest build in `tools\ffmpeg`, and HD player's build
+   iAAi with it **(seen)**. The repository brings its own ffmpeg, the 9.1 release or later (VIDEO.md). Fix: on HDgamma,
+   after the conversion, a pull and a run of `scripts\install.bat` put the latest release in `tools\ffmpeg`, and HD
+   player's build
    ([RESEARCH.md](RESEARCH.md#the-build)) is made again with it, which also brings its open dialog's last recording;
    iAAi's graphics drivers are updated to the current ones (Intel UHD 770, today 32.0.101.7088 of 2026-06-17; NVIDIA
    RTX 4090, today 621.24), his word; then the recording tests run again. Check: recording tests pass on iAAi and
