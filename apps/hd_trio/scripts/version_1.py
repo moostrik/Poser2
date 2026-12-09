@@ -1,7 +1,7 @@
 """The reader of hd_trio's version 1 recordings for the converter (`scripts/convert_recording.py`): per camera
 `<cam>_C_<chunk>.mp4` clips of 10 s, in v4 a `pose_<chunk>.h5` beside them. It writes per camera one `color` track
-joined from its clips by stream copy (`modules/recording/converter.py`), an `imu` and a `sensor` track with an empty
-row per frame, as a camera that reported nothing records (the old layout holds none), its captures and its headers.
+joined from its clips by stream copy (`modules/recording/converter.py`), its captures and its headers; nothing else,
+as the old layout holds no readings of the camera.
 
 Each camera keeps all its frames, and its video is stamped at a rate, frame i at i / fps. A research recording keeps
 the rate asked of the cameras, `FPS`, and its capture times are estimated: a clip's frames spread evenly over its
@@ -22,7 +22,7 @@ from typing import Any
 
 import h5py
 
-from modules.camera import CAMERA_TRACK, COLOR_TRACK, CameraTrackCodec
+from modules.camera import COLOR_TRACK, CameraTrackCodec
 from modules.recording import ChunkFiles, ChunkWriter, ConvertError, TrackHeader, copy_picture, read_stream
 from modules.video import FFPROBE, run
 
@@ -125,10 +125,10 @@ def clip_times(clips: list[Clip], last_chunk: int, last_rate: float) -> list[flo
 
 
 def headers(clip: Clip) -> list[TrackHeader]:
-    """The camera's tracks as its codec writes them, the color's info from its first clip."""
+    """The camera's color track as its codec writes it, its info from its first clip."""
     info: dict[str, Any] = {'width': clip.width, 'height': clip.height, 'mirror': MIRROR, 'straightened': STRAIGHTENED,
                             'codec': clip.codec, 'pix_fmt': clip.pix_fmt}
-    return [header.with_info(info) if header.name == COLOR_TRACK else header for header in CameraTrackCodec(depth=False).headers]
+    return [header.with_info(info) for header in CameraTrackCodec(depth=False).headers if header.name == COLOR_TRACK]
 
 
 def convert(folder: Path, part: Path, fps: float | None = None) -> None:
@@ -194,8 +194,7 @@ def convert(folder: Path, part: Path, fps: float | None = None) -> None:
         times: list[float] = clip_times(clips, last_chunk, last_rate) if estimated else [i / video_fps for i in range(frames)]
         try:
             for timestamp in times:
-                writer.write(timestamp, {CAMERA_TRACK: [{}]},
-                             {COLOR_TRACK: None, CAMERA_TRACK: None}, {COLOR_TRACK: tracks[0].info})
+                writer.write(timestamp, {}, {COLOR_TRACK: None}, {COLOR_TRACK: tracks[0].info})
         finally:
             writer.close()
         logger.info('%s camera %d: %d frames from %d clips', folder.name, cam_id, writer.count, len(clips))

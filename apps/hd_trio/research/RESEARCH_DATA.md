@@ -57,7 +57,6 @@ cell is a value not there.
 | File                 | Columns                                                                                     |
 |----------------------|---------------------------------------------------------------------------------------------|
 | `captures`           | per file, whether it has the frame (`1`, `0`), and its latency, empty in these recordings   |
-| `imu`, `sensor`      | `tilt`, `roll` and `exposure`, `iso`: empty in these recordings, the old ones hold none       |
 | `tracklets`          | `id` (the detector's track), `status`, `box_x`, `box_y`, `box_width`, `box_height`, `age` (frames), `track_id` (the player's slot, empty when not the player) |
 | `players`            | `slot`, `track_id`, `status`, `box_x`, `box_y`, `box_width`, `box_height`, `player_timestamp`, `created_at`, `last_active` (s), `device_id`, `device_age` |
 | `poses`              | `track_id`, `box_x`, `box_y`, `box_width`, `box_height`, then per point `<point>_x`, `<point>_y`, `<point>_score` |

@@ -40,8 +40,8 @@ folders. A run skips recordings already converted.
 ## The converter
 
 The version 1 reader writes per camera one `color` `.mp4` joined from its chunks by stream copy: the packet data is
-untouched and only the timestamps are rewritten to 23 fps, so the pictures are never encoded again. An `imu` and a
-`sensor` track hold an empty row per frame, as a camera that reported nothing records. The color's
+untouched and only the timestamps are rewritten to 23 fps, so the pictures are never encoded again. No other track
+of the camera is written: the old layout holds no readings of it. The color's
 header gives the copied H.264's pixel format and fidelity lossy. Each camera keeps all its frames; differing counts go
 in the headers' `info` ([RECORDING.md](../../../modules/recording/RECORDING.md#the-tracks)), never refused. The check
 compares every packet's data and timestamps in and out (`modules/recording/converter.py`).
