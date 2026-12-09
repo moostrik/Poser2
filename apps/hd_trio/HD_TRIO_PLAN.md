@@ -17,9 +17,11 @@ as it does today. Each topic moves its own settings into the tab of main's secti
 1. **The states in the render.** Problem: `render_states.py` sits at the app's root, imports the render's internal
    `render/chain.py`, and the render imports it back; `StateLayer` holds a `settings` it never reads, `_lerp` has no
    caller, and its docstrings, and the render's comment before the state change, say the states control settings,
-   which none does **(seen)**. Whoever changes a state reads the wrong contract. Fix: `render_states.py` moves into
-   `render/`; the unused `settings` and `_lerp` go; the docstrings say what the states do: compose the final picture and
-   set the cross-camera response.
+   which none does **(seen)**. The states also read the player's `MotionTime` themselves, from the live board at
+   `Stage.LERP`, outside `render.stage` and the freeze **(seen)**. Whoever changes a state reads the wrong contract.
+   Fix: `render_states.py` moves into `render/`; the unused `settings` and `_lerp` go; the render reads the motion time
+   once at `render.stage`, on the frozen board, and hands it to each state, which reads no board (his card
+   2026-12-09); the docstrings say what the states do: compose the final picture and set the cross-camera response.
 2. **One pose stage for the render.** Problem: the fluid's weights read the motion and the similarity at
    `render.stage`, the similarity reads them at `flow.similarity.stage` **(seen)**; set apart, the fluid and the
    similarity answer different moments, and `render.stage`'s description names "flow/fluid/color layers", of which only
@@ -33,24 +35,20 @@ as it does today. Each topic moves its own settings into the tab of main's secti
 4. **The similarity's exponent by its name.** Problem: `motion_exponent` raises the similarities, not the motion
    (`SimilarityLayer.update`), and its description says "Similarity response curve" **(seen)**; the panel's name
    misleads. Fix: `similarity_exponent`, in the code, the settings files and the flow presets.
-5. **The view's shape stated once.** Problem: the view's window takes its shape from `view.window.dst_aspectratio`,
-   the view from `view.width` and `view.height` **(seen)**; set to different shapes, the view's image is stretched
-   **(deduction)**. Fix: the window takes the view's width over height; `dst_aspectratio` goes, from the settings files
-   and presets too.
-6. **The app's class name.** Problem: `HDTrioMain` beside `HdTrioRender`, `HdTrioSequencer` and the other apps'
+5. **The app's class name.** Problem: `HDTrioMain` beside `HdTrioRender`, `HdTrioSequencer` and the other apps'
    `DeepFlowMain`, `LowFlowMain` **(seen)**. Fix: `HdTrioMain`.
-7. **The cameras made once.** Problem: `HDTrioMain.__init__` writes the OAK-D's construction twice, for a recording
+6. **The cameras made once.** Problem: `HDTrioMain.__init__` writes the OAK-D's construction twice, for a recording
    played on the device and for live, which differ only in `clips` **(seen)**; a change to one misses the other. Fix:
    one construction with `clips=self.player`.
-8. **Descriptions on the panel.** Problem: 4 fields (`_OscSoundSettings.stage`, `_DataLayerSettings.stage`,
+7. **Descriptions on the panel.** Problem: 4 fields (`_OscSoundSettings.stage`, `_DataLayerSettings.stage`,
    `max_players`, `input_fps`) and 54 groups in `settings.py` have no description **(seen)**; the panel shows them
    bare. Fix: one short line each.
-9. **The document's inout and color text.** Problem: HD_TRIO.md does not describe the OSC to Max or the Art-Net bars
+8. **The document's inout and color text.** Problem: HD_TRIO.md does not describe the OSC to Max or the Art-Net bars
    (a hand-set fill per player, `inout.artnet_0..2`), and the color stage's settings sentence breaks off ("and the pose
    monitor's lines with their `player_color` on, else their own `color`") **(seen)**. Fix: an inout section; the
    sentence whole.
-10. **Typing.** Problem: `HdTrioSequencerSettings.durations` is `Field[list]`, `_cam_share` and `_model_share` are bare
-    `list`, and `_on_straighten`'s argument has no type **(seen)**. Fix: `list[float]` and the element types.
+9. **Typing.** Problem: `HdTrioSequencerSettings.durations` is `Field[list]`, `_cam_share` and `_model_share` are bare
+   `list`, and `_on_straighten`'s argument has no type **(seen)**. Fix: `list[float]` and the element types.
 
 ## Open
 
@@ -60,6 +58,9 @@ as it does today. Each topic moves its own settings into the tab of main's secti
   layer. Move them into the pose pipeline's similarity, one value for both (a pipeline change and a settings move), or
   keep them in the render, an exception to the rule? Decided with the pose pipeline's work, later (his word,
   2026-12-09).
+- **The view window's shape.** It is stated three times: `view.window.dst_aspectratio`, `view.width` × `view.height`
+  and `OUTPUT_WIDTH` × `OUTPUT_HEIGHT` **(seen)**; set apart, the view is stretched onto the output **(deduction)**.
+  State it once, from the output's shape, when the centering is reworked.
 
 ## On location (later)
 
@@ -81,11 +82,11 @@ The refactored app goes to the site PC, which runs the old hd_trio until these p
 
 ## The rules it touches
 
-- Keep settings files in sync with code changes: A2, A4, A5
-- Name a concept by its textbook word, and use that one word everywhere the concept appears: A4, A6
-- Inside a package, prefer writing code that does the same once: A7
-- Prefer a description for every field and panel shown to the user: A8
-- A document states the what, the how and the why: A9
-- Use modern typing (`list[T]`, `dict[K, V]`, `X | Y`): A10
+- Keep settings files in sync with code changes: A2, A4
+- Name a concept by its textbook word, and use that one word everywhere the concept appears: A4, A5
+- Inside a package, prefer writing code that does the same once: A6
+- Prefer a description for every field and panel shown to the user: A7
+- A document states the what, the how and the why: A8
+- Use modern typing (`list[T]`, `dict[K, V]`, `X | Y`): A9
 - Remove obsolete pathways instead of leaving parallel legacy ones: A1
 - Rely on running the real-time system for integration: the on-location camera test
