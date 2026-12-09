@@ -12,38 +12,36 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, sequencer, render, inout), and updates the documents it makes stale.
 
-## A. Masks in -sim
+## A. The simulator's health
 
-1. **The masks' source per recording.** Problem: in -sim with `replay_masks` on, a recording without a
-   `segmentation_masks` track (`intro_1`) gets no masks: `main.py` decides `replaying_masks` once at start from the
-   settings alone, so RVM is not made (`PersonSegmenter` skipped, `pc.person_segmenter.set_inactive()`), and the
-   perception frame join, made for `(Masks, Poses)`, waits on every moment for masks until `KEPT` (8) newer ones queue;
-   the picture comes about 8 frames late and the poses, drawn on the render tick, look early (his -sim runs 10:37 and
-   10:43 2026-12-09; the player warns "holds no segmentation_masks track" and turns its health amber) **(seen)**. Fix:
-   -sim makes the perception as live: RVM, its crop in the `CropStep` and the join for `(Crops, Masks, Poses)`; the
-   masks' replays (`TrackReplay`, `_on_replayed_masks`) stay. Each recording the player opens decides, from the
-   tracks it holds (`Player.held`): with a masks track and `replay_masks` on, its masks go to the join and RVM does
-   not run, its crop not cut; otherwise RVM runs. Picking another recording on the panel decides again, so
-   `PerceptionGroup.replay_masks` becomes an editable field, no longer `Field.INIT`. RVM is stopped by the app, not
-   by a setting: `set_inactive` only marks a group for the panel, read when a control is built
-   (`BaseSettings.set_inactive`, `controls.py` `locked`), and `person_segmenter.enabled` is the user's, which with it
-   off still sends empty masks to the join **(seen)**; so `CropStep` gets a switch for one crop's set (its callbacks
-   not called, the crop not cut), which the decision sets. Cost: RVM's engine in GPU memory in every -sim run
-   **(deduction)**. HD_TRIO.md's replay paragraph and RECORDING.md's masks replay line follow. Check: hd_trio tests,
-   the crop step's tests and pyright; -sim on `intro_1` with `replay_masks` on: RVM's masks, poses in sync; a
-   recording with masks replays them, RVM's light gray.
+1. **The simulator's health in the camera health.** Problem: in -sim a recording that lacks a track the app plays
+   (`intro_1` without `segmentation_masks`, with `replay_masks` on) turns the simulator's health amber with the
+   reason (`Player._compare` writes `PlayerSettings.health` and `reason`), but the camera health, the pinned light,
+   does not show it: `CameraHealth` combines the cameras' statuses, and a replay camera's parts (`CameraParts`:
+   video, depth, IMU) do not include the player; so the only sign was a late picture **(seen)**. The gap is in shared
+   code, so every app with a simulator has it: deep_flow, low_flow, white_space and hd_trio build their replay
+   cameras and `CameraHealth` the same way **(seen)**. Fix: `replay.Camera` hands `CameraParts` the recording as its
+   part (`CameraParts`' `device` slot, a `CameraPart`: name `recording`, the player's health and reason), so each
+   replay camera's status, and the camera health with it, shows a recording that lacks a track; `ReplayFeed` gains
+   what the part reads. Video and Camera (owner of `modules/camera` and `modules/recording`) told. CAMERA.md and
+   RECORDING.md follow. Check: camera and recording tests, a replay camera's status amber with the player's reason;
+   pyright; every app's tests.
 
 ## B. Panel order
 
-1. **The render tab and the sequencer's place.** Problem: hd_trio's tabs come in `SetupSettings`' field order,
+1. **The order of the render, camera, perception and simulator cards.** Problem: hd_trio's tabs come in `SetupSettings`' field order,
    camera, perception, pose, flow, sequencer, render, panel, inout, and the render tab's cards in `RenderSettings`'
    order, the viewports last (`viewports` after `stage`, `freeze_frame`, `view_pose`, `silhouette`, `window`)
    **(seen)**; he wants the viewports first in the render tab and the sequencer after the render (2026-12-09). Fix:
    `SetupSettings.sequencer` moves below `render`; `RenderSettings.viewports` moves to the top. Each app has its own
    `RenderSettings` (deep_flow and low_flow keep their viewports last, white_space has none), so no other app
-   changes **(seen)**. The settings files load by name, so only a new save's order changes **(deduction)**;
-   HD_TRIO.md's sentence placing the sequencer's tab "after the viewports and before the render" follows. Check:
-   hd_trio tests and pyright; the settings files load without warnings.
+   changes **(seen)**. `OakGroup.camera_health` moves to the top of hd_trio's camera tab, above `requested_fps`, and
+   `PerceptionGroup.perception_health` to the top of its perception tab, above `runtime`.
+   In `PlayerSettings` (`modules/recording`, every app's simulator card) `health` moves first, and `step_back` and
+   `step` after the timeline (`in_out`); every app's simulator card changes with it; Video and Camera told. The
+   settings files load by name, so only a new save's order changes **(deduction)**; HD_TRIO.md's sentence placing
+   the sequencer's tab "after the viewports and before the render" follows. Check: hd_trio tests, the recording
+   tests and pyright; the settings files load without warnings.
 
 ## On location (later)
 
