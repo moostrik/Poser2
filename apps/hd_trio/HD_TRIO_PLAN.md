@@ -12,7 +12,18 @@ are; old `.h5` pose recordings are read only by the research converter (h5py), a
 as it does today. Each topic moves its own settings into the tab of main's section that builds it, in the data's order
 (camera, perception, pose, flow, render, sequencer, inout), and updates the documents it makes stale.
 
-## A. The chain's layers in the flow's settings
+## A. The screens' chain: one stage per job, each with ports to monitor
+
+The chain per screen, in the data's order: `view`, `color`, `view_pose`, `similarity_mask`, `motion`, `bridge`,
+`fluid`, `final`. Each is a stage with its ports, its group on the flow tab in that order, and a monitor that picks
+one of its ports (`Monitor2DLayerSettings`), as the flow stages have now; the look stays as it is. Today the view pose,
+the silhouette and the final picture have no ports, their settings sit in the render tab (`view_pose`, `silhouette`)
+or the flow tab (`lut`), and their monitors show only the finished picture (`EmptyLayerSettings` kinds); `FlowStage`
+has `VIEW` to `FLUID` only; the render tab holds `stage`, `freeze_frame`, `viewports`, `view_pose`, `silhouette`,
+`window` and the flow tab `view`, `color`, `motion`, `bridge`, `fluid`, `lut` **(seen)**. After it the render tab is
+`stage`, `freeze_frame`, `viewports`, `window` and the flow tab `view`, `color`, `view_pose`, `similarity_mask`,
+`motion`, `bridge`, `fluid`, `lut` (the final stage's). The perception, camera readings, time series, pose and motion
+time monitors stay monitors that draw data.
 
 1. **The color stage: the players' colors and what is made from them, per camera.** Problem: its settings are one
    flat list, `TrackColorLayerSettings` inheriting the foreground's grade (`ForegroundSettings`, 13 fields) with the
@@ -21,56 +32,55 @@ as it does today. Each topic moves its own settings into the tab of main's secti
    (`TrackColorLayer`, `_track_color`, `_track_colors`) beside "player color" (`player_0`..`player_2`,
    `player_colors`) **(seen)**. Each screen's silhouette fills every camera's mask with that camera's color, 9 fills a
    tick for 3 screens where 3 would do **(seen)**. Fix: `PlayerColorLayer` and `PlayerColorLayerSettings`, its
-   settings two groups, `players` (the three colors) and `foreground` (the grade), instead of inheritance; its outputs
+   settings two groups, `players` (the three colors) and `foreground` (the grade), instead of inheritance; its ports
    `color`, the player's color in one texel, which the bridge takes as low_flow's takes its color image
    (`BridgeInput`), `mask`, new, the view's mask filled with the player's color, made once per camera, and
    `foreground`, the view's image graded toward it, the mask its alpha; `Foreground` and `Colorize` become one class;
    "track color" becomes "player color" everywhere it names this. The saved values move and rename with it, none lost
    (the flow presets' `color`). Check: hd_trio tests and pyright; the color's monitor by him.
-2. **`view_pose` and the silhouette into the flow chain's settings, the silhouette as `similarity_mask`.** Problem:
-   both are layers of the chain the screens show, drawn every tick and composed in most states (`render/chain.py`
-   `CHAIN`, `render_states.py`) **(seen)**, yet their settings sit in the render tab beside what serves the operator's
-   window. The render tab now: `stage`, `freeze_frame`, `viewports`, `view_pose`, `silhouette`, `window`; the flow
-   tab: `view`, `color`, `motion`, `bridge`, `fluid`, `lut` **(seen)**. The silhouette draws each camera's mask in its
-   player's color, weighted by the players' similarity **(seen)**; its name says neither. Its monitor shows only the
-   finished picture (`Monitor.SILHOUETTE`, an `EmptyLayerSettings` kind), while each flow stage's monitor picks one of
-   the stage's ports (`Monitor2DLayerSettings.texture`); its steps sit in private Fbos **(seen)**. Fix:
-   `RenderSettings.view_pose` and `.silhouette` move to `FlowSettings`: the view pose after the color, the layer it is
-   drawn on; the silhouette, renamed `similarity_mask` (`SimilarityMaskLayer`, `SimilarityMaskLayerSettings`,
-   `ChainLayers.similarity_mask`, `Monitor.SIMILARITY_MASK`, `render_states.py`, the documents), after the view pose,
-   in the data's order: it reads the color stages' outputs, not the fluid, and only the final picture puts it over
-   the fluid (`LayerCompositor([fluid, similarity_mask])`), as `CHAIN` already orders it. The flow tab becomes `view`,
-   `color`, `view_pose`, `similarity_mask`, `motion`, `bridge`, `fluid`, `lut` and the render tab `stage`,
-   `freeze_frame`, `viewports`, `window`. `HdTrioRender` reads both from the flow's settings. `SimilarityMaskLayer`
-   reads every camera's `mask` from the color stages (step 1) and keeps what depends on the similarity and the motion:
-   the own mix (the own `mask` and the `foreground`) and the weighted output, its `ports`. `FlowStage` gets
-   `SIMILARITY_MASK` after `COLOR`, `_wire_monitors` hands its ports on, and `Monitor.SIMILARITY_MASK` becomes a
-   `Monitor2DLayerSettings` kind showing its output first, as low_flow's stages; `VIEW_POSE` and `FINAL` stay kinds
-   without settings. The saved values move and rename with them, none lost: from `render` in `umu.json` and
-   `studio.json` into the flow presets (`data/presets/FlowSettings/studio.json`, `umu.json`), and the viewports
-   presets' monitor name. The docstrings of `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio
-   tests (the flow presets load with nothing left over) and pyright; the panel by him.
-3. **One class draws a pose's lines.** Problem: two classes draw the player's pose as lines on the centered view,
-   both with `PosePointLines` and both placed by the view's `ViewWindow` **(seen)**: `ViewPoseLayer`, the screens'
-   `view_pose` and the intro figure's `intro_pose`, takes the points the window placed at the view's capture
-   (`crop_pose_points`) and draws them every tick, with `line_width`, `line_smooth`, `use_scores` and `draw_anchors`
-   (the shoulders', hips' and ankles' midpoints); `PoseLineLayer`, the pose monitor's lines since 0b8fb792, reads a
-   stage's pose from a board, has the window place its points (`PointPlacement`) and draws again only when the pose,
-   the window or the look changed, with `use_scores` and `color`, its width and smoothing set by its owner. The
-   screens' lines lie on the view's image, which is at its capture time, so the view's window is placed from the pose
-   at that time (`pose_at`, bc3ff0f2) and `ViewPoseLayer` draws that pose **(seen)**. Fix: `PoseLineLayer` is the one
-   class, its pose from a source it is given instead of a board's stage: the pose monitor's, its board at its stage
-   (`board.get_frame(stage, track_id)`, as now); `view_pose`'s, the pose its view's window was placed with, kept by
-   the window (`ViewWindow.pose`, the frame of its `update`), so the lines stay at the image's capture time; the intro
-   figure's `intro_pose` the same, from the intro's window. Each is placed by its window and drawn in the color it is
-   handed (`color`: the player's, the intro's); `view_pose` and `intro_pose` stay layers the states compose into the
-   final picture through the LUT (`StateLayer.compose`, with the fluid and the silhouette, which carries the foreground) **(seen)**; the pose
-   monitor keeps its own `color`, or the player's with `player_color`, and draws only into a viewport. `draw_anchors` moves to `PoseLineLayerSettings`; `ViewPoseLayer`, `ViewPoseLayerSettings`,
-   `PosePlacement` and `ViewWindow.crop_pose_points` go. The pose monitor and the `VIEW_POSE` monitor stay two
-   monitors of one class: the first a stage's pose with its features, for the operator, the second the screens'
-   layer. Nothing on the screens changes **(deduction)**. The saved values keep their names (`line_width`,
-   `line_smooth`, `use_scores`, `draw_anchors`) in `view_pose` and the intro's `pose`. Check: hd_trio tests and
-   pyright; the lines on the screens and in the pose monitor by him.
+2. **The view pose: one class draws a pose's lines, a stage with ports.** Problem: two classes draw the player's pose
+   as lines on the centered view, both with `PosePointLines` and both placed by the view's `ViewWindow` **(seen)**:
+   `ViewPoseLayer`, the screens' `view_pose` and the intro figure's `intro_pose`, takes the points the window placed
+   at the view's capture (`crop_pose_points`) and draws them every tick, with `line_width`, `line_smooth`,
+   `use_scores` and `draw_anchors` (the shoulders', hips' and ankles' midpoints); `PoseLineLayer`, the pose monitor's
+   lines since 0b8fb792, reads a stage's pose from a board, has the window place its points (`PointPlacement`) and
+   draws again only when the pose, the window or the look changed, with `use_scores` and `color`, its width and
+   smoothing set by its owner. The screens' lines lie on the view's image, which is at its capture time, so the view's
+   window is placed from the pose at that time (`pose_at`, bc3ff0f2) and `ViewPoseLayer` draws that pose **(seen)**.
+   Fix: `PoseLineLayer` is the one class, its pose from a source it is given instead of a board's stage: the pose
+   monitor's, its board at its stage (`board.get_frame(stage, track_id)`, as now); the view pose's, the pose its
+   view's window was placed with, kept by the window (`ViewWindow.pose`, the frame of its `update`), so the lines stay
+   at the image's capture time; the intro figure's the same, from the intro's window. Each is placed by its window
+   and drawn in the color it is handed (`color`: the player's, the intro's); the pose monitor keeps its own `color`,
+   or the player's with `player_color`, and draws only into a viewport. The view pose becomes a stage of the chain,
+   its ports `lines` and `intro` (the intro figure's), `FlowStage.VIEW_POSE`; its group `view_pose` moves from
+   `RenderSettings` to `FlowSettings` after the color, the intro's look stays in the intro (`sequencer.intro.pose`);
+   `Monitor.VIEW_POSE` becomes a `Monitor2DLayerSettings` kind. `draw_anchors` moves to `PoseLineLayerSettings`;
+   `ViewPoseLayer`, `ViewPoseLayerSettings`, `PosePlacement` and `ViewWindow.crop_pose_points` go. Nothing on the
+   screens changes **(deduction)**. The saved values keep their names (`line_width`, `line_smooth`, `use_scores`,
+   `draw_anchors`), moved from `render` in `umu.json` and `studio.json` into the flow presets. Check: hd_trio tests
+   and pyright; the lines on the screens and in the pose monitor by him.
+3. **The silhouette: the similarity mask, a stage with ports.** Problem: it draws each camera's mask in its player's
+   color, weighted by the players' similarity, and its own mask mixed with the foreground as the players move alike
+   **(seen)**; its name says neither, its settings sit in the render tab beside what serves the operator's window,
+   and its steps sit in private Fbos. Fix: renamed `similarity_mask` (`SimilarityMaskLayer`,
+   `SimilarityMaskLayerSettings`, `ChainLayers.similarity_mask`, `Monitor.SIMILARITY_MASK`, `render_states.py`, the
+   documents), its group moved from `RenderSettings` to `FlowSettings` after the view pose, in the data's order: it
+   reads the color stages' ports (step 1), not the fluid. It reads every camera's `mask` and its own `foreground` and
+   keeps what depends on the similarity and the motion: its ports `own_mix` (the own `mask` and the `foreground`)
+   and `output` (the weighted composite), `FlowStage.SIMILARITY_MASK`; `Monitor.SIMILARITY_MASK` becomes a
+   `Monitor2DLayerSettings` kind showing its output first. The saved values move and rename with it, none lost: from
+   `render` in `umu.json` and `studio.json` into the flow presets, and the viewports presets' monitor name. Check:
+   hd_trio tests (the flow presets load with nothing left over) and pyright; the panel by him.
+4. **The final picture: a stage with ports.** Problem: the states compose the view pose, the intro figure, the
+   silhouette and the fluid, each at the state's weight, into the composite, which draws them through the LUT
+   (`StateLayer.compose`, `LayerCompositor`, `LutGrade`) **(seen)**; it has no ports, and `Monitor.FINAL` shows only
+   the graded picture. Fix: the composite is the chain's last stage, `FlowStage.FINAL`, its ports `composite` (the
+   layers composed, before the LUT) and `graded` (after it, what the screen shows), its settings the `lut` group, last
+   on the flow tab; the states keep composing it with their weights. `Monitor.FINAL` becomes a
+   `Monitor2DLayerSettings` kind showing `graded` first. `_wire_monitors` hands every stage's ports on. The docstrings
+   of `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio tests and pyright; the final
+   monitor by him.
 
 ## On location (later)
 
