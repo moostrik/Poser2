@@ -10,7 +10,8 @@ from ..broadcast import Broadcast
 
 logger = logging.getLogger(__name__)
 
-# A sample as it is added: the timer's name, the time (ms) and when it was added (perf_counter s)
+# A sample as it is added: the timer's name, the time (ms) and its stamp (perf_counter s): the adder's, else when it
+# was added
 TimerSampleCallback: TypeAlias = Callable[[str, float, float], None]
 
 
@@ -81,8 +82,9 @@ class PerformanceTimer:
             self.color_start = ''
             self.color_end = ''
 
-    def add_time(self, time_ms: float, report: bool = True) -> None:
-        """Add timing sample and optionally print report, omitting the first omit_init samples from recording."""
+    def add_time(self, time_ms: float, report: bool = True, timestamp: float | None = None) -> None:
+        """Add timing sample and optionally print report, omitting the first omit_init samples from recording.
+        `timestamp` is the sample's stamp (perf_counter s) for the sample callbacks; None stamps it now."""
         with self.mutex:
             if PerformanceTimer._session_active:
                 self._session_times.append(time_ms)
@@ -100,7 +102,7 @@ class PerformanceTimer:
 
         callbacks: Broadcast[[str, float, float]] = PerformanceTimer._sample_callbacks
         if callbacks:
-            callbacks(self.name.strip(), time_ms, time.perf_counter())
+            callbacks(self.name.strip(), time_ms, time.perf_counter() if timestamp is None else timestamp)
 
     @classmethod
     def add_sample_callback(cls, callback: TimerSampleCallback) -> None:

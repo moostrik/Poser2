@@ -26,6 +26,7 @@ def read_arguments() -> tuple[Namespace, list[str]]:
     parser.add_argument('-v',       '--verbose',        action='store_true',        help='enable verbose (DEBUG) console output')
     parser.add_argument('-timing',  '--timing',         type=float, default=0.0,    help='seconds of timing session: write a timing report to logs/, then quit (0 = off)')
     parser.add_argument('-warmup',  '--timing-warmup',  type=float, default=30.0,   help='seconds before the timing session starts')
+    parser.add_argument('-stamps',  '--timing-stamps',  type=str,   default='',     help="a timer whose every sample's stamp and time, from the app's start, the timing report holds")
     args, app_args = parser.parse_known_args()
     if args.app is None:
         args.app = read_app_select()    # its warnings go to stderr: the log file is named after the app
@@ -79,7 +80,8 @@ def start_heartbeat(ended: threading.Event) -> None:
     threading.Thread(target=beat, daemon=True, name="heartbeat").start()
 
 
-def start_timing_session(app: App, args: Namespace, log_dir: Path, ended: Waker) -> None:
+def start_timing_session(app: App, args: Namespace, log_dir: Path, ended: Waker,
+                         stamps: timing.TimerStamps | None) -> None:
     """The timing session: after its warm-up, its report in `log_dir`, then the window loop ends; none when `ended`
     is set first."""
     if not args.simulation:
@@ -90,7 +92,7 @@ def start_timing_session(app: App, args: Namespace, log_dir: Path, ended: Waker)
         if result is None:
             return
         stats, drops = result
-        timing.write_report(log_dir, args.app, args.simulation, args.timing_warmup, args.timing, stats, drops)
+        timing.write_report(log_dir, args.app, args.simulation, args.timing_warmup, args.timing, stats, drops, stamps)
         app.render.stop()
 
     threading.Thread(target=session, daemon=True, name="timing").start()
@@ -113,6 +115,12 @@ def log_threads_alive() -> None:
 
 def run_app(app: App, args: Namespace, log_dir: Path) -> None:
     """Start the app, run its window loop on the main thread (GLFW's rule) until it ends, and stop the app."""
+    stamps: timing.TimerStamps | None = None
+    if args.timing > 0 and args.timing_stamps:
+        stamps = timing.TimerStamps(args.timing_stamps)
+        stamps.start()
+    elif args.timing_stamps:
+        logging.warning("-stamps without -timing: no report holds them")
     try:
         app.start()
     except Exception:
@@ -126,7 +134,7 @@ def run_app(app: App, args: Namespace, log_dir: Path) -> None:
     start_heartbeat(heartbeat_ended)
     timing_ended = Waker()
     if args.timing > 0:
-        start_timing_session(app, args, log_dir, timing_ended)
+        start_timing_session(app, args, log_dir, timing_ended, stamps)
 
     def on_interrupt(_sig, _frame) -> None:
         # on the main thread, inside the window loop: the loop ends, then the app stops
@@ -140,6 +148,8 @@ def run_app(app: App, args: Namespace, log_dir: Path) -> None:
     finally:
         timing_ended.set()      # windows closed before the session's end: no report
         heartbeat_ended.set()
+        if stamps is not None:
+            stamps.stop()
         stop_app(app)
     log_threads_alive()
 

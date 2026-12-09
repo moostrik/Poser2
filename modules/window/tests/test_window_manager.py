@@ -12,7 +12,7 @@ from modules.window import WindowManagerSettings, WindowSettings
 from modules.window.monitor import Monitor, MonitorId
 from modules.window.window_manager import WindowManager
 from modules.settings import Group
-from modules.utils import Verdict
+from modules.utils import PerformanceTimer, Verdict
 
 MODULE = sys.modules['modules.window.window_manager']
 LOGGER: str = 'modules.window.window_manager'
@@ -112,6 +112,26 @@ class TestWindowManager(unittest.TestCase):
             self.manager._draw()
         self.assertEqual(swapped, [windows[1].handle, windows[0].handle])
         self.assertEqual(self.manager._swap_fences, ['fence'])               # a fence after the paced swap only
+
+    def test_the_v_sync_windows_swap_is_timed_and_stamped_at_its_return(self):
+        self.with_windows()
+        self.manager.settings.v_sync_window = 'window_1'
+        heard: list[tuple[float, float]] = []
+
+        def hear(name: str, time_ms: float, timestamp: float) -> None:
+            if name == 'Render swap':
+                heard.append((round(time_ms, 6), timestamp))
+        # the draw's start and end, the paced swap's call and return, then the swap's `now`
+        clock = iter([1.0, 1.002, 1.003, 1.0115, 1.012])
+        PerformanceTimer.add_sample_callback(hear)
+        try:
+            with mock.patch.object(MODULE, 'glBindFramebuffer'), mock.patch.object(MODULE, 'glViewport'), \
+                    mock.patch.object(MODULE, 'glFenceSync'), mock.patch.object(MODULE, 'glFlush'), \
+                    mock.patch.object(MODULE, 'perf_counter', lambda: next(clock)):
+                self.manager._draw()
+        finally:
+            PerformanceTimer.remove_sample_callback(hear)
+        self.assertEqual(heard, [(8.5, 1.0115)])                             # one sample: the paced swap's wait
 
     def test_a_frame_waits_for_the_paced_swap_before_last(self):
         self.manager._swap_fences = ['two before', 'last']

@@ -69,6 +69,8 @@ A `PerformanceTimer` keeps a stretch of samples of one name. `launcher.py -timin
 (`time/timing.py`): after the warm-up it keeps every sample of every timer for the given seconds, timers of one name
 pooled, and writes their count, mean, p50, p95, p99 and max to a report beside the log, with the drops of every stage
 in those seconds (`drops`, from `DropWarning.totals`), which `scripts/timing_compare.py` compares. An app's time series hears the same samples (`add_sample_callback`).
+A sample carries a stamp (perf_counter, s): the one its adder gives, else when it was added. `-stamps <timer>` adds
+the stamp and time of every sample of that timer from the app's start to the report (`TimerStamps`, `stamps`).
 
 A `Latency` is the time from an item's capture to a hand-on. Each latency is also a sample of a timer of the
 `Latency`'s name, which prints no line of its own, so the session reports it; the `Latency` keeps its own average of

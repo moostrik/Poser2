@@ -38,6 +38,7 @@ The loop, each frame, in window 0's context:
 | hold                | a wait on the fence of the paced swap before last: one frame in flight                 |
 | draw                | each shown window: its context current, `draw(window, width, height)`                 |
 | swap                | the shown windows, the `v_sync_window` last, with v-sync, and a fence after it;        |
+|                     | its wait is `Render swap`, stamped at its return;                                      |
 |                     | then `renderer.on_swap`, the latency of a new image drawn (`set_drawn`)                |
 | pace                | the wait for `fps_limit`, when v-sync does not pace the loop                          |
 | events              | `glfw.poll_events()`: the input callbacks                                              |
@@ -92,3 +93,14 @@ v-sync on window 1 (fullscreen on a 3840 × 2160 monitor), deep_flow -sim on 202
 Measured: the fence holds the queue at one frame at 59 fps; `glFinish` holds it at 42 fps. That `glFinish`'s cost is the
 lost overlap is a **(deduction)**. So is the time moving into the swap with the fence, and its p95 falling from 30.5 to
 17.6 ms (one run each): the driver, with one frame queued, waits for the vblank in the swap.
+
+## When a picture is shown
+
+`scripts/present_capture.py` runs one timing session of an app under Intel PresentMon's console application and
+reads, for the v-sync window, its `PresentMode`, the time from each swap's call to the moment its picture is shown,
+and the share of missed refreshes. PresentMon lists an OpenGL app's presents with Runtime "Other" and does not see
+the swap call, so the call is the loop's own stamp: `Render swap`'s return less its wait (`launcher.py -stamps`).
+A picture is PresentMon's row and the loop's swap of the same count from the window's first; the capture counts when
+the counts agree and the presents start inside their swaps. Both clocks are Windows' performance counter:
+`time.perf_counter` is its count over its frequency, with no offset (Python 3.12). PresentMon traces only for an
+administrator or a user in Windows' `Performance Log Users` group.

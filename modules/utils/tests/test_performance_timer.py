@@ -1,5 +1,7 @@
-"""PerformanceTimer's timing session: samples kept between start and stop, pooled per name."""
+"""PerformanceTimer's timing session: samples kept between start and stop, pooled per name; and the stamp its sample
+callbacks carry."""
 
+import time
 import unittest
 
 from modules.utils import PerformanceTimer
@@ -39,6 +41,26 @@ class TestTimingSession(unittest.TestCase):
         stats = PerformanceTimer.stop_session()
 
         self.assertEqual(stats["omit test"]["count"], 1)
+
+
+class TestSampleCallbacks(unittest.TestCase):
+
+    def test_a_sample_carries_the_adders_stamp_else_when_it_was_added(self) -> None:
+        heard: list[tuple[str, float, float]] = []
+
+        def hear(name: str, time_ms: float, timestamp: float) -> None:
+            if name == "stamp test":
+                heard.append((name, time_ms, timestamp))
+        PerformanceTimer.add_sample_callback(hear)
+        try:
+            timer = PerformanceTimer(name="stamp test")
+            timer.add_time(2.0, report=False, timestamp=12.5)
+            before = time.perf_counter()
+            timer.add_time(3.0, report=False)
+        finally:
+            PerformanceTimer.remove_sample_callback(hear)
+        self.assertEqual(heard[0], ("stamp test", 2.0, 12.5))
+        self.assertGreaterEqual(heard[1][2], before)
 
 
 if __name__ == "__main__":

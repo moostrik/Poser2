@@ -40,6 +40,8 @@ class WindowManager:
         # CPU time of the renderer's calls; the GPU work they queue is not waited for
         self._update_timer = PerformanceTimer(name="Render update", sample_count=200)
         self._draw_timer = PerformanceTimer(name="Render draw", sample_count=200)
+        # the v-sync window's swap: its wait, stamped at its return
+        self._swap_timer = PerformanceTimer(name="Render swap", sample_count=200)
         self._interval_timer = PerformanceTimer(name="Render interval", sample_count=200)
         self.frame_timestamp: float = 0.0        # the current frame's stamp (perf_counter, s), set before its update
         self.frame_interval: float = 0.0         # s from the last frame's stamp to this one's; 0 at the first frame
@@ -285,9 +287,12 @@ class WindowManager:
         for window in shown:
             if window.index == v_sync_index:
                 window.make_current()
+                call: float = perf_counter()
                 glfw.swap_buffers(window.handle)
+                returned: float = perf_counter()
                 self._swap_fences.append(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0))
                 glFlush()                   # the fence sent to the GPU from this context, where it was made
+                self._swap_timer.add_time((returned - call) * 1000.0, report=False, timestamp=returned)
         if shown:
             now: float = perf_counter()
             if self._first_swap is None:
