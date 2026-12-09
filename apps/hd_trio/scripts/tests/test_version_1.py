@@ -96,8 +96,7 @@ class ConvertTest(unittest.TestCase):
 
     def test_the_player_finds_the_converted_recording(self) -> None:
         folder = RecordingFolder.find(self.output)[self.target.name]
-        found = folder.probe()
-        self.assertEqual((found.chunk_frames, list(found.headers)), ([sum(FRAMES[0])], [COLOR_TRACK]))
+        self.assertEqual(folder.probe(), [sum(FRAMES[0])])
 
     def test_its_clips_are_found_by_camera_and_chunk(self) -> None:
         self.assertEqual({cam_id: sorted(chunks) for cam_id, chunks in find_clips(self.source).items()}, {0: [0, 1, 2], 1: [0, 1, 2], 2: [0, 1, 2]})

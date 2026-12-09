@@ -5,11 +5,12 @@
   its video stamped at `--fps`, a research recording's 23 with estimated capture times without it.
 - Version 2 from before its tracks were split, known by its `readings` track: read here. The `readings` track becomes
   the `camera` track (tilt, roll, exposure, ISO), its recorded frame's chunk and number dropped; the tracklets' and
-  players' boxes become `box_x, box_y, box_width, box_height`. Every other track, the captures' times and latencies and the pictures stay as they are, the pictures
-  copied packet for packet with their timestamps.
+  players' boxes become `box_x, box_y, box_width, box_height`. Every other track, the captures' times and latencies
+  and the pictures stay as they are, the pictures copied packet for packet with their timestamps.
 
-Each picture's packets are checked against its source (`modules/recording/converter.py`), and each chunk's captures
-and line tracks' samples are counted again after it is written. The machinery is in `modules/recording/converter.py`.
+Each picture's packets are checked against its source, and each chunk's captures and line tracks' samples are counted
+again after it is written. The picture copy and its check and the folder's write are `modules/recording/converter.py`'s;
+the line tracks are converted here.
 
     python scripts/convert_recording.py SOURCE [SOURCE ...] --output FOLDER [--fps FPS]
 

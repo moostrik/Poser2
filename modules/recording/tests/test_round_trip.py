@@ -323,7 +323,7 @@ class TwoRecordingsTest(unittest.TestCase):
 
 @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class TrackTest(unittest.TestCase):
-    def test_a_chunk_declares_its_tracks_and_a_folder_reads_them_back(self) -> None:
+    def test_a_chunk_declares_its_tracks_and_a_folder_counts_its_frames(self) -> None:
         def with_parts(codecs: list[TrackCodec]) -> Callable[[Recorder], None]:
             def feed(rec: Recorder) -> None:
                 for i in range(20):
@@ -345,7 +345,7 @@ class TrackTest(unittest.TestCase):
             poses = read_line_samples(held_chunk, POSES_TRACK)
             none_tracklets = read_line_samples(files(none), TRACKLETS_TRACK)
             held_files = sorted(p.name for p in held.iterdir())
-            probed = {name: folders[name].probe() for name in (held.name, none.name)}
+            probed = {held.name: folders[held.name].probe()}
 
         assert held_captures.info is not None and tracklets is not None and poses is not None
         self.assertEqual([h.name for h in held_captures.info.headers], [COLOR_TRACK, CAMERA_TRACK, TRACKLETS_TRACK, POSES_TRACK])
@@ -355,9 +355,7 @@ class TrackTest(unittest.TestCase):
         self.assertTrue(poses and all(s.timestamp in times for s in poses))
         self.assertEqual(held_files, ['0_camera_000.csv', '0_captures_000.csv', '0_color_000.mp4', '0_headers_000.json',
                                       '0_poses_000.csv', '0_tracklets_000.csv'])
-        self.assertEqual(set(probed[held.name].headers), {COLOR_TRACK, CAMERA_TRACK, TRACKLETS_TRACK, POSES_TRACK})
-        self.assertEqual(set(probed[none.name].headers), {COLOR_TRACK, CAMERA_TRACK})
-        self.assertEqual(probed[held.name].chunk_frames, [20])
+        self.assertEqual(probed[held.name], [20])
 
 
 @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')

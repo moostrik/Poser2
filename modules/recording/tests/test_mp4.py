@@ -173,7 +173,7 @@ class Mp4Test(unittest.TestCase):
             camera.add_tracklet_callback(messages.append)
             frames = replayed(play, camera, COUNT)
 
-        self.assertEqual((held.chunk_frames, held.headers), ([COUNT], {}))
+        self.assertEqual(held, [COUNT])
         self.assertGreaterEqual(len(frames), COUNT)
         self.assertEqual(messages, [])
         for i, frame in enumerate(frames[:COUNT]):

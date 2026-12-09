@@ -235,7 +235,6 @@ class PlaybackTest(unittest.TestCase):
         self.player.start()
         self.assertTrue(wait_for(lambda: len(self.colors) > 10))
         self.assertEqual(self.depths, [])
-        self.assertIn('depth', self.player.held)
 
     def test_pressing_the_bar_is_no_loop_but_the_wrap_after_it_is(self) -> None:
         loops: list[int] = []

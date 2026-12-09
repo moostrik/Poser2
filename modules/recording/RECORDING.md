@@ -278,8 +278,8 @@ finished beside the next recording.
 deep_flow the camera's with depth, the tracklets, the players and the poses; low_flow the camera's, the tracklets, the
 players and the poses; white_space the camera's and the tracklets; hd_trio and smile the camera's. They only choose
 what is decoded: the player plays what the recording holds, and a needed track it lacks plays as never arriving. When a
-folder opens the player reads its tracks from camera 0's chunks, its headers file, with no scan
-(`RecordingFolder.probe`, `Player.held`). Only the part that uses a track knows whether its absence matters, so the
+folder opens the player reads each chunk's frame count from camera 0's first picture track, with no decode
+(`RecordingFolder.probe`). Only the part that uses a track knows whether its absence matters, so the
 player leaves that judgement to the replay that stands in for its producer: a `TrackReplay` whose camera's captures
 since the last jump held none of its items says so in the player's light, amber with its reason ("camera 0 poses:
 none"), logged; the first item or the next jump clears it. The player's own faults go into the same light: a camera's
@@ -376,7 +376,7 @@ is used, and the recording's never mixes with a model's; the PC detector's boxes
 tracklets (low_flow's on `device` `PC`), the PC's poses or the recorded ones (low_flow's `device`).
 
 - A capture recorded without an entry, not posed or its poses lost with its image, sends none; an empty entry is an
-  empty message, which ends the player as live; a pose recorded as missing goes on without box and points.
+  empty message, which ends the tracked player as live; a pose recorded as missing goes on without box and points.
 - A recording without the poses track has none, so nobody has a pose, and the player's health names it.
 - The masks' replay hands each capture's entry on as the camera pipeline's masks message (`CameraMasks`), marked
   straight, stamped with its capture; low_flow takes them on `device` `CAMERA` for the perception frame join, as

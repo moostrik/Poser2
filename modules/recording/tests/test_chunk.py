@@ -126,7 +126,7 @@ class HeadersTest(unittest.TestCase):
                 with self.assertLogs('modules.recording.player.chunk_readers', 'ERROR') as readers_log:
                     readers = ChunkReaders(folder, 0, 0, None, 1, [COLOR], lambda *_: None,
                                            Decoding(False, False, video.Hardware.CPU, 60.0))
-                self.assertEqual((probed.chunk_frames, probed.headers), ([0], {}))
+                self.assertEqual(probed, [0])
                 self.assertEqual(readers.tracks, {})            # no reader
                 self.assertIn(said, folder_log.output[0])
                 self.assertIn(said, readers_log.output[0])

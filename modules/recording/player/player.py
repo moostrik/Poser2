@@ -37,7 +37,7 @@ from ..capture import CaptureCallback
 from ..chunk import CaptureLine
 from ..track import TrackHeader
 from .chunk_readers import ChunkReaders, Decoding
-from .recording_folder import FolderProbe, RecordingFolder, Timeline, locate
+from .recording_folder import RecordingFolder, Timeline, locate
 from .frame_hand_over import FrameHandOver
 from .back_buffer import BackBuffer
 
@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 class PlayerSettings(BaseSettings):
     reason:             Field[str]              = Field("", access=Field.DISPLAY, visible=False, description="Why the recording does not play as recorded")
     health:             Field[Verdict]          = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, block=True, reason=reason,
-                                                        description="Green while the recording plays, amber when a chunk or a replay finds a fault")
+                                                        description="Green while a folder is open without a fault, amber when a chunk or a replay finds one")
     start:              Field[bool]             = Field(False, widget=Widget.button, block=True, description="Start playback")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
     pause:              Field[bool]             = Field(False, widget=Widget.switch, saved=False, description="Hold playback on its frame")
@@ -149,7 +149,6 @@ class Player(Thread):
         self.last_chunk: int = 0            # the last chunk's number of the folder asked to play
         self.timeline: Timeline = Timeline()
         self.load_folder: str = ''
-        self.held: dict[str, TrackHeader] = {}      # the headers of the tracks the folder probed last holds
         self._faults: dict[str, str] = {}           # each fault set since the folder opened, by who found it
         self._faults_lock: Lock = Lock()
         self.active_folder: str = ''        # folder we currently intend to play ('' = stopped)
@@ -777,7 +776,7 @@ class Player(Thread):
 
     def _on_folder_changed(self, folder: str) -> None:
         if folder and folder in self.folders:
-            # prepare on the player thread: the probe decodes whole clips and this callback
+            # prepare on the player thread: the probe runs ffprobe on every chunk and this callback
             # runs on the GUI event loop, which must not stall past the socket heartbeat
             self.play(True, folder, prepare=True)
 
@@ -850,12 +849,10 @@ class Player(Thread):
         self.settings.playhead = [timeline.global_frame(chunk, frame_id) / self.fps, timeline.total / self.fps]
 
     def _prepare_folder(self, name: str) -> None:
-        """Probe every chunk's frame count and the tracks the recording holds, clear the faults, and take up its
-        markers; the caller starts playback."""
+        """Probe every chunk's frame count, clear the faults, and take up the recording's markers; the caller starts
+        playback."""
         folder: RecordingFolder | None = self.folders.get(name)
-        probed: FolderProbe = folder.probe() if folder is not None else FolderProbe([], {})
-        chunk_frames: list[int] = probed.chunk_frames
-        self.held = probed.headers
+        chunk_frames: list[int] = folder.probe() if folder is not None else []
         with self._faults_lock:
             self._faults.clear()
             self._show_faults()

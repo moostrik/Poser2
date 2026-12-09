@@ -1,5 +1,5 @@
 """`Player`'s panel readouts: the playhead and the chunk at the frame shown, two timed chunks beside each other, and
-back to 0 at a stop; the tracks the folder holds, and the faults in its light; a recording of two chunks played."""
+back to 0 at a stop; the folder probed when it opens, and the faults in its light; a recording of two chunks played."""
 
 import tempfile
 import time
@@ -13,9 +13,9 @@ import numpy as np
 
 from modules import video
 from modules.camera import CameraFrame, FrameType, replay
-from modules.recording import Capture, Captures, ChunkFiles, Picture, Player, PlayerSettings, Recorder, TrackHeader, read_captures
+from modules.recording import Capture, Captures, ChunkFiles, Picture, Player, PlayerSettings, Recorder, read_captures
 from modules.recording.player.play_clock import PlayClock
-from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
+from modules.recording.player.recording_folder import RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
 from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, FPS, IGPU_RECORDS, POSES, cam_frame, depth_frame, headers, player, \
     record, record_chunks
@@ -78,12 +78,8 @@ class TracksTest(unittest.TestCase):
         self.assertEqual(Player(settings, 1, DEPTH_CAMERA.headers).needs, DEPTH_CAMERA.headers)
 
 
-def held(needs: list[TrackHeader]) -> dict[str, TrackHeader]:
-    return {header.name: header for header in needs}
-
-
-class HeldTracksTest(unittest.TestCase):
-    """The tracks the folder holds, probed on the player's thread when it opens; nothing is loaded."""
+class ProbeTest(unittest.TestCase):
+    """The folder's chunks, probed on the player's thread when it opens; nothing is loaded."""
 
     def setUp(self) -> None:
         settings = PlayerSettings()
@@ -95,37 +91,32 @@ class HeldTracksTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def wait_held(self, names: list[str]) -> None:
+    def wait_open(self) -> None:
         deadline: float = time.perf_counter() + 2.0
-        while sorted(self.player.held) != sorted(names) and time.perf_counter() < deadline:
+        while self.player.settings.health == Verdict.GREY and time.perf_counter() < deadline:
             time.sleep(0.01)
-        self.assertEqual(sorted(self.player.held), sorted(names))
 
-    def test_none_before_a_folder_opens_its_tracks_once_it_does(self) -> None:
-        tracks: dict[str, TrackHeader] = held(headers([DEPTH_CAMERA, POSES]))
-        self.assertEqual(self.player.held, {})
-        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], tracks)) as probe:
+    def test_a_folder_is_probed_when_it_opens_and_not_at_a_start_after_a_stop(self) -> None:
+        with patch.object(RecordingFolder, 'probe', return_value=[30]) as probe:
             self.player.start()
             try:
                 self.player.settings.folder = 'take'
-                self.wait_held(list(tracks))
+                self.wait_open()
                 self.player.settings.stop = True
                 PlayerSettings.start.fire(self.player.settings)
-                self.wait_held(list(tracks))
+                time.sleep(0.1)
             finally:
                 self.player.stop()
-            self.assertEqual(probe.call_count, 1)       # a start after a stop does not probe
+            self.assertEqual(probe.call_count, 1)
+        self.assertEqual(self.player.settings.max_chunks, 1)
 
-    def test_a_folder_whose_chunks_cannot_be_read_holds_none(self) -> None:
+    def test_a_folder_whose_chunks_cannot_be_read_opens_green(self) -> None:
         self.player.start()
         try:
             self.player.settings.folder = 'take'
-            deadline: float = time.perf_counter() + 2.0
-            while self.player.settings.health == Verdict.GREY and time.perf_counter() < deadline:
-                time.sleep(0.01)
+            self.wait_open()
         finally:
             self.player.stop()
-        self.assertEqual(self.player.held, {})
         self.assertEqual(self.player.settings.health, Verdict.GREEN)
 
 
@@ -140,25 +131,24 @@ class FaultsTest(unittest.TestCase):
         self.player.folders = {'take': RecordingFolder('take', Path('no such folder'), 0)}
         self.player.settings.folder = 'take'        # the player's thread does not run: the folder only names it
 
-    def open(self, tracks: dict[str, TrackHeader]) -> None:
-        with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], tracks)):
+    def open(self) -> None:
+        with patch.object(RecordingFolder, 'probe', return_value=[30]):
             self.player._prepare_folder('take')
 
-    def test_a_folder_that_lacks_the_app_s_tracks_opens_green_without_a_warning(self) -> None:
-        for tracks in (held(CAMERA.headers), {}):       # version 2 without depth and poses; version 1, color alone
-            with self.subTest(tracks=list(tracks)), self.assertNoLogs('modules.recording.player.player', 'WARNING'):
-                self.open(tracks)
-                self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.GREEN, ''))
+    def test_a_folder_opens_green_without_a_warning(self) -> None:
+        with self.assertNoLogs('modules.recording.player.player', 'WARNING'):
+            self.open()
+        self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.GREEN, ''))
 
     def test_each_fault_is_in_the_reason_until_it_clears(self) -> None:
-        self.open(held(CAMERA.headers))
+        self.open()
         self.player.set_fault('Poses replay 0', 'camera 0 poses: none')
         self.player.set_fault('camera 0 chunk 1', 'camera 0 chunk 1: no access')
         self.assertEqual((self.player.settings.health, self.player.settings.reason),
                          (Verdict.AMBER, 'camera 0 poses: none; camera 0 chunk 1: no access'))
         self.player.set_fault('Poses replay 0', '')
         self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.AMBER, 'camera 0 chunk 1: no access'))
-        self.open(held(CAMERA.headers))
+        self.open()
         self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.GREEN, ''))
 
     def test_a_fault_cleared_that_was_not_set_leaves_the_light(self) -> None:

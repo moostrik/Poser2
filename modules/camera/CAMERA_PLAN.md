@@ -35,15 +35,7 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
 
 ## A. Recording
 
-1. **Recording's leftovers.** Problem: `Player.held` and `recording_folder.py` `FolderProbe.headers` are read only by
-   tests and RECORDING.md "Playback", left from the track comparison that moved to `TrackReplay`; `recorder.py`
-   `_latency` is never called, `_encode` works it out inline; four lines say what the code no longer does: the
-   `player.py` `_on_folder_changed` comment ("the probe decodes whole clips"), `PlayerSettings.health` ("Green while
-   the recording plays": it is green while a folder is open without a fault), RECORDING.md "ends the player as live"
-   (a tracked player, not the `Player`) and the `scripts/convert_recording.py` docstring **(seen)**. Do: remove `held`
-   and `headers` with their asserts (`test_player`, `test_in_out`, `test_chunk`, `test_mp4`, `test_round_trip`,
-   hd_trio's `test_version_1`) and the doc's lines; `_encode` calls `_latency`; correct the four lines.
-2. **The player's loop as one handler per message.** Problem: `player.py` `Player.run` is a ~130-line chain of
+1. **The player's loop as one handler per message.** Problem: `player.py` `Player.run` is a ~130-line chain of
    `if message.kind == …` over 10 states and 9 message kinds, so what one message does in one state is found only by
    reading the whole chain **(seen)**. Do: the state machine's two halves apart: `_handle(state, message)` is a
    `match message.kind` calling one method per kind (`_handle_start`, `_handle_stop`, `_handle_scrub`, …; the
@@ -55,10 +47,9 @@ smile, `vimba` and `webcam` by smile. That is general code with one user, which 
    stop check and the wait. What each pass does is unchanged. `State` and `MessageType` become `IntEnum`, and
    `recorder.py` `RecState` too.
 
-Check, each step: `modules/recording` unit tests and pyright; 2 also a short -sim start.
+Check: `modules/recording` unit tests and pyright, and a short -sim start.
 
-Rules it touches: "Remove obsolete pathways instead of leaving parallel legacy ones"; "Inside a package, prefer
-writing code that does the same once"; "Prefer `IntEnum` for an enum".
+Rules it touches: "Inside a package, prefer writing code that does the same once"; "Prefer `IntEnum` for an enum".
 
 ## B. Video
 

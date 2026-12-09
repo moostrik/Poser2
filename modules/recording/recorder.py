@@ -370,7 +370,7 @@ class Recorder(Thread):
             codec: TrackCodec = self.codecs[sample.tracks[0]]
             encoded |= codec.encode(sample)
             infos |= codec.info(sample)
-            latency: float | None = sample.arrival - sample.timestamp if sample.arrival is not None else None
+            latency: float | None = _latency(sample.arrival, sample.timestamp)
             latencies |= {name: latency for name in sample.tracks}
         return encoded, infos, latencies
 

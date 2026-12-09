@@ -11,7 +11,6 @@ from pathlib import Path
 from modules.video import StreamInfo, probe
 
 from ..chunk import PICTURE_SUFFIX, ChunkFiles, ChunkInfo, RefusedError, older_layout, parse_name, read_info
-from ..track import TrackHeader
 
 logger = logging.getLogger(__name__)
 
@@ -48,15 +47,6 @@ def _probe(path: Path) -> StreamInfo | None:
 
 
 @dataclass(frozen=True)
-class FolderProbe:
-    """A recording's chunks as its first camera's files tell them, without decoding: each chunk's frame count, by
-    chunk number, and the headers of the tracks its chunks hold, by name: a folder holds a track when one of its
-    chunks does. A clip without headers holds none."""
-    chunk_frames: list[int]
-    headers: dict[str, TrackHeader]
-
-
-@dataclass(frozen=True)
 class RecordingFolder:
     """One recording: its folder and its last chunk's number."""
     name: str
@@ -89,11 +79,10 @@ class RecordingFolder:
     def chunk_files(self, cam_id: int, chunk: int) -> ChunkFiles:
         return ChunkFiles(self.path, cam_id, chunk)
 
-    def probe(self) -> FolderProbe:
-        """Each chunk's frame count (camera 0's first picture track) and the headers of the tracks its chunks hold; 0
-        frames for a chunk that is missing or cannot be read, or is refused (`RefusedError`)."""
+    def probe(self) -> list[int]:
+        """Each chunk's frame count, by chunk number, as camera 0's first picture track tells it without decoding; 0
+        for a chunk that is missing or cannot be read, or is refused (`RefusedError`)."""
         frames: list[int] = []
-        headers: dict[str, TrackHeader] = {}
         for chunk in range(self.last_chunk + 1):
             files: ChunkFiles = self.chunk_files(0, chunk)
             found: StreamInfo | None = None
@@ -101,13 +90,11 @@ class RecordingFolder:
                 info: ChunkInfo | None = read_info(files)
                 path: Path | None = files.clip() if info is None else files.picture(info.pictures[0].name) if info.pictures else None
                 found = _probe(path) if path is not None and path.is_file() else None
-                if found is not None and info is not None:
-                    headers |= {header.name: header for header in info.headers if header.name not in headers}
             except (RefusedError, OSError) as e:
                 logger.error('Chunk %d of %s does not play: %s', chunk, self.name, e)
                 found = None
             frames.append(found.frames if found is not None else 0)
-        return FolderProbe(frames, headers)
+        return frames
 
     def read_markers(self) -> list[float]:
         return read_in_out(self.path)
