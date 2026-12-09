@@ -20,7 +20,7 @@ from modules.recording import Capture, TrackCodec
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, POSES, headers, player
 
-from scripts.convert_recording import convert
+from scripts.convert_recording import convert, stream_hashes
 
 KEPT: Path = Path(__file__).parent / 'version_3'        # made by the version 3 recorder
 COUNT: int = 10
@@ -128,6 +128,21 @@ class ConvertTest(unittest.TestCase):
         self.check_lines(captures)
         for capture in captures:
             self.assertEqual([frame.kind for frame in CAMERA.decode(capture)], [FrameType.VIDEO])
+
+
+class StreamHashesTest(unittest.TestCase):
+    """ffmpeg's `-f streamhash` output read in both layouts, as sample text."""
+
+    def test_the_layout_with_header_lines(self) -> None:
+        text = ('#format: stream checksums\n#version: 2\n#hash: MD5\n'
+                '#extradata 0,                              45, 6b93ee67e58c4b744cc7157bede4f139\n'
+                '#tb 0: 1/1000\n#stream#, size, hash\n'
+                '0,        1618, adf5b3fb6d1bc545ff5c1e8821b297bc, S=1,       40, edb22f15f117e6980b1263ae9d08c807\n')
+        self.assertEqual(stream_hashes(text), ['1618,adf5b3fb6d1bc545ff5c1e8821b297bc'])
+
+    def test_the_layout_before(self) -> None:
+        text = '0,v,MD5=adf5b3fb6d1bc545ff5c1e8821b297bc\n\n'
+        self.assertEqual(stream_hashes(text), ['v,MD5=adf5b3fb6d1bc545ff5c1e8821b297bc'])
 
 
 if __name__ == '__main__':

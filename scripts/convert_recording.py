@@ -184,7 +184,19 @@ def picture_args(source: Path, stream: str, codec: str, target: Path) -> list[st
 def packets(path: Path, stream: str) -> list[str]:
     """A stream's packets, hashed, without the stream's index."""
     out: bytes = run(['-i', str(path), '-map', stream, '-c', 'copy', '-f', 'streamhash', '-hash', 'md5', '-'], timeout=TIMEOUT)
-    return [line.split(',', 1)[1] for line in out.decode().splitlines() if line.strip()]
+    return stream_hashes(out.decode())
+
+
+def stream_hashes(text: str) -> list[str]:
+    """ffmpeg's `-f streamhash` rows without the stream's index: `size,hash` in the layout with `#` header lines
+    (`index, size, hash`), `type,hash` in the layout before (`index,type,MD5=hash`)."""
+    hashes: list[str] = []
+    for line in text.splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        fields: list[str] = [field.strip() for field in line.split(',')]
+        hashes.append(','.join(fields[1:3]))
+    return hashes
 
 
 def frames(path: Path, stream: str) -> int:
