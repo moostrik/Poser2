@@ -44,6 +44,17 @@ plan; a converted recording carries what they need to be added later.
 1. **Chunking out of the recorder.** Problem: hd_trio records without chunks now, but the recorder and hd_trio's pose
    recorder still carry chunking. Fix: ask HD Trio and Video and Camera to remove it.
 
+## D. HD player
+
+1. **In and out points on the timeline.** Problem: a scientist cannot mark and loop a part of a recording. Fix (his
+   ask, as Premiere, Resolve and Avid do it): HD player sets the recording player's in and out markers, which exist
+   (`PlayerSettings.in_out`, fractions of the length, kept per recording in `in_out.json` in its folder; playback
+   already loops between them, RECORDING.md) **(seen)**: `I` / `O` set in / out at the current frame, Alt+`I` /
+   Alt+`O` clear one, `X` clears both, Shift+`I` / Shift+`O` jump to it; the timeline draws them as two bracket
+   handles with the range between lit; dragging a handle moves it and the picture follows it frame by frame (the
+   player's `scrub`); the frame buttons and arrows step anywhere. RESEARCH_DATA.md gets the keys. Whether the markers'
+   `in_out.json` may be written into the scientists' recording folders is a question for Matthias.
+
 ## Checks
 
 | Step | Check                                                                                                    |
@@ -52,3 +63,4 @@ plan; a converted recording carries what they need to be added later.
 | A2   | totals per version against the originals; originals unchanged                                            |
 | A3   | the new v4 recordings converted; totals again                                                            |
 | B1   | recording tests on iAAi and HDgamma; converter tests on old and new ffmpeg; masks on iAAi's iGPU         |
+| D1   | on one recording: set, drag, clear and loop between the markers                                          |
