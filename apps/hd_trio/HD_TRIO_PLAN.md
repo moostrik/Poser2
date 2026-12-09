@@ -44,14 +44,18 @@ In the studio, by eye (Matthias); each line checked leaves the plan.
    perception frame join, made for `(Masks, Poses)`, waits on every moment for masks until `KEPT` (8) newer ones queue;
    the picture comes about 8 frames late and the poses, drawn on the render tick, look early (his -sim runs 10:37 and
    10:43 2026-12-09; the player warns "holds no segmentation_masks track" and turns its health amber) **(seen)**. Fix:
-   -sim builds the perception as live: RVM, its crop in the `CropStep` and the join for `(Crops, Masks, Poses)`; the
-   masks' replays (`TrackReplay`, `_on_replayed_masks`) stay. Each recording the player opens decides, from the tracks
-   it holds (`Player.held`): with a masks track and `replay_masks` on, its masks go to the join and RVM's are let go;
-   otherwise RVM's go. Picking another recording on the panel decides again, so `PerceptionGroup.replay_masks` becomes
-   an editable field, no longer `Field.INIT`. Cost: RVM's engine and its crop in GPU memory in every -sim run, and its
-   crop cut while the recorded masks play **(deduction)**. HD_TRIO.md's replay paragraph and RECORDING.md's masks
-   replay line follow. Check: hd_trio tests and pyright; -sim on `intro_1` with `replay_masks` on: RVM's masks, poses
-   in sync; a recording with masks replays them, RVM's let go.
+   -sim makes the perception as live: RVM, its crop in the `CropStep` and the join for `(Crops, Masks, Poses)`; the
+   masks' replays (`TrackReplay`, `_on_replayed_masks`) stay. Each recording the player opens decides, from the
+   tracks it holds (`Player.held`): with a masks track and `replay_masks` on, its masks go to the join and RVM does
+   not run, its crop not cut; otherwise RVM runs. Picking another recording on the panel decides again, so
+   `PerceptionGroup.replay_masks` becomes an editable field, no longer `Field.INIT`. RVM is stopped by the app, not
+   by a setting: `set_inactive` only marks a group for the panel, read when a control is built
+   (`BaseSettings.set_inactive`, `controls.py` `locked`), and `person_segmenter.enabled` is the user's, which with it
+   off still sends empty masks to the join **(seen)**; so `CropStep` gets a switch for one crop's set (its callbacks
+   not called, the crop not cut), which the decision sets. Cost: RVM's engine in GPU memory in every -sim run
+   **(deduction)**. HD_TRIO.md's replay paragraph and RECORDING.md's masks replay line follow. Check: hd_trio tests,
+   the crop step's tests and pyright; -sim on `intro_1` with `replay_masks` on: RVM's masks, poses in sync; a
+   recording with masks replays them, RVM's light gray.
 
 ## On location (later)
 
