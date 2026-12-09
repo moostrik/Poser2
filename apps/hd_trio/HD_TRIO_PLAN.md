@@ -14,20 +14,22 @@ as it does today. Each topic moves its own settings into the tab of main's secti
 
 ## A. The chain's layers in the flow's settings
 
-1. **`view_pose` and `silhouette` into the flow chain's settings.** Problem: both are layers of the chain the screens
-   show, drawn every tick and composed in most states (`render/chain.py` `CHAIN`, `render_states.py`) **(seen)**, yet
-   their settings sit in the render tab beside what serves the operator's window. The render tab now: `stage`,
-   `freeze_frame`, `viewports`, `view_pose`, `silhouette`, `window`; the flow tab: `view`, `color`, `motion`,
-   `bridge`, `fluid`, `lut` **(seen)**. Fix: `RenderSettings.view_pose` and `.silhouette` move to `FlowSettings`:
-   the view pose after the color, the layer it is drawn on; the silhouette after the fluid, which it is drawn over
-   (`LayerCompositor([fluid, silhouette])`), named the similarity's (his word, 2026-12-09). The flow tab becomes
-   `view`, `color`, `view_pose`, `motion`, `bridge`, `fluid`, `similarity_…`, `lut` and the render tab `stage`,
-   `freeze_frame`, `viewports`, `window`; `CHAIN` puts the silhouette after the fluid too. Question: the word after
-   "similarity" (his). `HdTrioRender` reads them from the flow's settings. The saved values move
-   with them, none lost: from `render` in `umu.json` and `studio.json` into the flow presets
-   (`data/presets/FlowSettings/studio.json`, `umu.json`). The docstrings of `RenderSettings` and `FlowSettings`, and
-   HD_TRIO.md, follow. Check: hd_trio tests (the flow presets load with nothing left over) and pyright; the panel by
-   him.
+1. **`view_pose` and the silhouette into the flow chain's settings, the silhouette as `similarity_mask`.** Problem:
+   both are layers of the chain the screens show, drawn every tick and composed in most states (`render/chain.py`
+   `CHAIN`, `render_states.py`) **(seen)**, yet their settings sit in the render tab beside what serves the operator's
+   window. The render tab now: `stage`, `freeze_frame`, `viewports`, `view_pose`, `silhouette`, `window`; the flow
+   tab: `view`, `color`, `motion`, `bridge`, `fluid`, `lut` **(seen)**. The silhouette draws each camera's mask in its
+   track color, weighted by the players' similarity **(seen)**; its name says neither. Fix: `RenderSettings.view_pose`
+   and `.silhouette` move to `FlowSettings`: the view pose after the color, the layer it is drawn on; the silhouette,
+   renamed `similarity_mask` (`SimilarityMaskLayer`, `SimilarityMaskLayerSettings`, `ChainLayers.similarity_mask`,
+   `Monitor.SIMILARITY_MASK`, `render_states.py`, the documents), after the fluid it is drawn over and before the LUT
+   that grades both (`LayerCompositor([fluid, similarity_mask])`); `CHAIN` puts it after the fluid too. The flow tab
+   becomes `view`, `color`, `view_pose`, `motion`, `bridge`, `fluid`, `similarity_mask`, `lut` and the render tab
+   `stage`, `freeze_frame`, `viewports`, `window`. `HdTrioRender` reads both from the flow's settings. The saved
+   values move and rename with them, none lost: from `render` in `umu.json` and `studio.json` into the flow presets
+   (`data/presets/FlowSettings/studio.json`, `umu.json`), and the viewports presets' monitor name. The docstrings of
+   `RenderSettings` and `FlowSettings`, and HD_TRIO.md, follow. Check: hd_trio tests (the flow presets load with
+   nothing left over) and pyright; the panel by him.
 
 ## On location (later)
 
