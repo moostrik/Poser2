@@ -25,11 +25,9 @@ from pathlib import Path
 from typing import Protocol, cast
 
 ROOT = Path(__file__).resolve().parent.parent
-os.environ.setdefault('DEPTHAI_LEVEL', 'error')
 sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
-import OpenGL  # noqa: E402
-OpenGL.ERROR_CHECKING = False
+import launcher  # noqa: E402  - first: its import-time set-up comes before OpenGL's import
 import numpy as np  # noqa: E402
 
 from modules.camera import CameraFrame, FrameType  # noqa: E402
@@ -77,6 +75,7 @@ def main() -> int:
     parser.add_argument('--record', action='store_true', help='record over the stretch, as `probe_<label>` in the recordings')
     args = parser.parse_args()
 
+    launcher.tune_process()
     setup_logging(verbose=False, name='white_space')
     drops = DropTally()             # the run's drops, per stage
     drops.attach()

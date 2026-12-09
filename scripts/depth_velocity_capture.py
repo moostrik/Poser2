@@ -27,10 +27,8 @@ from enum import Enum
 from pathlib import Path
 from typing import cast
 
-os.environ.setdefault('DEPTHAI_LEVEL', 'error')
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import OpenGL  # noqa: E402
-OpenGL.ERROR_CHECKING = False
+import launcher  # noqa: E402  - first: its import-time set-up comes before OpenGL's import
 import numpy as np  # noqa: E402
 from OpenGL.GL import GL_FLOAT, GL_PACK_ALIGNMENT, GL_RGBA, GL_RGBA32F, GL_TEXTURE_2D, glBindTexture, glPixelStorei  # noqa: E402
 from OpenGL.raw.GL.VERSION.GL_1_1 import glGetTexImage as raw_get_tex_image  # noqa: E402
@@ -68,6 +66,7 @@ def main() -> int:
     out_dir: Path = args.out / (args.name or args.recording)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    launcher.tune_process()
     setup_logging(verbose=False, name='deep_flow')
     install_excepthooks()
     targets: dict[str, Fbo] = {}

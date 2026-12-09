@@ -6,12 +6,7 @@ Matthias's cards of that day. **(seen)** is read in the code, **(deduction)** is
 
 ## A. The launcher and the app's lifecycle
 
-- **A1. Two scripts start an app without the launcher's process settings.** `scripts/depth_velocity_capture.py` and
-  `scripts/white_space_probe.py` copy the launcher's `DEPTHAI_LEVEL`, `OpenGL.ERROR_CHECKING` and logging lines but
-  not its priority, its switch interval and its torch settings **(seen)**, so what `white_space_probe.py` times is
-  not what the app runs at **(deduction)**. To do: both take the launcher's set-up (its import-time lines and
-  `tune_process()`) in place of their copies. The torch settings stay the launcher's: they are the process's.
-- **A2. The process ends by a hard exit.** The launcher and the two scripts end with `os._exit(0)`, which skips
+- **A1. The process ends by a hard exit.** The launcher and the two scripts end with `os._exit(0)`, which skips
   Python's own shutdown. It is there since the first commit (2025-02); its comment (2026-04) names GLFW, whose
   windows and library the window manager has closed by then **(seen: git log, `WindowManager._cleanup`)**. A hard
   exit hides a thread that a `stop()` did not end: a normal exit waits for every thread that is not a daemon, and
@@ -69,8 +64,7 @@ itself, in about half a minute; white_space and hd_trio in `.venv-oakd`.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | Each of the two scripts once, at its shortest                                                       |
-| A2       | A start of each of the five apps and each of the two scripts once: the process ends by itself after its report, and the log names no thread left alive. deep_flow once more ended by Esc |
+| A1       | A start of each of the five apps and each of the two scripts once: the process ends by itself after its report, and the log names no thread left alive. deep_flow once more ended by Esc |
 | B1       | pyright, each app's tests, a start of each of the five apps                                         |
 | B2       | pyright, `modules/render/tests`, deep_flow's and low_flow's tests; a start of deep_flow and of low_flow. The panels and the output alone are Matthias's to look at in both apps |
 | C1       | hd_trio's tests; a start of hd_trio with each `perception.source`, on a recording of `apps/hd_trio/data/recordings`: `PIPELINE` reports its models, `RECORDING` none, both show poses and masks on the monitors |
@@ -79,8 +73,7 @@ itself, in about half a minute; white_space and hd_trio in `.venv-oakd`.
 ## The rules it touches
 
 - Use a `Protocol` for what a consumer needs from a collaborator: C1.
-- A module is agnostic of the apps that use it: A1.
-- Fix a problem where it is made, not where it shows: A2.
+- Fix a problem where it is made, not where it shows: A1.
 - Components take their settings object (or a `Group` of it) in the constructor: B1.
 - `shared` holds the layers that are not general and that more than one app uses (rendering.md): B2.
 - A layer's class is named after what it draws, then its kind (rendering.md): B2.
