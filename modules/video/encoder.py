@@ -1,4 +1,5 @@
-"""The h264 encoder a clip is written with on each chip, and the trial that picks a chip whose encoder works."""
+"""The h264 encoder a clip is written with on each chip, the one-frame trial of an encode, and the trial that picks a
+chip whose h264 encoder works."""
 
 import logging
 from .hardware import ClipCodec, Hardware, encoder_name
@@ -19,21 +20,25 @@ _AUTO_ORDER: list[Hardware] = [Hardware.iGPU, Hardware.GPU, Hardware.CPU]
 TRIAL_SIZE: int = 256      # px, the trial frame's side; NVENC refuses frames 128 wide and less
 
 
-def encoder_works(hardware: Hardware) -> bool:
-    """A one-frame trial h264 encode on `hardware`; True when it passes."""
-    codec = encoder_name(ClipCodec.H264, hardware)
-    quality, pix_fmt = H264_OPTIONS[hardware]
+def encode_works(encode: list[str], name: str) -> bool:
+    """A one-frame trial of ffmpeg's output options `encode`, named `name` in the log; True when it passes."""
     args = ['-nostdin', '-f', 'lavfi', '-i', f'color=c=gray:size={TRIAL_SIZE}x{TRIAL_SIZE}:rate=15', '-frames:v', '1',
-            '-c:v', codec, *quality, '-pix_fmt', pix_fmt, '-f', 'null', '-']
+            *encode, '-f', 'null', '-']
     try:
         run(args, timeout=20)
     except OSError as e:
-        logger.warning('%s trial failed: %s', hardware.value, e)
+        logger.warning('%s trial failed: %s', name, e)
         return False
     except RuntimeError as e:
-        logger.info('%s not usable: %s', hardware.value, e)
+        logger.info('%s not usable: %s', name, e)
         return False
     return True
+
+
+def encoder_works(hardware: Hardware) -> bool:
+    """A one-frame trial h264 encode on `hardware`; True when it passes."""
+    quality, pix_fmt = H264_OPTIONS[hardware]
+    return encode_works(['-c:v', encoder_name(ClipCodec.H264, hardware), *quality, '-pix_fmt', pix_fmt], hardware.value)
 
 
 def pick_encoder(preference: Hardware = Hardware.AUTO) -> Hardware:

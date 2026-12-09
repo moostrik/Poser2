@@ -34,6 +34,17 @@ def headers(codecs: list[TrackCodec]) -> list[TrackHeader]:
     return [header for codec in codecs for header in codec.headers]
 
 
+def igpu_records(codecs: list[TrackCodec], codec: video.ClipCodec = video.ClipCodec.H264) -> bool:
+    """The iGPU's trial passes for every picture track of `codecs`, in the format the tests' recorder writes it."""
+    return video.available() and all(
+        video.picture_encoder_works(header.pixel_format, header.fidelity, video.Hardware.iGPU,
+                                    header.quality if header.fidelity == video.Fidelity.LOSSY else 0, codec)
+        for header in headers(codecs) if header.pixel_format is not None and header.fidelity is not None)
+
+
+IGPU_RECORDS: bool = igpu_records([DEPTH_CAMERA])      # the camera's color, depth and confidence
+
+
 def video_frame(i: int, timestamp: float | None = None) -> CameraFrame:
     """Frame `i`, captured at `i` s unless given."""
     t: float = float(i) if timestamp is None else timestamp

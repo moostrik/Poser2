@@ -1,11 +1,17 @@
 """What a recorded picture is, as its stream's writer takes it and its reader hands it back (`PixelFormat`), how
-closely it must come back (`Fidelity`), and the encode that holds it on a chip. Design: VIDEO.md, Streams."""
+closely it must come back (`Fidelity`), the encode that holds it on a chip, and the chip that encode runs on.
+Design: VIDEO.md, Streams."""
 
+import logging
 from enum import IntEnum
+from functools import cache
 
 import numpy as np
 
+from ..encoder import encode_works
 from ..hardware import ClipCodec, Hardware, encoder_name
+
+logger = logging.getLogger(__name__)
 
 
 class PixelFormat(IntEnum):
@@ -99,7 +105,8 @@ def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hard
         else:
             raise ValueError(f'{hardware.value} has no lossless encoder: an exact picture is recorded on the GPU or the CPU')
     else:
-        args = ['-c:v', encoder_name(ClipCodec.HEVC if twelve else codec, hardware)] + (['-q:v', str(quality)] if quality > 0 else [])
+        quality_option: str = '-crf' if hardware == Hardware.CPU else '-q:v'     # libx264 and libx265 ignore -q:v
+        args = ['-c:v', encoder_name(ClipCodec.HEVC if twelve else codec, hardware)] + ([quality_option, str(quality)] if quality > 0 else [])
     args += ['-pix_fmt', pix_fmt]
     hevc: bool = args[1].startswith('hevc') or args[1] == 'libx265'
     if pixel_format != PixelFormat.COLOR:     # its codes span the full range: tagged so in the stream, no pixel changed
@@ -110,3 +117,22 @@ def picture_encode(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hard
     if keyframe_interval > 0:
         args += ['-g', str(keyframe_interval), '-keyint_min', str(keyframe_interval)]     # no early keyframes
     return args
+
+
+def picture_encoder_works(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, quality: int = 0,
+                          codec: ClipCodec = ClipCodec.HEVC) -> bool:
+    """A one-frame trial of the encode that holds the picture on `hardware` (`picture_encode`), its codec and pixel
+    format; True when it passes. Raises ValueError where `hardware` has no encoder that holds the picture."""
+    encode: list[str] = picture_encode(pixel_format, fidelity, hardware, quality, codec)
+    return encode_works(encode, f'{hardware.value} {pixel_format.name.lower()} {encode[1]}')
+
+
+@cache
+def picture_hardware(pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, quality: int = 0,
+                     codec: ClipCodec = ClipCodec.HEVC) -> Hardware:
+    """The chip the picture is encoded on: `hardware` when its trial passes, else the CPU, logged once. Raises
+    ValueError where `hardware` has no encoder that holds the picture."""
+    if hardware == Hardware.CPU or picture_encoder_works(pixel_format, fidelity, hardware, quality, codec):
+        return hardware
+    logger.warning('%s refuses a %s picture: it is encoded on the CPU', hardware.value, pixel_format.name.lower())
+    return Hardware.CPU

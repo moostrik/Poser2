@@ -13,7 +13,7 @@ from modules.camera import FrameType
 from modules.recording import Capture, Player, PlayerSettings, Recorder, RecorderSettings
 from modules.recording.player.recording_folder import IN_OUT_FILE, read_in_out, write_in_out
 from modules.recording.recorder import RecState
-from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, depth_frame, files, stream_packets, video_frame
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, IGPU_RECORDS, depth_frame, files, stream_packets, video_frame
 
 
 class MarkerFileTest(unittest.TestCase):
@@ -77,7 +77,7 @@ def wait_for(condition, seconds: float = 10.0) -> bool:
     return False
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class PlaybackTest(unittest.TestCase):
     """One recording, played at 30 fps so a test can act in the middle of it."""
     COUNT: int = 90

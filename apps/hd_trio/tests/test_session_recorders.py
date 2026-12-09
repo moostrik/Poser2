@@ -16,12 +16,13 @@ from modules.recording import ChunkFiles, Recorder, RecorderSettings, read_captu
 from apps.hd_trio.session import Session
 from apps.hd_trio.settings import SessionGroup, Settings, HdTrioState
 from apps.hd_trio.hd_trio_sequencer import HdTrioSequencer
+from modules.recording.tests.recordings import igpu_records
 
 CAMS: int = 3
 FPS: float = 23.0
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(igpu_records([CameraTrackCodec(depth=False)]), 'the iGPU encodes no recorded picture')
 class SessionRecordersTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

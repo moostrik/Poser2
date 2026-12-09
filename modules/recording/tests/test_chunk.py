@@ -20,6 +20,7 @@ from modules.recording.chunk import CAPTURES, VERSION, ChunkFiles, ChunkInfo, Ch
     read_info, read_line_track, read_optional_int, row_lines, track_of
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
 from modules.recording.player.recording_folder import RecordingFolder
+from modules.recording.tests.recordings import IGPU_RECORDS
 from modules.video import Fidelity, PixelFormat, StreamWriter
 
 COLOR: TrackHeader = picture_header('color', CaptureRole.COMPLETES, PixelFormat.COLOR, Fidelity.RECORDER).with_info({'width': 320})
@@ -175,7 +176,7 @@ def codec_tag(path: Path) -> str:
     return out.decode().strip()
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class FinishTest(unittest.TestCase):
     def test_the_parts_finish_as_plain_mp4s_and_their_rows(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

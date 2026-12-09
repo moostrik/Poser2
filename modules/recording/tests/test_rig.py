@@ -15,7 +15,7 @@ from modules.perception import POSES_TRACK
 from modules.recording import Capture, ChunkFiles, Recorder, TrackCodec, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.player.chunk_readers import ChunkReaders, Decoding
-from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, POSES, TRACKLETS, depth_frame, files, \
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, IGPU_RECORDS, POSES, TRACKLETS, depth_frame, files, \
     stream_frames, cam_frame, cam_tracklets, headers, pose_item, record_chunks, player, Played, collect, FPS, SPLIT, COUNT
 
 
@@ -78,7 +78,7 @@ def color_names(recording: Path, cam: str = '*') -> list[str]:
     return sorted(p.name for p in recording.glob(f'{cam}_{COLOR_TRACK}_*.mp4'))
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class SeveralCamerasTest(unittest.TestCase):
     """Two cameras with unlike following tracks recorded in two chunks and played back through the real encoders."""
     CODECS: list[TrackCodec] = [CAMERA, TRACKLETS, POSES]
@@ -182,7 +182,7 @@ def rig(camera: TrackCodec, with_depth: bool, lo: int, hi: int) -> Callable[[Rec
     return feed
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class RigTest(unittest.TestCase):
     """The cameras of one rig, as hd_trio's and white_space's: one folder, every camera with the same data, recorded
     and played back together in step."""

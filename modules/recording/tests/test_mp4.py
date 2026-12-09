@@ -16,7 +16,7 @@ from modules.camera import (COLOR_TRACK, READINGS_TRACK, TRACKLETS_TRACK, Camera
                             CameraTracklets, CameraTrackInfo, FrameType, TiltCorrection, replay, straight_image)
 from modules.recording import Capture, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
-from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, TRACKLETS, FPS, Played, cam_frame, cam_tracklets, collect, \
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, IGPU_RECORDS, TRACKLETS, FPS, Played, cam_frame, cam_tracklets, collect, \
     depth_frame, files, headers, player, record
 
 COUNT: int = 30
@@ -70,7 +70,7 @@ def replayed(play, camera: replay.Camera, count: int) -> list[CameraFrame]:
     return frames
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class Mp4Test(unittest.TestCase):
     def test_the_color_is_a_clip_with_the_other_tracks_beside(self) -> None:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

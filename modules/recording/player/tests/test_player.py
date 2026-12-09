@@ -18,7 +18,7 @@ from modules.recording import Capture, Captures, ChunkFiles, Picture, Player, Pl
 from modules.recording.player.play_clock import PlayClock
 from modules.recording.player.recording_folder import FolderProbe, RecordingFolder, Timeline, write_in_out
 from modules.recording.player.tests.test_frame_hand_over import FakeReaders
-from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, FPS, POSES, cam_frame, depth_frame, headers, player, \
+from modules.recording.tests.recordings import CAMERA, DEPTH_CAMERA, FPS, IGPU_RECORDS, POSES, cam_frame, depth_frame, headers, player, \
     record, record_chunks
 from modules.utils import Verdict
 
@@ -168,7 +168,7 @@ class MissingTracksTest(unittest.TestCase):
         self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.GREEN, ''))
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class TwoChunksTest(unittest.TestCase):
     """One camera's recording of two chunks, played through the real decoders; each test has a player of its own."""
     COUNTS: tuple[int, int] = (90, 45)
@@ -492,7 +492,7 @@ class TwoChunksTest(unittest.TestCase):
         self.assertEqual(self.out, [])
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class FailedTrackTest(unittest.TestCase):
     def test_a_track_that_fails_does_not_play_and_the_color_goes_on_without_it(self) -> None:
         def feed(rec: Recorder) -> None:

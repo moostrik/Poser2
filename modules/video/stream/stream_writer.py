@@ -14,7 +14,7 @@ import numpy as np
 
 from ..clip_writer import ClipInput, ClipWriter
 from ..hardware import ClipCodec, Hardware
-from .picture_format import Fidelity, PixelFormat, gray12_to_p012, gray_to_nv12, picture_encode
+from .picture_format import Fidelity, PixelFormat, gray12_to_p012, gray_to_nv12, picture_encode, picture_hardware
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +24,9 @@ FRAGMENTED: list[str] = ['-movflags', '+frag_keyframe+empty_moov+default_base_mo
 class StreamWriter:
     def __init__(self, pixel_format: PixelFormat, fidelity: Fidelity, hardware: Hardware, keyframe_interval: int = 0,
                  quality: int = 0, codec: ClipCodec = ClipCodec.HEVC) -> None:
-        """A picture of ``pixel_format`` at ``fidelity`` on ``hardware``: ``quality`` the producer's for a lossy
-        picture, and ``codec`` the recorder's (a 12-bit picture is HEVC). Raises ValueError where ``hardware`` has no
-        encoder that holds the picture."""
+        """A picture of ``pixel_format`` at ``fidelity`` on ``hardware``, or on the CPU where its trial fails
+        (`picture_hardware`): ``quality`` the producer's for a lossy picture, and ``codec`` the recorder's (a 12-bit
+        picture is HEVC). Raises ValueError where ``hardware`` has no encoder that holds the picture."""
         self.output_file: str = ''
         self.fps: float = 30.0
         self.is_recording: Event = Event()
@@ -34,7 +34,8 @@ class StreamWriter:
         self.frames: Queue[tuple[np.ndarray, bool] | None] = Queue()     # None: the end of the file
         self.thread: Thread | None = None
         self.pixel_format: PixelFormat = pixel_format
-        self.encode: list[str] = picture_encode(pixel_format, fidelity, hardware, quality, codec, keyframe_interval) + FRAGMENTED
+        self.hardware: Hardware = picture_hardware(pixel_format, fidelity, hardware, quality, codec)
+        self.encode: list[str] = picture_encode(pixel_format, fidelity, self.hardware, quality, codec, keyframe_interval) + FRAGMENTED
         self._lock: Lock = Lock()
         self._queued_bytes: int = 0
         self._failed: Event = Event()

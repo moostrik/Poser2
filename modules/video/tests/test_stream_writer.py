@@ -1,11 +1,12 @@
-"""`StreamWriter`: gray and 12-bit gray pictures through their encoders and back: lossy on the iGPU, exact bit for bit
-on the GPU and the CPU, and refused exact on the iGPU, which has no lossless mode; each stream tagged full range, its
-codes' ends back as they went in."""
+"""`StreamWriter`: gray and 12-bit gray pictures through their encoders and back: lossy on the iGPU, 12-bit on the CPU,
+exact bit for bit on the GPU and the CPU, and refused exact on the iGPU, which has no lossless mode; each stream tagged
+full range, its codes' ends back as they went in; a picture the chip's trial refuses is encoded on the CPU."""
 
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -22,6 +23,18 @@ def gray_frames() -> list[np.ndarray]:
         frame[100:200, 50 + i:150 + i] = 80
         frames.append(frame)
     return frames
+
+
+def check_12_bit(test: unittest.TestCase, hardware: video.Hardware) -> None:
+    """A lossy 12-bit picture on `hardware` comes back close."""
+    frames = [np.full((HEIGHT, WIDTH), 1300, np.uint16) for _ in range(FRAMES)]
+    for i, frame in enumerate(frames):
+        frame[100:200, 50 + i:150 + i] = 500
+    read = round_trip(frames, PixelFormat.GRAY12, Fidelity.LOSSY, hardware, quality=10)
+    test.assertEqual(len(read), FRAMES)
+    for frame, back in zip(frames, read):
+        test.assertEqual((back.shape, back.dtype), ((HEIGHT, WIDTH), np.uint16))
+        test.assertLess(np.percentile(np.abs(back.astype(int) - frame.astype(int)), 99), 14)
 
 
 def round_trip(frames: list[np.ndarray], pixel_format: PixelFormat, fidelity: Fidelity, hardware: video.Hardware,
@@ -54,7 +67,11 @@ def round_trip(frames: list[np.ndarray], pixel_format: PixelFormat, fidelity: Fi
     return read
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+IGPU_GRAY: bool = video.available() and video.picture_encoder_works(PixelFormat.GRAY, Fidelity.LOSSY, video.Hardware.iGPU)
+IGPU_GRAY12: bool = video.available() and video.picture_encoder_works(PixelFormat.GRAY12, Fidelity.LOSSY, video.Hardware.iGPU)
+
+
+@unittest.skipUnless(IGPU_GRAY, 'the iGPU encodes no gray picture')
 class IgpuTest(unittest.TestCase):
     def test_a_lossy_gray_picture_comes_back_close(self) -> None:
         frames = [np.full((HEIGHT, WIDTH), 230, np.uint8) for _ in range(FRAMES)]
@@ -66,15 +83,9 @@ class IgpuTest(unittest.TestCase):
             self.assertEqual(back.shape, (HEIGHT, WIDTH))
             self.assertLess(float(np.abs(back.astype(np.int32) - frame).mean()), 3.0)
 
+    @unittest.skipUnless(IGPU_GRAY12, 'the iGPU encodes no 12-bit picture')
     def test_a_lossy_12_bit_picture_comes_back_close(self) -> None:
-        frames = [np.full((HEIGHT, WIDTH), 1300, np.uint16) for _ in range(FRAMES)]
-        for i, frame in enumerate(frames):
-            frame[100:200, 50 + i:150 + i] = 500
-        read = round_trip(frames, PixelFormat.GRAY12, Fidelity.LOSSY, video.Hardware.iGPU, quality=10)
-        self.assertEqual(len(read), FRAMES)
-        for frame, back in zip(frames, read):
-            self.assertEqual((back.shape, back.dtype), ((HEIGHT, WIDTH), np.uint16))
-            self.assertLess(np.percentile(np.abs(back.astype(int) - frame.astype(int)), 99), 14)
+        check_12_bit(self, video.Hardware.iGPU)
 
     def test_a_lossy_gray_picture_is_full_range(self) -> None:
         frames = [np.zeros((HEIGHT, WIDTH), np.uint8) for _ in range(FRAMES)]
@@ -87,6 +98,7 @@ class IgpuTest(unittest.TestCase):
             self.assertLessEqual(int(np.median(back[:, :WIDTH // 2 - 16])), 1)
             self.assertGreaterEqual(int(np.median(back[:, WIDTH // 2 + 16:])), 254)
 
+    @unittest.skipUnless(IGPU_GRAY12, 'the iGPU encodes no 12-bit picture')
     def test_a_lossy_12_bit_picture_is_full_range(self) -> None:
         frames = [np.zeros((HEIGHT, WIDTH), np.uint16) for _ in range(FRAMES)]
         for frame in frames:
@@ -121,6 +133,22 @@ class ExactTest(unittest.TestCase):
     @unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
     def test_an_exact_gray_picture_comes_back_bit_for_bit_on_the_cpu(self) -> None:
         self.check(video.Hardware.CPU)
+
+
+@unittest.skipUnless(video.available(), 'ffmpeg not on the PATH')
+class CpuTest(unittest.TestCase):
+    def test_a_lossy_12_bit_picture_comes_back_close_on_the_cpu(self) -> None:
+        check_12_bit(self, video.Hardware.CPU)
+
+    def test_a_picture_the_chip_refuses_is_encoded_on_the_cpu(self) -> None:
+        video.picture_hardware.cache_clear()
+        try:
+            with patch('modules.video.stream.picture_format.encode_works', return_value=False):
+                writer = StreamWriter(PixelFormat.GRAY12, Fidelity.LOSSY, video.Hardware.iGPU, quality=10)
+            self.assertEqual(writer.hardware, video.Hardware.CPU)
+            self.assertIn('libx265', writer.encode)
+        finally:
+            video.picture_hardware.cache_clear()
 
 
 if __name__ == '__main__':

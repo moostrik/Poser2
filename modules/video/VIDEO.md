@@ -47,7 +47,10 @@ A recording's picture track is an `.mp4` whatever its codec, written fragmented 
 what came before it readable; a raw `.hevc` has no timestamps.
 
 The chip a clip is encoded on is picked by a one-frame trial encode (`encoder_works`, `pick_encoder`): the encoder
-list alone does not prove the driver works. Audio is transcoded or read by one `run` each (`audio.py`); AAC
+list alone does not prove the driver works. A picture track's trial tries the codec and pixel format it is written in
+(`picture_encoder_works`), as a chip that encodes H.264 may refuse 12-bit HEVC (Intel's hevc_qsv refuses `p012le` on
+some iGPUs **(site fact)**); a track its chip refuses is written on the CPU, logged once (`picture_hardware`), where
+the quality is libx264's and libx265's `-crf`, as they ignore `-q:v`. Audio is transcoded or read by one `run` each (`audio.py`); AAC
 (`transcode_aac`) because every phone decodes it, where Safari refuses some MP3s, at about a third of the MP3's size.
 
 Every video file is written by `ClipWriter`: raw frames of one pixel format (`ClipInput`) through the 8 MB pipe into one

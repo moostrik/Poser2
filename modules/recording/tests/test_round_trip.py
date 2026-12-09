@@ -22,7 +22,7 @@ from modules.perception import POSES_TRACK
 from modules.recording import Capture, Recorder, TrackCodec, read_captures, read_line_samples
 from modules.recording.player.recording_folder import RecordingFolder
 from modules.recording.recorder import RecState
-from modules.recording.tests.recordings import (CAMERA, DEPTH_CAMERA, LENS, POSES, TRACKLETS, FPS, Played, cam_frame, cam_tracklets,
+from modules.recording.tests.recordings import (CAMERA, DEPTH_CAMERA, IGPU_RECORDS, LENS, POSES, TRACKLETS, FPS, Played, cam_frame, cam_tracklets,
                                                 collect, depth_frame, files, headers, player, pose_item, record,
                                                 recorder, stream_frames, stream_images, stream_packets, video_frame)
 
@@ -70,7 +70,7 @@ def replay_settings() -> replay.ReplayCameraSettings:
     return settings
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class RoundTripTest(unittest.TestCase):
     def test_a_recording_plays_back_in_step_each_picture_with_its_own_latency(self) -> None:
         count = 40
@@ -153,7 +153,7 @@ class RoundTripTest(unittest.TestCase):
             self.assertEqual(set(captures.lines[0].latencies), {COLOR_TRACK, READINGS_TRACK})
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class MissingPictureTest(unittest.TestCase):
     def test_a_depth_that_never_came_is_absent_from_its_capture(self) -> None:
         """Its stream holds an empty picture, so the streams count alike, and its capture's line says it never came."""
@@ -189,7 +189,7 @@ class MissingPictureTest(unittest.TestCase):
                              [FrameType.VIDEO] if DEPTH_TRACK not in capture.pictures else [FrameType.VIDEO, FrameType.DEPTH])
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class ConfidencePlaybackTest(unittest.TestCase):
     def test_the_confidence_plays_back_on_its_depth_and_a_seek_finds_all_three_whole(self) -> None:
         """Keyframes apart as the settings files record them: a seek goes to a color keyframe, so the depth and its
@@ -246,7 +246,7 @@ class ConfidencePlaybackTest(unittest.TestCase):
             self.assertLess(abs(c - (50 + f * 2)), 4.0, f'frame {f}')
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class HevcChunkTest(unittest.TestCase):
     def test_an_hevc_chunk_keeps_its_rate_and_frames(self) -> None:
         """The color is an `.mp4` whatever the codec, HEVC tagged `hvc1`."""
@@ -266,7 +266,7 @@ class HevcChunkTest(unittest.TestCase):
             self.assertAlmostEqual(info.fps, FPS)
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class TwoRecordingsTest(unittest.TestCase):
     def test_the_second_recording_takes_nothing_of_the_first(self) -> None:
         def with_poses(rec: Recorder) -> None:
@@ -320,7 +320,7 @@ class TwoRecordingsTest(unittest.TestCase):
             self.assertGreaterEqual(p[3], 500.0)
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class TrackTest(unittest.TestCase):
     def test_a_chunk_declares_its_tracks_and_a_folder_reads_them_back(self) -> None:
         def with_parts(codecs: list[TrackCodec]) -> Callable[[Recorder], None]:
@@ -359,7 +359,7 @@ class TrackTest(unittest.TestCase):
         self.assertEqual(probed[held.name].chunk_frames, [20])
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class StraightImageTest(unittest.TestCase):
     def test_straightened_tracklets_play_back_as_recorded_and_a_straightened_chunk_is_not_straightened_again(self) -> None:
         """Tracklets in the straight image are recorded as they come and played back marked so; the video of a chunk
@@ -438,7 +438,7 @@ class StraightImageTest(unittest.TestCase):
         self.assertIs(events[1][1], first)
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class PlayersTest(unittest.TestCase):
     @staticmethod
     def play(codec: TrackletTrackCodec) -> list[CameraTracklets]:
@@ -497,7 +497,7 @@ class PlayersTest(unittest.TestCase):
             self.assertIsNone(m.players)
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class DepthStepTest(unittest.TestCase):
     def test_a_chunk_plays_its_depth_in_the_unit_it_was_recorded_in(self) -> None:
         """Recorded in 6 mm steps and played by a codec whose own step is 3: the header's step is taken."""
@@ -529,7 +529,7 @@ class DepthStepTest(unittest.TestCase):
         self.assertLess(abs(float(np.median(depths)) - 3000), 40)
 
 
-@unittest.skipUnless(video.available() and video.encoder_works(video.Hardware.iGPU), 'no iGPU encoder')
+@unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
 class DroppedCaptureTest(unittest.TestCase):
     def test_a_capture_dropped_for_the_bound_keeps_the_streams_and_captures_alike(self) -> None:
         def flood(rec: Recorder) -> None:
