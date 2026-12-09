@@ -13,7 +13,7 @@ import numpy as np
 from modules.camera import (CAMERA_TRACK, COLOR_TRACK, CONFIDENCE_TRACK, DEPTH_TRACK, TRACKLETS_TRACK, CameraFrame,
                             CameraTrackCodec, CameraTracklet, CameraTracklets, FrameType, ImuReading, TrackingStatus,
                             TrackletTrackCodec, camera_row, replay, tracklet_row)
-from modules.recording import Capture, CaptureCallback, LineSample, Picture, PlayerSettings, SourceFrame, TrackHeader
+from modules.recording import Capture, CaptureCallback, LineSample, Picture, SourceFrame, TrackHeader
 from modules.utils import Rect, Verdict
 
 LENS: list[list[float]] = [[538.0, 0.0, 3.0], [0.0, 538.0, 2.0], [0.0, 0.0, 1.0]]
@@ -25,15 +25,21 @@ COLOR_INFO: dict[str, Any] = {'width': 6, 'height': 4, 'intrinsics': LENS, 'mirr
 class FakePlayer:
     """A player as a replay sees it: the tests hand its captures and its jumps, and set its verdict."""
     def __init__(self) -> None:
-        self.settings: PlayerSettings = PlayerSettings()
         self.callbacks: list[CaptureCallback] = []
         self.jump_callbacks: list[Callable[[], None]] = []
+        self.faults: dict[str, str] = {}
 
     def add_capture_callback(self, callback: CaptureCallback) -> None:
         self.callbacks.append(callback)
 
     def add_jump_callback(self, callback: Callable[[], None]) -> None:
         self.jump_callbacks.append(callback)
+
+    def set_fault(self, name: str, reason: str) -> None:
+        if reason:
+            self.faults[name] = reason
+        else:
+            self.faults.pop(name, None)
 
     def jump(self) -> None:
         for callback in self.jump_callbacks:
@@ -46,17 +52,18 @@ class FakePlayer:
 
 def capture(timestamp: float, cam_id: int = 1, color: float | None | bool = None, depth: float | None | bool = False,
             imu: tuple[float, float] | None = None, tracklets: float | None | bool = False,
-            info: dict[str, Any] | None = None) -> Capture:
+            info: dict[str, Any] | None = None, camera: bool = True) -> Capture:
     """A capture at `timestamp` on the play's clock: its color with that latency (False: it never came), its depth and
     confidence with theirs, its tilt and roll with the color's, its tracklets with theirs; `info`: the color's, None for a
-    clip of before."""
+    clip of before; `camera`: whether it holds the camera track."""
     pictures: dict[str, Picture] = {}
     latencies: dict[str, float | None] = {}
     lines: dict[str, LineSample] = {}
     if color is not False:
         pictures[COLOR_TRACK] = Picture(np.zeros((4, 6, 3), np.uint8))
         latencies[COLOR_TRACK] = color if not isinstance(color, bool) else None
-        lines[CAMERA_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], [camera_row(ImuReading(*imu) if imu else None, None)])
+        if camera:
+            lines[CAMERA_TRACK] = LineSample(10.0, latencies[COLOR_TRACK], [camera_row(ImuReading(*imu) if imu else None, None)])
     if depth is not False:
         pictures[DEPTH_TRACK] = Picture(np.full((4, 6), 500, np.uint16))
         pictures[CONFIDENCE_TRACK] = Picture(np.full((4, 6), 200, np.uint8))
@@ -181,14 +188,22 @@ class ReplayCameraTest(unittest.TestCase):
         self.assertEqual([c.args[1] for c in video.call_args_list], [now, now + 0.02, now + 0.04])
         self.assertEqual(depth.call_count, 3)
 
-    def test_a_recording_that_lacks_a_track_turns_the_camera_amber_with_the_player_s_reason(self) -> None:
-        self.player.settings.health = Verdict.AMBER
-        self.player.settings.reason = 'intro_1 holds no segmentation_masks track'
-        self.camera.update(time.perf_counter())
-        status = self.camera.status()
-        self.assertEqual(status.health, Verdict.AMBER)
-        self.assertEqual(status.parts['recording'], Verdict.AMBER)
-        self.assertIn('intro_1 holds no segmentation_masks track', status.reason)
+    def test_a_recording_without_the_camera_track_plays_without_a_reading_and_stays_green(self) -> None:
+        for info in (COLOR_INFO, None):                 # version 2, and a version 1 clip without headers
+            with self.subTest(version=2 if info else 1):
+                self.frames.clear()
+                self.player.hand(capture(time.perf_counter(), tracklets=None, info=info, camera=False))
+                self.come(1)
+                [(_, frame)] = self.frames
+                self.assertEqual((frame.imu, frame.sensor), (None, None))
+                self.camera.update(time.perf_counter())
+                self.assertLessEqual(self.camera.status().parts['imu'], Verdict.GREEN)
+                self.assertEqual(self.player.faults, {})
+
+    def test_a_recording_without_tracklets_sets_the_tracklets_replay_s_fault(self) -> None:
+        self.player.hand(capture(time.perf_counter(), info=COLOR_INFO))
+        self.come(1)
+        self.assertEqual(list(self.player.faults.values()), ['camera 1 tracklets: none'])
 
     def test_a_jump_drops_the_frames_that_wait(self) -> None:
         now: float = time.perf_counter()

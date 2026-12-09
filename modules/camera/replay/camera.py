@@ -10,7 +10,8 @@ chunk whose video was not straightened when delivered (`CameraTrackInfo.straight
 IMU and sensor readings and lens, so a recording played can be recorded again as it was. The device's warp is not applied here: a
 replay plays what was recorded. Its parts write what the recording says of them, its video's and depth's rates and its
 tilt and roll, into the groups it is given: a live camera's own in a rig app, a `ReplayCameraSettings` of its own in
-smile. The recording is a part too: the player's verdict, amber when the recording lacks a track the app plays.
+smile. Its parts judge as a live camera's do: the IMU readout is green without a reading, the video and depth meters
+judge their rates; a replay that gets nothing from the recording says so in the player's light (`TrackReplay`).
 
 A recording that keeps the tracklets plays them, stamped with the frame's capture, marked `straightened`: they are in
 the straight image, so nothing straightens them again. One that keeps the players a camera that picks its players held
@@ -22,10 +23,9 @@ import logging
 import math
 import time
 from dataclasses import replace
-from typing import Protocol
 
-from modules.recording import PlayerSettings, ReplayFeed, TrackReplay
-from modules.utils import Broadcast, Verdict
+from modules.recording import ReplayFeed, TrackReplay
+from modules.utils import Broadcast
 
 from ..camera_status import CameraParts, CameraStatus
 from ..frame import CameraFrame, FrameType, ImuReading
@@ -40,27 +40,8 @@ from ..tracklet import CameraTracklets
 logger = logging.getLogger(__name__)
 
 
-class RecordingFeed(ReplayFeed, Protocol):
-    """What a replay camera needs of a player (`Player`): its captures and jumps, and its settings, whose verdict says
-    whether the recording holds the app's tracks."""
-    settings: PlayerSettings
-
-
-class RecordingPart:
-    """The recording as a part of a replay camera: the player's verdict and reason, taken at each judgement."""
-    def __init__(self, settings: PlayerSettings) -> None:
-        self.settings: PlayerSettings = settings
-        self.name: str = 'recording'
-        self.health: Verdict = Verdict.GREY
-        self.reason: str = ''
-
-    def update(self) -> None:
-        self.health = self.settings.health
-        self.reason = self.settings.reason
-
-
 class Camera:
-    def __init__(self, player: RecordingFeed, codec: CameraTrackCodec, tracklet_codec: TrackletTrackCodec | None,
+    def __init__(self, player: ReplayFeed, codec: CameraTrackCodec, tracklet_codec: TrackletTrackCodec | None,
                  settings: SourceSettings, sensor: StreamSettings, imu: ImuReadoutSettings | None = None,
                  depth: StreamSettings | None = None, cam_id: int = 0, tilt_correction: TiltCorrection | None = None,
                  rotation: int = 0, requested_fps: float | None = None) -> None:
@@ -83,8 +64,7 @@ class Camera:
         self.video: StreamMeter = StreamMeter(sensor, 'video')
         self.depth: StreamMeter | None = StreamMeter(depth, 'depth') if depth is not None else None
         self.imu: ImuReadout | None = ImuReadout(imu) if imu is not None else None
-        self.recording: RecordingPart = RecordingPart(player.settings)
-        self.parts: CameraParts = CameraParts(settings, self.video, self.depth, self.imu, self.recording, name=f'camera {cam_id}')
+        self.parts: CameraParts = CameraParts(settings, self.video, self.depth, self.imu, name=f'camera {cam_id}')
         self._frame_callbacks: Broadcast[[CameraFrame]] = Broadcast(name='replay frame')
         self._tracklet_callbacks: Broadcast[[CameraTracklets]] = Broadcast(name='replay tracklets')
         self.frames.add_callback(self._emit_frame)
@@ -127,7 +107,6 @@ class Camera:
             imu.check(correction.rotation, correction.tilt, correction.roll)
         elif imu is not None:
             imu.uncorrected()
-        self.recording.update()
         self.parts.update(self.running)
 
     def status(self) -> CameraStatus:

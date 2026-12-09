@@ -3,7 +3,11 @@ captures: each item decoded through the producer's `TrackCodec` and handed out a
 capture, no sooner than the item before it, as it came live. An item's tracks are the codec's (`item_tracks`); its
 latency is that of the first of them that holds one, a picture's from its capture's line, a line's from its sample.
 An item with none recorded plays at its capture, held only by that order. Its callbacks are called from its own
-thread, which waits on a `utils.Waker`; a jump of the player drops what still waits."""
+thread, which waits on a `utils.Waker`; a jump of the player drops what still waits.
+
+A replay stands in for its producer and judges what it hands on as the producer would live: while its camera's
+captures since the last jump have held none of its items, it sets its fault on the player ("camera 0 poses: none"),
+cleared by the first item or the next jump. A track the recording lacks is judged here, by the part that uses it."""
 
 import heapq
 import logging
@@ -21,9 +25,10 @@ logger = logging.getLogger(__name__)
 
 
 class ReplayFeed(Protocol):
-    """What a replay needs of a player: its captures and its jumps (`Player`)."""
+    """What a replay needs of a player: its captures and its jumps, and its light to set a fault on (`Player`)."""
     def add_capture_callback(self, callback: CaptureCallback) -> None: ...
     def add_jump_callback(self, callback: Callable[[], None]) -> None: ...
+    def set_fault(self, name: str, reason: str) -> None: ...
 
 
 def item_latency(capture: Capture, tracks: tuple[str, ...]) -> tuple[bool, float | None]:
@@ -64,6 +69,8 @@ class TrackReplay:
         self._waiting: list[tuple[float, int, Any]] = []    # (due, order, item), under the lock
         self._order: int = 0
         self._last_due: float = -math.inf                   # the newest item's moment, until a jump
+        self._found: bool = False                           # an item came since the last jump
+        self._faulted: bool = False                         # its fault is set on the player
         self._lock: Lock = Lock()
         self._waker: Waker = Waker()
         self._thread: Thread | None = None
@@ -107,7 +114,9 @@ class TrackReplay:
             due: float = capture.timestamp + (latency if latency is not None else 0.0)
             decoded += [(due, item) for item in self.codec.decode(item_capture(capture, tracks))]
         if not decoded:
+            self._judge(False)
             return
+        self._judge(True)
         with self._lock:
             if not self.running:
                 return
@@ -123,6 +132,32 @@ class TrackReplay:
         with self._lock:
             self._waiting.clear()
             self._last_due = -math.inf
+            self._found = False
+            faulted: bool = self._faulted
+            self._faulted = False
+        if faulted:
+            self.player.set_fault(self._fault_name, '')
+
+    @property
+    def _fault_name(self) -> str:
+        return f'{self.name} replay {self.cam_id}'
+
+    def _judge(self, found: bool) -> None:
+        """A capture of its camera held an item (`found`) or none: the fault set while none came since the last jump,
+        cleared by the first that does."""
+        with self._lock:
+            if found:
+                self._found = True
+            change: bool = self._faulted != (not self._found)
+            self._faulted = not self._found
+        if not change:
+            return
+        if self._faulted:
+            reason: str = f'camera {self.cam_id} {self.name.lower()}: none'
+            logger.warning('%s', reason)
+            self.player.set_fault(self._fault_name, reason)
+        else:
+            self.player.set_fault(self._fault_name, '')
 
     def _send(self) -> None:
         """This replay's thread: each waiting item out at its moment."""

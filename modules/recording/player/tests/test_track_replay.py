@@ -20,12 +20,19 @@ class Feed:
     def __init__(self) -> None:
         self.captures: list[CaptureCallback] = []
         self.jumps: list[Callable[[], None]] = []
+        self.faults: dict[str, str] = {}
 
     def add_capture_callback(self, callback: CaptureCallback) -> None:
         self.captures.append(callback)
 
     def add_jump_callback(self, callback: Callable[[], None]) -> None:
         self.jumps.append(callback)
+
+    def set_fault(self, name: str, reason: str) -> None:
+        if reason:
+            self.faults[name] = reason
+        else:
+            self.faults.pop(name, None)
 
     def hand(self, capture: Capture) -> None:
         for callback in self.captures:
@@ -135,6 +142,29 @@ class TrackReplayTest(unittest.TestCase):
         self.feed.hand(capture(time.perf_counter()))
         time.sleep(0.05)
         self.assertEqual(self.out, [])
+
+    def test_captures_without_its_items_set_its_fault_until_one_comes(self) -> None:
+        now: float = time.perf_counter()
+        with self.assertLogs('modules.recording.player.track_replay', 'WARNING') as logs:
+            self.feed.hand(capture(now))
+            self.feed.hand(capture(now + 0.01))
+        self.assertEqual(list(self.feed.faults.values()), ['camera 0 mask: none'])
+        self.assertEqual([r.getMessage() for r in logs.records], ['camera 0 mask: none'])
+        self.feed.hand(capture(now + 0.02, count=(1, None)))
+        self.feed.hand(capture(now + 0.03))
+        self.assertEqual(self.feed.faults, {})
+
+    def test_a_jump_clears_its_fault_and_judges_again(self) -> None:
+        now: float = time.perf_counter()
+        self.feed.hand(capture(now))
+        self.feed.jump()
+        self.assertEqual(self.feed.faults, {})
+        self.feed.hand(capture(now + 0.01))
+        self.assertEqual(list(self.feed.faults.values()), ['camera 0 mask: none'])
+
+    def test_another_camera_s_captures_set_no_fault(self) -> None:
+        self.feed.hand(capture(time.perf_counter(), cam_id=1))
+        self.assertEqual(self.feed.faults, {})
 
     def test_another_camera_s_capture_is_not_played(self) -> None:
         self.feed.hand(capture(time.perf_counter(), count=(1, 0.0), cam_id=1))

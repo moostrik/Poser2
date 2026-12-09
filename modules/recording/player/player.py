@@ -3,9 +3,10 @@
 together (`FrameHandOver`), between in and out markers on the timeline, and the panel's playback
 readouts. It feeds a source (the oak `Camera` with clips, or the replay camera) with `Capture`s. A chunk is a file
 per track (`chunk`), or a color clip of before. The
-app names the tracks it needs in the constructor, as the headers its producers record; they are compared with the
-tracks a folder holds by name, kind and pixel format when it opens and at each chunk. A track it lacks plays as never
-arriving, and the player's health goes amber with the reason. A chunk's readers are `ChunkReaders`; the folders, their
+app names the tracks it needs in the constructor, as the headers its producers record; they only choose what is
+decoded. A track the folder lacks plays as never arriving, and only the part that uses it judges whether that matters
+(a `TrackReplay` writes its fault here, `set_fault`). The player's health is amber with the reason while a fault is
+set: its own, a chunk refused or unreadable, or a replay's; a folder that opens clears them. A chunk's readers are `ChunkReaders`; the folders, their
 markers and the timeline are `RecordingFolder` and `Timeline`.
 
 Each folder keeps its own markers (`RecordingFolder`). Dragging one pauses playback and shows the frame under it, the newest one
@@ -44,9 +45,9 @@ logger = logging.getLogger(__name__)
 
 
 class PlayerSettings(BaseSettings):
-    reason:             Field[str]              = Field("", access=Field.DISPLAY, visible=False, description="The tracks the recording lacks")
+    reason:             Field[str]              = Field("", access=Field.DISPLAY, visible=False, description="Why the recording does not play as recorded")
     health:             Field[Verdict]          = Field(Verdict.GREY, access=Field.DISPLAY, widget=Widget.status, block=True, reason=reason,
-                                                        description="Green when the recording holds every track the app plays, amber when not")
+                                                        description="Green while the recording plays, amber when a chunk or a replay finds a fault")
     start:              Field[bool]             = Field(False, widget=Widget.button, block=True, description="Start playback")
     stop:               Field[bool]             = Field(False, widget=Widget.button, description="Stop playback")
     pause:              Field[bool]             = Field(False, widget=Widget.switch, saved=False, description="Hold playback on its frame")
@@ -149,7 +150,8 @@ class Player(Thread):
         self.timeline: Timeline = Timeline()
         self.load_folder: str = ''
         self.held: dict[str, TrackHeader] = {}      # the headers of the tracks the folder probed last holds
-        self._lacking: set[str] = set()             # the tracks it was found to lack since it opened, each logged once
+        self._faults: dict[str, str] = {}           # each fault set since the folder opened, by who found it
+        self._faults_lock: Lock = Lock()
         self.active_folder: str = ''        # folder we currently intend to play ('' = stopped)
         self._loading_markers: bool = False   # a load writes `in_out`: not a move to save
 
@@ -368,9 +370,8 @@ class Player(Thread):
         decoding = Decoding(self.gray, self.nv12, self.decoder, self.fps)
         self.loading = ChunkReaders(self.folders[self.load_folder], self._get_load_chunk(), lo, hi, self.num_cams, self.needs,
                                     self.hand_over.submit_frame, decoding, known)
-        for c in range(self.num_cams):
-            if c in self.loading.cameras:
-                self._compare(self.load_folder, self.loading.held(c))
+        for c, why in self.loading.refused.items():
+            self.set_fault(f'camera {c} chunk {self.loading.chunk}', f'camera {c} chunk {self.loading.chunk}: {why}')
 
     def _skip_unplayable(self, state: State) -> State:
         """What was loaded without the app's first picture track is skipped: the markers' next chunk loads, or the player stops when none
@@ -849,17 +850,15 @@ class Player(Thread):
         self.settings.playhead = [timeline.global_frame(chunk, frame_id) / self.fps, timeline.total / self.fps]
 
     def _prepare_folder(self, name: str) -> None:
-        """Probe every chunk's frame count and the tracks the recording holds, compare them with the app's, and take
-        up its markers; the caller starts playback."""
+        """Probe every chunk's frame count and the tracks the recording holds, clear the faults, and take up its
+        markers; the caller starts playback."""
         folder: RecordingFolder | None = self.folders.get(name)
         probed: FolderProbe = folder.probe() if folder is not None else FolderProbe([], {})
         chunk_frames: list[int] = probed.chunk_frames
         self.held = probed.headers
-        self._lacking = set()
-        self.settings.health = Verdict.GREEN
-        self.settings.reason = ''
-        if probed.headers or folder is None:        # a clip of before holds no headers: its chunks are compared
-            self._compare(name, probed.headers)
+        with self._faults_lock:
+            self._faults.clear()
+            self._show_faults()
         with self.playback_lock:
             self.timeline = Timeline.of(chunk_frames, self.settings.in_out)
         self.settings.max_chunks = len(chunk_frames)
@@ -874,15 +873,17 @@ class Player(Thread):
         with self.playback_lock:
             self.timeline = Timeline.of(chunk_frames, self.settings.in_out)
 
-    def _compare(self, folder: str, held: dict[str, TrackHeader]) -> None:
-        """The app's tracks that `held`, of `folder`, lacks, by name, kind and pixel format: each logged once since the folder
-        opened, and named in the reason with the health amber."""
-        lacking: list[str] = [need.name for need in self.needs
-                              if need.name not in self._lacking and not (need.name in held and held[need.name].matches(need))]
-        if not lacking:
-            return
-        self._lacking.update(lacking)
-        for track in lacking:
-            logger.warning('%s holds no %s track', folder, track)
-        self.settings.health = Verdict.AMBER
-        self.settings.reason = '; '.join(f'{folder} holds no {track} track' for track in sorted(self._lacking))
+    def set_fault(self, name: str, reason: str) -> None:
+        """A fault of the play that `name` (a chunk, a replay) finds, with its reason for the panel; '' clears it. The
+        health is amber while any is set; the finder logs it. From any thread."""
+        with self._faults_lock:
+            if reason:
+                self._faults[name] = reason
+            elif self._faults.pop(name, None) is None:
+                return
+            self._show_faults()
+
+    def _show_faults(self) -> None:
+        """The faults set as the health and its reason; under the faults' lock."""
+        self.settings.health = Verdict.AMBER if self._faults else Verdict.GREEN
+        self.settings.reason = '; '.join(self._faults[name] for name in sorted(self._faults))

@@ -1,6 +1,5 @@
 """`Player`'s panel readouts: the playhead and the chunk at the frame shown, two timed chunks beside each other, and
-back to 0 at a stop; the tracks the folder holds, and the warning and the health of those it does not; a recording of
-two chunks played."""
+back to 0 at a stop; the tracks the folder holds, and the faults in its light; a recording of two chunks played."""
 
 import tempfile
 import time
@@ -127,11 +126,12 @@ class HeldTracksTest(unittest.TestCase):
         finally:
             self.player.stop()
         self.assertEqual(self.player.held, {})
-        self.assertEqual(self.player.settings.health, Verdict.GREEN)     # its chunks are compared as they load
+        self.assertEqual(self.player.settings.health, Verdict.GREEN)
 
 
-class MissingTracksTest(unittest.TestCase):
-    """A folder that opens names the app's tracks it does not hold: logged once per open, and in the health's reason."""
+class FaultsTest(unittest.TestCase):
+    """The player judges no track the folder lacks: a part that uses it does. Its light is amber with the faults set,
+    and a folder that opens clears them."""
 
     def setUp(self) -> None:
         settings = PlayerSettings()
@@ -144,28 +144,26 @@ class MissingTracksTest(unittest.TestCase):
         with patch.object(RecordingFolder, 'probe', return_value=FolderProbe([30], tracks)):
             self.player._prepare_folder('take')
 
-    def test_each_missing_track_is_logged_and_named_in_the_reason_each_time_it_opens(self) -> None:
-        for _ in range(2):
-            with self.assertLogs('modules.recording.player.player', 'WARNING') as logs:
-                self.open(held(CAMERA.headers))
-            self.assertEqual([r.getMessage() for r in logs.records],
-                             ['take holds no depth track', 'take holds no confidence track', 'take holds no poses track'])
-            self.assertEqual(self.player.settings.health, Verdict.AMBER)
-            self.assertEqual(self.player.settings.reason,
-                             'take holds no confidence track; take holds no depth track; take holds no poses track')
+    def test_a_folder_that_lacks_the_app_s_tracks_opens_green_without_a_warning(self) -> None:
+        for tracks in (held(CAMERA.headers), {}):       # version 2 without depth and poses; version 1, color alone
+            with self.subTest(tracks=list(tracks)), self.assertNoLogs('modules.recording.player.player', 'WARNING'):
+                self.open(tracks)
+                self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.GREEN, ''))
 
-    def test_a_track_of_another_pixel_format_is_missing(self) -> None:
-        tracks: dict[str, TrackHeader] = held(headers([DEPTH_CAMERA, POSES]))
-        gray = tracks['depth']
-        tracks['depth'] = TrackHeader(gray.name, gray.kind, gray.role, video.PixelFormat.GRAY, gray.fidelity)
-        with self.assertLogs('modules.recording.player.player', 'WARNING') as logs:
-            self.open(tracks)
-        self.assertEqual([r.getMessage() for r in logs.records], ['take holds no depth track'])
-
-    def test_a_folder_with_every_track_of_the_app_is_green(self) -> None:
-        with self.assertNoLogs('modules.recording.player.player', 'WARNING'):
-            self.open(held(headers([DEPTH_CAMERA, POSES])))
+    def test_each_fault_is_in_the_reason_until_it_clears(self) -> None:
+        self.open(held(CAMERA.headers))
+        self.player.set_fault('Poses replay 0', 'camera 0 poses: none')
+        self.player.set_fault('camera 0 chunk 1', 'camera 0 chunk 1: no access')
+        self.assertEqual((self.player.settings.health, self.player.settings.reason),
+                         (Verdict.AMBER, 'camera 0 poses: none; camera 0 chunk 1: no access'))
+        self.player.set_fault('Poses replay 0', '')
+        self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.AMBER, 'camera 0 chunk 1: no access'))
+        self.open(held(CAMERA.headers))
         self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.GREEN, ''))
+
+    def test_a_fault_cleared_that_was_not_set_leaves_the_light(self) -> None:
+        self.player.set_fault('Poses replay 0', '')
+        self.assertEqual(self.player.settings.health, Verdict.GREY)
 
 
 @unittest.skipUnless(IGPU_RECORDS, 'the iGPU encodes no recorded picture')
@@ -455,6 +453,7 @@ class TwoChunksTest(unittest.TestCase):
             self.play(lambda: self.assertTrue(wait_for(lambda: len(self.out) >= 10, 10.0)))
         self.assertEqual({chunk for chunk, _ in self.out}, {1})
         self.assertTrue([line for line in logs.output if 'plays nothing of chunk 0' in line and 'no access' in line])
+        self.assertEqual((self.player.settings.health, self.player.settings.reason), (Verdict.AMBER, 'camera 0 chunk 0: no access'))
 
     def test_a_chunk_that_fails_is_skipped(self) -> None:
         self.make_player()

@@ -206,7 +206,7 @@ Each frame is then width × height × 1.5 uint16, its first width × height the 
 | Version | What it is                                  | Its mark                     | Plays                                       |
 |---------|---------------------------------------------|------------------------------|---------------------------------------------|
 | 1       | a color clip alone, `<cam>_C_<chunk>.mp4`   | no headers file              | color, its frames as stored, paced at `fps` |
-| 2       | a file per track, described here            | `version` 2 in the headers   | every track the app needs and it holds      |
+| 2       | a file per track, described here            | `version` 2 in the headers   | every track it holds that the app needs     |
 
 - A track or column added keeps the version and needs no conversion: an older recording simply lacks it, a track
   as not recorded and a column as an empty cell (the codecs' line readers read each cell with `get`).
@@ -276,13 +276,14 @@ finished beside the next recording.
 `Player` plays a recording folder between the panel's in and out markers, on one clock, the recorded time
 (`PlayClock`). An app hands the player the same headers it hands the recorder, its needs, once, in its main:
 deep_flow the camera's with depth, the tracklets, the players and the poses; low_flow the camera's, the tracklets, the
-players and the poses; white_space the camera's and the tracklets; hd_trio and smile the camera's. When a folder opens,
-and at each chunk, the player compares them with the chunk's headers by name, kind and pixel format, read from camera
-0's chunks, its headers file, with no scan (`RecordingFolder.probe`, `Player.held`). A track
-that is needed and missing plays as never arriving, and the player's health goes amber with its reason ("<folder>
-holds no <track> track"), the light's hover, logged once per open; each replay camera takes it as a part of its own
-verdict, so the camera health shows it too ([CAMERA.md](../camera/CAMERA.md)). Play goes on with what the recording
-holds.
+players and the poses; white_space the camera's and the tracklets; hd_trio and smile the camera's. They only choose
+what is decoded: the player plays what the recording holds, and a needed track it lacks plays as never arriving. When a
+folder opens the player reads its tracks from camera 0's chunks, its headers file, with no scan
+(`RecordingFolder.probe`, `Player.held`). Only the part that uses a track knows whether its absence matters, so the
+player leaves that judgement to the replay that stands in for its producer: a `TrackReplay` whose camera's captures
+since the last jump held none of its items says so in the player's light, amber with its reason ("camera 0 poses:
+none"), logged; the first item or the next jump clears it. The player's own faults go into the same light: a camera's
+chunk refused or unreadable ("camera 0 chunk 3: …"). A folder that opens clears them all.
 
 Its transport is the panel's: start, stop, pause, a step forward or back, a seek by fraction (the bar) or to camera 0's
 frame number (`seek_frame`, for an app that sets it from code), and the in and out markers.

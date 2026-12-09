@@ -396,8 +396,9 @@ Which camera and value is off is drawn on that camera's own view too (`CameraRea
   ([The OAK-D](#the-oak-d)). A camera without a correction is judged against none (`uncorrected`).
 - The streams judged are those the camera has: its video, and the OAK4's and the replay's depth where it is shown.
   The tracker's and the poses' rates are the perception's, not the camera's.
-- A replay's recording is one of its parts: the player's verdict, amber with its reason when the recording lacks a
-  track the app plays, so the camera health shows it.
+- A replay camera's parts judge as a live camera's: the IMU readout is green without a reading, as a camera without
+  an IMU is, and the video and depth meters judge their rates. A recording that gives a replay nothing is in the
+  player's light ([Playback](../recording/RECORDING.md#playback)).
 - A camera keeps whether it runs itself and writes it into its group (`running`), set where it opens and closes: the
   OAK4 and the OAK-D at an open that fails, a close, and when depthai reports the device lost, which closes it and
   opens it again by the camera's own open path (the link, the lens, the IMU and the clock offset read anew): the OAK4

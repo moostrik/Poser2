@@ -98,10 +98,10 @@ class ChunkReaders:
         self._fps: float = decoding.fps
         self.tracks: dict[int, set[str]] = {}         # each camera's picture tracks: what its captures wait for
         self.cameras: dict[int, CameraChunk] = {}
-        self._refused: set[int] = set()               # the cameras whose chunk is refused or missing
+        self.refused: dict[int, str] = {}             # the cameras whose chunk is refused or unreadable, and why
         if known is not None and known.folder.path == folder.path and known.chunk == chunk:
             self.cameras = dict(known.cameras)
-            self._refused = set(known._refused)
+            self.refused = dict(known.refused)
         else:
             for c in range(num_cams):
                 files: ChunkFiles = folder.chunk_files(c, chunk)
@@ -109,12 +109,11 @@ class ChunkReaders:
                     camera: CameraChunk = read_camera_chunk(files, needs)
                     if not camera.pictures:
                         logger.warning('Camera %d has no chunk %d in %s', c, chunk, folder.name)
-                        self._refused.add(c)
                         continue
                     self.cameras[c] = camera
                 except (RefusedError, OSError) as e:
                     logger.error('Camera %d plays nothing of chunk %d of %s: %s', c, chunk, folder.name, e)
-                    self._refused.add(c)
+                    self.refused[c] = str(e)
         ranges: dict[int, tuple[int, int | None]] = {c: self._range(c, lo, hi) for c in range(num_cams)}
         self.first: dict[int, int] = {c: first for c, (first, _) in ranges.items()}    # each camera's first frame played
         timed: dict[int, Sequence[CaptureLine]] = {c: camera.captures.lines for c, camera in self.cameras.items()
