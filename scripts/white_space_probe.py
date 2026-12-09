@@ -210,7 +210,8 @@ def main() -> int:
         app.render.run()                  # the window loop on the main thread, until the probe ends it
     finally:
         app.stop()
-    os._exit(0)
+    launcher.log_threads_alive()
+    return 0
 
 
 if __name__ == '__main__':

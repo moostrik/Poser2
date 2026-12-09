@@ -5,11 +5,11 @@ os.environ.setdefault('DEPTHAI_LEVEL', 'error')  # suppress noisy unbooted-devic
 import OpenGL
 OpenGL.ERROR_CHECKING = False  # must be set before any other OpenGL import; per-call glGetError otherwise dominates the main thread
 import sys
+import threading
 import time
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
 from signal import signal, SIGINT
-from threading import Event, Thread
 
 import psutil
 
@@ -67,7 +67,7 @@ def tune_torch() -> None:
     torch.set_num_threads(1)    # a host copy wakes torch's CPU pool, and its threads then spin until the next
 
 
-def start_heartbeat(ended: Event) -> None:
+def start_heartbeat(ended: threading.Event) -> None:
     """A debug line each minute with the time running, until `ended` is set."""
     start_time = time.perf_counter()
 
@@ -76,7 +76,7 @@ def start_heartbeat(ended: Event) -> None:
             elapsed = int(time.perf_counter() - start_time)
             logging.debug("Heartbeat — running for %d min %d s", elapsed // 60, elapsed % 60)
 
-    Thread(target=beat, daemon=True, name="heartbeat").start()
+    threading.Thread(target=beat, daemon=True, name="heartbeat").start()
 
 
 def start_timing_session(app: App, args: Namespace, log_dir: Path, ended: Waker) -> None:
@@ -93,7 +93,7 @@ def start_timing_session(app: App, args: Namespace, log_dir: Path, ended: Waker)
         timing.write_report(log_dir, args.app, args.simulation, args.timing_warmup, args.timing, stats, drops)
         app.render.stop()
 
-    Thread(target=session, daemon=True, name="timing").start()
+    threading.Thread(target=session, daemon=True, name="timing").start()
 
 
 def stop_app(app: App) -> None:
@@ -104,18 +104,25 @@ def stop_app(app: App) -> None:
         logging.exception("The app did not stop cleanly")
 
 
-def run_app(app: App, args: Namespace, log_dir: Path) -> int:
-    """Start the app, run its window loop on the main thread (GLFW's rule) until it ends, and stop the app; the
-    process's exit code."""
+def log_threads_alive() -> None:
+    """A warning for each thread that keeps the process from ending, by its name."""
+    for thread in threading.enumerate():
+        if thread is not threading.main_thread() and not thread.daemon:
+            logging.warning("Thread %r is alive after the app's stop", thread.name)
+
+
+def run_app(app: App, args: Namespace, log_dir: Path) -> None:
+    """Start the app, run its window loop on the main thread (GLFW's rule) until it ends, and stop the app."""
     try:
         app.start()
     except Exception:
         # a model that cannot load, among others: the app stops as at its end, its cameras closed
         logging.exception("The app cannot start")
         stop_app(app)
-        return 1
+        # the guard of a half-started app's stop() lets it end only part: a thread it started may live on
+        os._exit(1)
 
-    heartbeat_ended = Event()
+    heartbeat_ended = threading.Event()
     start_heartbeat(heartbeat_ended)
     timing_ended = Waker()
     if args.timing > 0:
@@ -134,10 +141,10 @@ def run_app(app: App, args: Namespace, log_dir: Path) -> int:
         timing_ended.set()      # windows closed before the session's end: no report
         heartbeat_ended.set()
         stop_app(app)
-    return 0
+    log_threads_alive()
 
 
-def main() -> int:
+def main() -> None:
     args, app_args = read_arguments()
     tune_process()
     tune_torch()
@@ -148,9 +155,8 @@ def main() -> int:
     logging.info(crash_summary())
 
     app = load_app(args.app)(simulation=args.simulation, interface=not args.no_interface, args=app_args)
-    return run_app(app, args, log_file.parent)
+    run_app(app, args, log_file.parent)
 
 
 if __name__ == '__main__':
-    # Hard exit required: GLFW does not release its main-thread context cleanly
-    os._exit(main())
+    main()

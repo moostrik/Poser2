@@ -4,28 +4,14 @@ What is not built in `launcher.py`, `apps/__init__.py`, the apps' `main.py` and 
 wires and stops an app. The steps are proposals from the scan and the analysis of 2026-12-09 (deep-flow at 726525b66), with
 Matthias's cards of that day. **(seen)** is read in the code, **(deduction)** is inferred.
 
-## A. The launcher and the app's lifecycle
+## A. The apps' renders
 
-- **A1. The process ends by a hard exit.** The launcher and the two scripts end with `os._exit(0)`, which skips
-  Python's own shutdown. It is there since the first commit (2025-02); its comment (2026-04) names GLFW, whose
-  windows and library the window manager has closed by then **(seen: git log, `WindowManager._cleanup`)**. A hard
-  exit hides a thread that a `stop()` did not end: a normal exit waits for every thread that is not a daemon, and
-  the recorder's finish, the stream readers and smile's clip saver each have one **(seen)**; whether one outlives
-  its `stop()` is not known **(deduction)**. To do (his card): after `stop()` the launcher logs every such thread
-  still alive, by its name, and `main()` returns; the scripts end the same way. A thread that keeps the process
-  alive is ended in its part's `stop()`. If what keeps it alive is third-party and cannot be ended on our side, the
-  hard exit stays, with that reason as its comment. A `start()` that failed keeps its exit with code 1: of a
-  half-started app `stop()` ends only what its guard lets it (`is_running` is set at the end of `start()`)
-  **(seen)**.
-
-## B. The apps' renders
-
-- **B1. A render is handed its own children.** Each app's render takes `setup.render` and, beside it, that group's
+- **A1. A render is handed its own children.** Each app's render takes `setup.render` and, beside it, that group's
   own `viewports`, `window` and (the flow apps) `screen_recording` **(seen, all five mains)**; a group that moves
   inside the render's settings has to be threaded through every main again, as `window` was. To do: each render
   reads its children from the group it is given; the five constructors lose those parameters. `flow`, a group
   beside `render`, stays one.
-- **B2. The viewports' part of a flow app's render is written twice.** Of `DeepFlowRender`'s 35 methods, 22 are the
+- **A2. The viewports' part of a flow app's render is written twice.** Of `DeepFlowRender`'s 35 methods, 22 are the
   same text in `LowFlowRender`, 181 lines **(seen: compared method by method)**. Fourteen are one job that is
   neither app's own, about 110 lines an app: following the viewports' stacks (`_follow_viewports`,
   `_monitor_layers`, `_allocate_monitor_layer`, `allocate_window_renders`), laying out the panels (`_make_layout`,
@@ -41,9 +27,9 @@ Matthias's cards of that day. **(seen)** is read in the code, **(deduction)** is
   the layers) stays as it is: the layer graph is parked on Matthias's word (2026-11-05). With it: RENDER.md's
   viewports section.
 
-## C. hd_trio
+## B. hd_trio
 
-- **C1. Main holds the perception pipeline.** `_make_perception`, `_models`, five relay methods
+- **B1. Main holds the perception pipeline.** `_make_perception`, `_models`, five relay methods
   (`_on_camera_tracklets`, `_on_pose_set`, `_on_crops`, `_on_masks`, `_on_recorded_masks`), six members that are
   `None` on one route, and `self.recorded` asked in six places with `assert`s to narrow **(seen)**: about 120 of
   main's 409 lines. low_flow holds the same choice as one `self.perception` behind a `PerceptionRoute` Protocol, one
@@ -52,7 +38,7 @@ Matthias's cards of that day. **(seen)** is read in the code, **(deduction)** is
   tracklets, poses and masks); main makes the one `perception.source` names and wires it once. The unused `logging`
   and `logger` go with it. With it: HD_TRIO.md's paragraph on the source; the HD Trio thread, which works in this
   file, is told before the build.
-- **C2. Main holds the session's OSC.** Main makes `OscReceiver(session.osc)`, binds three addresses and holds
+- **B2. Main holds the session's OSC.** Main makes `OscReceiver(session.osc)`, binds three addresses and holds
   three `_on_osc_*` methods that only call the session or set its `name` **(seen)**; the settings are the
   session's own group. To do: `Session` takes the receiver and binds its own addresses; main starts and stops it.
   With it: `tests/test_session_recorders.py` and HD_TRIO.md's session paragraph.
@@ -64,17 +50,15 @@ itself, in about half a minute; white_space and hd_trio in `.venv-oakd`.
 
 | Step     | Check                                                                                               |
 |----------|-----------------------------------------------------------------------------------------------------|
-| A1       | A start of each of the five apps and each of the two scripts once: the process ends by itself after its report, and the log names no thread left alive. deep_flow once more ended by Esc |
-| B1       | pyright, each app's tests, a start of each of the five apps                                         |
-| B2       | pyright, `modules/render/tests`, deep_flow's and low_flow's tests; a start of deep_flow and of low_flow. The panels and the output alone are Matthias's to look at in both apps |
-| C1       | hd_trio's tests; a start of hd_trio with each `perception.source`, on a recording of `apps/hd_trio/data/recordings`: `PIPELINE` reports its models, `RECORDING` none, both show poses and masks on the monitors |
-| C2       | hd_trio's tests; `/start/recording` and `/stop/recording` sent once to a running hd_trio            |
+| A1       | pyright, each app's tests, a start of each of the five apps                                         |
+| A2       | pyright, `modules/render/tests`, deep_flow's and low_flow's tests; a start of deep_flow and of low_flow. The panels and the output alone are Matthias's to look at in both apps |
+| B1       | hd_trio's tests; a start of hd_trio with each `perception.source`, on a recording of `apps/hd_trio/data/recordings`: `PIPELINE` reports its models, `RECORDING` none, both show poses and masks on the monitors |
+| B2       | hd_trio's tests; `/start/recording` and `/stop/recording` sent once to a running hd_trio            |
 
 ## The rules it touches
 
-- Use a `Protocol` for what a consumer needs from a collaborator: C1.
-- Fix a problem where it is made, not where it shows: A1.
-- Components take their settings object (or a `Group` of it) in the constructor: B1.
-- `shared` holds the layers that are not general and that more than one app uses (rendering.md): B2.
-- A layer's class is named after what it draws, then its kind (rendering.md): B2.
-- `main.py` composes the app from reusable modules (app-lifecycle.md): C1, C2.
+- Use a `Protocol` for what a consumer needs from a collaborator: B1.
+- Components take their settings object (or a `Group` of it) in the constructor: A1.
+- `shared` holds the layers that are not general and that more than one app uses (rendering.md): A2.
+- A layer's class is named after what it draws, then its kind (rendering.md): A2.
+- `main.py` composes the app from reusable modules (app-lifecycle.md): B1, B2.
