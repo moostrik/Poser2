@@ -88,10 +88,8 @@ A recording holds per camera the video, the poses, the camera's tracklets as the
 with its player's slot, with the camera's players, as a camera that picks its players records them, and RVM's masks as
 the screens had them, one tile a camera, with each player's box
 ([RECORDING.md](../../modules/recording/RECORDING.md#the-tracks)). `-sim` plays a recording on the PC
-(`camera.replay` on): the PC's perception finds the players in its video again, and with `perception.replay_masks` on
-the recorded masks take RVM's place, which is then not made, so the screens show the masks of the recording. A
-recording without masks, any before them, plays with `replay_masks` off, RVM making its masks again; with it on, its
-frames wait for masks that never come, then show none **(deduction)**. The replay hands the frames on as stored.
+(`camera.replay` on): only the camera's tracks, its video and readings; the PC's perception, RVM included, runs on
+the video as live. The replay hands the frames on as stored.
 
 The old research recordings are converted to today's layout and played in HD player by the tools in `research/`
 ([RESEARCH.md](research/RESEARCH.md)).

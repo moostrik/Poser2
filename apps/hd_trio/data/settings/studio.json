@@ -175,7 +175,6 @@
       "onnx_path": "data/models",
       "engine_path": "apps/hd_trio/data/models",
       "verbose": false,
-      "replay_masks": false,
       "person_detector": {
         "confidence": 0.5,
         "overlap": 0.5,

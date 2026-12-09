@@ -186,7 +186,6 @@ class PerceptionGroup(BaseSettings):
     onnx_path       : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     engine_path     : Field[str]       = Field("data/models", access=Field.INIT, visible=False)
     verbose         : Field[bool]      = Field(False, access=Field.INIT, description="Report each model's times")
-    replay_masks    : Field[bool]      = Field(True, access=Field.INIT, description="On replay, the recorded masks in RVM's place")
 
     _model_share: list = [runtime.as_('runner.runtime'), onnx_path.as_('runner.onnx_path'), engine_path.as_('runner.engine_path'),
                           verbose.as_('runner.verbose')]
